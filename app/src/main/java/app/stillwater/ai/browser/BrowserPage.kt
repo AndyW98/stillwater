@@ -1,19 +1,25 @@
 package app.stillwater.ai.browser
 
+import app.stillwater.ai.data.AiTier
 import kotlinx.coroutines.flow.StateFlow
 
 /** One page the assistant drives. Every call runs on the main thread. */
 interface BrowserPage {
     val state: StateFlow<PageState?>
 
-    /** Asked before the page leaves for another host; false blocks the navigation. Fails closed until set. */
-    var navigationGate: suspend (host: String) -> Boolean
+    /** Asked before the page leaves for another host; Ask and Never block the navigation. Fails closed until set. */
+    var navigationGate: suspend (host: String) -> AiTier
 
     /** Called (on the main thread) when the page can't be used any more, e.g. its renderer died. */
     var onStopped: () -> Unit
 
     /** Whether the owner has taken over; read from any thread. While true no navigation is gated. */
     var ownerInControl: () -> Boolean
+
+    /** Whether assistant navigation is currently visible. The owner may browse in Take over. */
+    var assistantVisible: () -> Boolean
+        get() = { true }
+        set(_) = Unit
 
     /** Host of the committed document, from the WebView (any thread); null before the first page. */
     fun currentHost(): String?

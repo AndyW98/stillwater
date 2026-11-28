@@ -23,10 +23,11 @@ class AiApprovals(private val dao: AiDao) {
     private suspend fun siteTier(action: BrowserAction, argumentsJson: String, currentHost: String?): AiTier? =
         SiteRules.resolve(dao.siteRules(), action.capability, hostOf(action, argumentsJson, currentHost))
 
-    /** The host to name when a site rule forbids this call, else null. */
-    suspend fun forbiddenHost(action: AiAction, argumentsJson: String, currentHost: String?): String? =
-        (action as? BrowserAction)?.takeIf { siteTier(it, argumentsJson, currentHost) == AiTier.NEVER }
-            ?.let { hostOf(it, argumentsJson, currentHost) }
+    suspend fun browseTier(host: String): AiTier {
+        val default = capabilityTier(BrowserCapability.BROWSE)
+        if (default == AiTier.NEVER) return default
+        return SiteRules.resolve(dao.siteRules(), BrowserCapability.BROWSE, host) ?: default
+    }
 
     suspend fun capabilityTier(capability: BrowserCapability): AiTier =
         dao.getApproval(capability.id)?.tier ?: capability.defaultTier

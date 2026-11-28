@@ -6,6 +6,9 @@ import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 /** WebView profiles: separate cookies, storage and cache per name. */
@@ -34,22 +37,48 @@ class BrowserSession(private val profiles: WebProfiles, private val pageFactory:
     val active: StateFlow<BrowserPage?> = _active.asStateFlow()
     val ownerInControl = MutableStateFlow(false)
     private var profile: String? = null
+    private val requests = MutableStateFlow(0L)
+    val visibilityRequests = requests.asStateFlow()
+    private val visible = MutableStateFlow<Long?>(null)
+
+    fun supported(): Boolean = profiles.supported()
+
+    fun present(request: Long) { if (request == requests.value) visible.value = request }
+
+    fun hide() { visible.value = null }
+
+    /** Wait for a visible viewport before an assistant action can touch the WebView. */
+    suspend fun reveal(page: BrowserPage): Boolean {
+        val request = requests.value + 1
+        requests.value = request
+        return withTimeoutOrNull(3_000) {
+            combine(visible, active) { shown, running ->
+                when {
+                    running !== page -> false
+                    shown == request -> true
+                    else -> null
+                }
+            }.first { it != null }
+        } == true
+    }
 
     /** The running page, or a new one in a fresh profile; null when this WebView can't keep sessions apart. */
     fun start(): BrowserPage? {
         _active.value?.let { return it }
-        if (!profiles.supported()) return null
+        if (!supported()) return null
         val name = "$PREFIX${UUID.randomUUID()}"
         profiles.create(name)
         profile = name
         return pageFactory(name).also { page ->
             page.onStopped = { if (_active.value === page) end() }
             page.ownerInControl = { ownerInControl.value }
+            page.assistantVisible = { visible.value != null && _active.value === page }
             _active.value = page
         }
     }
 
     fun end() {
+        hide()
         val page = _active.value
         _active.value = null
         ownerInControl.value = false

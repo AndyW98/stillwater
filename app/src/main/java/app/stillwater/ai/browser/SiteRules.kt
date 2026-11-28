@@ -16,10 +16,19 @@ enum class BrowserCapability(val id: String) {
 /** An action whose approval depends on its capability and on the site it acts on. */
 interface BrowserAction : AiAction {
     val capability: BrowserCapability
+    val imageOutput: Boolean get() = false
 
     /** The host the call would act on, or null when unknown. */
     fun hostFor(argumentsJson: String, currentHost: String?): String?
+
+    fun elementLabel(argumentsJson: String): String? = null
+
+    suspend fun runBrowser(argumentsJson: String, approvedHost: String?): BrowserResult =
+        BrowserResult(run(argumentsJson))
 }
+
+data class BrowserResult(val text: String, val image: ByteArray? = null)
+internal class BrowserHostChanged : IllegalStateException()
 
 object SiteRules {
     /** Canonical host (lower case, no trailing dot) from a URL or bare host name; null when there is none. */

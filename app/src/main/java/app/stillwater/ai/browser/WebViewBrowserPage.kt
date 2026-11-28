@@ -22,6 +22,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import app.stillwater.ai.data.AiTier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -66,9 +67,10 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
     private val mainThread = Handler(Looper.getMainLooper())
     private val tracker = PageTracker()
     override val state: StateFlow<PageState?> = tracker.state
-    override var navigationGate: suspend (host: String) -> Boolean = { false }
+    override var navigationGate: suspend (host: String) -> AiTier = { AiTier.NEVER }
     override var onStopped: () -> Unit = {}
     @Volatile override var ownerInControl: () -> Boolean = { false }
+    @Volatile override var assistantVisible: () -> Boolean = { false }
 
     private val assets = context.applicationContext.assets
     private val pageScript by lazy { assets.open("assistant-browser/page.js").use { it.readBytes().decodeToString() } }
@@ -197,8 +199,11 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         }
     }
 
-    private fun navigation(request: WebResourceRequest, url: String, owner: Boolean = ownerInControl()): Navigation =
-        PageModel.navigation(url, allowedHost, owner || (request.isRedirect && tracker.ownerDriving(false)), request.method)
+    private fun navigation(request: WebResourceRequest, url: String, owner: Boolean = ownerInControl()): Navigation {
+        val ownerRequest = owner || (request.isRedirect && tracker.ownerDriving(false))
+        if (!ownerRequest && !assistantVisible()) return Navigation.Block
+        return PageModel.navigation(url, allowedHost, ownerRequest, request.method)
+    }
 
     private fun reportOwnerRequired() {
         notice = PageModel.NEEDS_OWNER
@@ -207,11 +212,14 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     /** Asks the gate, then loads the approved GET. */
     private fun gateThenLoad(host: String, url: String) {
-        if (gating == url) return
+        if (gating != null || !assistantVisible() || ownerInControl()) return
         gating = url
         scope.launch {
             try {
-                if (runCatching { navigationGate(host) }.getOrDefault(false)) {
+                val tier = navigationGate(host)
+                if (!assistantVisible() || ownerInControl()) return@launch
+                notice = PageModel.navigationNotice(url, host, tier)
+                if (notice == null) {
                     allowedHost = host
                     view.loadUrl(url)
                 } else {
@@ -239,9 +247,12 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
                 val list = view.copyBackForwardList()
                 val index = list.currentIndex + if (direction == "back") -1 else 1
                 if (index !in 0 until list.size) return@onMain snapshot()
-                val host = SiteRules.normalizeHost(list.getItemAtIndex(index).url)
-                if (host != null && host != allowedHost) {
-                    if (!navigationGate(host)) return@onMain snapshot()
+                val url = list.getItemAtIndex(index).url
+                val host = SiteRules.normalizeHost(url) ?: return@onMain snapshot()
+                if (host != allowedHost) {
+                    val refusal = PageModel.navigationNotice(url, host, navigationGate(host))
+                    if (refusal != null) return@onMain snapshot().copy(notice = refusal)
+                    check(assistantVisible() && !ownerInControl()) { PageModel.PAGE_CHANGED }
                     allowedHost = host
                 }
                 load(expectNavigation = true) { if (direction == "back") view.goBack() else view.goForward() }
@@ -343,7 +354,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
             withTimeoutOrNull(LOAD_TIMEOUT_MS) { finished.first { it > finishedBefore } }
         }
         check(!stopped) { STOPPED }
-        return snapshot().copy(notice = notice)
+        return snapshot().copy(notice = notice, download = download)
     }
 
     /** Reads the page; a read that a navigation overtook gives the pending state instead. */

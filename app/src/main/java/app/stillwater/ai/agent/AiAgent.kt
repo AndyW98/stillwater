@@ -5,6 +5,10 @@ import app.stillwater.ai.actions.AiActionRegistry
 import app.stillwater.ai.actions.AiActionSequence
 import app.stillwater.ai.actions.toolSpec
 import app.stillwater.ai.browser.BrowserAction
+import app.stillwater.ai.browser.BrowserCapability
+import app.stillwater.ai.browser.BrowserHostChanged
+import app.stillwater.ai.browser.BrowserResult
+import app.stillwater.ai.browser.PageModel
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.data.AiTier
 import app.stillwater.ai.provider.AiEvent
@@ -26,7 +30,7 @@ sealed interface AgentEvent {
     data class Text(val delta: String) : AgentEvent
     data class ActionStarted(val id: String) : AgentEvent
     data class ActionResult(val id: String, val text: String) : AgentEvent
-    data class NeedsApproval(val action: AiAction, val argsJson: String) : AgentEvent
+    data class NeedsApproval(val approval: PendingApproval) : AgentEvent
     data class ToolRound(val calls: List<AiToolCall>, val results: List<AiMessage>) : AgentEvent
     data object Done : AgentEvent
     data class Failed(val message: String) : AgentEvent
@@ -46,18 +50,26 @@ class AiAgent(
         model: String,
         history: List<AiMessage>,
         toolsEnabled: Boolean,
-        decide: suspend (AiAction, String) -> Decision,
+        canSeeImages: Boolean = false,
+        decide: suspend (PendingApproval) -> Decision,
     ): Flow<AgentEvent> = flow {
         val messages = history.toMutableList()
         repeat(maxRounds + 1) { round ->
-            val tools = if (toolsEnabled) {
-                registry.actions.filter { isOffered(it) && offeredByTier(it) }.map { it.toolSpec() }
+            val offered = if (toolsEnabled) {
+                registry.actions.filter { isOffered(it) && offeredByTier(it) && (it !is BrowserAction || !it.imageOutput || canSeeImages) }
             } else emptyList()
+            val requestMessages = if (
+                offered.any { it is BrowserAction } && approvals.capabilityTier(BrowserCapability.BROWSE) != AiTier.NEVER
+            ) {
+                val system = messages.firstOrNull()?.takeIf { it.role == AiRole.SYSTEM }
+                if (system == null) listOf(AiMessage(AiRole.SYSTEM, AiContext.BROWSER_NOTE)) + messages
+                else listOf(AiMessage(AiRole.SYSTEM, "${AiContext.BROWSER_NOTE}\n\n${system.text}")) + messages.drop(1)
+            } else messages.toList()
 
             val text = StringBuilder()
             var calls = emptyList<AiToolCall>()
             var failure: String? = null
-            provider.chat(AiRequest(model, messages.toList(), tools)).collect { event ->
+            provider.chat(AiRequest(model, requestMessages, offered.map { it.toolSpec() })).collect { event ->
                 when (event) {
                     is AiEvent.Text -> {
                         text.append(event.delta)
@@ -79,12 +91,30 @@ class AiAgent(
             }
 
             messages += AiMessage(AiRole.ASSISTANT, text.toString(), toolCalls = calls)
+            val images = mutableListOf<ByteArray>()
             val results = calls.map { call ->
-                val action = registry[call.name]?.takeIf { toolsEnabled }
-                val result = runAction(action, call.argumentsJson, decide)
+                val registered = registry[call.name]
+                val browser = registered is BrowserAction || call.name.startsWith("browser_")
+                val result = if (browser) {
+                    val action = registered as? BrowserAction
+                    val output = when {
+                        action == null || !toolsEnabled -> BrowserResult(INVALID)
+                        !isOffered(action) || (action.imageOutput && !canSeeImages) -> BrowserResult(DENIED)
+                        else -> runBrowser(action, call.argumentsJson, decide)
+                    }
+                    output.image?.let(images::add)
+                    PageModel.untrusted(output.text)
+                } else {
+                    runAction(registered?.takeIf { toolsEnabled && isOffered(it) }, call.argumentsJson, decide)
+                }
                 AiMessage(AiRole.TOOL, result, toolCallId = call.id)
             }
             messages += results
+            // Chat Completions accepts image parts on user messages. Keep the tool result text-only
+            // and the image in the live request, outside the history we persist or export.
+            if (images.isNotEmpty()) {
+                messages += AiMessage(AiRole.USER, PageModel.untrusted("Browser screenshots from the preceding tool results."), images)
+            }
             emit(AgentEvent.ToolRound(calls, results))
         }
     }
@@ -98,23 +128,20 @@ class AiAgent(
     private suspend fun FlowCollector<AgentEvent>.runAction(
         action: AiAction?,
         arguments: String,
-        decide: suspend (AiAction, String) -> Decision,
+        decide: suspend (PendingApproval) -> Decision,
     ): String {
         val objectArgs = runCatching { Json.parseToJsonElement(arguments) }.getOrNull() as? JsonObject
-        if (action == null || objectArgs == null) return INVALID
-        val host = currentHost()
-        when (approvals.tierFor(action, arguments, host)) {
-            AiTier.NEVER -> return approvals.forbiddenHost(action, arguments, host)?.let { "Not allowed on $it" } ?: DENIED
+        if (action == null || objectArgs == null || action is BrowserAction) return INVALID
+        when (approvals.tierFor(action, arguments)) {
+            AiTier.NEVER -> return DENIED
             AiTier.ALLOW -> Unit
             AiTier.ASK -> {
-                emit(AgentEvent.NeedsApproval(action, arguments))
-                when (decide(action, arguments)) {
+                val approval = PendingApproval(action, arguments)
+                emit(AgentEvent.NeedsApproval(approval))
+                when (decide(approval)) {
                     Decision.DENY -> return DENIED
                     Decision.ALLOW_ONCE -> Unit
-                    Decision.ALWAYS_ALLOW -> if (action is BrowserAction) {
-                        // Always-allow applies to the site, never to the whole capability.
-                        approvals.hostOf(action, arguments, host)?.let { approvals.allowOnSite(action.capability, it) }
-                    } else approvals.alwaysAllow(action.id)
+                    Decision.ALWAYS_ALLOW -> approvals.alwaysAllow(action.id)
                 }
             }
         }
@@ -134,6 +161,54 @@ class AiAgent(
         }
         emit(AgentEvent.ActionResult(action.id, result))
         return result
+    }
+
+    private suspend fun FlowCollector<AgentEvent>.runBrowser(
+        action: BrowserAction,
+        arguments: String,
+        decide: suspend (PendingApproval) -> Decision,
+    ): BrowserResult {
+        if (runCatching { Json.parseToJsonElement(arguments) }.getOrNull() !is JsonObject) return BrowserResult(INVALID)
+        fun hostNow() = approvals.hostOf(action, arguments, currentHost())
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val now = currentHost()
+            val host = approvals.hostOf(action, arguments, now)
+                ?: return BrowserResult(if (action.id == "browser_open") "Only http and https pages can be opened" else PageModel.NO_PAGE)
+            if (approvals.capabilityTier(action.capability) == AiTier.NEVER) return BrowserResult(DENIED)
+            val tier = approvals.tierFor(action, arguments, now)
+            if (host != hostNow()) continue
+            when (tier) {
+                AiTier.NEVER -> return BrowserResult("Not allowed on $host")
+                AiTier.ALLOW -> Unit
+                AiTier.ASK -> {
+                    val approval = PendingApproval(action, arguments, host, action.elementLabel(arguments)?.take(80))
+                    emit(AgentEvent.NeedsApproval(approval))
+                    val decision = decide(approval)
+                    if (decision == Decision.DENY) return BrowserResult(DENIED)
+                    if (host != hostNow()) continue
+                    // A listed Never may have been added while the card was open.
+                    if (approvals.tierFor(action, arguments, now) == AiTier.NEVER ||
+                        approvals.capabilityTier(action.capability) == AiTier.NEVER
+                    ) return BrowserResult("Not allowed on $host")
+                    if (decision == Decision.ALWAYS_ALLOW) approvals.allowOnSite(action.capability, host)
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            if (registry[action.id] == null || !isOffered(action)) return BrowserResult(DENIED)
+            if (host != hostNow()) continue
+            emit(AgentEvent.ActionStarted(action.id))
+            if (host != hostNow()) continue
+            val output = try {
+                action.runBrowser(arguments, host)
+            } catch (_: BrowserHostChanged) {
+                continue
+            } catch (_: IllegalArgumentException) {
+                BrowserResult(INVALID)
+            }
+            emit(AgentEvent.ActionResult(action.id, PageModel.untrusted(output.text)))
+            return output
+        }
     }
 
     private suspend fun List<Pair<String, String>>.joinResults(

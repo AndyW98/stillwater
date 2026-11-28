@@ -26,7 +26,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.UUID
 
-data class PendingApproval(val action: AiAction, val argumentsJson: String)
+data class PendingApproval(
+    val action: AiAction,
+    val argumentsJson: String,
+    val host: String? = null,
+    val elementLabel: String? = null,
+)
 
 @Serializable
 internal data class MessageDetails(
@@ -161,7 +166,7 @@ class ChatSession(
                 }
                 if (!retrying) add(AiMessage(AiRole.USER, text, images))
             }
-            agent.run(provider, connection.model, history, connection.canUseTools, ::ask).collect { event ->
+            agent.run(provider, connection.model, history, connection.canUseTools, connection.canSeeImages, ::ask).collect { event ->
                 val current = checkNotNull(draft)
                 when (event) {
                     is AgentEvent.Text -> {
@@ -206,10 +211,10 @@ class ChatSession(
         }
     }
 
-    private suspend fun ask(action: AiAction, arguments: String): Decision {
+    private suspend fun ask(approval: PendingApproval): Decision {
         val reply = CompletableDeferred<Decision>()
         decision = reply
-        _pendingApproval.value = PendingApproval(action, arguments)
+        _pendingApproval.value = approval
         return try {
             reply.await()
         } finally {

@@ -16,6 +16,11 @@ import kotlinx.coroutines.flow.first
 import app.stillwater.ai.actions.SearchLibraryAction
 import app.stillwater.ai.agent.AiAgent
 import app.stillwater.ai.agent.AiApprovals
+import app.stillwater.ai.browser.AndroidWebProfiles
+import app.stillwater.ai.browser.BrowserAction
+import app.stillwater.ai.browser.BrowserActions
+import app.stillwater.ai.browser.BrowserSession
+import app.stillwater.ai.browser.WebViewBrowserPage
 import app.stillwater.ai.keys.AiKeyStore
 import app.stillwater.ai.keys.TinkAiKeyStore
 import app.stillwater.core.model.FileKind
@@ -160,17 +165,24 @@ class AppContainer(context: Context) {
         else localSource.files(app.stillwater.data.local.FolderFilter.All, title.orEmpty()).first()
             .filter { it.title.equals(title, ignoreCase = true) }
     }
-    val aiActions = AiActionRegistry(listOf(SearchLibraryAction(localLibrary), aiOpenFiles, QueueDownloadAction(localLibrary), assistantPlugins.proposalAction)) {
+    /** The assistant's browser; one clean profile per session. Main thread only. */
+    val browserSession = BrowserSession(AndroidWebProfiles()) { profile ->
+        WebViewBrowserPage(appContext, profile)
+    }.also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
+    private val aiApprovals = AiApprovals(db.ai())
+    private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier)
+    val aiActions = AiActionRegistry(
+        listOf(SearchLibraryAction(localLibrary), aiOpenFiles, QueueDownloadAction(localLibrary), assistantPlugins.proposalAction) +
+            browserActions.actions,
+    ) {
         val sandbox = aiSettings.sandboxEnabled.value
         aiWorkspace.actions.takeIf { sandbox }.orEmpty() + assistantPlugins.enabledActions(sandbox)
     }
-    val aiAgent = AiAgent(aiActions, AiApprovals(db.ai()))
-
-    /** The assistant's browser; one clean profile per session. Main thread only. */
-    val browserSession = app.stillwater.ai.browser.BrowserSession(app.stillwater.ai.browser.AndroidWebProfiles()) { profile ->
-        app.stillwater.ai.browser.WebViewBrowserPage(appContext, profile)
-    }.also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
-
+    val aiAgent = AiAgent(
+        aiActions, aiApprovals,
+        currentHost = { browserSession.active.value?.currentHost() },
+        isOffered = { it !is BrowserAction || (aiClient.enabled && browserSession.supported()) },
+    )
 
     val subscriptions = app.stillwater.subscriptions.SubscriptionManager(db.subscriptions(), linkExtractor, localLibrary)
     val watchFolders = app.stillwater.watch.WatchFolders(

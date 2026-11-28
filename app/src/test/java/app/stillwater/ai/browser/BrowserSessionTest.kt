@@ -1,5 +1,6 @@
 package app.stillwater.ai.browser
 
+import app.stillwater.ai.data.AiTier
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
@@ -21,7 +22,7 @@ class BrowserSessionTest {
     private class FakePage(val profile: String) : BrowserPage {
         var destroyed = false
         override val state: StateFlow<PageState?> = MutableStateFlow(null)
-        override var navigationGate: suspend (String) -> Boolean = { false }
+        override var navigationGate: suspend (String) -> AiTier = { AiTier.NEVER }
         override var onStopped: () -> Unit = {}
         override var ownerInControl: () -> Boolean = { false }
         override fun currentHost(): String? = null
