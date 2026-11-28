@@ -189,6 +189,10 @@ class LocalLibrary(
     suspend fun existingUrls(urls: Collection<String>): Set<String> =
         if (urls.isEmpty()) emptySet() else urls.chunked(500).flatMap { videos.matchingUrls(it) }.toSet()
 
+    /** Which of these inputs (picked or watched file URIs, links) have a row in the library. */
+    suspend fun existingInputs(inputs: Collection<String>): Set<String> =
+        if (inputs.isEmpty()) emptySet() else inputs.chunked(500).flatMap { videos.matchingInputs(it) }.toSet()
+
     /** Likely duplicate of a picked file: same title and size. */
     suspend fun findSimilarFile(title: String, size: Long?): LocalFile? =
         size?.takeIf { it > 0 }?.let { videos.findByTitleAndSize(title, it)?.toDomain() }

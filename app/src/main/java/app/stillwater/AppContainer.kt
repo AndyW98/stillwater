@@ -122,7 +122,10 @@ class AppContainer(context: Context) {
     ) { deviceName }
 
     val subscriptions = app.stillwater.subscriptions.SubscriptionManager(db.subscriptions(), linkExtractor, localLibrary)
-    val watchFolders = app.stillwater.watch.WatchFolders(db.watchedFolders(), app.stillwater.watch.DocumentTreeLister(appContext), localLibrary)
+    val watchFolders = app.stillwater.watch.WatchFolders(
+        db.watchedFolders(), app.stillwater.watch.DocumentTreeLister(appContext), localLibrary,
+        baselines = app.stillwater.watch.PrefsPdfBaselines(appContext),
+    )
 
     // ---- peers ----
 

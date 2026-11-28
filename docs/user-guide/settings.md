@@ -44,6 +44,8 @@ Open with the gear at the bottom of the rail (tablet) or in the drawer (phone).
 - **Add videos already there** (off = only videos that appear from now on).
 
 Only videos and PDFs are picked up, not the subtitles, artwork or other files next to them.
+For a folder you watched before PDFs could be added, the PDFs already in it are only added if you
+chose **Add videos already there** for it; otherwise only PDFs that appear from now on join.
 Stillwater checks when the app starts and every few hours; ↻ scans now. Each file is added once:
 if you delete one from the library, it isn't added again. ⊖ stops watching (videos stay).
 

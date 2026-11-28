@@ -73,6 +73,9 @@ interface LocalFileDao {
     )
     suspend fun matchingUrls(urls: List<String>): List<String>
 
+    @Query("SELECT DISTINCT input FROM local_files WHERE input IN (:inputs)")
+    suspend fun matchingInputs(inputs: List<String>): List<String>
+
     @Transaction
     @Query("SELECT * FROM local_files WHERE title = :title COLLATE NOCASE AND sizeBytes = :size LIMIT 1")
     suspend fun findByTitleAndSize(title: String, size: Long): LocalFileWithDetails?

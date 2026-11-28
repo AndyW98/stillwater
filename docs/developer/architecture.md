@@ -92,7 +92,10 @@ Pick files ─┘                                          │
     - `OtherProber`: nothing beyond the size and MIME type the acquirer found; no thumbnail.
 - **The only branches are which `MediaAcquirer` runs (by origin) and which `FileProber` runs (by
   kind).** Downstream code doesn't know whether a file came from a link or a file pick.
-- Watched folders only pick up videos and PDFs.
+- Watched folders only pick up videos and PDFs. A folder watched before PDFs were supported gets a
+  one-time PDF baseline on its first scan (`PdfBaselines`, a prefs flag per folder): unless it was
+  added with "add what's already there" (inferred: every file seen then is in the library), the PDFs
+  already present are marked seen without being added. Folders added now set the flag at creation.
 - For links, `SmartLinkAcquirer` routes as follows:
     - Direct file URLs of any type (anything that isn't an HTML page, e.g. a video or a PDF) and
       peer downloads (checked with HEAD, or a 1-byte ranged GET) go to `HttpLinkAcquirer`.
