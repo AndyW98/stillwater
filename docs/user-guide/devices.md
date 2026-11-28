@@ -36,7 +36,7 @@ Tap the device in the rail. Its folders and files appear, marked **read-only**. 
 
 - **Videos** stream.
 - **PDFs** open in the [reader](reading-pdfs.md#viewing-a-pdf-from-another-device) from a temporary copy that's deleted when you close it.
-- **Other files** can't be opened from there. Tapping one says to download it first; then open the copy in another app.
+- **Other files** can't be opened from there. Tapping one asks **Download ‹name› to this device?**; once it's downloaded, open the copy in another app. If you already have it, you'll see *Already on this device*.
 
 The dot next to a device in the rail and in Settings shows its status:
 
@@ -51,13 +51,16 @@ each under its own name. Tap a result to play it (from another device it streams
 
 ## Keep a copy: Download to this device
 
-On another device's video, tap **Download to this device**. For a PDF or other file, long-press it and tap ⬇ in the selection bar (below). It downloads into your own library
-(in *Unsorted*) with progress shown on the button, then the button reads **On this device**.
+On another device's video, tap **Download to this device** under the player. In the PDF reader,
+tap **Download to this device** in the top bar; for an other file, tap it and confirm. It downloads
+into your own library (in *Unsorted*) with its progress shown, then the video's button reads
+**On this device** and the reader's reads **Downloaded**.
 The copy belongs to this device: it's playable offline and can be moved, renamed or deleted like
 any of your files. Its info card says **Downloaded from <device>**.
 
-Downloads only happen when you ask: one video with its button, or any files by long-pressing to select them and tapping ⬇ in the selection bar. Already-downloaded files are skipped. Your place in
-a video or PDF, its *watched* mark and its subtitles carry over.
+Downloads only happen when you ask: one file at a time as above, or any files by long-pressing to
+select them and tapping ⬇ in the selection bar. Already-downloaded files are skipped. Your place in
+a video, its *watched* mark and its subtitles carry over.
 
 ## Keep sharing in the background
 

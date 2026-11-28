@@ -24,6 +24,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -55,7 +57,9 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stillwater.ingest.AndroidPdfPages
+import app.stillwater.core.model.IngestStatus
 import app.stillwater.playback.PlaybackKeys
+import app.stillwater.source.PeerLinks
 import app.stillwater.source.OpenTarget
 import app.stillwater.source.SourceId
 import app.stillwater.ui.appContainer
@@ -63,6 +67,7 @@ import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileNotFoundException
 
@@ -75,8 +80,17 @@ private sealed interface Opening {
 
 /** Reads a PDF page by page: vertical scroll, pinch to zoom (1×–4×), reopens where it was left. */
 @Composable
-fun PdfReaderScreen(source: SourceId, fileId: String, onBack: () -> Unit) {
+fun PdfReaderScreen(
+    source: SourceId,
+    fileId: String,
+    onBack: () -> Unit,
+    /** A peer's PDF only: the explicit per-item "Download to this device". */
+    onDownload: (() -> Unit)? = null,
+) {
     val container = appContainer()
+    val actions: @Composable () -> Unit = {
+        if (source is SourceId.Peer && onDownload != null) DownloadAction(source, fileId, onDownload)
+    }
     val opening by produceState<Opening>(Opening.Pending, source, fileId) {
         value = when (val t = container.sources.source(source)?.open(fileId)) {
             is OpenTarget.Pdf -> Opening.Found(t)
@@ -84,16 +98,42 @@ fun PdfReaderScreen(source: SourceId, fileId: String, onBack: () -> Unit) {
         }
     }
     when (val o = opening) {
-        Opening.Pending -> ReaderFrame(title = "", pageLabel = null, onBack = onBack) { Centered { Spinner() } }
-        Opening.Unavailable -> ReaderFrame(title = "", pageLabel = null, onBack = onBack) {
+        Opening.Pending -> ReaderFrame(title = "", pageLabel = null, onBack = onBack, actions = actions) { Centered { Spinner() } }
+        Opening.Unavailable -> ReaderFrame(title = "", pageLabel = null, onBack = onBack, actions = actions) {
             ReaderError(ReaderState.Error("This file is not available", canRetry = false), onRetry = {})
         }
-        is Opening.Found -> Reader(source, fileId, o.target, onBack)
+        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions)
+    }
+}
+
+/** Download, then "Downloading…" / "Downloaded" once this device has its own copy (as in the player). */
+@Composable
+private fun DownloadAction(peer: SourceId.Peer, fileId: String, onDownload: () -> Unit) {
+    val container = appContainer()
+    val copyFlow = remember(peer, fileId) { container.localLibrary.copyOf(PeerLinks.provenance(peer.peerId, fileId)) }
+    val copy by copyFlow.collectAsStateWithLifecycle(initialValue = null)
+    val c = copy
+    when {
+        c == null -> TextButton(onClick = onDownload) {
+            Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+            Text("Download to this device", Modifier.padding(start = 6.dp))
+        }
+        c.status == IngestStatus.FAILED -> TextButton(onClick = { container.appScope.launch { container.localLibrary.retry(c.id) } }) {
+            Text("Retry download")
+        }
+        c.status == IngestStatus.READY -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
+            Icon(Icons.Rounded.DownloadDone, null, Modifier.size(18.dp), tint = Sw.TextDim)
+            Text("Downloaded", color = Sw.TextDim, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 6.dp))
+        }
+        else -> Text(
+            c.progress?.let { "Downloading ${(it * 100).toInt()}%" } ?: "Downloading…",
+            color = Sw.TextDim, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp),
+        )
     }
 }
 
 @Composable
-private fun Reader(source: SourceId, fileId: String, target: OpenTarget.Pdf, onBack: () -> Unit) {
+private fun Reader(source: SourceId, fileId: String, target: OpenTarget.Pdf, onBack: () -> Unit, actions: @Composable () -> Unit) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
     // One ViewModel per file: it survives activity recreation; closing the reader releases its
@@ -127,6 +167,7 @@ private fun Reader(source: SourceId, fileId: String, target: OpenTarget.Pdf, onB
         title = target.title,
         pageLabel = ready?.let { "Page ${it.currentPage + 1} of ${it.pageCount}" },
         onBack = onBack,
+        actions = actions,
     ) {
         when (val s = state) {
             is ReaderState.Loading -> Centered { Spinner(s.progress) }
@@ -138,7 +179,13 @@ private fun Reader(source: SourceId, fileId: String, target: OpenTarget.Pdf, onB
 
 /** Top bar in the player's style, then the content. */
 @Composable
-private fun ReaderFrame(title: String, pageLabel: String?, onBack: () -> Unit, content: @Composable () -> Unit) {
+private fun ReaderFrame(
+    title: String,
+    pageLabel: String?,
+    onBack: () -> Unit,
+    actions: @Composable () -> Unit = {},
+    content: @Composable () -> Unit,
+) {
     Column(Modifier.fillMaxSize().background(Sw.Content)) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
@@ -149,6 +196,7 @@ private fun ReaderFrame(title: String, pageLabel: String?, onBack: () -> Unit, c
             if (pageLabel != null) {
                 Text(pageLabel, color = Sw.TextDim, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
             }
+            actions()
         }
         Box(Modifier.fillMaxSize()) { content() }
     }
@@ -222,7 +270,7 @@ private fun Page(vm: PdfReaderViewModel, index: Int, widthPx: Int) = key(index, 
         )
     } else {
         // A sheet of paper until it renders (A4 proportions).
-        Box(Modifier.fillMaxWidth().aspectRatio(1f / 1.4142f).background(Color.White), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f / 1.4142f).background(Color.White /* paper, not a theme colour */), contentAlignment = Alignment.Center) {
             if (failed) Icon(Icons.Rounded.ErrorOutline, "Couldn't show page ${index + 1}", tint = Sw.Danger)
         }
     }

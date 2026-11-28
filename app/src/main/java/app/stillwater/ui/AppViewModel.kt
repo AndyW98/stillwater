@@ -93,11 +93,53 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             else -> launchReporting {
                 when (val target = c.sources.source(card.sourceId)?.open(card.id)) {
                     is OpenTarget.External -> { _events.send(UiEvent.OpenExternal(target)); null }
-                    OpenTarget.DownloadOnly -> "Download it to this device to open it"
+                    OpenTarget.DownloadOnly -> {
+                        val peer = card.sourceId as? SourceId.Peer
+                        when {
+                            peer == null -> "Download it to this device to open it"
+                            hasLocalCopy(peer, card.id) -> ALREADY_HERE
+                            else -> { _downloadPrompt.value = card; null } // asks; nothing is copied yet
+                        }
+                    }
                     else -> "This file is not available"
                 }
             }
         }
+    }
+
+    private val _downloadPrompt = MutableStateFlow<FileCard?>(null)
+    /** A peer's file waiting for the user to confirm "Download to this device?". */
+    val downloadPrompt: StateFlow<FileCard?> = _downloadPrompt.asStateFlow()
+
+    fun confirmDownload() {
+        val card = _downloadPrompt.value ?: return
+        _downloadPrompt.value = null
+        (card.sourceId as? SourceId.Peer)?.let { downloadFromPeer(it, card.id) }
+    }
+
+    fun dismissDownload() { _downloadPrompt.value = null }
+
+    /** Explicit, per-item "Download to this device" for one of [peer]'s files. */
+    fun downloadFromPeer(peer: SourceId.Peer, id: String) = launchReporting {
+        when (queueFromPeer(peer, id)) {
+            PeerDownload.QUEUED -> "Downloading to this device…"
+            PeerDownload.ALREADY_HERE -> ALREADY_HERE
+            PeerDownload.UNAVAILABLE ->
+                if (sources.value.any { it.id == peer && it.online == true }) "This file isn't on that device any more" else "The device is offline"
+        }
+    }
+
+    private enum class PeerDownload { QUEUED, ALREADY_HERE, UNAVAILABLE }
+
+    private suspend fun hasLocalCopy(peer: SourceId.Peer, id: String) =
+        c.localLibrary.copyOf(app.stillwater.source.PeerLinks.provenance(peer.peerId, id)).first() != null
+
+    /** The one place a peer's file is copied here: skips it if already downloaded, else ingests it. */
+    private suspend fun queueFromPeer(peer: SourceId.Peer, id: String): PeerDownload {
+        if (hasLocalCopy(peer, id)) return PeerDownload.ALREADY_HERE
+        val request = c.sources.source(peer)?.downloadRequest(id) ?: return PeerDownload.UNAVAILABLE // offline, or gone
+        c.localLibrary.ingest(request)
+        return PeerDownload.QUEUED
     }
 
     /** Shows [text] in the shell's snackbar (for messages from outside the view model). */
@@ -213,16 +255,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     /** Explicit bulk download from a peer: each item goes through the normal pipeline. */
     fun downloadSelected() = launchReporting {
         val peer = selected.value as? SourceId.Peer ?: return@launchReporting null
-        val source = c.sources.source(peer) ?: return@launchReporting null
-        val ids = selectedIds()
-        var queued = 0
-        for (id in ids) {
-            val provenance = app.stillwater.source.PeerLinks.provenance(peer.peerId, id)
-            if (c.localLibrary.copyOf(provenance).first() != null) continue // already downloaded
-            val request = source.downloadRequest(id) ?: continue // offline, or gone from the peer
-            c.localLibrary.ingest(request)
-            queued++
-        }
+        val queued = selectedIds().count { id -> queueFromPeer(peer, id) == PeerDownload.QUEUED }
         if (queued == 0) "Nothing new to download" else "Downloading ${files(queued)} to this device…"
     }
 
@@ -397,6 +430,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
 
     private companion object {
         const val PREVIEW_DEBOUNCE_MS = 500L
+        const val ALREADY_HERE = "Already on this device"
         /** "1 video", "3 videos". */
         fun videos(n: Int) = if (n == 1) "1 video" else "$n videos"
         /** "1 file", "3 files": counts items of any kind. */

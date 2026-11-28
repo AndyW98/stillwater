@@ -250,13 +250,54 @@ class AppViewModelTest {
         assertEquals(Screen.Library, vm.screen.value)
     }
 
-    @Test fun `a peer's other file can only be downloaded`() {
+    /** A stand-in peer "p" whose files are download-only and downloadable as [kind]. */
+    private fun downloadOnlyPeer(kind: app.stillwater.core.model.FileKind = app.stillwater.core.model.FileKind.OTHER) {
         val peer = object : app.stillwater.source.LibrarySource by c.sources.source(SourceId.ThisDevice)!! {
             override suspend fun open(id: String) = app.stillwater.source.OpenTarget.DownloadOnly
+            override suspend fun downloadRequest(id: String) = IngestRequest.Link(
+                "http://10.0.0.9:1/api/v1/files/$id/stream", title = "File $id",
+                provenanceUrl = app.stillwater.source.PeerLinks.provenance("p", id), expectedKind = kind,
+            )
         }
         c.sources.setRemote(listOf(SourceEntry(SourceId.Peer("p"), "Tablet", true) to peer))
+    }
+
+    @Test fun `tapping a peer's other file asks before downloading it, and confirming queues one download`() {
+        downloadOnlyPeer()
+        val other = card(app.stillwater.core.model.FileKind.OTHER, source = SourceId.Peer("p"))
+        vm.openFile(other)
+        assertEquals(other, await { vm.downloadPrompt.first { it != null } })
+        runBlocking { assertEquals(0, c.db.localFiles().all().size) } // asking copies nothing
+        vm.confirmDownload()
+        assertEquals("Downloading to this device…", await { vm.messages.first() })
+        assertEquals(null, vm.downloadPrompt.value)
+        runBlocking {
+            val rows = c.db.localFiles().all()
+            assertEquals(1, rows.size)
+            val copy = c.localLibrary.copyOf(app.stillwater.source.PeerLinks.provenance("p", "f1")).first()!!
+            assertEquals(app.stillwater.core.model.FileKind.OTHER, copy.kind)
+        }
+    }
+
+    @Test fun `dismissing the download prompt copies nothing`() {
+        downloadOnlyPeer()
         vm.openFile(card(app.stillwater.core.model.FileKind.OTHER, source = SourceId.Peer("p")))
-        assertEquals("Download it to this device to open it", await { vm.messages.first() })
+        await { vm.downloadPrompt.first { it != null } }
+        vm.dismissDownload()
+        assertEquals(null, vm.downloadPrompt.value)
+        runBlocking { assertEquals(0, c.db.localFiles().all().size) }
+    }
+
+    @Test fun `a peer's other file already on this device is not downloaded again`() {
+        downloadOnlyPeer()
+        vm.downloadFromPeer(SourceId.Peer("p"), "f1")
+        assertEquals("Downloading to this device…", await { vm.messages.first() })
+        vm.openFile(card(app.stillwater.core.model.FileKind.OTHER, source = SourceId.Peer("p")))
+        assertEquals("Already on this device", await { vm.messages.first() })
+        assertEquals(null, vm.downloadPrompt.value)
+        vm.downloadFromPeer(SourceId.Peer("p"), "f1")
+        assertEquals("Already on this device", await { vm.messages.first() })
+        runBlocking { assertEquals(1, c.db.localFiles().all().size) }
     }
 
     @Test fun `bulk download from a peer takes every kind it offers`() {

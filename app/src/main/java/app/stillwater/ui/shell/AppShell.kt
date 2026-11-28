@@ -134,7 +134,10 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
                         )
                     }
                     is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {
-                        app.stillwater.ui.reader.PdfReaderScreen(source = s.source, fileId = s.fileId, onBack = { vm.back() })
+                        app.stillwater.ui.reader.PdfReaderScreen(
+                            source = s.source, fileId = s.fileId, onBack = { vm.back() },
+                            onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
+                        )
                     }
                     Screen.Settings -> SettingsScreen(onBack = { vm.back() }, onOpenStorage = { vm.open(Screen.Storage) })
                     Screen.Storage -> app.stillwater.ui.storage.StorageScreen(onBack = { vm.back() })
@@ -146,6 +149,22 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp))
     } }
+    DownloadPrompt(vm)
+}
+
+/** "Download ‹title› to this device?" for a peer's file that can't be opened from there. */
+@Composable
+private fun DownloadPrompt(vm: AppViewModel) {
+    val card by vm.downloadPrompt.collectAsStateWithLifecycle()
+    val c = card ?: return
+    AlertDialog(
+        onDismissRequest = vm::dismissDownload,
+        title = { Text("Download \"${c.title}\" to this device?") },
+        text = { Text("It's copied into this device's library, then you can open it in another app.") },
+        confirmButton = { TextButton(onClick = vm::confirmDownload) { Text("Download") } },
+        dismissButton = { TextButton(onClick = vm::dismissDownload) { Text("Cancel") } },
+        containerColor = Sw.Sidebar,
+    )
 }
 
 // ---------------------------------------------------------------- rail (wide)

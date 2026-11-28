@@ -25,7 +25,9 @@ reader needs the whole file on this device.
 
 - The copy lives in the app's temporary storage, **not in your library**. It's deleted when you
   close the reader, and any left over are cleared the next time the app starts.
-- Nothing is added to your library by reading. To keep the PDF, long-press it in the list and tap ⬇ (**Download to this device**).
+- Nothing is added to your library by reading. To keep the PDF, tap **Download to this device** in
+  the reader's top bar (it reads **Downloaded** once the copy is in your library), or long-press it
+  in the list and tap ⬇.
 
 ## Other files open in another app
 
@@ -33,7 +35,8 @@ Files that aren't videos or PDFs have no viewer in Stillwater. On **This device*
 Android offers the apps that can open it (**Open with…**). If none can, you'll see *No app on this
 device can open this file*.
 
-On another device, an *other* file can only be downloaded (long-press it, tap ⬇); the downloaded copy opens in another app.
+On another device, an *other* file can only be downloaded: tap it and confirm **Download ‹name› to
+this device?** (or long-press it and tap ⬇). The downloaded copy opens in another app.
 
 ## If a PDF won't open
 
