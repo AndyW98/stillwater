@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.5.0](https://github.com/AndyW98/stillwater/compare/v1.4.0...v1.5.0) (2026-11-28)
+
+### Features
+
+* **ai:** add an assistant workspace and plugins ([5297817](https://github.com/AndyW98/stillwater/commit/5297817b94c31f3505272594e52cd2b989bb32b9))
+
 ## [1.4.0](https://github.com/AndyW98/stillwater/compare/v1.3.0...v1.4.0) (2026-11-28)
 
 ### Features
