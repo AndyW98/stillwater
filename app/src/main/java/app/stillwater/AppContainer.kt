@@ -40,6 +40,8 @@ class AppContainer(context: Context) {
 
     val db: StillwaterDatabase = StillwaterDatabase.create(appContext)
 
+    val playback = app.stillwater.playback.PlaybackStore(db.playback())
+
     val themeStore = app.stillwater.ui.theme.ThemeStore(appContext)
 
     /** App-specific external storage (no permission needed); falls back to internal. */
@@ -82,6 +84,7 @@ class AppContainer(context: Context) {
         scheduler = WorkManagerIngestScheduler(appContext),
         prober = prober,
         releaseReference = ::releaseGrant,
+        onVideoDeleted = { playback.forget(app.stillwater.playback.PlaybackKeys.local(it)) },
     )
 
     /** Name this install advertises to peers and shows for "This device". */
@@ -89,7 +92,7 @@ class AppContainer(context: Context) {
         android.provider.Settings.Global.getString(appContext.contentResolver, android.provider.Settings.Global.DEVICE_NAME)
             ?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL
 
-    val sources = SourceRegistry(LocalLibrarySource(localLibrary)) { deviceName }
+    val sources = SourceRegistry(LocalLibrarySource(localLibrary, playback)) { deviceName }
 
     // ---- peers ----
 
@@ -106,7 +109,7 @@ class AppContainer(context: Context) {
         sourceFactory = peerSourceFactory(),
         scope = appScope,
         onAllowlistChanged = discovery::refilter,
-        onPeerRemoved = { db.remote().forget(it) },
+        onPeerRemoved = { db.remote().forget(it); playback.forgetPeer(it) },
     )
 
     private val server = LibraryServer(LocalServedLibrary(localLibrary, appContext.contentResolver, identity.installId)) {
@@ -116,7 +119,7 @@ class AppContainer(context: Context) {
     val peerNetworking = PeerNetworking(server, discovery, { deviceName }, appScope)
 
     private fun peerSourceFactory() = PeerSourceFactory { installId, state ->
-        RemotePeerSource(installId, state, db.remote(), http, appScope)
+        RemotePeerSource(installId, state, db.remote(), http, appScope, playback = playback)
     }
 
     private fun releaseGrant(uri: String) {

@@ -66,6 +66,8 @@ class LocalLibrary(
     private val prober: MediaProber,
     /** Called when the last row referencing a user-owned content URI is deleted. */
     private val releaseReference: (String) -> Unit = {},
+    /** Extra cleanup when a video is deleted (e.g. its saved playback position). */
+    private val onVideoDeleted: suspend (String) -> Unit = {},
 ) {
     private val videos = db.localVideos()
     private val folders = db.folders()
@@ -165,6 +167,7 @@ class LocalLibrary(
         scheduler.cancel(id)
         val v = videos.get(id) ?: return
         videos.delete(id)
+        runCatching { onVideoDeleted(id) }
         storage.deleteTemp(id)
         v.thumbnailPath?.let(storage::delete)
         when (v.storageMode) {

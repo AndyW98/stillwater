@@ -51,7 +51,9 @@ class RemotePeerSource(
     scope: CoroutineScope,
     private val refreshIntervalMs: Long = 30_000,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val playback: app.stillwater.playback.PlaybackStore? = null,
 ) : LibrarySource {
+    private val states = playback?.states ?: kotlinx.coroutines.flow.flowOf(emptyMap())
     override val id: SourceId = SourceId.Peer(installId)
     override val provenance = Provenance.PEER
     override val readOnly = true
@@ -116,18 +118,18 @@ class RemotePeerSource(
             is FolderFilter.InFolder -> false to filter.id
         }
         val q = query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        return combine(dao.observeVideos(installId, all, folderId, q), onlineBase) { rows, base ->
+        return combine(dao.observeVideos(installId, all, folderId, q), onlineBase, states) { rows, base, st ->
             // Offline peers show nothing: their content can't be streamed, and is never copied here.
-            if (base == null) emptyList() else rows.map { it.toCard(base) }
+            if (base == null) emptyList() else rows.map { it.toCard(base, st) }
         }.keepingSynced()
     }
 
     override fun video(videoId: String): Flow<VideoDetail?> = combine(
-        dao.observeVideo(installId, videoId), dao.observeFolders(installId), onlineBase,
-    ) { v, folders, base ->
+        dao.observeVideo(installId, videoId), dao.observeFolders(installId), onlineBase, states,
+    ) { v, folders, base, st ->
         v?.let {
             VideoDetail(
-                card = it.toCard(base),
+                card = it.toCard(base, st),
                 provenance = Provenance.PEER,
                 folderId = it.folderId,
                 folderName = folders.firstOrNull { f -> f.remoteId == it.folderId }?.name,
@@ -147,12 +149,20 @@ class RemotePeerSource(
         return Playback(base + PeerProtocol.streamPath(videoId), v.mimeType, v.title)
     }
 
-    private fun RemoteVideoEntity.toCard(base: String?) = VideoCard(
-        sourceId = id,
-        id = remoteId,
-        title = title,
-        durationMs = durationMs,
-        thumbnail = if (hasThumbnail && base != null) base + PeerProtocol.thumbnailPath(remoteId) else null,
-        sizeBytes = sizeBytes,
-    )
+    private fun RemoteVideoEntity.toCard(base: String?, st: Map<String, app.stillwater.playback.PlaybackState>): VideoCard {
+        val ps = st[app.stillwater.playback.PlaybackKeys.peer(installId, remoteId)]
+        return VideoCard(
+            sourceId = id,
+            id = remoteId,
+            title = title,
+            durationMs = durationMs,
+            thumbnail = if (hasThumbnail && base != null) base + PeerProtocol.thumbnailPath(remoteId) else null,
+            sizeBytes = sizeBytes,
+            addedAt = addedAt,
+            watchFraction = ps?.fraction,
+            watched = ps?.watched == true,
+            lastPlayedAt = ps?.updatedAt,
+            resumable = app.stillwater.playback.ResumePolicy.inProgress(ps),
+        )
+    }
 }

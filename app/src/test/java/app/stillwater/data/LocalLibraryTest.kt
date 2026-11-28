@@ -71,7 +71,7 @@ class LocalLibraryTest {
             override fun enqueue(videoId: String) { enqueued += videoId }
             override fun cancel(videoId: String) {}
         }
-        library = LocalLibrary(db, storage, pipeline, scheduler, prober) { released += it }
+        library = LocalLibrary(db, storage, pipeline, scheduler, prober, releaseReference = { released += it })
     }
 
     @After fun tearDown() = db.close()

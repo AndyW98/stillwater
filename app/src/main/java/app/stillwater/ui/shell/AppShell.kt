@@ -388,10 +388,20 @@ private fun LibraryPane(
                     Icons.Rounded.VideoLibrary, "Your library is empty",
                     "Paste a link or pick videos from your device. They're organized into folders and indexed for fast browsing.",
                 ) { TextButton(onClick = { adding = true }) { Text("Add your first video") } }
-                else -> VideoGrid(
-                    list, onOpen = { v -> vm.open(Screen.Player(v.sourceId, v.id)) },
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                )
+                else -> {
+                    val continueList by vm.continueWatching.collectAsStateWithLifecycle()
+                    val showContinue = filter == FolderFilter.All && query.isBlank() && continueList.isNotEmpty()
+                    VideoGrid(
+                        list, onOpen = { v -> vm.open(Screen.Player(v.sourceId, v.id)) },
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                        header = if (showContinue) ({
+                            app.stillwater.ui.library.ContinueWatchingRow(
+                                continueList, onOpen = { v -> vm.open(Screen.Player(v.sourceId, v.id)) },
+                                modifier = Modifier.padding(bottom = 4.dp),
+                            )
+                        }) else null,
+                    )
+                }
             }
         }
     }

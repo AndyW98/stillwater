@@ -80,6 +80,12 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** In-progress videos of the selected source, most recently played first. */
+    val continueWatching: StateFlow<List<VideoCard>> = selected
+        .flatMapLatest { s -> c.sources.source(s)?.videos(FolderFilter.All, "") ?: flowOf(emptyList()) }
+        .map { list -> list.filter { it.resumable }.sortedByDescending { it.lastPlayedAt ?: 0 }.take(12) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages: Flow<String> = _messages.receiveAsFlow()
 

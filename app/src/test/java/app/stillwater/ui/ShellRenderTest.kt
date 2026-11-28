@@ -73,6 +73,10 @@ class ShellRenderTest {
         val colors = listOf(0xFF2B5876 to 0xFF4E4376, 0xFF134E5E to 0xFF71B280, 0xFF614385 to 0xFF516395,
             0xFF8E2DE2 to 0xFF4A00E0, 0xFF3A6073 to 0xFF16222A, 0xFFDA4453 to 0xFF89216B)
         val titles = listOf("Lisbon sunset walk", "Kayaking the bay", "Grandma's 90th", "Night market", "Snow day", "Encore, live")
+        // Watch progress: two in progress, one watched.
+        c.playback.save(app.stillwater.playback.PlaybackKeys.local("v1"), 700_000, 1_204_000)
+        c.playback.save(app.stillwater.playback.PlaybackKeys.local("v2"), 1_100_000, 3_725_000)
+        c.playback.setWatched(app.stillwater.playback.PlaybackKeys.local("v3"), true, 45_000)
         titles.forEachIndexed { i, t ->
             val id = "v$i"
             val thumb = c.storage.thumbnailFile(id)

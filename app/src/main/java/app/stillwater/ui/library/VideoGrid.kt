@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Movie
@@ -47,6 +49,8 @@ fun VideoGrid(
     onOpen: (VideoCard) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(16.dp),
+    /** Optional full-width content above the grid (e.g. "Continue watching"). */
+    header: (@Composable () -> Unit)? = null,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 172.dp),
@@ -55,6 +59,11 @@ fun VideoGrid(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (header != null) {
+            item(key = "header", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                header()
+            }
+        }
         items(videos, key = { "${it.sourceId}/${it.id}" }) { v ->
             VideoCardView(v, onClick = { onOpen(v) })
         }
@@ -88,6 +97,7 @@ fun VideoCardView(video: VideoCard, onClick: () -> Unit) {
                     ThumbPlaceholder()
                 }
                 StatusOverlay(video)
+                if (video.status == IngestStatus.READY) WatchIndicator(video, Modifier.align(Alignment.BottomStart))
                 formatDuration(video.durationMs)?.let {
                     Text(
                         it,
@@ -117,6 +127,38 @@ fun VideoCardView(video: VideoCard, onClick: () -> Unit) {
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+/** Accent bar for partly watched videos; a small check for watched ones. */
+@Composable
+fun WatchIndicator(video: VideoCard, modifier: Modifier = Modifier) {
+    when {
+        video.watched -> Box(
+            modifier.padding(8.dp).size(22.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xCC0B0D10)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.Check, "Watched", tint = Sw.Accent, modifier = Modifier.size(15.dp)) }
+        (video.watchFraction ?: 0f) > 0f -> Box(modifier.fillMaxWidth().height(4.dp).background(Color(0x66000000))) {
+            Box(Modifier.fillMaxWidth(video.watchFraction!!).height(4.dp).background(Sw.Accent))
+        }
+    }
+}
+
+/** Compact horizontal row of in-progress videos. */
+@Composable
+fun ContinueWatchingRow(videos: List<VideoCard>, onOpen: (VideoCard) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(
+            "Continue watching", style = MaterialTheme.typography.titleSmall, color = Sw.TextDim,
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 8.dp),
+        )
+        androidx.compose.foundation.lazy.LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(videos.size, key = { "cw-" + videos[it].id }) { i ->
+                Box(Modifier.width(220.dp)) { VideoCardView(videos[i], onClick = { onOpen(videos[i]) }) }
             }
         }
     }

@@ -10,16 +10,18 @@ import androidx.room.RoomDatabase
     entities = [
         FolderEntity::class, LocalVideoEntity::class, PeerEntity::class,
         RemoteVideoEntity::class, RemoteFolderEntity::class,
+        app.stillwater.playback.PlaybackStateEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 abstract class StillwaterDatabase : RoomDatabase() {
     abstract fun localVideos(): LocalVideoDao
     abstract fun folders(): FolderDao
     abstract fun peers(): PeerDao
     abstract fun remote(): RemoteDao
+    abstract fun playback(): app.stillwater.playback.PlaybackDao
 
     companion object {
         fun create(context: Context): StillwaterDatabase =

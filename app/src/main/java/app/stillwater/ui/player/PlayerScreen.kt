@@ -30,6 +30,8 @@ import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -229,6 +231,10 @@ private fun DetailsPanel(d: VideoDetail, vm: PlayerViewModel, modifier: Modifier
         if (meta.isNotEmpty()) Text(meta.joinToString("  ·  "), color = Sw.TextDim, style = MaterialTheme.typography.bodyMedium)
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionButton(
+                if (d.card.watched) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                if (d.card.watched) "Mark unwatched" else "Mark watched",
+            ) { vm.toggleWatched() }
             if (vm.readOnly) {
                 DownloadAction(vm)
             } else {

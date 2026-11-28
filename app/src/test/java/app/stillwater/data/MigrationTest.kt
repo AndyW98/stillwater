@@ -28,7 +28,7 @@ class MigrationTest {
             )
             close()
         }
-        val db = helper.runMigrationsAndValidate(DB, 4, true)
+        val db = helper.runMigrationsAndValidate(DB, LATEST, true)
         db.query("SELECT title, folderId FROM local_videos").use { c ->
             c.moveToFirst()
             assertEquals("Beach", c.getString(0))
@@ -39,5 +39,7 @@ class MigrationTest {
         db.query("SELECT downloadQuality FROM local_videos").use { c -> c.moveToFirst(); assertTrue(c.isNull(0)) }
     }
 
-    private companion object { const val DB = "migration-test" }
+    private companion object { const val DB = "migration-test"
+        /** Bump with each schema version. */
+        const val LATEST = 5 }
 }

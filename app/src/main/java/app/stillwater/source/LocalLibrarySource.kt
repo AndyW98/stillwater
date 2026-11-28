@@ -11,7 +11,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
-class LocalLibrarySource(private val library: LocalLibrary) : LibrarySource {
+class LocalLibrarySource(
+    private val library: LocalLibrary,
+    private val playback: app.stillwater.playback.PlaybackStore? = null,
+) : LibrarySource {
+    private val states = playback?.states ?: kotlinx.coroutines.flow.flowOf(emptyMap())
     override val id = SourceId.ThisDevice
     override val provenance = Provenance.LOCAL
     override val readOnly = false
@@ -19,13 +23,13 @@ class LocalLibrarySource(private val library: LocalLibrary) : LibrarySource {
     override fun folders(): Flow<FolderOverview> = library.folderOverview()
 
     override fun videos(filter: FolderFilter, query: String): Flow<List<VideoCard>> =
-        library.videos(filter, query).map { list -> list.map { it.toCard() } }
+        combine(library.videos(filter, query), states) { list, st -> list.map { it.toCard(st) } }
 
     override fun video(videoId: String): Flow<VideoDetail?> =
-        combine(library.video(videoId), library.folderOverview()) { v, folders ->
+        combine(library.video(videoId), library.folderOverview(), states) { v, folders, st ->
             v?.let {
                 VideoDetail(
-                    card = it.toCard(),
+                    card = it.toCard(st),
                     provenance = Provenance.LOCAL,
                     folderId = it.folderId,
                     folderName = folders.folders.firstOrNull { f -> f.id == it.folderId }?.name,
@@ -46,7 +50,8 @@ class LocalLibrarySource(private val library: LocalLibrary) : LibrarySource {
         return Playback(playUri, v.mimeType, v.title)
     }
 
-    private fun LocalVideo.toCard() = VideoCard(
+    private fun LocalVideo.toCard(st: Map<String, app.stillwater.playback.PlaybackState>) =
+        st[app.stillwater.playback.PlaybackKeys.local(id)].let { ps -> VideoCard(
         sourceId = SourceId.ThisDevice,
         id = id,
         title = title,
@@ -56,5 +61,10 @@ class LocalLibrarySource(private val library: LocalLibrary) : LibrarySource {
         status = status,
         progress = progress,
         error = error,
-    )
+        addedAt = addedAt,
+        watchFraction = ps?.fraction,
+        watched = ps?.watched == true,
+        lastPlayedAt = ps?.updatedAt,
+        resumable = app.stillwater.playback.ResumePolicy.inProgress(ps),
+    ) }
 }

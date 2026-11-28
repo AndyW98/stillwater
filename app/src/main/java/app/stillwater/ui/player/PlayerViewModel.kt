@@ -67,6 +67,12 @@ class PlayerViewModel(
 
     private var prepared = false
 
+    /** Key for this video's saved position; local and peer items never share one. */
+    private val playbackKey: String = when (sourceId) {
+        SourceId.ThisDevice -> app.stillwater.playback.PlaybackKeys.local(videoId)
+        is SourceId.Peer -> app.stillwater.playback.PlaybackKeys.peer(sourceId.peerId, videoId)
+    }
+
     /** For peer items: the local copy, if the user explicitly downloaded it. */
     val localCopy: StateFlow<app.stillwater.data.local.LocalVideo?> =
         (if (sourceId is SourceId.Peer) c.localLibrary.copyOf(app.stillwater.source.PeerLinks.provenance(sourceId.peerId, videoId)) else flowOf(null))
@@ -100,7 +106,23 @@ class PlayerViewModel(
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 _error.value = error.localizedMessage ?: "Playback failed"
             }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!isPlaying) savePosition()
+            }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) {
+                    val d = knownDuration()
+                    c.appScope.launch { c.playback.save(playbackKey, d ?: 0, d) }
+                }
+            }
         })
+        // Save periodically while playing so a crash or swipe-away loses at most a few seconds.
+        viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(5_000)
+                if (player.isPlaying) savePosition()
+            }
+        }
         viewModelScope.launch {
             // Wait until the item is playable (an ingest may still be running).
             detail.collect { d ->
@@ -118,8 +140,10 @@ class PlayerViewModel(
         val item = MediaItem.Builder().setUri(p.uri).setMediaId(videoId).apply {
             p.mimeType?.let { setMimeType(it) }
         }.build()
-        player.setMediaItem(item)
+        val resumeAt = app.stillwater.playback.ResumePolicy.resumeFrom(c.playback.get(playbackKey))
+        player.setMediaItem(item, resumeAt ?: 0L)
         player.prepare()
+        resumeAt?.let { _messages.send("Resuming from ${app.stillwater.ui.components.formatDuration(it) ?: "where you left off"}") }
         player.playWhenReady = true
     }
 
@@ -132,6 +156,24 @@ class PlayerViewModel(
     fun peerNameFor(sourceUrl: String?): String? {
         val id = sourceUrl?.removePrefix("stillwater-peer://")?.takeIf { it != sourceUrl }?.substringBefore('/') ?: return null
         return c.peerManager.allowed.value.firstOrNull { it.installId == id }?.name ?: "another device"
+    }
+
+    private fun knownDuration(): Long? =
+        player.duration.takeIf { it > 0 } ?: detail.value?.card?.durationMs
+
+    private fun savePosition() {
+        if (!prepared) return
+        val pos = player.currentPosition
+        val dur = knownDuration()
+        if (pos <= 0) return
+        c.appScope.launch { c.playback.save(playbackKey, pos, dur) }
+    }
+
+    /** Manually mark watched / unwatched (also clears the resume point). */
+    fun toggleWatched() {
+        val watched = detail.value?.card?.watched == true
+        val dur = knownDuration()
+        c.appScope.launch { c.playback.setWatched(playbackKey, !watched, dur) }
     }
 
     fun retryPlayback() {
@@ -164,6 +206,7 @@ class PlayerViewModel(
     }
 
     override fun onCleared() {
+        savePosition()
         player.release()
     }
 }

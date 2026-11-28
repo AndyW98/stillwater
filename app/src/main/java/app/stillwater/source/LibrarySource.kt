@@ -27,6 +27,14 @@ data class VideoCard(
     val status: IngestStatus = IngestStatus.READY,
     val progress: Float? = null,
     val error: String? = null,
+    val addedAt: Long? = null,
+    /** Playback progress 0..1 (null = not started); 1 when watched. */
+    val watchFraction: Float? = null,
+    val watched: Boolean = false,
+    /** When it was last played, for "Continue watching" ordering. */
+    val lastPlayedAt: Long? = null,
+    /** True when there's a position worth resuming from. */
+    val resumable: Boolean = false,
 )
 
 data class VideoDetail(
