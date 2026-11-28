@@ -106,7 +106,8 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
     val wide = widthClass != WindowWidthSizeClass.Compact
     var fullscreen by remember { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxSize().background(Sw.Rail)) {
+    // Surface sets the default content colour; without it, text outside other surfaces is black.
+    Surface(color = Sw.Rail, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize()) {
         Row(if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
             if (wide && !fullscreen) SourceRail(vm)
             Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -123,7 +124,7 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp))
-    }
+    } }
 }
 
 // ---------------------------------------------------------------- rail (wide)
