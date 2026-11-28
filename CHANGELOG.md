@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.0](https://github.com/AndyW98/stillwater/compare/v1.3.0...v1.4.0) (2026-11-28)
+
+### Features
+
+* **ai:** add model discovery, voice calls, and video context ([2eef7df](https://github.com/AndyW98/stillwater/commit/2eef7df2005c534ddd2bfac687e7dc4b0b7a80d9))
+
 ## [1.3.0](https://github.com/AndyW98/stillwater/compare/v1.2.0...v1.3.0) (2026-11-28)
 
 ### Features
