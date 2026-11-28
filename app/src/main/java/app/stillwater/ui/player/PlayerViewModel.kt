@@ -61,6 +61,13 @@ class PlayerViewModel(
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages: Flow<String> = _messages.receiveAsFlow()
 
+    private val _isPlaying = MutableStateFlow(false)
+    val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+
+    /** Emits when the video plays to the end. */
+    private val _ended = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val ended: kotlinx.coroutines.flow.SharedFlow<Unit> = _ended
+
     private val _closed = MutableStateFlow(false)
     /** True once the video is gone (deleted) and the screen should close. */
     val closed: StateFlow<Boolean> = _closed.asStateFlow()
@@ -107,12 +114,18 @@ class PlayerViewModel(
                 _error.value = error.localizedMessage ?: "Playback failed"
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                _isPlaying.value = isPlaying
                 if (!isPlaying) savePosition()
+            }
+            override fun onPlaybackParametersChanged(params: androidx.media3.common.PlaybackParameters) {
+                // Remember the speed picked in the player's settings menu for the next video.
+                c.playerPrefs.update { it.copy(speed = params.speed) }
             }
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) {
                     val d = knownDuration()
                     c.appScope.launch { c.playback.save(playbackKey, d ?: 0, d) }
+                    _ended.tryEmit(Unit)
                 }
             }
         })
@@ -142,6 +155,7 @@ class PlayerViewModel(
         }.build()
         val resumeAt = app.stillwater.playback.ResumePolicy.resumeFrom(c.playback.get(playbackKey))
         player.setMediaItem(item, resumeAt ?: 0L)
+        player.setPlaybackSpeed(c.playerPrefs.value.value.speed)
         player.prepare()
         resumeAt?.let { _messages.send("Resuming from ${app.stillwater.ui.components.formatDuration(it) ?: "where you left off"}") }
         player.playWhenReady = true
@@ -174,6 +188,11 @@ class PlayerViewModel(
         val watched = detail.value?.card?.watched == true
         val dur = knownDuration()
         c.appScope.launch { c.playback.setWatched(playbackKey, !watched, dur) }
+    }
+
+    fun seekBy(deltaMs: Long) {
+        val d = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        player.seekTo((player.currentPosition + deltaMs).coerceIn(0, d))
     }
 
     fun retryPlayback() {

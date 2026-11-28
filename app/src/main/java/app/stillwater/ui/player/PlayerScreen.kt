@@ -92,6 +92,8 @@ fun PlayerScreen(
     wide: Boolean,
     onBack: () -> Unit,
     onFullscreenChange: (Boolean) -> Unit,
+    /** Opens the next video in the list; null when this is the last one. */
+    onPlayNext: (() -> Unit)? = null,
 ) {
     val container = appContainer()
     val context = LocalContext.current
@@ -104,6 +106,22 @@ fun PlayerScreen(
     var fullscreen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(closed) { if (closed) onBack() }
+
+    // Autoplay the next video from the list this one was opened from.
+    val playerPrefs by container.playerPrefs.value.collectAsStateWithLifecycle()
+    LaunchedEffect(vm, onPlayNext) {
+        vm.ended.collect { if (playerPrefs.autoplayNext) onPlayNext?.invoke() }
+    }
+
+    // Picture-in-picture: the activity enters it on leave while a video plays.
+    val pip = LocalPip.current
+    val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
+    DisposableEffect(isPlaying, playerPrefs.pictureInPicture) {
+        pip.wantsPip = isPlaying && playerPrefs.pictureInPicture
+        onDispose { pip.wantsPip = false }
+    }
+    var seekHint by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(seekHint) { if (seekHint != null) { kotlinx.coroutines.delay(700); seekHint = null } }
     LaunchedEffect(vm) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
 
     // Pause when the app goes to the background; keep position across rotation (player lives in the VM).
@@ -150,11 +168,39 @@ fun PlayerScreen(
                             setShowNextButton(false)
                             setShowPreviousButton(false)
                             setFullscreenButtonClickListener { fullscreen = it }
+                            // Double-tap left/right half to skip; single tap toggles the controls.
+                            // Taps on the controls themselves are handled by the buttons first.
+                            val view = this
+                            val detector = android.view.GestureDetector(ctx, object : android.view.GestureDetector.SimpleOnGestureListener() {
+                                override fun onDown(e: android.view.MotionEvent) = true
+                                override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean {
+                                    if (view.isControllerFullyVisible) view.hideController() else view.showController()
+                                    return true
+                                }
+                                override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
+                                    val secs = container.playerPrefs.value.value.seekSeconds
+                                    val forward = e.x > view.width / 2f
+                                    vm.seekBy(if (forward) secs * 1000L else -secs * 1000L)
+                                    seekHint = if (forward) "+$secs s" else "−$secs s"
+                                    return true
+                                }
+                            })
+                            setOnTouchListener { v, ev -> detector.onTouchEvent(ev).also { if (ev.action == android.view.MotionEvent.ACTION_UP) v.performClick() } }
                         }
                     },
-                    update = { it.setFullscreenButtonState(fullscreen) },
+                    update = {
+                        it.setFullscreenButtonState(fullscreen)
+                        it.useController = !pip.inPip
+                        it.keepScreenOn = isPlaying
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
+                seekHint?.let { hint ->
+                    Text(
+                        hint, color = Color.White, style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.background(Color(0x99000000), MaterialTheme.shapes.large).padding(horizontal = 18.dp, vertical = 10.dp),
+                    )
+                }
                 error?.let { msg ->
                     Column(Modifier.background(Color(0xCC000000)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Rounded.ErrorOutline, null, tint = Sw.Danger)

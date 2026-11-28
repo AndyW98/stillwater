@@ -27,7 +27,8 @@ import kotlinx.coroutines.launch
 
 sealed interface Screen {
     data object Library : Screen
-    data class Player(val source: SourceId, val videoId: String) : Screen
+    /** [queue]: ids of the list it was opened from, for "play next". */
+    data class Player(val source: SourceId, val videoId: String, val queue: List<String> = emptyList()) : Screen
     data object Settings : Screen
     data object Downloads : Screen
 }
@@ -51,6 +52,9 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, Screen.Library)
 
     fun open(screen: Screen) { _stack.value = _stack.value + screen }
+    /** Swap the current screen (e.g. the next video) without growing the back stack. */
+    fun replaceTop(screen: Screen) { _stack.value = _stack.value.dropLast(1) + screen }
+
     fun back(): Boolean {
         if (_stack.value.size <= 1) return false
         _stack.value = _stack.value.dropLast(1)

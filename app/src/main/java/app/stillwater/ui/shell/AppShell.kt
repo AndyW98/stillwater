@@ -107,7 +107,9 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
     BackHandler(enabled = screen != Screen.Library) { vm.back() }
 
     val wide = widthClass != WindowWidthSizeClass.Compact
-    var fullscreen by remember { mutableStateOf(false) }
+    var fullscreenRequested by remember { mutableStateOf(false) }
+    val pip = app.stillwater.ui.player.LocalPip.current
+    val fullscreen = fullscreenRequested || pip.inPip
 
     // Surface sets the default content colour; without it, text outside other surfaces is black.
     Surface(color = Sw.Rail, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize()) {
@@ -118,10 +120,15 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
                     Screen.Library ->
                         if (wide) WideLibrary(vm, showSidebar = widthClass == WindowWidthSizeClass.Expanded)
                         else CompactLibrary(vm)
-                    is Screen.Player -> PlayerScreen(
-                        source = s.source, videoId = s.videoId, wide = wide,
-                        onBack = { vm.back() }, onFullscreenChange = { fullscreen = it },
-                    )
+                    is Screen.Player -> androidx.compose.runtime.key(s.videoId) {
+                        PlayerScreen(
+                            source = s.source, videoId = s.videoId, wide = wide,
+                            onBack = { vm.back() }, onFullscreenChange = { fullscreenRequested = it },
+                            onPlayNext = app.stillwater.playback.nextInQueue(s.queue, s.videoId)?.let { next ->
+                                { vm.replaceTop(s.copy(videoId = next)) }
+                            },
+                        )
+                    }
                     Screen.Settings -> SettingsScreen(onBack = { vm.back() })
                     Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() })
                 }
@@ -426,7 +433,10 @@ private fun LibraryPane(
                         selection.isEmpty() && options.filter == app.stillwater.ui.library.QuickFilter.ALL
                     VideoGrid(
                         list,
-                        onOpen = { v -> if (selection.isNotEmpty()) vm.toggleSelect(v.id) else vm.open(Screen.Player(v.sourceId, v.id)) },
+                        onOpen = { v ->
+                            if (selection.isNotEmpty()) vm.toggleSelect(v.id)
+                            else vm.open(Screen.Player(v.sourceId, v.id, list.filter { it.status == app.stillwater.core.model.IngestStatus.READY }.map { it.id }))
+                        },
                         view = options.view,
                         selection = selection,
                         onLongPress = { v -> vm.toggleSelect(v.id) },

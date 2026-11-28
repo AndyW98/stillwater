@@ -27,6 +27,25 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Text shared into the app, buffered until the UI is ready. */
+    private val pip = app.stillwater.ui.player.PipController()
+
+    private fun pipParams(): android.app.PictureInPictureParams =
+        android.app.PictureInPictureParams.Builder()
+            .setAspectRatio(android.util.Rational(16, 9))
+            .apply { if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(pip.wantsPip) }
+            .build()
+
+    /** Pre-Android 12: enter picture-in-picture when the user leaves mid-video. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (pip.wantsPip && Build.VERSION.SDK_INT < 31) runCatching { enterPictureInPictureMode(pipParams()) }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pip.inPip = isInPictureInPictureMode
+    }
+
     private val shareIntents = kotlinx.coroutines.channels.Channel<String?>(kotlinx.coroutines.channels.Channel.BUFFERED)
 
     private fun handleIntent(intent: android.content.Intent?) {
@@ -57,6 +76,9 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !palette.isDark
                 }
             }
+            // Android 12+: keep the auto-enter flag in sync with whether a video is playing.
+            LaunchedEffect(pip.wantsPip) { runCatching { setPictureInPictureParams(pipParams()) } }
+            androidx.compose.runtime.CompositionLocalProvider(app.stillwater.ui.player.LocalPip provides pip) {
             StillwaterTheme(palette) {
                 val vm: AppViewModel = viewModel { AppViewModel(container) }
                 LaunchedEffect(vm) {
@@ -64,6 +86,7 @@ class MainActivity : ComponentActivity() {
                     for (text in shareIntents) vm.handleSharedText(text)
                 }
                 StillwaterRoot(vm, calculateWindowSizeClass(this).widthSizeClass)
+            }
             }
         }
     }
