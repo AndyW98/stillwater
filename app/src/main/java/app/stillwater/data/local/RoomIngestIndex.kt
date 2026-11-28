@@ -30,6 +30,7 @@ class RoomIngestIndex(private val db: StillwaterDatabase) : IngestIndex {
             ),
         )
         details.replaceFor(video.id, video.kind ?: FileKind.VIDEO, durationMs = null, width = null, height = null, pageCount = null)
+        if (video.lastPage > 0 && video.kind == FileKind.PDF) details.setLastPage(video.id, video.lastPage)
     }
 
     override suspend fun loadPending(id: String): PendingVideo? = files.get(id)?.file?.let {

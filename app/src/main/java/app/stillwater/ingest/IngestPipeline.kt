@@ -52,6 +52,7 @@ class IngestPipeline(
                 addedAt = spec.restore?.addedAt ?: clock(),
                 quality = spec.quality,
                 kind = spec.expectedKind,
+                lastPage = spec.restore?.lastPage ?: 0,
             ),
         )
         return id
@@ -71,7 +72,10 @@ class IngestPipeline(
             ) { p -> index.setStatus(id, IngestStatus.ACQUIRING, p) }
 
             index.setStatus(id, IngestStatus.PROBING)
-            val kind = kindOf(acquired, pending.input)
+            // A source that knew the kind (a restore) wins when the bytes' own type says nothing.
+            val kind = kindOf(acquired, pending.input).let { found ->
+                if (found == FileKind.OTHER && pending.kind != null && pending.kind != FileKind.VIDEO) pending.kind else found
+            }
             val thumb = storage.thumbnailFile(id)
             // A thumbnail supplied by the acquirer (site artwork) beats a grabbed frame.
             val siteThumb = acquired.wroteThumbnail && thumb.exists()

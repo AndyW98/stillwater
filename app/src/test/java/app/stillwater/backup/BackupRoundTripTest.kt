@@ -59,18 +59,24 @@ class BackupRoundTripTest {
         private val prober = object : FileProber {
             override suspend fun probe(location: MediaLocation, thumbnailOut: File) = ProbeResult(10_000, 1, 1, null, null, false, kind = FileKind.VIDEO)
         }
+        private val probers = FileKind.entries.associateWith { k ->
+            if (k == FileKind.PDF) object : FileProber {
+                override suspend fun probe(location: MediaLocation, thumbnailOut: File) =
+                    ProbeResult(null, null, null, null, null, false, kind = FileKind.PDF, pageCount = 12)
+            } else prober
+        }
         val pipeline = IngestPipeline(
             RoomIngestIndex(db), storage,
             mapOf(
                 Origin.REMOTE_LINK to fakeLink,
                 Origin.LOCAL_FILE to ContentUriAcquirer(ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver, storage),
             ),
-            FileKind.entries.associateWith { prober },
+            probers,
         )
         val library = LocalLibrary(db, storage, pipeline, object : IngestScheduler {
             override fun enqueue(videoId: String, needsNetwork: Boolean) { enqueued += videoId }
             override fun cancel(videoId: String) {}
-        }, FileKind.entries.associateWith { prober })
+        }, probers)
         val playback = PlaybackStore(db.playback())
         suspend fun drain() { enqueued.toList().also { enqueued.clear() }.forEach { pipeline.process(it) } }
     }
@@ -128,5 +134,40 @@ class BackupRoundTripTest {
         val again = RestorePlanner.plan(BackupRestorer.readManifest(target), b.db.localFiles().allIds().toSet(), target::exists, { true }, true)
         assertEquals(3, again.skipped.size)
         assertEquals(3, b.library.videos(FolderFilter.All).first().size)
+    }
+
+    @Test fun `pdf round trip keeps kind and last page and stays out of videos`() = runTest {
+        val a = Lib(tmp.newFolder("a"))
+        val video = a.library.ingest(IngestRequest.Link("https://h/clip.mp4")); a.drain()
+        val pdfSrc = tmp.newFile("Manual.pdf").apply { writeText("%PDF-fake") }
+        val pdf = a.library.ingest(IngestRequest.File(Uri.fromFile(pdfSrc).toString(), keepInPlace = false)); a.drain()
+        assertEquals(FileKind.PDF, a.library.get(pdf)!!.kind)
+        a.library.setLastPage(pdf, 7)
+        a.library.setFavorite(pdf, true)
+
+        val backupDir = tmp.newFolder("backup")
+        val result = BackupExporter(a.db, a.storage, "1.0", "Phone").export(FileBackupTarget(backupDir), includeFiles = true)
+        assertEquals(1, result.videos)
+        assertEquals(2, result.filesCopied)
+        val manifest = BackupRestorer.readManifest(FileBackupTarget(backupDir))
+        assertEquals(listOf(video), manifest.videos.map { it.id })
+        val f = manifest.files.single()
+        assertEquals(pdf, f.id); assertEquals("PDF", f.kind); assertEquals(7, f.lastPage); assertEquals(12, f.pageCount)
+        assertTrue(f.file!!.startsWith("files/"))
+        assertTrue(File(backupDir, f.file!!).exists())
+
+        val b = Lib(tmp.newFolder("b"))
+        val target = FileBackupTarget(backupDir)
+        val plan = RestorePlanner.plan(manifest, b.db.localFiles().allIds().toSet(), target::exists, { false }, true)
+        assertEquals(2, plan.copies)
+        assertEquals(2, BackupRestorer(b.db, b.library).restore(target, plan).queued)
+        b.drain()
+        val restored = b.library.get(pdf)!!
+        assertEquals(FileKind.PDF, restored.kind)
+        assertEquals(IngestStatus.READY, restored.status)
+        assertEquals(7, restored.pdf!!.lastPage)
+        assertEquals(12, restored.pdf!!.pageCount)
+        assertTrue(restored.favorite)
+        assertEquals(FileKind.VIDEO, b.library.get(video)!!.kind)
     }
 }

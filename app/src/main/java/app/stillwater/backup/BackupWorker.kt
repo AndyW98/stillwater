@@ -35,7 +35,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                         setProgress(workDataOf(KEY_DONE to done, KEY_TOTAL to total, KEY_CURRENT to current))
                     }
                     c.backupInfo.recordBackup(target.displayName)
-                    Result.success(workDataOf(KEY_SUMMARY to "Backed up ${r.videos} videos" + if (r.filesCopied > 0) " (${r.filesCopied} files)" else ""))
+                    Result.success(workDataOf(KEY_SUMMARY to "Backed up ${r.videos} videos" + (if (r.otherFiles > 0) " and ${r.otherFiles} other files" else "") + if (r.filesCopied > 0) " (${r.filesCopied} files)" else ""))
                 }
                 MODE_RESTORE -> {
                     val target = DocumentTreeTarget.open(applicationContext, tree)

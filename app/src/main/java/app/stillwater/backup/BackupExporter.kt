@@ -1,5 +1,6 @@
 package app.stillwater.backup
 
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.StorageMode
 import app.stillwater.data.db.StillwaterDatabase
@@ -9,7 +10,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-data class ExportResult(val videos: Int, val filesCopied: Int, val bytesCopied: Long)
+data class ExportResult(val videos: Int, val filesCopied: Int, val bytesCopied: Long, val otherFiles: Int = 0)
 
 /** Writes the library's metadata (and optionally its own video files) into a [BackupTarget]. */
 class BackupExporter(
@@ -21,7 +22,7 @@ class BackupExporter(
     /** Extra sections contributed by other features (tags, subscriptions, …). */
     private val extend: suspend (BackupManifest) -> BackupManifest = { it },
 ) {
-    /** Total size of the video files an export with files would copy. */
+    /** Total size of the files an export with files would copy. */
     suspend fun filesSize(): Long = db.localFiles().all().map { it.file }
         .filter { it.status == IngestStatus.READY && it.storageMode == StorageMode.MANAGED }
         .sumOf { v -> v.location?.let { runCatching { storage.resolve(it).length() }.getOrDefault(0) } ?: 0 }
@@ -39,31 +40,47 @@ class BackupExporter(
         var copied = 0
         var bytes = 0L
 
-        val videos = rows.mapIndexed { i, row ->
+        val videos = mutableListOf<BackupVideo>()
+        val others = mutableListOf<BackupFile>()
+        rows.forEachIndexed { i, row ->
             val v = row.file
             currentCoroutineContext().ensureActive()
             onProgress(i, rows.size, v.title)
+            val isVideo = v.kind == FileKind.VIDEO
             val file = if (includeFiles && v.status == IngestStatus.READY && v.storageMode == StorageMode.MANAGED) {
                 v.location?.let { rel -> runCatching { storage.resolve(rel) }.getOrNull() }?.takeIf { it.exists() }?.let { src ->
-                    val path = BackupNames.videoPath(v.folderId?.let(folderNames::get), v.title, src.extension, taken)
-                    src.inputStream().use { input -> target.openOutput(path, v.mimeType ?: "video/*").use { input.copyTo(it, 256 * 1024) } }
+                    val folder = v.folderId?.let(folderNames::get)
+                    val path = if (isVideo) BackupNames.videoPath(folder, v.title, src.extension, taken)
+                    else BackupNames.filePath(folder, v.title, src.extension, taken)
+                    src.inputStream().use { input -> target.openOutput(path, v.mimeType ?: if (isVideo) "video/*" else "application/octet-stream").use { input.copyTo(it, 256 * 1024) } }
                     copied++
                     bytes += src.length()
                     path
                 }
             } else null
-            BackupVideo(
-                id = v.id, title = v.title, folderId = v.folderId, origin = v.origin.name, storageMode = v.storageMode.name,
-                sourceUrl = v.sourceUrl, referenceUri = if (v.storageMode == StorageMode.REFERENCE) v.location else null,
-                durationMs = row.video?.durationMs, sizeBytes = v.sizeBytes, mimeType = v.mimeType, width = row.video?.width, height = row.video?.height,
-                addedAt = v.addedAt, file = file, favorite = v.favorite, tagIds = tagLinks[v.id].orEmpty(),
-            )
+            val reference = if (v.storageMode == StorageMode.REFERENCE) v.location else null
+            if (isVideo) {
+                videos += BackupVideo(
+                    id = v.id, title = v.title, folderId = v.folderId, origin = v.origin.name, storageMode = v.storageMode.name,
+                    sourceUrl = v.sourceUrl, referenceUri = reference,
+                    durationMs = row.video?.durationMs, sizeBytes = v.sizeBytes, mimeType = v.mimeType, width = row.video?.width, height = row.video?.height,
+                    addedAt = v.addedAt, file = file, favorite = v.favorite, tagIds = tagLinks[v.id].orEmpty(),
+                )
+            } else {
+                others += BackupFile(
+                    id = v.id, title = v.title, folderId = v.folderId, origin = v.origin.name, storageMode = v.storageMode.name,
+                    sourceUrl = v.sourceUrl, referenceUri = reference, sizeBytes = v.sizeBytes, mimeType = v.mimeType,
+                    addedAt = v.addedAt, file = file, kind = v.kind.name, pageCount = row.pdf?.pageCount, lastPage = row.pdf?.lastPage ?: 0,
+                    favorite = v.favorite, tagIds = tagLinks[v.id].orEmpty(),
+                )
+            }
         }
         val manifest = extend(
             BackupManifest(
                 exportedAt = clock(), appVersion = appVersion, device = device,
                 folders = folders.map { BackupFolder(it.id, it.name) },
                 videos = videos,
+                files = others,
                 playback = db.playback().all().map { BackupPlayback(it.key, it.positionMs, it.durationMs, it.watched, it.updatedAt) },
                 peers = db.peers().all().map { BackupPeer(it.installId, it.name) },
                 tags = db.tags().all().map { BackupTag(it.id, it.name) },
@@ -74,6 +91,6 @@ class BackupExporter(
             it.write(BackupManifest.json.encodeToString(BackupManifest.serializer(), manifest).toByteArray())
         }
         onProgress(rows.size, rows.size, null)
-        ExportResult(videos.size, copied, bytes)
+        ExportResult(videos.size, copied, bytes, others.size)
     }
 }

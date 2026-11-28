@@ -22,6 +22,8 @@ data class PendingVideo(
     val quality: String? = null,
     /** The kind the row starts out as (a peer download's known kind); null = VIDEO. */
     val kind: FileKind? = null,
+    /** A restored PDF's reading position. */
+    val lastPage: Int = 0,
 )
 
 data class IngestResult(

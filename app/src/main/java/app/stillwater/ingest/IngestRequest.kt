@@ -6,7 +6,7 @@ import app.stillwater.core.model.StorageMode
 
 /** What the user asked for. Both entry points (link paste, file picker) produce one of these. */
 /** Identity to keep when re-adding a video from a backup (so progress/tags still match). */
-data class RestoreInfo(val id: String, val title: String, val addedAt: Long)
+data class RestoreInfo(val id: String, val title: String, val addedAt: Long, val lastPage: Int = 0)
 
 sealed interface IngestRequest {
     val folderId: Long?
@@ -41,6 +41,8 @@ sealed interface IngestRequest {
         override val folderId: Long? = null,
         val displayName: String? = null,
         override val restore: RestoreInfo? = null,
+        /** The kind a restore already knows the file is; stored as the row's initial kind. */
+        val expectedKind: FileKind? = null,
     ) : IngestRequest
 }
 
@@ -112,6 +114,7 @@ object IngestNormalizer {
                 provisionalTitle = request.displayName?.let(TitleHeuristics::fromFileName)
                     ?: TitleHeuristics.fromUrl(request.uri),
                 restore = request.restore,
+                expectedKind = request.expectedKind,
             ).withRestore()
         }
     }

@@ -64,4 +64,14 @@ class BackupPlanningTest {
         target.text = json.replace("\"format\":1", "\"format\":99")
         assertTrue(runCatching { BackupRestorer.readManifest(target) }.isFailure)
     }
+
+    @Test fun `manifest without a files key still loads and files plan like videos`() {
+        val old = """{"format":1,"exportedAt":5,"appVersion":"1","device":"d","videos":[]}"""
+        assertTrue(BackupManifest.json.decodeFromString(BackupManifest.serializer(), old).files.isEmpty())
+        val f = BackupFile("p", "Doc", null, "REMOTE_LINK", "MANAGED", "https://h/d.pdf", null, null, null, 1, null, kind = "PDF", lastPage = 3)
+        val m = BackupManifest(exportedAt = 0, appVersion = "1", device = "d", files = listOf(f))
+        val plan = RestorePlanner.plan(m, emptySet(), { false }, { false }, redownload = true)
+        assertEquals(RestoreAction.Redownload("https://h/d.pdf"), plan.items.single().action)
+        assertEquals("files/Unsorted/Doc.pdf", BackupNames.filePath(null, "Doc", "pdf", mutableSetOf()))
+    }
 }

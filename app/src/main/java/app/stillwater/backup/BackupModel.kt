@@ -15,6 +15,8 @@ data class BackupManifest(
     val device: String,
     val folders: List<BackupFolder> = emptyList(),
     val videos: List<BackupVideo> = emptyList(),
+    /** Everything that isn't a video (PDFs, other files). Older backups have none. */
+    val files: List<BackupFile> = emptyList(),
     val playback: List<BackupPlayback> = emptyList(),
     val peers: List<BackupPeer> = emptyList(),
     val tags: List<BackupTag> = emptyList(),
@@ -24,35 +26,74 @@ data class BackupManifest(
         const val FORMAT = 1
         const val FILE_NAME = "stillwater-backup.json"
         const val VIDEOS_DIR = "videos"
+        const val FILES_DIR = "files"
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true }
     }
 }
 
 @Serializable data class BackupFolder(val id: Long, val name: String)
 
+/** What [RestorePlanner] and the restorer need from a backed-up item, video or not. */
+interface BackupEntry {
+    val id: String
+    val title: String
+    val folderId: Long?
+    val storageMode: String
+    val sourceUrl: String?
+    val referenceUri: String?
+    val addedAt: Long
+    /** Path of the copied file inside the backup, when files were included. */
+    val file: String?
+    val favorite: Boolean
+    val tagIds: List<Long>
+}
+
 @Serializable
 data class BackupVideo(
-    val id: String,
-    val title: String,
-    val folderId: Long? = null,
+    override val id: String,
+    override val title: String,
+    override val folderId: Long? = null,
     /** "REMOTE_LINK" or "LOCAL_FILE". */
     val origin: String,
     /** "MANAGED" or "REFERENCE". */
-    val storageMode: String,
-    val sourceUrl: String? = null,
+    override val storageMode: String,
+    override val sourceUrl: String? = null,
     /** For REFERENCE videos: the user's own file. */
-    val referenceUri: String? = null,
+    override val referenceUri: String? = null,
     val durationMs: Long? = null,
     val sizeBytes: Long? = null,
     val mimeType: String? = null,
     val width: Int? = null,
     val height: Int? = null,
-    val addedAt: Long,
+    override val addedAt: Long,
     /** Path of the copied video inside the backup, when files were included. */
-    val file: String? = null,
-    val favorite: Boolean = false,
-    val tagIds: List<Long> = emptyList(),
-)
+    override val file: String? = null,
+    override val favorite: Boolean = false,
+    override val tagIds: List<Long> = emptyList(),
+) : BackupEntry
+
+/** A non-video library file: [BackupVideo] without the video facts, plus its kind. */
+@Serializable
+data class BackupFile(
+    override val id: String,
+    override val title: String,
+    override val folderId: Long? = null,
+    val origin: String,
+    override val storageMode: String,
+    override val sourceUrl: String? = null,
+    override val referenceUri: String? = null,
+    val sizeBytes: Long? = null,
+    val mimeType: String? = null,
+    override val addedAt: Long,
+    override val file: String? = null,
+    /** A [app.stillwater.core.model.FileKind] name ("PDF", "OTHER"). */
+    val kind: String = "OTHER",
+    val pageCount: Int? = null,
+    /** PDFs: the page the reader was left on (0-based). */
+    val lastPage: Int = 0,
+    override val favorite: Boolean = false,
+    override val tagIds: List<Long> = emptyList(),
+) : BackupEntry
 
 @Serializable data class BackupPlayback(val key: String, val positionMs: Long, val durationMs: Long? = null, val watched: Boolean, val updatedAt: Long)
 @Serializable data class BackupPeer(val installId: String, val name: String)
@@ -67,10 +108,17 @@ object BackupNames {
         name.replace(illegal, "_").replace(Regex("\\s+"), " ").trim().trim('.').take(maxLength).trim().ifBlank { "Untitled" }
 
     /** Returns `videos/<folder>/<title>.<ext>`, adding " (2)", " (3)"… if [taken] already has it. */
-    fun videoPath(folder: String?, title: String, ext: String, taken: MutableSet<String>): String {
-        val dir = "${BackupManifest.VIDEOS_DIR}/${sanitize(folder ?: "Unsorted")}"
+    fun videoPath(folder: String?, title: String, ext: String, taken: MutableSet<String>): String =
+        path(BackupManifest.VIDEOS_DIR, folder, title, ext, "mp4", taken)
+
+    /** Same as [videoPath] for non-video files, under `files/`. */
+    fun filePath(folder: String?, title: String, ext: String, taken: MutableSet<String>): String =
+        path(BackupManifest.FILES_DIR, folder, title, ext, "bin", taken)
+
+    private fun path(root: String, folder: String?, title: String, ext: String, fallbackExt: String, taken: MutableSet<String>): String {
+        val dir = "$root/${sanitize(folder ?: "Unsorted")}"
         val base = sanitize(title)
-        val e = ext.lowercase().filter { it.isLetterOrDigit() }.ifBlank { "mp4" }
+        val e = ext.lowercase().filter { it.isLetterOrDigit() }.ifBlank { fallbackExt }
         var candidate = "$dir/$base.$e"
         var n = 2
         while (!taken.add(candidate.lowercase())) candidate = "$dir/$base ($n).$e".also { n++ }
