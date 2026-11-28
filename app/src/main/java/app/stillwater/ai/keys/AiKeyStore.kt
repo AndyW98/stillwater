@@ -34,12 +34,18 @@ class TinkAiKeyStore @VisibleForTesting internal constructor(
     constructor(context: Context) : this(
         prefs = context.applicationContext.getSharedPreferences(KEYSET_PREFS, Context.MODE_PRIVATE),
         masterAead = ::keystoreMasterAead,
-        deleteMasterKey = { runCatching { AndroidKeystore.deleteKey(MASTER_ALIAS) } }, // absent alias: nothing to delete
+        deleteMasterKey = {
+            try {
+                if (AndroidKeystore.hasKey(MASTER_ALIAS)) AndroidKeystore.deleteKey(MASTER_ALIAS)
+            } catch (e: Exception) {
+                throw GeneralSecurityException("Could not delete the Android Keystore key", e)
+            }
+        },
     )
 
     private var aead: Aead? = null
 
-    @Synchronized private fun aead(): Aead = aead ?: loadOrCreate().also { aead = it }
+    private fun aead(): Aead = aead ?: loadOrCreate().also { aead = it }
 
     private fun loadOrCreate(): Aead {
         AeadConfig.register()
@@ -63,16 +69,16 @@ class TinkAiKeyStore @VisibleForTesting internal constructor(
         return handle.getPrimitive(Aead::class.java)
     }
 
-    override fun encrypt(plain: String, connectionId: String): ByteArray =
+    @Synchronized override fun encrypt(plain: String, connectionId: String): ByteArray =
         aead().encrypt(plain.toByteArray(Charsets.UTF_8), connectionId.toByteArray(Charsets.UTF_8))
 
-    override fun decrypt(cipher: ByteArray, connectionId: String): String =
+    @Synchronized override fun decrypt(cipher: ByteArray, connectionId: String): String =
         String(aead().decrypt(cipher, connectionId.toByteArray(Charsets.UTF_8)), Charsets.UTF_8)
 
     /** The next use creates a fresh keyset (and master key), so the store keeps working after a wipe. */
     @Synchronized override fun destroy() {
         aead = null
-        prefs.edit().clear().commit()
+        check(prefs.edit().clear().commit()) { "could not clear key set" }
         deleteMasterKey()
     }
 

@@ -69,6 +69,15 @@ class AiDaoTest {
         assertEquals(listOf("a"), defaults())
     }
 
+    @Test fun `editing a connection keeps its chats linked`() = runBlocking {
+        val connection = conn("a", 1, isDefault = true)
+        dao.upsertConnection(connection)
+        dao.createChat(AiChatEntity("chat", "t", connection.id, 1, 1))
+        dao.upsertConnection(connection.copy(name = "Edited"))
+        assertEquals("Edited", dao.getConnection("a")?.name)
+        assertEquals("a", dao.observeChats().first().single().connectionId)
+    }
+
     @Test fun `deleting a connection nulls the chat connection`() = runBlocking {
         dao.upsertConnection(conn("a", 1, isDefault = true))
         dao.createChat(AiChatEntity("chat", "t", "a", 1, 1))

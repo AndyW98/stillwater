@@ -11,7 +11,7 @@ enum class AiTier { ASK, ALLOW, NEVER }
 
 /** A model endpoint. [encryptedKey] is Tink ciphertext (connection id as associated data), never plain text. */
 @Entity(tableName = "ai_connections")
-class AiConnectionEntity(
+data class AiConnectionEntity(
     @PrimaryKey val id: String,
     val name: String,
     val providerType: AiProviderType,
@@ -23,11 +23,19 @@ class AiConnectionEntity(
     val isDefault: Boolean,
     val createdAt: Long,
 ) {
-    fun copy(
-        name: String = this.name, providerType: AiProviderType = this.providerType, baseUrl: String = this.baseUrl,
-        model: String = this.model, encryptedKey: ByteArray? = this.encryptedKey, canSeeImages: Boolean = this.canSeeImages,
-        canUseTools: Boolean = this.canUseTools, isDefault: Boolean = this.isDefault,
-    ) = AiConnectionEntity(id, name, providerType, baseUrl, model, encryptedKey, canSeeImages, canUseTools, isDefault, createdAt)
+    override fun equals(other: Any?): Boolean =
+        this === other || other is AiConnectionEntity &&
+            id == other.id && name == other.name && providerType == other.providerType &&
+            baseUrl == other.baseUrl && model == other.model && encryptedKey.contentEquals(other.encryptedKey) &&
+            canSeeImages == other.canSeeImages && canUseTools == other.canUseTools &&
+            isDefault == other.isDefault && createdAt == other.createdAt
+
+    override fun hashCode(): Int = java.util.Objects.hash(
+        id, name, providerType, baseUrl, model, encryptedKey.contentHashCode(),
+        canSeeImages, canUseTools, isDefault, createdAt,
+    )
+
+    override fun toString(): String = "AiConnectionEntity(id=$id)"
 }
 
 @Entity(

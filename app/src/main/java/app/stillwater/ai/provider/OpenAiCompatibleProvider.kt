@@ -6,7 +6,11 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -17,6 +21,8 @@ import okhttp3.sse.EventSourceListener
 import okhttp3.sse.EventSources
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** Talks to any server that follows the OpenAI Chat Completions API. [apiKey] is read per request. */
 class OpenAiCompatibleProvider(
@@ -35,19 +41,33 @@ class OpenAiCompatibleProvider(
     }
 
     override suspend fun listModels(): List<String> = withContext(Dispatchers.IO) {
-        try {
-            client.newCall(request("models").get().build()).execute().use { r ->
-                if (!r.isSuccessful) throw AiProviderException(errorText(r.code, modelCall = false))
-                try {
-                    parseModelIds(r.body.string())
-                } catch (_: Exception) {
-                    throw AiProviderException("The server returned an unexpected answer")
+        val call = client.newCall(request("models").get().build())
+        suspendCancellableCoroutine { result ->
+            result.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    result.resumeWithException(AiProviderException(UNREACHABLE))
                 }
-            }
-        } catch (e: AiProviderException) {
-            throw e
-        } catch (e: IOException) {
-            throw AiProviderException(UNREACHABLE)
+
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        val models = response.use {
+                            if (!it.isSuccessful) throw AiProviderException(errorText(it.code, modelCall = false))
+                            val body = it.body.string()
+                            try {
+                                parseModelIds(body)
+                            } catch (_: IllegalArgumentException) {
+                                throw AiProviderException("The server returned an unexpected answer")
+                            }
+                        }
+                        result.resume(models)
+                    } catch (error: AiProviderException) {
+                        result.resumeWithException(error)
+                    } catch (_: IOException) {
+                        result.resumeWithException(AiProviderException(UNREACHABLE))
+                    }
+                }
+            })
         }
     }
 
@@ -94,7 +114,7 @@ class OpenAiCompatibleProvider(
             }
         })
         awaitClose { source.cancel() }
-    }.buffer(Channel.UNLIMITED) // never drop deltas or the terminal event for a slow collector
+    }.buffer(Channel.UNLIMITED).flowOn(Dispatchers.IO) // preserve all deltas for slow collectors
 
     private fun errorText(code: Int, modelCall: Boolean) = when {
         code == 401 || code == 403 -> "The server rejected the API key"

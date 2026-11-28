@@ -1,0 +1,161 @@
+package app.stillwater.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ui.theme.Sw
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnectionEntity?, onClose: () -> Unit) {
+    var draft by remember(connection?.id) { mutableStateOf(AiConnectionDraft(
+        id = connection?.id, name = connection?.name.orEmpty(), baseUrl = connection?.baseUrl.orEmpty(),
+        model = connection?.model.orEmpty(), canSeeImages = connection?.canSeeImages ?: false,
+        canUseTools = connection?.canUseTools ?: true, makeDefault = connection?.isDefault ?: false,
+    )) }
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<AiSettingsResult.Error?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var replaceKey by remember { mutableStateOf(connection?.encryptedKey == null) }
+    var models by remember { mutableStateOf<List<String>>(emptyList()) }
+    var picker by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val hasKey = connection?.encryptedKey != null
+    val currentDefault = connection?.isDefault == true
+    fun <T> perform(operation: suspend () -> AiSettingsResult<T>, onSuccess: (T) -> Unit) {
+        busy = true
+        error = null
+        notice = null
+        scope.launch {
+            try {
+                when (val result = operation()) {
+                    is AiSettingsResult.Error -> error = result
+                    is AiSettingsResult.Success -> onSuccess(result.value)
+                }
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Sw.Sidebar,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * .83f).dp)
+                .verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(if (connection == null) "Add connection" else "Edit connection", style = MaterialTheme.typography.titleLarge)
+            OutlinedTextField(draft.name, { draft = draft.copy(name = it) }, Modifier.fillMaxWidth(),
+                enabled = !busy, label = { Text("Name") }, singleLine = true)
+            OutlinedTextField(draft.baseUrl, { draft = draft.copy(baseUrl = it) }, Modifier.fillMaxWidth(),
+                enabled = !busy, label = { Text("Server URL") }, placeholder = { Text("http://192.168.1.20:1234/v1") },
+                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+            if (hasKey && !draft.removeKey) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Key saved", Modifier.padding(top = 12.dp), color = Sw.TextDim)
+                    TextButton(enabled = !busy, onClick = { replaceKey = true }) { Text("Replace") }
+                    TextButton(enabled = !busy, onClick = {
+                        draft = draft.copy(newKey = "", removeKey = true)
+                        replaceKey = true
+                    }) { Text("Remove") }
+                }
+            }
+            if (replaceKey || !hasKey) {
+                OutlinedTextField(
+                    draft.newKey, { draft = draft.copy(newKey = it) }, Modifier.fillMaxWidth(), enabled = !busy,
+                    label = { Text("API key (optional)") }, visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true,
+                )
+            }
+            OutlinedTextField(draft.model, { draft = draft.copy(model = it) }, Modifier.fillMaxWidth(),
+                enabled = !busy, label = { Text("Model") }, singleLine = true)
+            Box {
+                TextButton(enabled = !busy, onClick = {
+                    perform({ vm.listModels(draft) }) {
+                        models = it
+                        if (it.isEmpty()) notice = "No models listed. Enter a model above." else picker = true
+                    }
+                }) { Text("Choose model") }
+                DropdownMenu(expanded = picker, onDismissRequest = { picker = false }) {
+                    models.forEach { model ->
+                        DropdownMenuItem(text = { Text(model) }, onClick = {
+                            draft = draft.copy(model = model)
+                            picker = false
+                        })
+                    }
+                }
+            }
+            AiToggle("Can see images", draft.canSeeImages, enabled = !busy) { draft = draft.copy(canSeeImages = it) }
+            AiToggle("Can use tools", draft.canUseTools, enabled = !busy) { draft = draft.copy(canUseTools = it) }
+            AiToggle("Make default", draft.makeDefault, enabled = !busy && !currentDefault) { draft = draft.copy(makeDefault = it) }
+            error?.let { Text(it.message, color = Sw.Danger) }
+            if (error?.canResetKeys == true) {
+                TextButton(enabled = !busy, onClick = {
+                    perform(vm::resetKeys) { draft = draft.copy(newKey = "", removeKey = false); notice = "Saved keys cleared." }
+                }) { Text("Reset saved keys") }
+            }
+            notice?.let { Text(it, color = Sw.TextDim) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = !busy, onClick = { perform({ vm.save(draft) }) { onClose() } }) { Text("Save") }
+                TextButton(enabled = !busy, onClick = { perform({ vm.testConnection(draft) }) { notice = it } }) {
+                    Text("Test connection")
+                }
+                TextButton(onClick = onClose) { Text("Cancel") }
+            }
+            if (connection != null) {
+                TextButton(enabled = !busy, onClick = { confirmDelete = true }) { Text("Delete connection", color = Sw.Danger) }
+            }
+        }
+    }
+    if (confirmDelete && connection != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete this connection?") },
+            text = { Text("Its chats will use your default connection.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    perform({ vm.deleteConnection(connection.id) }) { onClose() }
+                }) { Text("Delete", color = Sw.Danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            containerColor = Sw.Sidebar,
+        )
+    }
+}

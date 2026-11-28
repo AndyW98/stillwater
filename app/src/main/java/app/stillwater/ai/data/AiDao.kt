@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -20,7 +21,7 @@ interface AiDao {
     @Query("SELECT * FROM ai_connections WHERE isDefault = 1 LIMIT 1")
     suspend fun getDefaultConnection(): AiConnectionEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertConnection(c: AiConnectionEntity)
 
     @Query("DELETE FROM ai_connections WHERE id = :id")
@@ -29,8 +30,18 @@ interface AiDao {
     @Query("UPDATE ai_connections SET isDefault = (id = :id)")
     suspend fun markOnlyDefault(id: String)
 
-    @Transaction
     suspend fun setDefault(id: String) = markOnlyDefault(id)
+
+    @Transaction
+    suspend fun saveConnection(connection: AiConnectionEntity, makeDefault: Boolean) {
+        val needsDefault = defaultCount() == 0 || makeDefault
+        val keepDefault = getConnection(connection.id)?.isDefault == true
+        upsertConnection(connection.copy(isDefault = keepDefault))
+        if (needsDefault) markOnlyDefault(connection.id)
+    }
+
+    @Query("UPDATE ai_connections SET encryptedKey = NULL")
+    suspend fun clearSavedKeys()
 
     @Query("SELECT id FROM ai_connections ORDER BY createdAt DESC LIMIT 1")
     suspend fun newestConnectionId(): String?

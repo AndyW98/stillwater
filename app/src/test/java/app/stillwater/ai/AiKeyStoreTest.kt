@@ -94,7 +94,7 @@ class AiKeyStoreTest {
 
     @Test fun destroyClearsKeysetPrefs() {
         keysetPrefs().edit().putString("ai_keys", "x").commit()
-        TinkAiKeyStore(context).destroy()
+        store().destroy()
         assertEquals(emptyMap<String, Any?>(), keysetPrefs().all)
     }
 }

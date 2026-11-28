@@ -47,6 +47,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenStorage: () -> Unit = {}) {
         ) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppearanceSection()
+                AiSection()
                 PeersSection()
                 PlaybackSection()
                 DownloadsSection()
