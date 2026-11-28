@@ -1,0 +1,152 @@
+package app.stillwater.data
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.stillwater.core.model.IngestStatus
+import app.stillwater.core.model.MediaLocation
+import app.stillwater.core.model.Origin
+import app.stillwater.core.model.StorageMode
+import app.stillwater.data.db.StillwaterDatabase
+import app.stillwater.data.local.FolderFilter
+import app.stillwater.data.local.FolderNameException
+import app.stillwater.data.local.IngestScheduler
+import app.stillwater.data.local.LocalLibrary
+import app.stillwater.data.local.RoomIngestIndex
+import app.stillwater.ingest.Acquired
+import app.stillwater.ingest.AcquireJob
+import app.stillwater.ingest.IngestPipeline
+import app.stillwater.ingest.IngestRequest
+import app.stillwater.ingest.MediaAcquirer
+import app.stillwater.ingest.MediaProber
+import app.stillwater.ingest.ProbeResult
+import app.stillwater.storage.LibraryStorage
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class LocalLibraryTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private lateinit var db: StillwaterDatabase
+    private lateinit var storage: LibraryStorage
+    private lateinit var pipeline: IngestPipeline
+    private lateinit var library: LocalLibrary
+    private val enqueued = mutableListOf<String>()
+    private val released = mutableListOf<String>()
+
+    private val acquirer = object : MediaAcquirer {
+        override suspend fun acquire(job: AcquireJob, onProgress: suspend (Float?) -> Unit): Acquired {
+            if (job.storageMode == StorageMode.REFERENCE) return Acquired(MediaLocation.Reference(job.input), 5, null, null)
+            storage.tempFile(job.videoId).writeText("bytes")
+            return Acquired(MediaLocation.Managed(storage.commitTemp(job.videoId, job.folderId, "mp4")), 5, "video/mp4", null)
+        }
+    }
+    private val prober = object : MediaProber {
+        override suspend fun probe(location: MediaLocation, thumbnailOut: File) = ProbeResult(1000, 1, 1, null, null, false)
+    }
+
+    @Before fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), StillwaterDatabase::class.java)
+            .allowMainThreadQueries().build()
+        storage = LibraryStorage(tmp.root)
+        pipeline = IngestPipeline(
+            RoomIngestIndex(db.localVideos()), storage,
+            mapOf(Origin.REMOTE_LINK to acquirer, Origin.LOCAL_FILE to acquirer), prober,
+        )
+        val scheduler = object : IngestScheduler {
+            override fun enqueue(videoId: String) { enqueued += videoId }
+            override fun cancel(videoId: String) {}
+        }
+        library = LocalLibrary(db, storage, pipeline, scheduler, prober) { released += it }
+    }
+
+    @After fun tearDown() = db.close()
+
+    private suspend fun ingestReady(request: IngestRequest): String =
+        library.ingest(request).also { pipeline.process(it) }
+
+    @Test fun `ingest writes a pending row immediately and schedules processing`() = runTest {
+        val id = library.ingest(IngestRequest.Link("https://h/a.mp4"))
+        assertEquals(listOf(id), enqueued)
+        assertEquals(IngestStatus.PENDING, library.get(id)!!.status)
+        pipeline.process(id)
+        val v = library.get(id)!!
+        assertEquals(IngestStatus.READY, v.status)
+        assertEquals(1000L, v.durationMs)
+    }
+
+    @Test fun `folder filters and search are scoped correctly`() = runTest {
+        val trips = library.createFolder("Trips")
+        ingestReady(IngestRequest.Link("https://h/beach_day.mp4", folderId = trips))
+        ingestReady(IngestRequest.Link("https://h/beach_night.mp4"))
+        ingestReady(IngestRequest.Link("https://h/100%_real.mp4"))
+
+        assertEquals(3, library.videos(FolderFilter.All).first().size)
+        assertEquals(listOf("beach day"), library.videos(FolderFilter.InFolder(trips)).first().map { it.title })
+        assertEquals(2, library.videos(FolderFilter.Unsorted).first().size)
+        assertEquals(2, library.videos(FolderFilter.All, "beach").first().size)
+        // LIKE wildcards in the query are matched literally.
+        assertEquals(listOf("100% real"), library.videos(FolderFilter.All, "%").first().map { it.title })
+
+        val overview = library.folderOverview().first()
+        assertEquals(3, overview.total)
+        assertEquals(2, overview.unsorted)
+        assertEquals(1, overview.folders.single().videoCount)
+    }
+
+    @Test fun `moving a managed video moves its file on disk`() = runTest {
+        val a = library.createFolder("A")
+        val id = ingestReady(IngestRequest.Link("https://h/x.mp4"))
+        val before = (library.get(id)!!.location as MediaLocation.Managed).relativePath
+        assertEquals("library/unsorted/$id.mp4", before)
+
+        library.moveVideo(id, a)
+        val after = (library.get(id)!!.location as MediaLocation.Managed).relativePath
+        assertEquals("library/f$a/$id.mp4", after)
+        assertTrue(File(tmp.root, after).exists())
+        assertFalse(File(tmp.root, before).exists())
+    }
+
+    @Test fun `deleting a folder keeps its videos in unsorted`() = runTest {
+        val a = library.createFolder("A")
+        val id = ingestReady(IngestRequest.Link("https://h/x.mp4", folderId = a))
+        library.deleteFolder(a)
+        val v = library.get(id)!!
+        assertNull(v.folderId)
+        assertTrue(File(tmp.root, (v.location as MediaLocation.Managed).relativePath).exists())
+    }
+
+    @Test fun `delete removes managed bytes but only releases referenced files`() = runTest {
+        val managed = ingestReady(IngestRequest.Link("https://h/x.mp4"))
+        val ref = ingestReady(IngestRequest.File("content://docs/1", keepInPlace = true))
+        val path = (library.get(managed)!!.location as MediaLocation.Managed).relativePath
+
+        library.deleteVideo(managed)
+        library.deleteVideo(ref)
+        assertFalse(File(tmp.root, path).exists())
+        assertNull(library.get(managed))
+        assertEquals(listOf("content://docs/1"), released)
+    }
+
+    @Test fun `folder names are trimmed and unique case-insensitively`() = runTest {
+        library.createFolder("  Home   Videos ")
+        assertEquals("Home Videos", library.folderOverview().first().folders.single().name)
+        val dup = runCatching { library.createFolder("home videos") }.exceptionOrNull()
+        assertTrue(dup is FolderNameException)
+        assertTrue(runCatching { library.createFolder("   ") }.exceptionOrNull() is FolderNameException)
+    }
+}

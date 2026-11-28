@@ -1,0 +1,65 @@
+package app.stillwater.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import app.stillwater.core.model.IngestStatus
+import app.stillwater.core.model.Origin
+import app.stillwater.core.model.Provenance
+import app.stillwater.core.model.StorageMode
+
+@Entity(tableName = "folders", indices = [Index(value = ["name"], unique = true)])
+data class FolderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val createdAt: Long,
+)
+
+/**
+ * This device's own library. Content that lives on peers is NOT stored here (it has its own
+ * table), so a query on this table can never return a mix of local and remote rows.
+ */
+@Entity(
+    tableName = "local_videos",
+    foreignKeys = [
+        ForeignKey(
+            entity = FolderEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["folderId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [Index("folderId"), Index("addedAt"), Index("title")],
+)
+data class LocalVideoEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val titleIsExplicit: Boolean,
+    val origin: Origin,
+    val storageMode: StorageMode,
+    /** Original ingest input: the pasted URL or the picked content URI. */
+    val input: String,
+    val sourceUrl: String?,
+    /** Relative path under the library root (MANAGED) or a content URI (REFERENCE); null until acquired. */
+    val location: String?,
+    val folderId: Long?,
+    val durationMs: Long?,
+    val sizeBytes: Long?,
+    val mimeType: String?,
+    val width: Int?,
+    val height: Int?,
+    val thumbnailPath: String?,
+    val addedAt: Long,
+    val status: IngestStatus,
+    val progress: Float?,
+    val error: String?,
+    @ColumnInfo(defaultValue = "LOCAL") val provenance: Provenance = Provenance.LOCAL,
+)
+
+data class FolderWithCount(
+    val id: Long,
+    val name: String,
+    val videoCount: Int,
+)

@@ -1,0 +1,66 @@
+package app.stillwater
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import app.stillwater.core.model.Origin
+import app.stillwater.data.db.StillwaterDatabase
+import app.stillwater.data.local.LocalLibrary
+import app.stillwater.data.local.RoomIngestIndex
+import app.stillwater.data.local.WorkManagerIngestScheduler
+import app.stillwater.ingest.AndroidMediaProber
+import app.stillwater.ingest.ContentUriAcquirer
+import app.stillwater.ingest.HttpLinkAcquirer
+import app.stillwater.ingest.IngestPipeline
+import app.stillwater.storage.LibraryStorage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import okhttp3.OkHttpClient
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/** Manual dependency graph. One instance per process, owned by [StillwaterApp]. */
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val db: StillwaterDatabase = StillwaterDatabase.create(appContext)
+
+    /** App-specific external storage (no permission needed); falls back to internal. */
+    val libraryRoot: File = appContext.getExternalFilesDir(null) ?: appContext.filesDir
+    val storage = LibraryStorage(libraryRoot)
+
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    private val prober = AndroidMediaProber(appContext, storage)
+
+    val pipeline = IngestPipeline(
+        index = RoomIngestIndex(db.localVideos()),
+        storage = storage,
+        acquirers = mapOf(
+            Origin.REMOTE_LINK to HttpLinkAcquirer(http, storage),
+            Origin.LOCAL_FILE to ContentUriAcquirer(appContext.contentResolver, storage),
+        ),
+        prober = prober,
+    )
+
+    val localLibrary = LocalLibrary(
+        db = db,
+        storage = storage,
+        pipeline = pipeline,
+        scheduler = WorkManagerIngestScheduler(appContext),
+        prober = prober,
+        releaseReference = { uri ->
+            runCatching {
+                appContext.contentResolver.releasePersistableUriPermission(
+                    Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+        },
+    )
+}
