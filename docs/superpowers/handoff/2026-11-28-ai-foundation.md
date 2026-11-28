@@ -6,7 +6,7 @@ Branch `feat/ai-foundation`. Spec: `docs/superpowers/specs/2026-11-28-ai-foundat
 
 - Task 1 (switch, schema 10): done, reviewed.
 - Task 2 (encrypted key store, Tink, encrypted-only keyset): done, reviewed after 2 fix rounds.
-- Task 3 (OpenAI-compatible provider): done; one fix (fc048d2, lossless stream buffer) was **awaiting its re-review** when work stopped. Re-check: `.buffer(Channel.UNLIMITED)` on the chat flow + the 500-delta slow-collector test.
+- Task 3 (OpenAI-compatible provider): done, reviewed after 1 fix round (fc048d2, lossless stream buffer).
 - Tasks 4–7: not started.
 
 ## Notes the next tasks must apply
