@@ -138,7 +138,12 @@ interface AiDao {
     }
 
     @Query("DELETE FROM ai_site_rules WHERE host = :host AND capability = :capability")
-    suspend fun deleteSiteRule(host: String, capability: String)
+    suspend fun deleteSiteRuleRow(host: String, capability: String)
+
+    /** Deletes by canonical host, matching how [setSiteRule] stores it. */
+    suspend fun deleteSiteRule(host: String, capability: String) {
+        deleteSiteRuleRow(app.stillwater.ai.browser.SiteRules.normalizeHost(host) ?: return, capability)
+    }
 
     // Wipe
     @Query("DELETE FROM ai_messages") suspend fun deleteAllMessages()

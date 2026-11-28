@@ -26,7 +26,13 @@ object SiteRules {
     fun normalizeHost(input: String): String? {
         val text = input.trim()
         if (text.isEmpty()) return null
-        val url = (if ("://" in text) text else "https://$text").toHttpUrlOrNull() ?: return null
+        // A bare IPv6 literal (two or more colons, e.g. "::1") needs brackets to parse; OkHttp returns it without them.
+        val bareIpv6 = "://" !in text && '[' !in text && text.count { it == ':' } >= 2
+        val url = when {
+            "://" in text -> text
+            bareIpv6 -> "https://[$text]"
+            else -> "https://$text"
+        }.toHttpUrlOrNull() ?: return null
         return url.host.lowercase().trimEnd('.').takeIf { it.isNotEmpty() }
     }
 

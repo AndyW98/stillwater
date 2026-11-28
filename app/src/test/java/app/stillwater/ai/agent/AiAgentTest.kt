@@ -177,6 +177,22 @@ class AiAgentTest {
         assertEquals(AiTier.NEVER, AiApprovals(db.ai()).tierFor(browse, "{}", "Sub.EXAMPLE.com."))
     }
 
+    @Test fun `an ipv6 never rule applies to the host the browser reports`() = runBlocking {
+        val browse = FakeBrowserAction(BrowserCapability.BROWSE)
+        db.ai().setSiteRule(AiSiteRuleEntity("[::1]", BrowserCapability.BROWSE.id, AiTier.NEVER))
+        assertEquals("::1", db.ai().siteRules().single().host)
+        assertEquals(AiTier.NEVER, AiApprovals(db.ai()).tierFor(browse, "{}", "::1"))
+        assertEquals(AiTier.NEVER, AiApprovals(db.ai()).tierFor(browse, "{}", "[::1]"))
+    }
+
+    @Test fun `deleteSiteRule normalises its host like setSiteRule`() = runBlocking {
+        db.ai().setSiteRule(AiSiteRuleEntity("example.com", BrowserCapability.BROWSE.id, AiTier.NEVER))
+        db.ai().setSiteRule(AiSiteRuleEntity("::1", BrowserCapability.BROWSE.id, AiTier.NEVER))
+        db.ai().deleteSiteRule("Example.COM.", BrowserCapability.BROWSE.id)
+        db.ai().deleteSiteRule("[::1]", BrowserCapability.BROWSE.id)
+        assertTrue(db.ai().siteRules().isEmpty())
+    }
+
     @Test fun `allowOnSite stores the canonical host and ignores an unusable one`() = runBlocking {
         val approvals = AiApprovals(db.ai())
         approvals.allowOnSite(BrowserCapability.INTERACT, "Example.com.")

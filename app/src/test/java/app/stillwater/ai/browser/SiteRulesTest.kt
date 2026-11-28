@@ -59,4 +59,14 @@ class SiteRulesTest {
         assertEquals(AiTier.NEVER, SiteRules.resolve(childNever, BrowserCapability.BROWSE, "shop.example.com"))
         assertEquals(AiTier.ALLOW, SiteRules.resolve(childNever, BrowserCapability.BROWSE, "other.example.com"))
     }
+
+    @Test fun `ipv6 hosts normalise the same with or without brackets and are idempotent`() {
+        assertEquals("::1", SiteRules.normalizeHost("[::1]"))
+        assertEquals("::1", SiteRules.normalizeHost("::1"))
+        assertEquals("::1", SiteRules.normalizeHost("https://[::1]:8080/x"))
+        assertEquals("fe80::1", SiteRules.normalizeHost(SiteRules.normalizeHost("[FE80::1]")!!))
+        assertTrue(SiteRules.matches("::1", "::1"))
+        assertTrue(SiteRules.matches("[::1]", "::1"))
+        assertEquals(AiTier.NEVER, SiteRules.resolve(listOf(rule("[::1]", AiTier.NEVER)), BrowserCapability.BROWSE, "::1"))
+    }
 }
