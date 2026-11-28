@@ -133,6 +133,9 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
                             },
                         )
                     }
+                    is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {
+                        app.stillwater.ui.reader.PdfReaderScreen(source = s.source, fileId = s.fileId, onBack = { vm.back() })
+                    }
                     Screen.Settings -> SettingsScreen(onBack = { vm.back() }, onOpenStorage = { vm.open(Screen.Storage) })
                     Screen.Storage -> app.stillwater.ui.storage.StorageScreen(onBack = { vm.back() })
                     Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() }) {
@@ -459,7 +462,7 @@ private fun LibraryPane(
             val searchAllOn by vm.searchAll.collectAsStateWithLifecycle()
             val groups by vm.searchGroups.collectAsStateWithLifecycle()
             if (searchAllOn && query.isNotBlank()) {
-                SearchAcrossDevices(groups, query, onOpen = { v -> vm.open(Screen.Player(v.sourceId, v.id)) })
+                SearchAcrossDevices(groups, query, onOpen = { v -> vm.openFile(v) })
                 return@Column
             }
 
@@ -487,7 +490,7 @@ private fun LibraryPane(
                         list,
                         onOpen = { v ->
                             if (selection.isNotEmpty()) vm.toggleSelect(v.id)
-                            else vm.open(Screen.Player(v.sourceId, v.id, list.filter { it.status == app.stillwater.core.model.IngestStatus.READY }.map { it.id }))
+                            else vm.openFile(v, queue = list.filter { it.status == app.stillwater.core.model.IngestStatus.READY && it.kind == app.stillwater.core.model.FileKind.VIDEO }.map { it.id })
                         },
                         view = options.view,
                         selection = selection,
@@ -495,7 +498,7 @@ private fun LibraryPane(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                         header = if (showContinue) ({
                             app.stillwater.ui.library.ContinueWatchingRow(
-                                continueList, onOpen = { v -> vm.open(Screen.Player(v.sourceId, v.id)) },
+                                continueList, onOpen = { v -> vm.openFile(v) },
                                 modifier = Modifier.padding(bottom = 4.dp),
                             )
                         }) else null,

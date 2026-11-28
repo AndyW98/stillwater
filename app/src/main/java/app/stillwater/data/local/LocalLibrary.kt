@@ -286,6 +286,9 @@ class LocalLibrary(
 
     suspend fun setFavorite(id: String, favorite: Boolean) = videos.setFavorite(id, favorite)
 
+    /** Where the reader was left in a PDF (0-based); a no-op for other kinds. */
+    suspend fun setLastPage(id: String, page: Int) = db.details().setLastPage(id, page)
+
     suspend fun renameVideo(id: String, title: String) {
         val t = title.trim()
         require(t.isNotEmpty()) { "Title can't be empty" }

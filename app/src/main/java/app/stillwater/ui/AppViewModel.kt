@@ -9,6 +9,9 @@ import app.stillwater.ingest.IngestRequest
 import app.stillwater.source.SourceEntry
 import app.stillwater.source.SourceId
 import app.stillwater.source.FileCard
+import app.stillwater.source.OpenTarget
+import app.stillwater.core.model.FileKind
+import app.stillwater.core.model.IngestStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -29,9 +32,17 @@ sealed interface Screen {
     data object Library : Screen
     /** [queue]: ids of the list it was opened from, for "play next". */
     data class Player(val source: SourceId, val videoId: String, val queue: List<String> = emptyList()) : Screen
+    /** The in-app PDF reader. */
+    data class Reader(val source: SourceId, val fileId: String) : Screen
     data object Settings : Screen
     data object Downloads : Screen
     data object Storage : Screen
+}
+
+/** One-shot requests from the view model to the activity. */
+sealed interface UiEvent {
+    /** Hand a file to another app (ACTION_VIEW). */
+    data class OpenExternal(val target: OpenTarget.External) : UiEvent
 }
 
 data class PickedFile(val uri: String, val displayName: String?, val size: Long? = null)
@@ -62,6 +73,35 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     fun open(screen: Screen) { _stack.value = _stack.value + screen }
     /** Swap the current screen (e.g. the next video) without growing the back stack. */
     fun replaceTop(screen: Screen) { _stack.value = _stack.value.dropLast(1) + screen }
+
+    private val _events = Channel<UiEvent>(Channel.BUFFERED)
+    val events: Flow<UiEvent> = _events.receiveAsFlow()
+
+    /**
+     * Opens a card by kind: videos in the player ([queue] is its "play next" list), PDFs in the
+     * reader, anything else in another app. A peer's other files can only be downloaded.
+     */
+    fun openFile(card: FileCard, queue: List<String> = emptyList()) {
+        when {
+            // Items still arriving are typed VIDEO until probed, so the player shows their progress.
+            card.kind == FileKind.VIDEO -> open(Screen.Player(card.sourceId, card.id, queue))
+            // A PDF or other file whose ingest failed after it was typed has nothing to open yet.
+            card.status != IngestStatus.READY -> viewModelScope.launch {
+                _messages.send(if (card.status == IngestStatus.FAILED) "Couldn't add this file. Retry it from Downloads." else "This file is still being added")
+            }
+            card.kind == FileKind.PDF -> open(Screen.Reader(card.sourceId, card.id))
+            else -> launchReporting {
+                when (val target = c.sources.source(card.sourceId)?.open(card.id)) {
+                    is OpenTarget.External -> { _events.send(UiEvent.OpenExternal(target)); null }
+                    OpenTarget.DownloadOnly -> "Download it to this device to open it"
+                    else -> "This file is not available"
+                }
+            }
+        }
+    }
+
+    /** Shows [text] in the shell's snackbar (for messages from outside the view model). */
+    fun showMessage(text: String) { viewModelScope.launch { _messages.send(text) } }
 
     fun back(): Boolean {
         if (_stack.value.size <= 1) return false

@@ -1,0 +1,53 @@
+package app.stillwater.ui.reader
+
+import android.graphics.Bitmap
+
+/**
+ * Least-recently-used cache of rendered PDF pages, keyed by page and render width. Keeps at most
+ * [maxPages] bitmaps and recycles the ones it evicts, except a page still on screen ([pin]ned):
+ * that one is recycled when its last [unpin] comes, so a drawn bitmap is never recycled under it.
+ * Main thread only.
+ */
+class PageCache(private val maxPages: Int = 3) {
+    data class Key(val page: Int, val widthPx: Int)
+
+    private val entries = LinkedHashMap<Key, Bitmap>(16, 0.75f, true)
+    /** Evicted while pinned: recycled on the last unpin. */
+    private val retired = HashMap<Key, Bitmap>()
+    private val pins = HashMap<Key, Int>()
+
+    operator fun get(key: Key): Bitmap? {
+        entries[key]?.let { return it }
+        // Still on screen after eviction: take it back rather than render it again.
+        return retired.remove(key)?.also { put(key, it) }
+    }
+
+    fun put(key: Key, bitmap: Bitmap) {
+        val old = entries.put(key, bitmap)
+        if (old != null && old !== bitmap) discard(key, old)
+        while (entries.size > maxPages) {
+            val eldest = entries.entries.first()
+            entries.remove(eldest.key)
+            discard(eldest.key, eldest.value)
+        }
+    }
+
+    fun pin(key: Key) { pins[key] = (pins[key] ?: 0) + 1 }
+
+    fun unpin(key: Key) {
+        val n = (pins[key] ?: return) - 1
+        if (n > 0) { pins[key] = n; return }
+        pins.remove(key)
+        retired.remove(key)?.recycle()
+    }
+
+    /** Recycles everything, pinned or not (the reader is closing). */
+    fun clear() {
+        (entries.values + retired.values).forEach { it.recycle() }
+        entries.clear(); retired.clear(); pins.clear()
+    }
+
+    private fun discard(key: Key, bitmap: Bitmap) {
+        if ((pins[key] ?: 0) > 0) retired.put(key, bitmap)?.takeIf { it !== bitmap }?.recycle() else bitmap.recycle()
+    }
+}

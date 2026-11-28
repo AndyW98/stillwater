@@ -56,4 +56,24 @@ class LocalLibrarySourceTest {
         assertEquals(true, source.file(ref).first { it != null }!!.isReference)
         assertEquals(null, source.open("missing"))
     }
+
+    @Test fun `a local PDF opens in the reader at its saved page`() = runTest {
+        val id = t.add(IngestRequest.Link("https://h/manual.pdf"))
+        t.library.setLastPage(id, 5)
+        val opened = source.open(id) as OpenTarget.Pdf
+        assertTrue(opened.uri.startsWith("file://"))
+        assertEquals(5, opened.lastPage)
+        assertEquals(false, opened.isRemote)
+    }
+
+    @Test fun `other files open externally through the content uri for managed files and the original uri for links`() = runTest {
+        val shared = LocalLibrarySource(t.library, sharedUri = { f -> "content://test.files/library/${f.name}" })
+        val managed = t.add(IngestRequest.Link("https://h/notes.txt"))
+        val linked = t.add(IngestRequest.File("content://docs/notes.txt", keepInPlace = true))
+
+        val m = shared.open(managed) as OpenTarget.External
+        assertEquals("content://test.files/library/$managed.txt", m.uri)
+        assertEquals("text/plain", m.mimeType)
+        assertEquals("content://docs/notes.txt", (shared.open(linked) as OpenTarget.External).uri)
+    }
 }

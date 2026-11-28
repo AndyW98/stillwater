@@ -41,6 +41,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Hands library files to other apps ("Open with…") without exposing file:// paths. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- Opt-in "keep sharing in the background" (Settings > Your devices). -->
         <service
             android:name=".peer.SharingService"

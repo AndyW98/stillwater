@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.map
 class LocalLibrarySource(
     private val library: LocalLibrary,
     private val playback: app.stillwater.playback.PlaybackStore? = null,
+    /** URI another app can read a managed file through (a FileProvider content:// URI in the app). */
+    private val sharedUri: (java.io.File) -> String = { Uri.fromFile(it).toString() },
 ) : LibrarySource {
     private val states = playback?.states ?: kotlinx.coroutines.flow.flowOf(emptyMap())
     override val id = SourceId.ThisDevice
@@ -55,7 +57,8 @@ class LocalLibrarySource(
                 OpenTarget.Video(rawUri, v.mimeType, v.title, subs)
             }
             FileKind.PDF -> OpenTarget.Pdf(rawUri, v.title, lastPage = v.pdf?.lastPage ?: 0, isRemote = false)
-            FileKind.OTHER -> OpenTarget.External(rawUri, v.mimeType, v.title)
+            // Other apps can't read our file:// paths; managed files go out through the FileProvider.
+            FileKind.OTHER -> OpenTarget.External(file?.let(sharedUri) ?: rawUri, v.mimeType, v.title)
         }
     }
 

@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stillwater.ui.AppViewModel
 import app.stillwater.ui.shell.StillwaterRoot
@@ -103,10 +104,31 @@ class MainActivity : FragmentActivity() {
                     // Share intents arrive at launch or (singleTask) via onNewIntent.
                     for (text in shareIntents) vm.handleSharedText(text)
                 }
+                LaunchedEffect(vm) {
+                    repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                        vm.events.collect { e ->
+                            when (e) {
+                                is app.stillwater.ui.UiEvent.OpenExternal -> openExternally(e.target, vm)
+                            }
+                        }
+                    }
+                }
                 StillwaterRoot(vm, calculateWindowSizeClass(this).widthSizeClass)
                 if (locked && !pip.inPip) app.stillwater.lock.LockScreen(onUnlocked = container.appLock::unlocked)
             }
             }
+        }
+    }
+
+    /** "Open with…": hands a file to another app with temporary read access to its URI. */
+    private fun openExternally(target: app.stillwater.source.OpenTarget.External, vm: AppViewModel) {
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
+            .setDataAndType(android.net.Uri.parse(target.uri), target.mimeType ?: "*/*")
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            vm.showMessage("No app on this device can open this file")
         }
     }
 

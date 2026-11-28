@@ -109,7 +109,14 @@ class AppContainer(context: Context) {
         android.provider.Settings.Global.getString(appContext.contentResolver, android.provider.Settings.Global.DEVICE_NAME)
             ?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL
 
-    val sources = SourceRegistry(LocalLibrarySource(localLibrary, playback)) { deviceName }
+    /** Authority of the FileProvider that hands library files to other apps (see res/xml/file_paths.xml). */
+    val fileProviderAuthority = "${appContext.packageName}.files"
+
+    val sources = SourceRegistry(
+        LocalLibrarySource(localLibrary, playback) { file ->
+            androidx.core.content.FileProvider.getUriForFile(appContext, fileProviderAuthority, file).toString()
+        },
+    ) { deviceName }
 
     val subscriptions = app.stillwater.subscriptions.SubscriptionManager(db.subscriptions(), linkExtractor, localLibrary)
     val watchFolders = app.stillwater.watch.WatchFolders(db.watchedFolders(), app.stillwater.watch.DocumentTreeLister(appContext), localLibrary)

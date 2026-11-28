@@ -180,6 +180,57 @@ class AppViewModelTest {
         assertEquals(LinkPreview.Idle, vm.linkPreview.value)
     }
 
+    private fun card(kind: app.stillwater.core.model.FileKind, id: String = "f1", source: SourceId = SourceId.ThisDevice) =
+        app.stillwater.source.FileCard(source, id, "File", kind, durationMs = null, thumbnail = null)
+
+    @Test fun `opening a card routes by kind`() {
+        vm.openFile(card(app.stillwater.core.model.FileKind.PDF))
+        assertEquals(Screen.Reader(SourceId.ThisDevice, "f1"), vm.screen.value)
+        vm.back()
+        vm.openFile(card(app.stillwater.core.model.FileKind.VIDEO), queue = listOf("f1", "f2"))
+        assertEquals(Screen.Player(SourceId.ThisDevice, "f1", listOf("f1", "f2")), vm.screen.value)
+    }
+
+    @Test fun `opening a local other file hands it to another app through the file provider`() {
+        val rel = c.storage.let { s ->
+            s.tempFile("o1").writeText("hello")
+            s.commitTemp("o1", null, "txt")
+        }
+        runBlocking {
+            c.db.localFiles().insert(
+                app.stillwater.data.db.LocalFileEntity(
+                    id = "o1", title = "notes", titleIsExplicit = false,
+                    origin = app.stillwater.core.model.Origin.LOCAL_FILE,
+                    storageMode = app.stillwater.core.model.StorageMode.MANAGED,
+                    input = "content://x/1", sourceUrl = null, location = rel, folderId = null,
+                    sizeBytes = 5, mimeType = "text/plain", thumbnailPath = null, addedAt = 1,
+                    status = app.stillwater.core.model.IngestStatus.READY, progress = null, error = null,
+                    kind = app.stillwater.core.model.FileKind.OTHER,
+                ),
+            )
+        }
+        vm.openFile(card(app.stillwater.core.model.FileKind.OTHER, id = "o1"))
+        val event = await { vm.events.first() } as UiEvent.OpenExternal
+        assertEquals("text/plain", event.target.mimeType)
+        assertTrue(event.target.uri, event.target.uri.startsWith("content://${ApplicationProvider.getApplicationContext<StillwaterApp>().packageName}.files/"))
+        assertEquals(Screen.Library, vm.screen.value)
+    }
+
+    @Test fun `a peer's other file can only be downloaded`() {
+        val peer = object : app.stillwater.source.LibrarySource by c.sources.source(SourceId.ThisDevice)!! {
+            override suspend fun open(id: String) = app.stillwater.source.OpenTarget.DownloadOnly
+        }
+        c.sources.setRemote(listOf(SourceEntry(SourceId.Peer("p"), "Tablet", true) to peer))
+        vm.openFile(card(app.stillwater.core.model.FileKind.OTHER, source = SourceId.Peer("p")))
+        assertEquals("Download it to this device to open it", await { vm.messages.first() })
+    }
+
+    @Test fun `a PDF whose ingest failed points to Downloads instead of opening`() {
+        vm.openFile(card(app.stillwater.core.model.FileKind.PDF).copy(status = app.stillwater.core.model.IngestStatus.FAILED))
+        assertEquals("Couldn't add this file. Retry it from Downloads.", await { vm.messages.first() })
+        assertEquals(Screen.Library, vm.screen.value)
+    }
+
     @Test fun `creating a folder selects it`() {
         vm.createFolder("Trips")
         await { vm.filter.first { it is FolderFilter.InFolder } }

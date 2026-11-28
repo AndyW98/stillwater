@@ -1,0 +1,249 @@
+package app.stillwater.ui.reader
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.stillwater.ingest.AndroidPdfPages
+import app.stillwater.source.OpenTarget
+import app.stillwater.source.SourceId
+import app.stillwater.ui.appContainer
+import app.stillwater.ui.theme.Sw
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.distinctUntilChanged
+import java.io.File
+import java.io.FileNotFoundException
+
+/** Not resolved yet, resolved to a PDF, or not openable here. */
+private sealed interface Opening {
+    data object Pending : Opening
+    data class Found(val target: OpenTarget.Pdf) : Opening
+    data object Unavailable : Opening
+}
+
+/** Reads a PDF page by page: vertical scroll, pinch to zoom (1×–4×), reopens where it was left. */
+@Composable
+fun PdfReaderScreen(source: SourceId, fileId: String, onBack: () -> Unit) {
+    val container = appContainer()
+    val opening by produceState<Opening>(Opening.Pending, source, fileId) {
+        value = when (val t = container.sources.source(source)?.open(fileId)) {
+            is OpenTarget.Pdf -> Opening.Found(t)
+            else -> Opening.Unavailable
+        }
+    }
+    when (val o = opening) {
+        Opening.Pending -> ReaderFrame(title = "", pageLabel = null, onBack = onBack) { Centered { Spinner() } }
+        Opening.Unavailable -> ReaderFrame(title = "", pageLabel = null, onBack = onBack) {
+            ReaderError(ReaderState.Error("This file is not available", canRetry = false), onRetry = {})
+        }
+        is Opening.Found -> Reader(source, fileId, o.target, onBack)
+    }
+}
+
+@Composable
+private fun Reader(source: SourceId, fileId: String, target: OpenTarget.Pdf, onBack: () -> Unit) {
+    val container = appContainer()
+    val context = LocalContext.current.applicationContext
+    // One ViewModel per opening: it survives activity recreation, and closing the reader releases it.
+    val session = rememberSaveable { java.util.UUID.randomUUID().toString() }
+    val vm: PdfReaderViewModel = viewModel(key = "reader-$source-$fileId-$session") {
+        PdfReaderViewModel(
+            target = target,
+            pages = AndroidPdfPages(),
+            onPage = { page ->
+                // Peer PDFs keep their page elsewhere (they can't be opened here yet).
+                if (source == SourceId.ThisDevice) container.localLibrary.setLastPage(fileId, page)
+            },
+            openFd = { uri -> openForReading(context, uri) },
+            saveScope = container.appScope,
+        )
+    }
+    val activity = androidx.activity.compose.LocalActivity.current
+    DisposableEffect(vm) {
+        onDispose { if (activity?.isChangingConfigurations != true) vm.close() }
+    }
+
+    val state by vm.state.collectAsStateWithLifecycle()
+    val ready = state as? ReaderState.Ready
+    ReaderFrame(
+        title = target.title,
+        pageLabel = ready?.let { "Page ${it.currentPage + 1} of ${it.pageCount}" },
+        onBack = onBack,
+    ) {
+        when (val s = state) {
+            ReaderState.Loading -> Centered { Spinner() }
+            is ReaderState.Error -> ReaderError(s, onRetry = vm::retry)
+            is ReaderState.Ready -> Pages(vm, s)
+        }
+    }
+}
+
+/** Top bar in the player's style, then the content. */
+@Composable
+private fun ReaderFrame(title: String, pageLabel: String?, onBack: () -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Sw.Content)) {
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            Text(
+                title, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            if (pageLabel != null) {
+                Text(pageLabel, color = Sw.TextDim, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
+            }
+        }
+        Box(Modifier.fillMaxSize()) { content() }
+    }
+}
+
+@Composable
+private fun Pages(vm: PdfReaderViewModel, ready: ReaderState.Ready) {
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = ready.currentPage)
+    val current by remember(list) { derivedStateOf { pageInView(list, ready.pageCount) } }
+    LaunchedEffect(list) {
+        snapshotFlow { current }.distinctUntilChanged().collect { vm.onPageVisible(it) }
+    }
+
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Sw.Rail)) {
+        val widthPx = constraints.maxWidth
+        val zoom = rememberTransformableState { _, zoomChange, pan, _ ->
+            scale = (scale * zoomChange).coerceIn(1f, 4f)
+            val maxX = (scale - 1f) * widthPx / 2f
+            offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
+            // Vertical drags while zoomed still move through the document.
+            if (scale > 1f) list.dispatchRawDelta(-pan.y / scale)
+        }
+        LazyColumn(
+            state = list,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 8.dp),
+            modifier = Modifier.fillMaxSize()
+                // Pinch zooms the rendered bitmaps (no re-render); one-finger pans only once zoomed.
+                .transformable(zoom, canPan = { scale > 1f })
+                .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offsetX },
+        ) {
+            items(ready.pageCount) { index -> Page(vm, index, widthPx) }
+        }
+    }
+}
+
+/** The page at the top of the screen (the next one once it's mostly scrolled past); the last at the end. */
+private fun pageInView(list: LazyListState, pageCount: Int): Int {
+    if (!list.canScrollForward && list.layoutInfo.totalItemsCount > 0 && list.canScrollBackward) return pageCount - 1
+    val first = list.layoutInfo.visibleItemsInfo.firstOrNull() ?: return list.firstVisibleItemIndex
+    return if (list.firstVisibleItemScrollOffset > first.size / 2) first.index + 1 else first.index
+}
+
+@Composable
+private fun Page(vm: PdfReaderViewModel, index: Int, widthPx: Int) = key(index, widthPx) {
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val b = try {
+            vm.acquirePage(index, widthPx)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+            return@LaunchedEffect
+        }
+        try {
+            bitmap = b
+            awaitCancellation()
+        } finally {
+            vm.releasePage(index, widthPx)
+        }
+    }
+    val b = bitmap
+    if (b != null) {
+        Image(
+            b.asImageBitmap(), contentDescription = "Page ${index + 1}",
+            modifier = Modifier.fillMaxWidth().aspectRatio(b.width.toFloat() / b.height),
+        )
+    } else {
+        // A sheet of paper until it renders (A4 proportions).
+        Box(Modifier.fillMaxWidth().aspectRatio(1f / 1.4142f).background(Color.White), contentAlignment = Alignment.Center) {
+            if (failed) Icon(Icons.Rounded.ErrorOutline, "Couldn't show page ${index + 1}", tint = Sw.Danger)
+        }
+    }
+}
+
+@Composable
+private fun ReaderError(error: ReaderState.Error, onRetry: () -> Unit) = Centered {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+        Icon(Icons.Rounded.ErrorOutline, null, tint = Sw.Danger, modifier = Modifier.size(36.dp))
+        Text(error.message, color = Sw.Text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+        if (error.canRetry) TextButton(onClick = onRetry) { Text("Try again") }
+    }
+}
+
+@Composable
+private fun Centered(content: @Composable () -> Unit) =
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
+
+@Composable
+private fun Spinner() = CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+
+/** file:// paths directly; content:// (a linked file) through the resolver. */
+private fun openForReading(context: Context, uri: String): ParcelFileDescriptor {
+    val u = uri.toUri()
+    return if (u.scheme == "file") {
+        ParcelFileDescriptor.open(File(requireNotNull(u.path)), ParcelFileDescriptor.MODE_READ_ONLY)
+    } else {
+        context.contentResolver.openFileDescriptor(u, "r") ?: throw FileNotFoundException("Can't read $uri")
+    }
+}
