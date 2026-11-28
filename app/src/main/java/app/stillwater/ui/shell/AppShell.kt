@@ -332,6 +332,11 @@ private fun LibraryPane(
     val videos by vm.videos.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
     val linkPreview by vm.linkPreview.collectAsStateWithLifecycle()
+    val sharedLink by vm.sharedLink.collectAsStateWithLifecycle()
+    var addInitialUrl by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(sharedLink) {
+        sharedLink?.let { addInitialUrl = it; adding = true; vm.consumeSharedLink() }
+    }
 
     val folderTitle = when (val f = filter) {
         FolderFilter.All -> "All videos"
@@ -408,11 +413,12 @@ private fun LibraryPane(
 
     if (adding) {
         AddVideoSheet(
+            initialUrl = addInitialUrl,
             folders = folders,
             initialFolderId = (filter as? FolderFilter.InFolder)?.id,
             preview = linkPreview,
             onUrlChanged = vm::previewLink,
-            onDismiss = { adding = false; vm.clearPreview() },
+            onDismiss = { adding = false; addInitialUrl = ""; vm.clearPreview() },
             onAddLink = vm::addLink,
             onAddPlaylist = vm::addPlaylist,
             onAddFiles = vm::addFiles,

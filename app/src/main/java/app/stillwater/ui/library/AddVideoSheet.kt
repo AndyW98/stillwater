@@ -86,6 +86,7 @@ fun AddVideoSheet(
     folders: FolderOverview?,
     initialFolderId: Long?,
     preview: LinkPreview,
+    initialUrl: String = "",
     onUrlChanged: (String) -> Unit,
     onDismiss: () -> Unit,
     onAddLink: (url: String, folderId: Long?, quality: Quality) -> Unit,
@@ -93,7 +94,7 @@ fun AddVideoSheet(
     onAddFiles: (files: List<PickedFile>, keepInPlace: Boolean, folderId: Long?) -> Unit,
 ) {
     val context = LocalContext.current
-    var url by rememberSaveable { mutableStateOf("") }
+    var url by rememberSaveable(initialUrl) { mutableStateOf(initialUrl) }
     var keepInPlace by rememberSaveable { mutableStateOf(false) }
     var folderId by rememberSaveable { mutableStateOf(initialFolderId) }
     var quality by rememberSaveable { mutableStateOf(Quality.BEST) }

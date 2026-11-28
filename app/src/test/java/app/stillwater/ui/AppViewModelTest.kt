@@ -94,6 +94,22 @@ class AppViewModelTest {
         assertEquals(setOf("P720"), runBlocking { rows.map { c.db.localVideos().get(it.id)!!.downloadQuality } }.toSet())
     }
 
+    @Test fun `shared text opens this device's library with the link`() {
+        val local = c.sources.source(SourceId.ThisDevice)!!
+        c.sources.setRemote(listOf(SourceEntry(SourceId.Peer("p"), "Tablet", true) to local))
+        vm.selectSource(SourceId.Peer("p"))
+        vm.open(Screen.Settings)
+        vm.handleSharedText("Great video https://youtu.be/abc")
+        assertEquals("https://youtu.be/abc", vm.sharedLink.value)
+        assertEquals(Screen.Library, vm.screen.value)
+        await { vm.selected.first { it == SourceId.ThisDevice } }
+        vm.consumeSharedLink()
+        assertEquals(null, vm.sharedLink.value)
+
+        vm.handleSharedText("no link here")
+        assertEquals("No link found in what you shared", await { vm.messages.first() })
+    }
+
     @Test fun `non-links don't trigger a preview`() {
         vm.previewLink("hello")
         assertEquals(LinkPreview.Idle, vm.linkPreview.value)

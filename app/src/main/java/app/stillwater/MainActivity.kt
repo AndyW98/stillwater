@@ -26,10 +26,27 @@ class MainActivity : ComponentActivity() {
         if (granted) container.peerNetworking.restart()
     }
 
+    /** Text shared into the app, buffered until the UI is ready. */
+    private val shareIntents = kotlinx.coroutines.channels.Channel<String?>(kotlinx.coroutines.channels.Channel.BUFFERED)
+
+    private fun handleIntent(intent: android.content.Intent?) {
+        if (intent?.action == android.content.Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
+            shareIntents.trySend(intent.getStringExtra(android.content.Intent.EXTRA_TEXT))
+            intent.action = null // don't re-handle on recreation
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleIntent(intent)
         requestLocalNetworkIfNeeded()
         setContent {
             val palette by container.themeStore.palette.collectAsStateWithLifecycle()
@@ -42,6 +59,10 @@ class MainActivity : ComponentActivity() {
             }
             StillwaterTheme(palette) {
                 val vm: AppViewModel = viewModel { AppViewModel(container) }
+                LaunchedEffect(vm) {
+                    // Share intents arrive at launch or (singleTask) via onNewIntent.
+                    for (text in shareIntents) vm.handleSharedText(text)
+                }
                 StillwaterRoot(vm, calculateWindowSizeClass(this).widthSizeClass)
             }
         }

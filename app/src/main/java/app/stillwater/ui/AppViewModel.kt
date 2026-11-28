@@ -130,6 +130,24 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    /** A link shared from another app, waiting for the add sheet to open with it. */
+    private val _sharedLink = MutableStateFlow<String?>(null)
+    val sharedLink: StateFlow<String?> = _sharedLink.asStateFlow()
+
+    /** Handles "Share → Stillwater": jump to this device's library and open the add sheet. */
+    fun handleSharedText(text: String?) {
+        val url = app.stillwater.ingest.SharedText.firstUrl(text)
+        if (url == null) {
+            viewModelScope.launch { _messages.send("No link found in what you shared") }
+            return
+        }
+        selectSource(SourceId.ThisDevice)
+        _stack.value = listOf(Screen.Library)
+        _sharedLink.value = url
+    }
+
+    fun consumeSharedLink() { _sharedLink.value = null }
+
     fun clearPreview() {
         previewJob?.cancel()
         _linkPreview.value = LinkPreview.Idle
