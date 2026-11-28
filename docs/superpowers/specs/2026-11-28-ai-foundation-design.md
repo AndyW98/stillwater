@@ -126,6 +126,12 @@ unless it conflicts with the app's networking.
 - **Chats saved on this device** (`ai_chats`, `ai_messages`), listed in the panel ("New chat",
   history, delete one). Not shared with peers, not in backups.
 - Errors show inline with Retry.
+- **Export a conversation** (owner request): from the chat's menu, **Export** writes the chat as
+  a Markdown file: title, date, connection name and model, the chat instructions (if any), then
+  each message in order (actions shown as "Action: search_library(…) → result"; attached pages
+  as "[page 4 attached]"). The owner picks **Save to…** (system file picker) or **Share** (share
+  sheet). Never includes API keys or custom instructions from Settings unless the owner ticks
+  "Include custom instructions". Export works with AI on only (the panel is hidden when off).
 
 ### System prompt and custom instructions (owner request)
 
