@@ -12,6 +12,7 @@ import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -80,6 +81,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
     /** The URL a gate check is running for, so the hooks below don't ask twice. */
     @Volatile private var gating: String? = null
     private var download: String? = null
+    private var notice: String? = null
     @Volatile private var stopped = false
 
     init {
@@ -108,6 +110,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         }
         view.setDownloadListener { url, _, _, _, _ ->
             download = url
+            tracker.navigationFinished()
             finished.value++
         }
         view.webChromeClient = object : WebChromeClient() {
@@ -122,37 +125,54 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
-                return when (val next = PageModel.navigation(request.url.toString(), allowedHost, tracker.ownerDriving(ownerInControl()))) {
+                val url = request.url.toString()
+                return when (val next = navigation(request, url)) {
                     Navigation.Allow -> false
                     Navigation.Block -> true
-                    is Navigation.Gate -> { gateThenLoad(next.host, request.url.toString()); true }
+                    Navigation.OwnerRequired -> { reportOwnerRequired(); true }
+                    is Navigation.Gate -> { gateThenLoad(next.host, url); true }
                 }
             }
 
-            // Runs off the main thread, before anything is sent: catches the main-frame loads the hook
-            // above never sees (form posts) so a post to another host never leaves the phone unchecked.
+            // The URL callback skips POST, and this callback only sees the first request in a
+            // redirect chain. Keep assistant main-frame requests read-only at the network boundary:
+            // even a same-site POST could preserve its method and body across a redirect.
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 if (!request.isForMainFrame) return null
                 val url = request.url.toString()
-                val next = PageModel.navigation(url, allowedHost, tracker.ownerDriving(ownerInControl())) as? Navigation.Gate ?: return null
-                // Assistant driving: drop it (a post is never re-sent) and load it as a GET if the gate allows.
-                mainThread.post { gateThenLoad(next.host, url) }
+                val owner = ownerInControl()
+                when (val next = navigation(request, url, owner)) {
+                    Navigation.Allow -> {
+                        if (owner) tracker.ownerRequestStarted()
+                        return null
+                    }
+                    Navigation.Block -> Unit
+                    Navigation.OwnerRequired -> mainThread.post { reportOwnerRequired() }
+                    is Navigation.Gate -> mainThread.post { gateThenLoad(next.host, url) }
+                }
                 return WebResourceResponse("text/plain", "UTF-8", 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0)))
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                val owner = tracker.ownerDriving(ownerInControl())
                 started.value++
-                // Nothing to act on until the new page has been read.
-                tracker.started(url)
-                if (tracker.ownerDriving(ownerInControl())) {
-                    // The owner's page is where the assistant resumes.
-                    SiteRules.normalizeHost(url)?.let { allowedHost = it }
-                    return
+                tracker.started(url, owner)
+                when (val next = PageModel.navigation(url, allowedHost, owner)) {
+                    Navigation.Allow -> if (owner) allowedHost = SiteRules.normalizeHost(url)
+                    Navigation.Block, Navigation.OwnerRequired -> view.stopLoading()
+                    // Last backstop: never replay a request of unknown method.
+                    is Navigation.Gate -> {
+                        view.stopLoading()
+                        finished.value++
+                    }
                 }
-                // Last backstop (e.g. history): stop and ask.
-                val next = PageModel.navigation(url, allowedHost) as? Navigation.Gate ?: return
-                view.stopLoading()
-                gateThenLoad(next.host, url)
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) {
+                    tracker.navigationFinished()
+                    finished.value++
+                }
             }
 
             // A document (or same-document history entry) committed: its host is what approvals check.
@@ -163,7 +183,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
             override fun onPageFinished(view: WebView, url: String) {
                 finished.value++
                 tracker.navigationFinished()
-                scope.launch { runCatching { snapshot() } }
+                scope.launch { runCatching { snapshot(seenByAssistant = false) } }
             }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -177,7 +197,15 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         }
     }
 
-    /** Asks the gate, then loads [url] as a plain GET: a form post's body is never re-sent. */
+    private fun navigation(request: WebResourceRequest, url: String, owner: Boolean = ownerInControl()): Navigation =
+        PageModel.navigation(url, allowedHost, owner || (request.isRedirect && tracker.ownerDriving(false)), request.method)
+
+    private fun reportOwnerRequired() {
+        notice = PageModel.NEEDS_OWNER
+        finished.value++
+    }
+
+    /** Asks the gate, then loads the approved GET. */
     private fun gateThenLoad(host: String, url: String) {
         if (gating == url) return
         gating = url
@@ -224,7 +252,10 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     override fun currentHost(): String? = tracker.currentHost
 
-    override suspend fun elements(): PageState = onMain { snapshot() }
+    override suspend fun elements(): PageState = onMain {
+        tracker.assistantActing()
+        snapshot()
+    }
 
     override suspend fun readText(find: String?): String = onMain {
         tracker.requireReady()
@@ -273,6 +304,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
     }
 
     override fun destroy() {
+        stopped = true
         scope.cancel()
         tracker.stop()
         view.stopLoading()
@@ -302,24 +334,25 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
     /** Runs [action], waits for the navigation it starts (if any), then reads the page. */
     private suspend fun load(expectNavigation: Boolean, action: suspend () -> Unit): PageState {
         download = null
+        notice = null
         val startedBefore = started.value
         val finishedBefore = finished.value
         action()
         delay(SETTLE_MS)
-        if (expectNavigation || started.value > startedBefore) {
+        if (expectNavigation || started.value > startedBefore || gating != null) {
             withTimeoutOrNull(LOAD_TIMEOUT_MS) { finished.first { it > finishedBefore } }
         }
         check(!stopped) { STOPPED }
-        return snapshot()
+        return snapshot().copy(notice = notice)
     }
 
     /** Reads the page; a read that a navigation overtook gives the pending state instead. */
-    private suspend fun snapshot(): PageState {
+    private suspend fun snapshot(seenByAssistant: Boolean = true): PageState {
         val token = tracker.token()
         val answer = view.evaluate(script("snapshot"))
         val s = runCatching { json.decodeFromString<Snapshot>(answer) }.getOrNull() ?: Snapshot()
         val read = PageModel.pageState(tracker.committedUrl ?: view.url.orEmpty(), view.title.orEmpty(), s.frames, s.elements, download)
-        return tracker.accept(token, read) ?: throw IllegalStateException(STOPPED)
+        return tracker.accept(token, read, seenByAssistant) ?: throw IllegalStateException(STOPPED)
     }
 
     private suspend fun <T> onMain(block: suspend () -> T): T = withContext(Dispatchers.Main.immediate) {

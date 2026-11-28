@@ -21,7 +21,10 @@ internal class PageTracker {
     var committedUrl: String? = null
         private set
 
-    fun started(url: String) = changed(url)
+    fun started(url: String, owner: Boolean = false) {
+        if (owner) ownerRequestStarted()
+        changed(url)
+    }
 
     fun committed(url: String) {
         committedUrl = url
@@ -38,9 +41,15 @@ internal class PageTracker {
     fun token() = generation
 
     /** [read] if nothing navigated since [token], else the pending state; null once stopped. */
-    fun accept(token: Int, read: PageState): PageState? {
+    fun accept(token: Int, read: PageState, seenByAssistant: Boolean = true): PageState? {
         if (stopped) return null
-        if (token == generation) _state.value = read
+        if (token == generation) {
+            if (seenByAssistant) {
+                _state.value = read
+            } else if (_state.value?.ready != true) {
+                _state.value = read.copy(elements = emptyList(), ready = false)
+            }
+        }
         return _state.value
     }
 
@@ -53,10 +62,9 @@ internal class PageTracker {
      * Whether this navigation event is the owner's: they have control now, or it belongs to a
      * navigation they started before handing back (so a login post isn't cut off mid-flight).
      */
-    fun ownerDriving(ownerInControl: Boolean): Boolean {
-        if (ownerInControl) ownerNavigation = true
-        return ownerNavigation
-    }
+    fun ownerDriving(ownerInControl: Boolean): Boolean = ownerInControl || ownerNavigation
+
+    fun ownerRequestStarted() { ownerNavigation = true }
 
     fun navigationFinished() { ownerNavigation = false }
 

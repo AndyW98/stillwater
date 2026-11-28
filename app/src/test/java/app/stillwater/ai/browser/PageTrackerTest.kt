@@ -76,6 +76,7 @@ class PageTrackerTest {
         assertFalse(tracker.ownerDriving(ownerInControl = false))
         // The owner submits a login form, then hands back while the post is in flight.
         assertTrue(tracker.ownerDriving(ownerInControl = true))
+        tracker.started("https://login.example/", owner = true)
         assertTrue(tracker.ownerDriving(ownerInControl = false))
         tracker.navigationFinished()
         assertFalse(tracker.ownerDriving(ownerInControl = false))
@@ -83,8 +84,25 @@ class PageTrackerTest {
 
     @Test fun `the assistant acting ends the owner's claim on a navigation`() {
         val tracker = PageTracker()
-        tracker.ownerDriving(ownerInControl = true)
+        tracker.started("https://login.example/", owner = true)
         tracker.assistantActing()
         assertFalse(tracker.ownerDriving(ownerInControl = false))
+    }
+    @Test fun `an owner attempt that never starts does not exempt later hops`() {
+        val tracker = PageTracker()
+        assertTrue(tracker.ownerDriving(ownerInControl = true))
+        assertFalse(tracker.ownerDriving(ownerInControl = false))
+    }
+
+    @Test fun `a background snapshot never authorizes a reused element number`() {
+        val tracker = PageTracker()
+        tracker.committed("https://h.example/")
+        tracker.accept(tracker.token(), seen("https://h.example/"))
+        tracker.started("https://n.example/")
+        tracker.committed("https://n.example/")
+        tracker.accept(tracker.token(), seen("https://n.example/"), seenByAssistant = false)
+        assertFalse(tracker.state.value!!.ready)
+        assertTrue(tracker.state.value!!.elements.isEmpty())
+        assertTrue(tracker.accept(tracker.token(), seen("https://n.example/"))!!.ready)
     }
 }

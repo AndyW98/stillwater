@@ -85,6 +85,14 @@ class PageModelTest {
         assertEquals(Navigation.Gate("login.example.com"), PageModel.navigation("https://login.example.com/session", "www.example.com", ownerInControl = false))
     }
 
+    @Test fun `assistant form posts stop before loading even on the current host`() {
+        val form = "https://login.example.com/session"
+        assertEquals(Navigation.OwnerRequired, PageModel.navigation(form, "shop.example.com", method = "POST"))
+        // A same-host POST can redirect without changing its method, skipping WebView's URL callback.
+        assertEquals(Navigation.OwnerRequired, PageModel.navigation(form, "login.example.com", method = "POST"))
+        assertEquals(Navigation.Allow, PageModel.navigation(form, "shop.example.com", ownerInControl = true, method = "POST"))
+    }
+
     @Test fun `acting needs a current element the assistant may use`() {
         val elements = listOf(element(1, "link", "Home"), element(2, type = "password"), element(3, autocomplete = "cc-csc"))
         assertEquals(1, PageModel.actionTarget(elements, 1).id)

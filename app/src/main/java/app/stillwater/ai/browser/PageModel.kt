@@ -26,12 +26,14 @@ data class PageState(
     val challenge: Boolean,
     val download: String? = null,
     val ready: Boolean = true,
+    val notice: String? = null,
 )
 
 /** What to do with a main-frame navigation. */
 sealed interface Navigation {
     data object Allow : Navigation
     data object Block : Navigation
+    data object OwnerRequired : Navigation
     /** Leaving for another host: ask the navigation gate first. */
     data class Gate(val host: String) : Navigation
 }
@@ -57,11 +59,15 @@ object PageModel {
      * browsing is never gated); otherwise staying on [allowedHost] needs no check and any other host
      * goes through the gate.
      */
-    fun navigation(url: String, allowedHost: String?, ownerInControl: Boolean = false): Navigation {
+    fun navigation(
+        url: String, allowedHost: String?, ownerInControl: Boolean = false, method: String = "GET",
+    ): Navigation {
         val scheme = url.substringBefore(':', "").lowercase()
         if (scheme != "http" && scheme != "https") return Navigation.Block
         val host = SiteRules.normalizeHost(url) ?: return Navigation.Block
-        return if (ownerInControl || host == allowedHost) Navigation.Allow else Navigation.Gate(host)
+        if (ownerInControl) return Navigation.Allow
+        if (method != "GET" && method != "HEAD") return Navigation.OwnerRequired
+        return if (host == allowedHost) Navigation.Allow else Navigation.Gate(host)
     }
 
     /** The element in [elements] the assistant may click or type into. */
