@@ -100,7 +100,8 @@ class ShellRenderTest {
                     input = "", sourceUrl = null, location = "library/unsorted/$id.mp4", folderId = if (i < 2) trips else null,
                     durationMs = if (adding) null else listOf(83_000L, 1_204_000L, 3_725_000L, 45_000L, 611_000L)[i],
                     sizeBytes = (i + 1) * 48_000_000L, mimeType = "video/mp4", width = 1920, height = 1080,
-                    thumbnailPath = if (adding) null else c.storage.relativize(thumb), addedAt = 1000L - i,
+                    thumbnailPath = if (adding) null else c.storage.relativize(thumb),
+                    addedAt = 1_764_300_000_000L - i * 86_400_000L, // late Nov 2025, a day apart
                     status = if (adding) IngestStatus.ACQUIRING else IngestStatus.READY,
                     progress = if (adding) 0.42f else null, error = null,
                 ),
@@ -164,13 +165,20 @@ class ShellRenderTest {
                 id = id, title = title, titleIsExplicit = true, origin = Origin.REMOTE_LINK, storageMode = StorageMode.MANAGED,
                 input = "https://example.com/$id", sourceUrl = "https://example.com/$id", location = null, folderId = null,
                 durationMs = null, sizeBytes = null, mimeType = null, width = null, height = null, thumbnailPath = null,
-                addedAt = 2000L, status = status, progress = progress, error = error,
+                addedAt = 1_764_400_000_000L, status = status, progress = progress, error = error,
             )
             dao.insert(row("q1", "Mountain timelapse", IngestStatus.PENDING, null, null))
             dao.insert(row("p1", "Cooking: fresh pasta", IngestStatus.PAUSED, 0.18f, null))
             dao.insert(row("f1", "Old concert upload", IngestStatus.FAILED, null, "Video unavailable. This video is private"))
         }
         it.open(Screen.Downloads)
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletListSelect() = render("tablet-list-select", WindowWidthSizeClass.Expanded) {
+        runBlocking { c.localLibrary.setFavorite("v0", true) }
+        c.viewPrefs.update { o -> o.copy(view = app.stillwater.ui.library.ViewMode.LIST, sort = app.stillwater.ui.library.SortOrder.TITLE) }
+        it.toggleSelect("v1"); it.toggleSelect("v2")
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")

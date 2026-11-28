@@ -36,6 +36,7 @@ data class LocalVideo(
     val status: IngestStatus,
     val progress: Float?,
     val error: String?,
+    val favorite: Boolean = false,
 )
 
 sealed interface FolderFilter {
@@ -175,6 +176,8 @@ class LocalLibrary(
         db.withTransaction { videos.moveTo(id, folderId, newLocation) }
     }
 
+    suspend fun setFavorite(id: String, favorite: Boolean) = videos.setFavorite(id, favorite)
+
     suspend fun renameVideo(id: String, title: String) {
         val t = title.trim()
         require(t.isNotEmpty()) { "Title can't be empty" }
@@ -231,5 +234,5 @@ internal fun LocalVideoEntity.toDomain() = LocalVideo(
     location = location?.let { if (storageMode == StorageMode.MANAGED) MediaLocation.Managed(it) else MediaLocation.Reference(it) },
     folderId = folderId, durationMs = durationMs, sizeBytes = sizeBytes, mimeType = mimeType,
     width = width, height = height, thumbnailPath = thumbnailPath, addedAt = addedAt,
-    status = status, progress = progress, error = error,
+    status = status, progress = progress, error = error, favorite = favorite,
 )

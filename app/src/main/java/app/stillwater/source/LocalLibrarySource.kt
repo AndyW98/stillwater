@@ -66,5 +66,6 @@ class LocalLibrarySource(
         watched = ps?.watched == true,
         lastPlayedAt = ps?.updatedAt,
         resumable = app.stillwater.playback.ResumePolicy.inProgress(ps),
+        favorite = favorite,
     ) }
 }

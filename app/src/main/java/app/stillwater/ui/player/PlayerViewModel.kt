@@ -185,6 +185,9 @@ class PlayerViewModel(
 
     fun moveTo(folderId: Long?) = local { c.localLibrary.moveVideo(videoId, folderId); "Moved" }
     fun rename(title: String) = local { c.localLibrary.renameVideo(videoId, title); null }
+    fun toggleFavorite() = local {
+        c.localLibrary.setFavorite(videoId, detail.value?.card?.favorite != true); null
+    }
     fun retryIngest() = local { c.localLibrary.retry(videoId); null }
     fun reindex() = local { c.localLibrary.reindex(videoId); "Re-indexed" }
     fun delete() = local {

@@ -30,6 +30,8 @@ import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -253,6 +255,10 @@ private fun DetailsPanel(d: VideoDetail, vm: PlayerViewModel, modifier: Modifier
                         }
                     }
                 }
+                ActionButton(
+                    if (d.card.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    if (d.card.favorite) "Favourite" else "Add to favourites",
+                ) { vm.toggleFavorite() }
                 ActionButton(Icons.Rounded.Edit, "Rename") { renaming = true }
                 if (d.card.status == IngestStatus.READY) ActionButton(Icons.Rounded.Refresh, "Re-index") { vm.reindex() }
                 ActionButton(Icons.Rounded.Delete, "Delete", danger = true) { confirmDelete = true }

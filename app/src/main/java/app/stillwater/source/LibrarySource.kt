@@ -35,6 +35,8 @@ data class VideoCard(
     val lastPlayedAt: Long? = null,
     /** True when there's a position worth resuming from. */
     val resumable: Boolean = false,
+    /** Local only (for now). */
+    val favorite: Boolean = false,
 )
 
 data class VideoDetail(

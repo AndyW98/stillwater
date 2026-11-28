@@ -341,6 +341,9 @@ private fun LibraryPane(
     val filter by vm.filter.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val videos by vm.videos.collectAsStateWithLifecycle()
+    val options by vm.listOptions.collectAsStateWithLifecycle()
+    val selection by vm.selection.collectAsStateWithLifecycle()
+    BackHandler(enabled = selection.isNotEmpty()) { vm.clearSelection() }
     var adding by rememberSaveable { mutableStateOf(false) }
     val linkPreview by vm.linkPreview.collectAsStateWithLifecycle()
     val sharedLink by vm.sharedLink.collectAsStateWithLifecycle()
@@ -390,6 +393,16 @@ private fun LibraryPane(
                 }
             }
             if (showFolderChips) FolderChips(folders, filter, readOnly, vm::selectFolder, onNewFolder)
+            if (selection.isNotEmpty()) {
+                app.stillwater.ui.library.SelectionBar(
+                    count = selection.size, readOnly = readOnly, folders = folders,
+                    onClear = vm::clearSelection, onSelectAll = vm::selectAll, onMove = vm::moveSelected,
+                    onDelete = vm::deleteSelected, onWatched = vm::markSelectedWatched,
+                    onFavorite = vm::setSelectedFavorite, onDownload = vm::downloadSelected,
+                )
+            } else {
+                app.stillwater.ui.library.ListControls(options, showFavorites = !readOnly, onChange = vm::updateListOptions)
+            }
 
             val list = videos
             when {
@@ -399,6 +412,9 @@ private fun LibraryPane(
                     "This peer isn't reachable on your network right now. It will reappear automatically when it is.",
                 )
                 list.isEmpty() && query.isNotBlank() -> EmptyState(Icons.Rounded.Search, "No matches", "Nothing titled \"$query\" here.")
+                list.isEmpty() && options.filter != app.stillwater.ui.library.QuickFilter.ALL -> EmptyState(
+                    Icons.Rounded.Search, "Nothing matches \"${options.filter.label}\"", "Try another filter.",
+                ) { TextButton(onClick = { vm.updateListOptions { it.copy(filter = app.stillwater.ui.library.QuickFilter.ALL) } }) { Text("Show all") } }
                 list.isEmpty() && readOnly -> EmptyState(Icons.Rounded.Wifi, "Nothing here", "This peer has no videos in this view.")
                 list.isEmpty() -> EmptyState(
                     Icons.Rounded.VideoLibrary, "Your library is empty",
@@ -406,9 +422,14 @@ private fun LibraryPane(
                 ) { TextButton(onClick = { adding = true }) { Text("Add your first video") } }
                 else -> {
                     val continueList by vm.continueWatching.collectAsStateWithLifecycle()
-                    val showContinue = filter == FolderFilter.All && query.isBlank() && continueList.isNotEmpty()
+                    val showContinue = filter == FolderFilter.All && query.isBlank() && continueList.isNotEmpty() &&
+                        selection.isEmpty() && options.filter == app.stillwater.ui.library.QuickFilter.ALL
                     VideoGrid(
-                        list, onOpen = { v -> vm.open(Screen.Player(v.sourceId, v.id)) },
+                        list,
+                        onOpen = { v -> if (selection.isNotEmpty()) vm.toggleSelect(v.id) else vm.open(Screen.Player(v.sourceId, v.id)) },
+                        view = options.view,
+                        selection = selection,
+                        onLongPress = { v -> vm.toggleSelect(v.id) },
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                         header = if (showContinue) ({
                             app.stillwater.ui.library.ContinueWatchingRow(

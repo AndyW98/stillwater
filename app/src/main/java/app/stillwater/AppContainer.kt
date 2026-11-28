@@ -46,6 +46,7 @@ class AppContainer(context: Context) {
     val downloadGate = app.stillwater.downloads.DownloadGate { downloadSettings.value.value.maxConcurrent }
 
     val themeStore = app.stillwater.ui.theme.ThemeStore(appContext)
+    val viewPrefs = app.stillwater.ui.library.ViewPrefs(appContext)
 
     /** App-specific external storage (no permission needed); falls back to internal. */
     val libraryRoot: File = appContext.getExternalFilesDir(null) ?: appContext.filesDir

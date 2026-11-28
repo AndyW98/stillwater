@@ -23,6 +23,9 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -52,9 +55,12 @@ fun VideoGrid(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     /** Optional full-width content above the grid (e.g. "Continue watching"). */
     header: (@Composable () -> Unit)? = null,
+    view: ViewMode = ViewMode.GRID,
+    selection: Set<String> = emptySet(),
+    onLongPress: ((VideoCard) -> Unit)? = null,
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 172.dp),
+        columns = if (view == ViewMode.LIST) GridCells.Adaptive(minSize = 420.dp) else GridCells.Adaptive(minSize = 172.dp),
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -66,19 +72,24 @@ fun VideoGrid(
             }
         }
         items(videos, key = { "${it.sourceId}/${it.id}" }) { v ->
-            VideoCardView(v, onClick = { onOpen(v) })
+            val selected = v.id in selection
+            if (view == ViewMode.LIST) VideoRowView(v, selected, onClick = { onOpen(v) }, onLongClick = onLongPress?.let { { it(v) } })
+            else VideoCardView(v, onClick = { onOpen(v) }, selected = selected, onLongClick = onLongPress?.let { { it(v) } })
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun VideoCardView(video: VideoCard, onClick: () -> Unit) {
+fun VideoCardView(video: VideoCard, onClick: () -> Unit, selected: Boolean = false, onLongClick: (() -> Unit)? = null) {
     Surface(
-        color = Sw.Card,
+        color = if (selected) Sw.AccentDeep else Sw.Card,
         shape = MaterialTheme.shapes.medium,
         tonalElevation = 0.dp,
         shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick),
+        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, Sw.Accent) else null,
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Column {
             Box(
@@ -99,6 +110,7 @@ fun VideoCardView(video: VideoCard, onClick: () -> Unit) {
                 }
                 StatusOverlay(video)
                 if (video.status == IngestStatus.READY) WatchIndicator(video, Modifier.align(Alignment.BottomStart))
+                Badges(video, selected, Modifier.align(Alignment.TopStart))
                 formatDuration(video.durationMs)?.let {
                     Text(
                         it,
@@ -129,6 +141,60 @@ fun VideoCardView(video: VideoCard, onClick: () -> Unit) {
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+/** Selection check and favourite star in a card's corner. */
+@Composable
+private fun Badges(video: VideoCard, selected: Boolean, modifier: Modifier) {
+    Row(modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (selected) {
+            Box(Modifier.size(24.dp).clip(RoundedCornerShape(12.dp)).background(Sw.Accent), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Check, "Selected", tint = Sw.OnAccent, modifier = Modifier.size(16.dp))
+            }
+        }
+        if (video.favorite) {
+            Box(Modifier.size(24.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xCC0B0D10)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Star, "Favourite", tint = Sw.Warning, modifier = Modifier.size(15.dp))
+            }
+        }
+    }
+}
+
+/** Compact one-line layout for the list view. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun VideoRowView(video: VideoCard, selected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+    Surface(
+        color = if (selected) Sw.AccentDeep else Sw.Card,
+        shape = MaterialTheme.shapes.medium,
+        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, Sw.Accent) else null,
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.small).background(Sw.Rail)) {
+                if (video.thumbnail != null) {
+                    SubcomposeAsyncImage(
+                        model = video.thumbnail, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(), error = { ThumbPlaceholder() }, loading = { ThumbPlaceholder() },
+                    )
+                } else ThumbPlaceholder()
+                StatusOverlay(video)
+                if (video.status == IngestStatus.READY) WatchIndicator(video, Modifier.align(Alignment.BottomStart))
+                Badges(video, selected, Modifier.align(Alignment.TopStart))
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(video.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Sw.Text)
+                val meta = listOfNotNull(
+                    formatDuration(video.durationMs), formatBytes(video.sizeBytes),
+                    video.addedAt?.let { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(it)) },
+                )
+                Text(
+                    if (video.status == IngestStatus.READY) meta.joinToString(" · ") else "Adding…",
+                    style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted, maxLines = 1,
+                )
             }
         }
     }

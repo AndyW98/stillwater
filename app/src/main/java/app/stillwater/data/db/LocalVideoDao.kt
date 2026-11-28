@@ -84,6 +84,9 @@ interface LocalVideoDao {
     @Query("UPDATE local_videos SET folderId = :folderId, location = :location WHERE id = :id")
     suspend fun moveTo(id: String, folderId: Long?, location: String?)
 
+    @Query("UPDATE local_videos SET favorite = :favorite WHERE id = :id")
+    suspend fun setFavorite(id: String, favorite: Boolean)
+
     @Query("UPDATE local_videos SET title = :title, titleIsExplicit = 1 WHERE id = :id")
     suspend fun rename(id: String, title: String)
 

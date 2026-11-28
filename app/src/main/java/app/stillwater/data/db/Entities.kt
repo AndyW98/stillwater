@@ -58,6 +58,7 @@ data class LocalVideoEntity(
     @ColumnInfo(defaultValue = "LOCAL") val provenance: Provenance = Provenance.LOCAL,
     /** Requested download quality for extractor-handled links (kept so retries match). */
     val downloadQuality: String? = null,
+    @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
 )
 
 data class FolderWithCount(

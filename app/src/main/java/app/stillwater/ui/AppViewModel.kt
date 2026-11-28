@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -74,12 +75,75 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         .flatMapLatest { id -> c.sources.source(id)?.folders() ?: flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val listOptions: StateFlow<app.stillwater.ui.library.ListOptions> = c.viewPrefs.options
+    fun updateListOptions(change: (app.stillwater.ui.library.ListOptions) -> app.stillwater.ui.library.ListOptions) =
+        c.viewPrefs.update(change)
+
     val videos: StateFlow<List<VideoCard>?> = combine(selected, _filter, _query) { s, f, q -> Triple(s, f, q) }
         .flatMapLatest { (s, f, q) ->
             val src = c.sources.source(s) ?: return@flatMapLatest flowOf(emptyList())
-            src.videos(f, q) as Flow<List<VideoCard>?>
+            combine(src.videos(f, q), c.viewPrefs.options) { list, opts -> opts.apply(list) } as Flow<List<VideoCard>?>
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    // ---- multi-select ----
+
+    private val _selection = MutableStateFlow<Set<String>>(emptySet())
+    /** Selected video ids within the current source and folder. */
+    val selection: StateFlow<Set<String>> = _selection.asStateFlow()
+
+    fun toggleSelect(id: String) { _selection.value = _selection.value.let { if (id in it) it - id else it + id } }
+    fun selectAll() { _selection.value = videos.value.orEmpty().map { it.id }.toSet() }
+    fun clearSelection() { _selection.value = emptySet() }
+
+    private fun selectedIds(): List<String> = _selection.value.toList().also { clearSelection() }
+
+    fun moveSelected(folderId: Long?) = launchReporting {
+        val ids = selectedIds()
+        ids.forEach { c.localLibrary.moveVideo(it, folderId) }
+        "Moved ${ids.size}"
+    }
+
+    fun deleteSelected() = launchReporting {
+        val ids = selectedIds()
+        ids.forEach { c.localLibrary.deleteVideo(it) }
+        "Deleted ${ids.size}"
+    }
+
+    fun markSelectedWatched(watched: Boolean) = launchReporting {
+        val ids = selectedIds()
+        val cards = videos.value.orEmpty().associateBy { it.id }
+        ids.forEach { id ->
+            val key = when (val s = selected.value) {
+                SourceId.ThisDevice -> app.stillwater.playback.PlaybackKeys.local(id)
+                is SourceId.Peer -> app.stillwater.playback.PlaybackKeys.peer(s.peerId, id)
+            }
+            c.playback.setWatched(key, watched, cards[id]?.durationMs)
+        }
+        if (watched) "Marked ${ids.size} watched" else "Marked ${ids.size} unwatched"
+    }
+
+    fun setSelectedFavorite(favorite: Boolean) = launchReporting {
+        val ids = selectedIds()
+        ids.forEach { c.localLibrary.setFavorite(it, favorite) }
+        if (favorite) "Added ${ids.size} to favourites" else "Removed ${ids.size} from favourites"
+    }
+
+    /** Explicit bulk download from a peer: each item goes through the normal pipeline. */
+    fun downloadSelected() = launchReporting {
+        val peer = selected.value as? SourceId.Peer ?: return@launchReporting null
+        val source = c.sources.source(peer) ?: return@launchReporting null
+        val ids = selectedIds()
+        var queued = 0
+        for (id in ids) {
+            val provenance = app.stillwater.source.PeerLinks.provenance(peer.peerId, id)
+            if (c.localLibrary.copyOf(provenance).first() != null) continue // already downloaded
+            val p = source.playback(id) ?: continue
+            c.localLibrary.ingest(IngestRequest.Link(p.uri, title = p.title, provenanceUrl = provenance))
+            queued++
+        }
+        if (queued == 0) "Nothing new to download" else "Downloading $queued to this device…"
+    }
 
     /** In-progress videos of the selected source, most recently played first. */
     val continueWatching: StateFlow<List<VideoCard>> = selected
@@ -95,6 +159,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     val messages: Flow<String> = _messages.receiveAsFlow()
 
     fun selectSource(id: SourceId) {
+        clearSelection()
         if (_selected.value != id) {
             _selected.value = id
             _filter.value = FolderFilter.All
@@ -103,7 +168,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         if (screen.value != Screen.Library) _stack.value = listOf(Screen.Library)
     }
 
-    fun selectFolder(filter: FolderFilter) { _filter.value = filter }
+    fun selectFolder(filter: FolderFilter) { clearSelection(); _filter.value = filter }
     fun setQuery(q: String) { _query.value = q }
 
     // ---- ingest (this device only) ----

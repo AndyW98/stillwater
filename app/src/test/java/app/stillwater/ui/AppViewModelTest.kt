@@ -3,6 +3,7 @@ package app.stillwater.ui
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.StillwaterApp
 import app.stillwater.data.local.FolderFilter
+import app.stillwater.ingest.IngestRequest
 import app.stillwater.source.SourceEntry
 import app.stillwater.source.SourceId
 import kotlinx.coroutines.Dispatchers
@@ -108,6 +109,36 @@ class AppViewModelTest {
 
         vm.handleSharedText("no link here")
         assertEquals("No link found in what you shared", await { vm.messages.first() })
+    }
+
+    @Test fun `bulk actions on a selection`() {
+        val ids = runBlocking {
+            listOf("one", "two", "three").map { c.localLibrary.ingest(IngestRequest.Link("https://h/$it.mp4")) }
+        }
+        val folder = runBlocking { c.localLibrary.createFolder("Box") }
+        await { vm.videos.first { it?.size == 3 } }
+        vm.toggleSelect(ids[0]); vm.toggleSelect(ids[1]); vm.toggleSelect(ids[1]); vm.toggleSelect(ids[2])
+        assertEquals(setOf(ids[0], ids[2]), vm.selection.value)
+
+        vm.moveSelected(folder)
+        assertEquals("Moved 2", await { vm.messages.first() })
+        assertTrue(vm.selection.value.isEmpty())
+        runBlocking { assertEquals(listOf(folder, null, folder), ids.map { c.localLibrary.get(it)!!.folderId }) }
+
+        vm.selectAll(); vm.setSelectedFavorite(true)
+        assertEquals("Added 3 to favourites", await { vm.messages.first() })
+        runBlocking { assertTrue(ids.all { c.localLibrary.get(it)!!.favorite }) }
+
+        vm.toggleSelect(ids[1]); vm.markSelectedWatched(true)
+        await { vm.messages.first() }
+        runBlocking { assertTrue(c.playback.get(app.stillwater.playback.PlaybackKeys.local(ids[1]))!!.watched) }
+
+        vm.toggleSelect(ids[0]); vm.deleteSelected()
+        assertEquals("Deleted 1", await { vm.messages.first() })
+        runBlocking { assertEquals(null, c.localLibrary.get(ids[0])) }
+
+        vm.toggleSelect(ids[2]); vm.selectFolder(FolderFilter.Unsorted)
+        assertTrue(vm.selection.value.isEmpty()) // changing folder clears the selection
     }
 
     @Test fun `non-links don't trigger a preview`() {

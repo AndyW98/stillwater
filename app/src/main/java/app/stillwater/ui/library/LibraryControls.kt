@@ -1,0 +1,151 @@
+package app.stillwater.ui.library
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import app.stillwater.data.local.FolderOverview
+import app.stillwater.ui.theme.Sw
+
+/** Sort, filter and grid/list toggle above the videos. */
+@Composable
+fun ListControls(options: ListOptions, showFavorites: Boolean, onChange: ((ListOptions) -> ListOptions) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        MenuButton(Icons.AutoMirrored.Rounded.Sort, options.sort.label, SortOrder.entries.map { it.label to { onChange { o -> o.copy(sort = it) } } }, options.sort.label)
+        val filters = QuickFilter.entries.filter { showFavorites || it != QuickFilter.FAVORITES }
+        MenuButton(
+            Icons.Rounded.FilterList,
+            if (options.filter == QuickFilter.ALL) "Filter" else options.filter.label,
+            filters.map { it.label to { onChange { o -> o.copy(filter = it) } } },
+            options.filter.label,
+            highlighted = options.filter != QuickFilter.ALL,
+        )
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = { onChange { it.copy(view = if (it.view == ViewMode.GRID) ViewMode.LIST else ViewMode.GRID) } }) {
+            Icon(
+                if (options.view == ViewMode.GRID) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                if (options.view == ViewMode.GRID) "Show as list" else "Show as grid", tint = Sw.TextDim,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MenuButton(icon: ImageVector, label: String, items: List<Pair<String, () -> Unit>>, current: String, highlighted: Boolean = false) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) {
+            Icon(icon, null, Modifier.size(18.dp), tint = if (highlighted) Sw.Accent else Sw.TextDim)
+            Spacer(Modifier.width(6.dp))
+            Text(label, color = if (highlighted) Sw.Accent else Sw.TextDim, style = MaterialTheme.typography.labelLarge)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            items.forEach { (text, action) ->
+                DropdownMenuItem(
+                    text = { Text(text) },
+                    trailingIcon = { if (text == current) Icon(Icons.Rounded.Check, null, tint = Sw.Accent) },
+                    onClick = { action(); open = false },
+                )
+            }
+        }
+    }
+}
+
+/** Replaces the header while videos are selected. Actions depend on whose videos they are. */
+@Composable
+fun SelectionBar(
+    count: Int,
+    readOnly: Boolean,
+    folders: FolderOverview?,
+    onClear: () -> Unit,
+    onSelectAll: () -> Unit,
+    onMove: (Long?) -> Unit,
+    onDelete: () -> Unit,
+    onWatched: (Boolean) -> Unit,
+    onFavorite: (Boolean) -> Unit,
+    onDownload: () -> Unit,
+) {
+    var moveOpen by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    Surface(color = Sw.AccentDeep, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(Modifier.height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+            IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, "Clear selection") }
+            Text("$count selected", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (readOnly) {
+                IconButton(onClick = onDownload) { Icon(Icons.Rounded.Download, "Download to this device") }
+            } else {
+                Box {
+                    IconButton(onClick = { moveOpen = true }) { Icon(Icons.Rounded.DriveFileMove, "Move") }
+                    DropdownMenu(expanded = moveOpen, onDismissRequest = { moveOpen = false }) {
+                        DropdownMenuItem(text = { Text("Unsorted") }, onClick = { onMove(null); moveOpen = false })
+                        folders?.folders?.forEach { f -> DropdownMenuItem(text = { Text(f.name) }, onClick = { onMove(f.id); moveOpen = false }) }
+                    }
+                }
+                IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, "Delete", tint = Sw.Danger) }
+            }
+            // Less frequent actions live in a menu so the bar fits on phones.
+            var more by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, "More actions") }
+                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    DropdownMenuItem(text = { Text("Select all") }, leadingIcon = { Icon(Icons.Rounded.SelectAll, null) }, onClick = { more = false; onSelectAll() })
+                    DropdownMenuItem(text = { Text("Mark watched") }, leadingIcon = { Icon(Icons.Rounded.Visibility, null) }, onClick = { more = false; onWatched(true) })
+                    DropdownMenuItem(text = { Text("Mark unwatched") }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, onClick = { more = false; onWatched(false) })
+                    if (!readOnly) {
+                        DropdownMenuItem(text = { Text("Add to favourites") }, leadingIcon = { Icon(Icons.Rounded.Star, null) }, onClick = { more = false; onFavorite(true) })
+                        DropdownMenuItem(text = { Text("Remove from favourites") }, leadingIcon = { Icon(Icons.Rounded.StarBorder, null) }, onClick = { more = false; onFavorite(false) })
+                    }
+                }
+            }
+        }
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete $count videos?") },
+            text = { Text("Copied and downloaded files are removed from this device. Linked files are left untouched.") },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete", color = Sw.Danger) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            containerColor = Sw.Sidebar,
+        )
+    }
+}
