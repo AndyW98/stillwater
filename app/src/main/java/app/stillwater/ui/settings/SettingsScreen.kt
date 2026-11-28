@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -75,6 +76,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpenStorage: () -> Unit = {}) {
                         onClick = onOpenStorage, shape = MaterialTheme.shapes.medium, modifier = Modifier.padding(top = 4.dp),
                     ) { Text("Manage storage") }
                 }
+                AboutSection()
+                Spacer(Modifier.height(24.dp))
             }
         }
     }

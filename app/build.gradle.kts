@@ -1,9 +1,22 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.kover)
+}
+
+// Version: app/version.properties (written by the release workflow), or -PappVersion=1.2.3.
+val appVersion: String = providers.gradleProperty("appVersion").orNull
+    ?: Properties().also { p -> file("version.properties").takeIf { it.exists() }?.inputStream()?.use { p.load(it) } }
+        .getProperty("version", "0.0.0")
+/** 1.2.3 -> 1_002_003, so every release installs over the previous one. */
+fun versionCodeOf(v: String): Int {
+    val (major, minor, patch) = (v.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 } + listOf(0, 0, 0)).take(3)
+    require(minor < 1000 && patch < 1000) { "Version part too large for versionCode: $v" }
+    return major * 1_000_000 + minor * 1_000 + patch
 }
 
 android {
@@ -16,12 +29,27 @@ android {
         applicationId = "app.stillwater"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = versionCodeOf(appVersion).coerceAtLeast(1)
+        versionName = appVersion
+    }
+
+    // Release signing comes from the environment (CI secrets); without it, release APKs are
+    // unsigned. Updates only install over an app signed with the same key, so keep the key safe.
+    signingConfigs {
+        create("release") {
+            val keystore = System.getenv("STILLWATER_KEYSTORE_FILE")
+            if (keystore != null && file(keystore).exists()) {
+                storeFile = file(keystore)
+                storePassword = System.getenv("STILLWATER_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("STILLWATER_KEY_ALIAS")
+                keyPassword = System.getenv("STILLWATER_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

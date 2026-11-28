@@ -141,7 +141,7 @@ class AppContainer(context: Context) {
 
     val backupInfo = app.stillwater.backup.BackupInfo(appContext)
 
-    private val appVersion: String =
+    val appVersion: String =
         runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName }.getOrNull() ?: "?"
 
     val backupExporter = app.stillwater.backup.BackupExporter(db, storage, appVersion, deviceName) { m ->
