@@ -1,0 +1,94 @@
+package app.stillwater.peer.server
+
+import app.stillwater.peer.protocol.PeerInfoDto
+import app.stillwater.peer.protocol.PeerProtocol
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.EmbeddedServer
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.response.header
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondFile
+import io.ktor.server.response.respondOutputStream
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.routing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Routes for the read-only LAN library endpoint. Pure JVM so it is testable without a device. */
+fun Application.stillwaterPeerApi(library: ServedLibrary, identity: () -> PeerInfoDto) {
+    val json = PeerProtocol.json
+    routing {
+        get(PeerProtocol.PATH_INFO) {
+            call.respondText(json.encodeToString(PeerInfoDto.serializer(), identity()), ContentType.Application.Json)
+        }
+        get(PeerProtocol.PATH_LIBRARY) {
+            call.respondText(json.encodeToString(app.stillwater.peer.protocol.LibraryDto.serializer(), library.snapshot()), ContentType.Application.Json)
+        }
+        get("/api/v1/videos/{id}/thumbnail") {
+            val f = call.parameters["id"]?.let { library.thumbnail(it) }
+            if (f == null || !f.exists()) call.respond(HttpStatusCode.NotFound) else call.respondFile(f)
+        }
+        get("/api/v1/videos/{id}/stream") {
+            val media = call.parameters["id"]?.let { library.openMedia(it) }
+            if (media == null) call.respond(HttpStatusCode.NotFound) else streamRange(call, media)
+        }
+    }
+}
+
+private suspend fun streamRange(call: ApplicationCall, media: MediaHandle) {
+    val length = media.length
+    val type = media.mimeType?.let { runCatching { ContentType.parse(it) }.getOrNull() } ?: ContentType.Video.Any
+    call.response.header(HttpHeaders.AcceptRanges, "bytes")
+    when (val range = ByteRange.parse(call.request.headers[HttpHeaders.Range], length)) {
+        ByteRange.Full -> call.respondOutputStream(type, HttpStatusCode.OK, length) { copy(media, 0, length) }
+        is ByteRange.Partial -> {
+            call.response.header(HttpHeaders.ContentRange, "bytes ${range.start}-${range.endInclusive}/$length")
+            call.respondOutputStream(type, HttpStatusCode.PartialContent, range.length) { copy(media, range.start, range.length) }
+        }
+        ByteRange.Unsatisfiable -> {
+            call.response.header(HttpHeaders.ContentRange, "bytes */$length")
+            call.respond(HttpStatusCode.RequestedRangeNotSatisfiable)
+        }
+    }
+}
+
+private suspend fun java.io.OutputStream.copy(media: MediaHandle, offset: Long, count: Long) = withContext(Dispatchers.IO) {
+    media.openAt(offset).use { input ->
+        val buf = ByteArray(64 * 1024)
+        var left = count
+        while (left > 0) {
+            val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+            if (n < 0) break
+            write(buf, 0, n)
+            left -= n
+        }
+    }
+}
+
+/** Embedded CIO server on an ephemeral port; the port is advertised via NSD. */
+class LibraryServer(
+    private val library: ServedLibrary,
+    private val identity: () -> PeerInfoDto,
+) {
+    private var server: EmbeddedServer<*, *>? = null
+
+    /** Starts (idempotently) and returns the bound port. */
+    suspend fun start(): Int {
+        server?.let { return it.engine.resolvedConnectors().first().port }
+        val s = embeddedServer(CIO, port = 0, host = "0.0.0.0") { stillwaterPeerApi(library, identity) }
+        s.startSuspend(wait = false)
+        server = s
+        return s.engine.resolvedConnectors().first().port
+    }
+
+    suspend fun stop() {
+        server?.stopSuspend(gracePeriodMillis = 500, timeoutMillis = 2_000)
+        server = null
+    }
+}

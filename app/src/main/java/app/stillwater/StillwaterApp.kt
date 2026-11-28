@@ -1,6 +1,8 @@
 package app.stillwater
 
 import android.app.Application
+import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.launch
 
 class StillwaterApp : Application() {
     lateinit var container: AppContainer
@@ -9,5 +11,9 @@ class StillwaterApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.peerManager.start()
+        // LAN serving + discovery follow the app's foreground lifecycle.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(container.peerNetworking)
+        container.appScope.launch { container.localLibrary.resumeUnfinished() }
     }
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Peers serve over plain HTTP on the home LAN (addresses come from mDNS, so they can't be
+  enumerated as domains here), and pasted links may be http://. Cleartext is therefore allowed.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

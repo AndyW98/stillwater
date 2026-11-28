@@ -131,6 +131,13 @@ class IngestPipelineTest {
         assertTrue(index.pending.isEmpty())
     }
 
+    @Test fun `title heuristics never throw on odd urls`() {
+        assertEquals("100% real", TitleHeuristics.fromUrl("https://h/100%_real.mp4"))
+        assertEquals("My Clip", TitleHeuristics.fromUrl("https://h/My%20Clip.mp4?x=1"))
+        assertEquals("a+b", TitleHeuristics.fromUrl("https://h/a+b.webm"))
+        assertEquals("h", TitleHeuristics.fromUrl("https://h/"))
+    }
+
     @Test fun `progress is reported while acquiring`() = runTest {
         val p = pipeline()
         val id = p.submit(IngestRequest.Link("https://h/v.mp4"))

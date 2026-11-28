@@ -82,7 +82,9 @@ object TitleHeuristics {
 
     fun fromUrl(url: String): String {
         val path = url.substringBefore('?').substringBefore('#').trimEnd('/')
-        val last = java.net.URLDecoder.decode(path.substringAfterLast('/'), "UTF-8")
+        val raw = path.substringAfterLast('/')
+        // Malformed escapes (a bare '%') must never fail ingestion; fall back to the raw segment.
+        val last = runCatching { java.net.URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8") }.getOrDefault(raw)
         val hostOnly = path.substringAfter("://").substringBefore('/')
         return if (last.isBlank() || last == hostOnly) hostOnly.ifBlank { "Untitled video" } else fromFileName(last)
     }

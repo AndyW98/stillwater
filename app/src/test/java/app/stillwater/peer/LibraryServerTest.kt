@@ -1,0 +1,74 @@
+package app.stillwater.peer
+
+import app.stillwater.peer.protocol.LibraryDto
+import app.stillwater.peer.protocol.PeerInfoDto
+import app.stillwater.peer.protocol.PeerProtocol
+import app.stillwater.peer.protocol.VideoDto
+import app.stillwater.peer.server.FileMediaHandle
+import app.stillwater.peer.server.MediaHandle
+import app.stillwater.peer.server.ServedLibrary
+import app.stillwater.peer.server.stillwaterPeerApi
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.statement.bodyAsBytes
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.testing.testApplication
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class LibraryServerTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val bytes = ByteArray(200_000) { (it * 7 % 256).toByte() }
+
+    private fun lib(file: File) = object : ServedLibrary {
+        override suspend fun snapshot() = LibraryDto("me", emptyList(), listOf(VideoDto("v1", "Clip", sizeBytes = bytes.size.toLong())))
+        override suspend fun openMedia(videoId: String): MediaHandle? = if (videoId == "v1") FileMediaHandle(file, "video/mp4") else null
+        override suspend fun thumbnail(videoId: String): File? = null
+    }
+
+    private fun withServer(block: suspend io.ktor.server.testing.ApplicationTestBuilder.() -> Unit) {
+        val f = tmp.newFile("v1.mp4").apply { writeBytes(bytes) }
+        testApplication {
+            application { stillwaterPeerApi(lib(f)) { PeerInfoDto(PeerProtocol.VERSION, "me", "Pixel") } }
+            block()
+        }
+    }
+
+    @Test fun `info and library are served as json`() = withServer {
+        val info = PeerProtocol.json.decodeFromString(PeerInfoDto.serializer(), client.get(PeerProtocol.PATH_INFO).bodyAsText())
+        assertEquals("me", info.installId)
+        val lib = PeerProtocol.json.decodeFromString(LibraryDto.serializer(), client.get(PeerProtocol.PATH_LIBRARY).bodyAsText())
+        assertEquals(listOf("v1"), lib.videos.map { it.id })
+    }
+
+    @Test fun `full stream advertises range support`() = withServer {
+        val r = client.get(PeerProtocol.streamPath("v1"))
+        assertEquals(HttpStatusCode.OK, r.status)
+        assertEquals("bytes", r.headers[HttpHeaders.AcceptRanges])
+        assertArrayEquals(bytes, r.bodyAsBytes())
+    }
+
+    @Test fun `range request returns 206 with exact slice`() = withServer {
+        val r = client.get(PeerProtocol.streamPath("v1")) { header(HttpHeaders.Range, "bytes=1000-1999") }
+        assertEquals(HttpStatusCode.PartialContent, r.status)
+        assertEquals("bytes 1000-1999/${bytes.size}", r.headers[HttpHeaders.ContentRange])
+        assertArrayEquals(bytes.copyOfRange(1000, 2000), r.bodyAsBytes())
+
+        val tail = client.get(PeerProtocol.streamPath("v1")) { header(HttpHeaders.Range, "bytes=-10") }
+        assertArrayEquals(bytes.copyOfRange(bytes.size - 10, bytes.size), tail.bodyAsBytes())
+    }
+
+    @Test fun `unsatisfiable range and unknown video`() = withServer {
+        val r = client.get(PeerProtocol.streamPath("v1")) { header(HttpHeaders.Range, "bytes=999999-") }
+        assertEquals(HttpStatusCode.RequestedRangeNotSatisfiable, r.status)
+        assertEquals("bytes */${bytes.size}", r.headers[HttpHeaders.ContentRange])
+        assertEquals(HttpStatusCode.NotFound, client.get(PeerProtocol.streamPath("nope")).status)
+    }
+}

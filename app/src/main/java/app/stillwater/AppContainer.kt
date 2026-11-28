@@ -12,7 +12,18 @@ import app.stillwater.ingest.AndroidMediaProber
 import app.stillwater.ingest.ContentUriAcquirer
 import app.stillwater.ingest.HttpLinkAcquirer
 import app.stillwater.ingest.IngestPipeline
+import app.stillwater.peer.Allowlist
+import app.stillwater.peer.InstallIdentity
+import app.stillwater.peer.PeerManager
+import app.stillwater.peer.PeerNetworking
+import app.stillwater.peer.PeerSourceFactory
+import app.stillwater.peer.discovery.NsdPeerDiscovery
+import app.stillwater.peer.protocol.PeerInfoDto
+import app.stillwater.peer.protocol.PeerProtocol
+import app.stillwater.peer.server.LibraryServer
+import app.stillwater.peer.server.LocalServedLibrary
 import app.stillwater.source.LocalLibrarySource
+import app.stillwater.source.PlaceholderPeerSource
 import app.stillwater.source.SourceRegistry
 import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.CoroutineScope
@@ -69,6 +80,31 @@ class AppContainer(context: Context) {
             ?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL
 
     val sources = SourceRegistry(LocalLibrarySource(localLibrary)) { deviceName }
+
+    // ---- peers ----
+
+    val identity = InstallIdentity(appContext)
+    private val allowlist = Allowlist()
+    private val discovery = NsdPeerDiscovery(appContext, identity.installId, allowlist::contains)
+
+    val peerManager = PeerManager(
+        dao = db.peers(),
+        allowlist = allowlist,
+        discovery = discovery,
+        http = http,
+        registry = sources,
+        sourceFactory = peerSourceFactory(),
+        scope = appScope,
+        onAllowlistChanged = discovery::refilter,
+    )
+
+    private val server = LibraryServer(LocalServedLibrary(localLibrary, appContext.contentResolver, identity.installId)) {
+        PeerInfoDto(PeerProtocol.VERSION, identity.installId, deviceName)
+    }
+
+    val peerNetworking = PeerNetworking(server, discovery, { deviceName }, appScope)
+
+    private fun peerSourceFactory() = PeerSourceFactory { state -> PlaceholderPeerSource(state) }
 
     private fun releaseGrant(uri: String) {
         runCatching {

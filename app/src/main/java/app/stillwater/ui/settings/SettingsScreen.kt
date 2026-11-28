@@ -31,7 +31,7 @@ import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.theme.Sw
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, peersSection: @Composable ColumnScope.() -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit) {
     val c = appContainer()
     val overview by c.localLibrary.folderOverview().collectAsStateWithLifecycle(null)
 
@@ -45,7 +45,7 @@ fun SettingsScreen(onBack: () -> Unit, peersSection: @Composable ColumnScope.() 
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                peersSection()
+                PeersSection()
 
                 SectionLabel("Library storage", Modifier.padding(top = 12.dp))
                 SettingsCard {

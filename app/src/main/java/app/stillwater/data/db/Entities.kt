@@ -63,3 +63,16 @@ data class FolderWithCount(
     val name: String,
     val videoCount: Int,
 )
+
+/**
+ * The peer allowlist. Only devices listed here ever appear as sources; discovery results for
+ * anything else are ignored except while the user is actively adding a device in Settings.
+ */
+@Entity(tableName = "peers")
+data class PeerEntity(
+    /** Stable per-install id advertised in the NSD TXT record and /info. */
+    @PrimaryKey val installId: String,
+    /** Device name as last seen in discovery (shown in the UI instead of an IP). */
+    val name: String,
+    val addedAt: Long,
+)
