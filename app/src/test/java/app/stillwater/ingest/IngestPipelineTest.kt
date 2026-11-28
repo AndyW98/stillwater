@@ -131,6 +131,24 @@ class IngestPipelineTest {
         assertTrue(index.pending.isEmpty())
     }
 
+    @Test fun `a thumbnail supplied by the acquirer wins over the grabbed frame`() = runTest {
+        val siteThumb = object : MediaAcquirer {
+            override suspend fun acquire(job: AcquireJob, onProgress: suspend (Float?) -> Unit): Acquired {
+                storage.tempFile(job.videoId).writeBytes(ByteArray(4))
+                storage.thumbnailFile(job.videoId).writeText("site-art")
+                return Acquired(MediaLocation.Managed(storage.commitTemp(job.videoId, null, "mp4")), 4, "video/mp4", "T", wroteThumbnail = true)
+            }
+        }
+        val p = pipeline(link = siteThumb)
+        val id = p.submit(IngestRequest.Link("https://h/watch?v=1", quality = "P720"))
+        assertEquals("P720", index.pending[id]!!.quality)
+        p.process(id)
+        assertEquals("thumbnails/$id.jpg", index.ready[id]!!.thumbnailPath)
+        assertEquals("site-art", storage.thumbnailFile(id).readText())
+        assertFalse(File(storage.thumbnailFile(id).parentFile, "$id.frame.jpg").exists())
+        assertEquals(65_000L, index.ready[id]!!.durationMs) // still probed
+    }
+
     @Test fun `title heuristics never throw on odd urls`() {
         assertEquals("100% real", TitleHeuristics.fromUrl("https://h/100%_real.mp4"))
         assertEquals("My Clip", TitleHeuristics.fromUrl("https://h/My%20Clip.mp4?x=1"))

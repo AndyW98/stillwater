@@ -54,11 +54,19 @@ class AppContainer(context: Context) {
 
     private val prober = AndroidMediaProber(appContext, storage)
 
+    /** yt-dlp, for pasted links to video sites (MeTube-style). */
+    val linkExtractor: app.stillwater.extract.LinkExtractor = app.stillwater.extract.YtDlpLinkExtractor(appContext)
+
     val pipeline = IngestPipeline(
         index = RoomIngestIndex(db.localVideos()),
         storage = storage,
         acquirers = mapOf(
-            Origin.REMOTE_LINK to HttpLinkAcquirer(http, storage),
+            Origin.REMOTE_LINK to app.stillwater.ingest.SmartLinkAcquirer(
+                http = HttpLinkAcquirer(http, storage),
+                extractor = linkExtractor,
+                client = http,
+                storage = storage,
+            ),
             Origin.LOCAL_FILE to ContentUriAcquirer(appContext.contentResolver, storage) { uri ->
                 // Copy finished: drop the read grant unless another row still references this file.
                 if (db.localVideos().countWithLocation(uri) == 0) releaseGrant(uri)

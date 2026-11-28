@@ -18,7 +18,7 @@ class RoomIngestIndex(private val dao: LocalVideoDao) : IngestIndex {
             sourceUrl = video.sourceUrl, location = null, folderId = video.folderId,
             durationMs = null, sizeBytes = null, mimeType = null, width = null, height = null,
             thumbnailPath = null, addedAt = video.addedAt, status = IngestStatus.PENDING,
-            progress = null, error = null,
+            progress = null, error = null, downloadQuality = video.quality,
         ),
     )
 
@@ -26,7 +26,7 @@ class RoomIngestIndex(private val dao: LocalVideoDao) : IngestIndex {
         PendingVideo(
             id = it.id, title = it.title, titleIsExplicit = it.titleIsExplicit, origin = it.origin,
             storageMode = it.storageMode, input = it.input, sourceUrl = it.sourceUrl,
-            folderId = it.folderId, addedAt = it.addedAt,
+            folderId = it.folderId, addedAt = it.addedAt, quality = it.downloadQuality,
         )
     }
 

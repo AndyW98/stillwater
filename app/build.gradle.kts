@@ -36,7 +36,22 @@ android {
         compose = true
     }
 
+    // yt-dlp ships Python + ffmpeg as native binaries (~50 MB per ABI), so build one APK per
+    // ABI instead of a ~200 MB universal APK.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
     packaging {
+        // youtubedl-android executes Python/ffmpeg from the extracted native library directory.
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += setOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
@@ -86,8 +101,8 @@ kover {
 }
 
 // ShellRenderTest renders screenshots for the docs. Robolectric's native graphics can't share a
-// JVM with the other Robolectric tests, so it only runs on request:
-//   ./gradlew :app:testDebugUnitTest --tests '*ShellRenderTest' -Pstillwater.render=true
+// JVM with the other Robolectric tests (or a long-lived Gradle daemon), so it only runs on request:
+//   ./gradlew --no-daemon :app:testDebugUnitTest --tests '*ShellRenderTest' -Pstillwater.render=true
 tasks.withType<Test>().configureEach {
     systemProperty("stillwater.render", providers.gradleProperty("stillwater.render").getOrElse("false"))
     if (providers.gradleProperty("stillwater.render").isPresent) {
@@ -132,6 +147,9 @@ dependencies {
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
 
+    implementation(libs.youtubedl.library)
+    implementation(libs.youtubedl.ffmpeg)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
@@ -139,6 +157,7 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.room.testing)
     testImplementation(libs.ktor.server.test.host)
+    testImplementation(libs.androidx.work.testing)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
 }

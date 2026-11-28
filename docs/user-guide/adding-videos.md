@@ -7,20 +7,39 @@ currently viewing, or *Unsorted*.
 
 ## From a link
 
+Stillwater reads links the way [MeTube](https://github.com/alexta69/metube) does, using
+[yt-dlp](https://github.com/yt-dlp/yt-dlp), so it works with YouTube, Vimeo and
+[most video sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), plus direct
+links to video files.
+
 1. Paste the address into **Video link**, or tap the clipboard icon to paste what you've copied.
-2. Tap **Add link** (or the keyboard's done key).
+2. After a moment, a **preview** appears: thumbnail, title, channel/uploader, length and site.
+3. Pick a **quality** if offered (**Best**, or a cap such as 1080p or 720p). Only sizes the video
+   actually has are shown. Lower quality means smaller files.
+4. Tap **Add video** (or the keyboard's done key).
 
-The video appears in the grid immediately with a progress bar and is downloaded into the library.
+The video appears in the grid immediately with a progress bar. It's downloaded into the library
+with the site's title and thumbnail.
 
-**Which links work**
+**Playlists and channels.** If the link is a playlist, the preview says **Playlist · N videos**
+with the first few titles. **Add N videos** adds each one as a separate item, all at the quality
+you chose, into the selected folder.
+
+**If the preview says it couldn't read the link,** you can still tap **Add link**. Stillwater
+then also tries the page's own video tags, and the card shows the reason if that fails too.
 
 | Works | Doesn't work |
 |---|---|
-| Direct links to a video file (`…/clip.mp4`, `.webm`, `.mkv`, `.mov`, …) | Big streaming sites that load video through scripts or DRM |
-| Web pages that openly publish their video (Open Graph `og:video`, or an HTML `<video>` / `<source>` tag) | Links that need you to be signed in |
+| Video pages on sites yt-dlp supports, including playlists | Videos behind DRM (most paid streaming services) |
+| Direct links to video files (`.mp4`, `.webm`, `.mkv`, `.mov`, …) | Private videos or ones that need you to be signed in |
+| Other pages that publish their video openly (`og:video`, `<video>`) | |
 
-If a link can't be used, the card says **Couldn't add** and the reason is shown when you open it,
-for example *"No downloadable video found on that page. Paste a direct link to a video file instead."*
+!!! tip "When a site stops working"
+    Video sites change often, which breaks downloaders until they're updated. Go to
+    **Settings → Link downloader → Update yt-dlp**, then retry the failed video.
+
+!!! note
+    Only download videos you have the right to keep. Some sites' terms don't allow downloading.
 
 ## From files on the device
 

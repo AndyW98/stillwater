@@ -51,7 +51,7 @@ class RenderTestApp : StillwaterApp() {
 /**
  * Renders the real app shell with seeded sample data to PNGs in app/build/shell-renders/, used
  * as documentation screenshots. Opt-in (see app/build.gradle.kts):
- *   ./gradlew :app:testDebugUnitTest --tests '*ShellRenderTest' -Pstillwater.render=true
+ *   ./gradlew --no-daemon :app:testDebugUnitTest --tests '*ShellRenderTest' -Pstillwater.render=true
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

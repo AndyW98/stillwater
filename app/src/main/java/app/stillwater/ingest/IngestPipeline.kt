@@ -41,6 +41,7 @@ class IngestPipeline(
                 sourceUrl = spec.sourceUrl,
                 folderId = spec.folderId,
                 addedAt = clock(),
+                quality = spec.quality,
             ),
         )
         return id
@@ -52,19 +53,23 @@ class IngestPipeline(
         try {
             index.setStatus(id, IngestStatus.ACQUIRING, progress = null)
             acquired = acquirers.getValue(pending.origin).acquire(
-                AcquireJob(id, pending.input, pending.storageMode, pending.folderId),
+                AcquireJob(id, pending.input, pending.storageMode, pending.folderId, pending.quality),
             ) { p -> index.setStatus(id, IngestStatus.ACQUIRING, p) }
 
             index.setStatus(id, IngestStatus.PROBING)
             val thumb = storage.thumbnailFile(id)
+            // A thumbnail supplied by the acquirer (site artwork) beats a grabbed frame.
+            val siteThumb = acquired.wroteThumbnail && thumb.exists()
+            val frameTarget = if (siteThumb) java.io.File(thumb.parentFile, "$id.frame.jpg") else thumb
             // Probing is best-effort: a video we can't parse headers for is still playable/indexable.
             val probe = try {
-                prober.probe(acquired.location, thumb)
+                prober.probe(acquired.location, frameTarget)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 null
             }
+            if (siteThumb) frameTarget.delete()
 
             index.markReady(
                 id,
@@ -77,7 +82,7 @@ class IngestPipeline(
                     mimeType = acquired.mimeType ?: probe?.mimeType,
                     width = probe?.width,
                     height = probe?.height,
-                    thumbnailPath = if (probe?.wroteThumbnail == true) storage.relativize(thumb) else null,
+                    thumbnailPath = if (siteThumb || probe?.wroteThumbnail == true) storage.relativize(thumb) else null,
                 ),
             )
         } catch (e: CancellationException) {

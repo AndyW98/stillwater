@@ -54,6 +54,12 @@ internal object MediaTypes {
         }
     }
 
+    fun mimeForExtension(ext: String): String? =
+        extByMime.entries.firstOrNull { it.value == ext.lowercase() }?.key ?: when (ext.lowercase()) {
+            "m4v" -> "video/mp4"
+            else -> null
+        }
+
     fun looksLikeMedia(mime: String?, url: String): Boolean {
         val m = mime?.lowercase()?.substringBefore(';')?.trim()
         if (m != null && (m.startsWith("video/") || m.startsWith("audio/"))) return true

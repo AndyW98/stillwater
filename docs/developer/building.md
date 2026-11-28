@@ -23,7 +23,7 @@ sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"
 ## Common tasks
 
 ```sh
-./gradlew :app:assembleDebug          # APK → app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleDebug          # APKs → app/build/outputs/apk/debug/app-<abi>-debug.apk
 ./gradlew :app:installDebug           # install on a connected device / emulator
 ./gradlew :app:testDebugUnitTest      # unit + Robolectric tests
 ./gradlew :app:koverHtmlReportDebug   # coverage → app/build/reports/kover/htmlDebug/

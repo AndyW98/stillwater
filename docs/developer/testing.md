@@ -19,6 +19,8 @@ Run a single class or test:
 | Area | Tests | Highlights |
 |---|---|---|
 | Ingestion | `IngestPipelineTest`, `NormalizerAndMediaTypesTest`, `LinkResolverTest`, `HttpLinkAcquirerTest`, `ContentUriAcquirerTest` | Links and files share one pipeline. Copy vs. reference. Title priority. Failures clean up partial files. `og:video` pages. HTTP errors. |
+| Link extraction | `YtDlpJsonTest`, `QualityTest`, `SmartLinkAcquirerTest` | Parsing real yt-dlp output (fixtures in `src/test/resources/ytdlp/`). Relative thumbnails. Playlists. Quality caps offered only for real stream heights. Format selectors validated against yt-dlp. Routing between direct, yt-dlp and the fallback parser. Site thumbnails. Progress throttling. |
+| Themes | `ThemeStoreTest` | Persistence, unknown-id fallback, unique palette ids. |
 | Storage | `LibraryStorageTest` | Folder layout, moves, extension sanitizing, path-escape guard. |
 | Database & library | `LocalLibraryTest`, `MigrationTest` | Folder filters and search (wildcards matched literally). Moving files with rows. Deleting never touches referenced files. Unique folder names. Migration v1 → latest keeps data. |
 | Sources | `LocalLibrarySourceTest`, `PeerStreamingIntegrationTest` | Playback URIs. A real server on a socket, with browse, range-request stream and explicit download. **Viewing never creates a local copy.** Offline peers list nothing. |
@@ -52,17 +54,25 @@ native graphics can't share a JVM with the other tests or run under the coverage
 test is opt-in:
 
 ```sh
-./gradlew :app:testDebugUnitTest --tests '*ShellRenderTest' -Pstillwater.render=true
+./gradlew --no-daemon :app:testDebugUnitTest --tests '*ShellRenderTest' -Pstillwater.render=true
 cp app/build/shell-renders/*.png docs/assets/screens/
 ```
+
+Use `--no-daemon`: in a long-lived Gradle daemon the renders can abort with
+`JniConstants: Class not found: java/nio/FloatBuffer`.
 
 ## Not covered by automated tests
 
 These need real devices on a real network:
 
+- yt-dlp itself (it runs only on Android, via the bundled Python): downloading from real sites,
+  merging with ffmpeg, and self-update;
 - mDNS discovery between two phones;
 - `MediaMetadataRetriever` on real files;
 - ExoPlayer rendering video.
 
-Before a release, check by hand: add a link, a copied file and a linked file. Then add a second
-device, stream from it, seek, and download from it.
+Before a release, check by hand:
+
+- Add a YouTube link at 720p, a small playlist, a direct `.mp4` link, a copied file and a linked file.
+- Add a second device, stream from it, seek, and download from it.
+- Switch themes, including Daylight.

@@ -21,6 +21,8 @@ class LibraryStorage(val root: File) {
     fun folderDir(folderId: Long?): File =
         File(libraryDir, folderId?.let { "f$it" } ?: "unsorted").apply { mkdirs() }
 
+    fun tempDir(): File = tmpDir.apply { mkdirs() }
+
     fun tempFile(videoId: String): File = File(tmpDir.apply { mkdirs() }, "$videoId.part")
 
     fun deleteTemp(videoId: String) {

@@ -26,10 +26,12 @@ These need explicit sign-off from the owner before they change.
 | No authentication on the LAN endpoint | Single user on a trusted home network. Cleartext HTTP is enabled for that. |
 | Manual DI (`AppContainer`) instead of Hilt | Small graph, less build machinery. |
 | Current toolchain (AGP 9, compileSdk 37) | Current AndroidX releases require it. |
+| yt-dlp (via youtubedl-android) for pasted links | The same engine MeTube uses, covering thousands of sites. The cost is about 50 MB of native runtime per ABI, so APKs are split per ABI. Users can update yt-dlp in Settings. |
+| Built-in `og:video` parser kept as a fallback | Covers simple pages if yt-dlp doesn't recognise them or can't start. |
 
 ## Non-goals (for now)
 
 - Web or desktop clients.
 - Accounts, cloud sync, or multi-user features.
 - Server / Docker offload (deferred; the `LibrarySource` seam is ready for it).
-- Scraping video from sites that don't publish it openly.
+- Circumventing DRM.

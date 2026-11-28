@@ -6,7 +6,7 @@
 |---|---|---|---|
 | test | `unit-tests` | every push and MR | `testDebugUnitTest` + Kover reports. JUnit results appear in the MR/pipeline **Tests** tab; coverage % is read from the job log. |
 | test | `lint` | every push and MR | Android Lint. The HTML report is an artifact. |
-| build | `assemble-apk` | every push and MR | Debug APK as a downloadable artifact (30 days). |
+| build | `assemble-apk` | every push and MR | Debug APKs, one per ABI, as a downloadable artifact (30 days). |
 | deploy | `docs-check` | non-default branches and MRs | `mkdocs build --strict` (catches broken links); doesn't publish. |
 | deploy | `pages` | default branch | Builds the docs, adds the test and coverage reports under `/reports/`, publishes to **GitLab Pages**. |
 

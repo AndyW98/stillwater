@@ -17,6 +17,7 @@ data class PendingVideo(
     val sourceUrl: String?,
     val folderId: Long?,
     val addedAt: Long,
+    val quality: String? = null,
 )
 
 data class IngestResult(
@@ -45,6 +46,7 @@ data class AcquireJob(
     val input: String,
     val storageMode: StorageMode,
     val folderId: Long?,
+    val quality: String? = null,
 )
 
 data class Acquired(
@@ -55,6 +57,8 @@ data class Acquired(
     val titleHint: String?,
     /** The URL the bytes actually came from, when it differs from the input. */
     val resolvedUrl: String? = null,
+    /** True if the acquirer already wrote the thumbnail (e.g. the site's own artwork). */
+    val wroteThumbnail: Boolean = false,
 )
 
 /** Turns an ingest input into bytes the library can play. One implementation per [Origin]. */

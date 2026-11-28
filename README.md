@@ -22,9 +22,10 @@ published alongside it.
 
 ## Quick start
 
-1. Install the APK on each device. Get it from the `assemble-apk` CI job's artifacts, or build
-   it with `./gradlew :app:assembleDebug`.
-2. Tap **Add video**, then paste a link or choose files.
+1. Install the APK on each device: `app-arm64-v8a-debug.apk` for almost all phones. Get it from
+   the `assemble-apk` CI job's artifacts, or build it with `./gradlew :app:assembleDebug`.
+2. Tap **Add video**, then paste a link (YouTube, Vimeo, most sites, playlists: a preview and
+   quality picker appear, like MeTube) or choose files.
 3. To stream between your devices: open Stillwater on both (same Wi-Fi), go to
    **Settings → Add a device**, and tap **Add**. The device appears in the left rail; tap it to browse
    and stream. Use **Download to this device** to keep a copy.
@@ -36,7 +37,7 @@ published alongside it.
 Requirements: JDK 17+, Android SDK with `platforms;android-37.2` and `build-tools;37.0.0`.
 
 ```sh
-./gradlew :app:assembleDebug          # APK → app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleDebug          # APKs (one per ABI) → app/build/outputs/apk/debug/
 ./gradlew :app:testDebugUnitTest      # unit + Robolectric tests (no device needed)
 ./gradlew :app:koverHtmlReportDebug   # coverage report
 ./gradlew :app:lintDebug

@@ -7,6 +7,7 @@ hand in `AppContainer` (one instance per process, owned by `StillwaterApp`).
 app.stillwater
 ├── core/model        Origin (REMOTE_LINK | LOCAL_FILE), StorageMode, Provenance (LOCAL | PEER), MediaLocation
 ├── ingest            the ingestion pipeline (shared by link paste and file pick)
+├── extract           LinkExtractor port + yt-dlp implementation, JSON parsing, quality
 ├── storage           LibraryStorage: on-disk layout under the library root
 ├── data/db           Room: folders, local_videos, peers, remote_videos, remote_folders
 ├── data/local        LocalLibrary facade, RoomIngestIndex, IngestWorker (WorkManager)
@@ -51,8 +52,35 @@ Pick files ─┘                                          │
   it `FAILED` and deletes partial files.
 - **The only branch on origin is which `MediaAcquirer` runs.** Downstream code doesn't know
   whether a video came from a link or a file.
+- For links, `SmartLinkAcquirer` routes as follows:
+    - Direct media URLs and peer downloads (checked with HEAD, or a 1-byte ranged GET) go to
+      `HttpLinkAcquirer`.
+    - Everything else goes to the `LinkExtractor` (yt-dlp), at the quality stored on the row.
+    - If yt-dlp reports *Unsupported URL*, it falls back to the built-in `og:video` / `<video>` parser.
+    - A site thumbnail fetched by the acquirer takes precedence over the grabbed frame.
 - Downloading a peer's video is a `Link` request with an explicit title and a stable
   `stillwater-peer://<installId>/<videoId>` provenance URL.
+
+## Link extraction (yt-dlp)
+
+- `YtDlpLinkExtractor` wraps [youtubedl-android](https://github.com/JunkFood02/youtubedl-android),
+  which bundles CPython, yt-dlp, QuickJS and ffmpeg as native libraries.
+- `inspect()` runs `--dump-single-json --flat-playlist`, parsed by `YtDlpJson` into
+  `LinkInfo.Single` or `LinkInfo.Playlist`. That's the preview in the add sheet.
+- `download()` runs:
+
+  ```
+  -f <Quality.formatSelector()> -S ext:mp4:m4a --merge-output-format mp4 --no-playlist
+  -o <tmp>/<videoId>.%(ext)s --print after_move:filepath
+  ```
+
+  Cancelling the coroutine kills the process.
+- Playlists are expanded in `AppViewModel.addPlaylist`, one `IngestRequest.Link` per entry.
+- The runtime is unpacked once, in the background at app start (`warmUp`).
+- **Update yt-dlp** in Settings calls `updateYoutubeDL(STABLE)`.
+- Because of the native payload, the app builds one APK per ABI (`splits.abi`) with
+  `jniLibs.useLegacyPackaging = true`. The library executes those binaries from the extracted
+  native library directory.
 
 ## Storage and the index
 
@@ -113,6 +141,8 @@ changes use Room auto-migrations; schemas are exported to `app/schemas/` and che
     - Medium: rail + folder chips.
     - Compact: drawer + top bar.
 - Navigation is a small back stack in `AppViewModel` (Library, Player, Settings).
+- Colours come from the selected `SwPalette` (`ui/theme/Palettes.kt`), provided through a
+  CompositionLocal. `Sw.*` tokens read it, and `ThemeStore` persists the choice.
 - `PlayerViewModel` owns the `ExoPlayer`, so playback survives rotation.
 - The theme (`ui/theme/Theme.kt`) defines layered surfaces (rail < sidebar < content < card <
   elevated) and a single teal accent.

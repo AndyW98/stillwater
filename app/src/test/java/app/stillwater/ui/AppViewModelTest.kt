@@ -32,6 +32,7 @@ class AppViewModelTest {
 
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ApplicationProvider.getApplicationContext())
         vm = AppViewModel(c)
     }
 
@@ -76,6 +77,28 @@ class AppViewModelTest {
     @Test fun `invalid links surface a message instead of crashing`() {
         vm.addLink("ftp://nope", null)
         assertEquals("Only http(s) links can be added.", await { vm.messages.first() })
+    }
+
+    @Test fun `a playlist becomes one queued item per entry, with titles and quality`() {
+        val playlist = app.stillwater.extract.LinkInfo.Playlist(
+            "Ocean basics", "https://site/list", null,
+            listOf(
+                app.stillwater.extract.LinkInfo.Entry("https://site/a", "Waves", 61.0),
+                app.stillwater.extract.LinkInfo.Entry("https://site/b", "Currents", null),
+            ),
+        )
+        vm.addPlaylist(playlist, null, app.stillwater.extract.Quality.P720)
+        assertEquals("Adding 2 videos…", await { vm.messages.first() })
+        val rows = await { c.localLibrary.videos(FolderFilter.All).first { it.size == 2 } }
+        assertEquals(setOf("Waves", "Currents"), rows.map { it.title }.toSet())
+        assertEquals(setOf("P720"), runBlocking { rows.map { c.db.localVideos().get(it.id)!!.downloadQuality } }.toSet())
+    }
+
+    @Test fun `non-links don't trigger a preview`() {
+        vm.previewLink("hello")
+        assertEquals(LinkPreview.Idle, vm.linkPreview.value)
+        vm.previewLink("ftp://x/y.mp4")
+        assertEquals(LinkPreview.Idle, vm.linkPreview.value)
     }
 
     @Test fun `creating a folder selects it`() {

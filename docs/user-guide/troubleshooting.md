@@ -28,12 +28,21 @@ Re-open Stillwater there and tap **Try again**. For something you'll watch away 
 
 Open the failed card to see the reason.
 
-- *"No downloadable video found on that page"*: the site doesn't publish its video file openly.
-  Look for a direct link to the video file instead.
+- **A site that used to work fails:** go to **Settings → Link downloader → Update yt-dlp**, then
+  tap **Retry** on the video. Sites change often, and yt-dlp updates keep up with them.
+- *"Video unavailable"*, *"Private video"*, *"Sign in to confirm…"*: the video isn't publicly
+  available, so it can't be downloaded.
+- *"No video found at that link"* / *"No downloadable video found on that page"*: neither yt-dlp
+  nor the page's own tags expose a video.
 - *"That link isn't a video"*: the address points to something else, such as an image or a document.
 - *"Server responded 403/404"*: the link is private, expired or wrong.
 
 Tap **Retry** after fixing a temporary problem such as a lost connection.
+
+## The preview takes a long time the first time
+
+On first launch Stillwater unpacks the link downloader (Python and yt-dlp) in the background.
+Previews are quicker afterwards. Big playlists also take longer to list.
 
 ## A linked video ("Keep files where they are") stopped playing
 

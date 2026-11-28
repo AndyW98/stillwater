@@ -18,6 +18,8 @@ sealed interface IngestRequest {
          * `stillwater-peer://<installId>/<videoId>` so a peer's changing IP isn't persisted.
          */
         val provenanceUrl: String? = null,
+        /** Download quality for sites the extractor handles (a [app.stillwater.extract.Quality] name). */
+        val quality: String? = null,
     ) : IngestRequest
 
     /** A file picked via the system chooser. */
@@ -43,6 +45,7 @@ data class IngestSpec(
     val provisionalTitle: String,
     /** Recorded provenance for REMOTE_LINK rows; null for local files. */
     val sourceUrl: String? = null,
+    val quality: String? = null,
 )
 
 class InvalidIngestRequestException(message: String) : IllegalArgumentException(message)
@@ -66,6 +69,7 @@ object IngestNormalizer {
                 explicitTitle = request.title?.takeIf { it.isNotBlank() },
                 provisionalTitle = request.title?.takeIf { it.isNotBlank() } ?: TitleHeuristics.fromUrl(url),
                 sourceUrl = request.provenanceUrl ?: url,
+                quality = request.quality,
             )
         }
         is IngestRequest.File -> {

@@ -53,7 +53,29 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import app.stillwater.data.local.FolderOverview
+import app.stillwater.extract.LinkInfo
+import app.stillwater.extract.Quality
+import app.stillwater.ui.LinkPreview
+import app.stillwater.ui.components.formatDuration
+import coil3.compose.AsyncImage
 import app.stillwater.ui.PickedFile
 import app.stillwater.ui.theme.Sw
 
@@ -63,20 +85,36 @@ import app.stillwater.ui.theme.Sw
 fun AddVideoSheet(
     folders: FolderOverview?,
     initialFolderId: Long?,
+    preview: LinkPreview,
+    onUrlChanged: (String) -> Unit,
     onDismiss: () -> Unit,
-    onAddLink: (url: String, folderId: Long?) -> Unit,
+    onAddLink: (url: String, folderId: Long?, quality: Quality) -> Unit,
+    onAddPlaylist: (playlist: LinkInfo.Playlist, folderId: Long?, quality: Quality) -> Unit,
     onAddFiles: (files: List<PickedFile>, keepInPlace: Boolean, folderId: Long?) -> Unit,
 ) {
     val context = LocalContext.current
     var url by rememberSaveable { mutableStateOf("") }
     var keepInPlace by rememberSaveable { mutableStateOf(false) }
     var folderId by rememberSaveable { mutableStateOf(initialFolderId) }
+    var quality by rememberSaveable { mutableStateOf(Quality.BEST) }
 
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     fun askNotificationsOnce() {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    LaunchedEffect(url) { onUrlChanged(url) }
+
+    val ready = (preview as? LinkPreview.Ready)?.takeIf { it.url == url.trim() }
+    fun submitLink() {
+        askNotificationsOnce()
+        when (val info = ready?.info) {
+            is LinkInfo.Playlist -> onAddPlaylist(info, folderId, quality)
+            else -> onAddLink(url.trim(), folderId, quality)
+        }
+        onDismiss()
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -116,22 +154,32 @@ fun AddVideoSheet(
                     }
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = {
-                    if (url.isNotBlank()) { askNotificationsOnce(); onAddLink(url.trim(), folderId); onDismiss() }
-                }),
+                keyboardActions = KeyboardActions(onDone = { if (url.isNotBlank()) submitLink() }),
                 shape = MaterialTheme.shapes.medium,
                 colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Sw.Content, focusedContainerColor = Sw.Content),
             )
-            Text(
-                "Direct video links, or pages that publish their video openly. The video is downloaded into this device's library.",
-                style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
-            )
+            LinkPreviewPanel(preview.takeIf { previewUrl(it) == url.trim() }, quality) { quality = it }
+            if (url.isBlank()) {
+                Text(
+                    "Paste a link to a video page (YouTube, Vimeo and most video sites), a playlist, " +
+                        "or a direct video file. It's downloaded into this device's library.",
+                    style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
+                )
+            }
             Button(
-                onClick = { askNotificationsOnce(); onAddLink(url.trim(), folderId); onDismiss() },
+                onClick = ::submitLink,
                 enabled = url.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.medium,
-            ) { Text("Add link") }
+            ) {
+                Text(
+                    when (val info = ready?.info) {
+                        is LinkInfo.Playlist -> "Add ${info.entries.size} videos"
+                        is LinkInfo.Single -> "Add video"
+                        null -> "Add link"
+                    },
+                )
+            }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 HorizontalDivider(Modifier.weight(1f), color = Sw.Hairline)
@@ -159,6 +207,90 @@ fun AddVideoSheet(
                 Text("Choose files")
             }
             Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+private fun previewUrl(p: LinkPreview): String? = when (p) {
+    LinkPreview.Idle -> null
+    is LinkPreview.Loading -> p.url
+    is LinkPreview.Ready -> p.url
+    is LinkPreview.Failed -> p.url
+}
+
+/** MeTube-style preview of what the link is, with a quality choice. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LinkPreviewPanel(preview: LinkPreview?, quality: Quality, onQuality: (Quality) -> Unit) {
+    when (preview) {
+        null, LinkPreview.Idle -> Unit
+        is LinkPreview.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Text("Reading link…", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 10.dp))
+        }
+        is LinkPreview.Failed -> Text(
+            "Couldn't read this link: ${preview.message} You can still try adding it.",
+            color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall,
+        )
+        is LinkPreview.Ready -> Surface(color = Sw.Content, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val info = preview.info
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.width(112.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.small).background(Sw.CardHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val thumb = (info as? LinkInfo.Single)?.thumbnailUrl
+                        if (thumb != null) {
+                            AsyncImage(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        } else {
+                            Icon(
+                                if (info is LinkInfo.Playlist) Icons.AutoMirrored.Rounded.PlaylistPlay else Icons.Rounded.Movie,
+                                null, tint = Sw.TextMuted,
+                            )
+                        }
+                    }
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(
+                            info.title ?: "Untitled", style = MaterialTheme.typography.titleSmall, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis, color = Sw.Text,
+                        )
+                        val meta = when (info) {
+                            is LinkInfo.Single -> listOfNotNull(
+                                info.uploader, formatDuration(info.durationSec?.let { (it * 1000).toLong() }), info.site?.takeIf { it != "Generic" },
+                            )
+                            is LinkInfo.Playlist -> listOfNotNull("Playlist · ${info.entries.size} videos", info.uploader)
+                        }
+                        if (meta.isNotEmpty()) {
+                            Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (info is LinkInfo.Playlist && info.entries.isNotEmpty()) {
+                    Text(
+                        info.entries.take(3).joinToString("\n") { "• " + (it.title ?: it.url) } + if (info.entries.size > 3) "\n…" else "",
+                        style = MaterialTheme.typography.bodySmall, color = Sw.TextDim, maxLines = 4,
+                    )
+                }
+                val options = when (info) {
+                    is LinkInfo.Single -> Quality.optionsFor(info.heights)
+                    is LinkInfo.Playlist -> listOf(Quality.BEST, Quality.P1080, Quality.P720, Quality.P480)
+                }
+                if (options.size > 1) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        options.forEach { q ->
+                            FilterChip(
+                                selected = q == quality, onClick = { onQuality(q) }, label = { Text(q.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = Sw.Card, labelColor = Sw.TextDim,
+                                    selectedContainerColor = Sw.AccentDeep, selectedLabelColor = Sw.Text,
+                                ),
+                                border = null,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

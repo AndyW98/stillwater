@@ -4,6 +4,7 @@ import androidx.room.testing.MigrationTestHelper
 import androidx.test.platform.app.InstrumentationRegistry
 import app.stillwater.data.db.StillwaterDatabase
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,7 +28,7 @@ class MigrationTest {
             )
             close()
         }
-        val db = helper.runMigrationsAndValidate(DB, 3, true)
+        val db = helper.runMigrationsAndValidate(DB, 4, true)
         db.query("SELECT title, folderId FROM local_videos").use { c ->
             c.moveToFirst()
             assertEquals("Beach", c.getString(0))
@@ -35,6 +36,7 @@ class MigrationTest {
         }
         db.query("SELECT COUNT(*) FROM peers").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
         db.query("SELECT COUNT(*) FROM remote_videos").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.query("SELECT downloadQuality FROM local_videos").use { c -> c.moveToFirst(); assertTrue(c.isNull(0)) }
     }
 
     private companion object { const val DB = "migration-test" }

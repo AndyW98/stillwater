@@ -32,6 +32,14 @@ sealed interface Screen {
 
 data class PickedFile(val uri: String, val displayName: String?)
 
+/** What a pasted link is, fetched as the user types (MeTube-style preview). */
+sealed interface LinkPreview {
+    data object Idle : LinkPreview
+    data class Loading(val url: String) : LinkPreview
+    data class Ready(val url: String, val info: app.stillwater.extract.LinkInfo) : LinkPreview
+    data class Failed(val url: String, val message: String) : LinkPreview
+}
+
 /** Shell-level state: navigation, selected source/folder/search, and library actions. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModel(private val c: AppContainer) : ViewModel() {
@@ -89,9 +97,56 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
 
     // ---- ingest (this device only) ----
 
-    fun addLink(url: String, folderId: Long?) = launchReporting {
-        c.localLibrary.ingest(IngestRequest.Link(url, folderId))
-        "Adding video…"
+    private val _linkPreview = MutableStateFlow<LinkPreview>(LinkPreview.Idle)
+    val linkPreview: StateFlow<LinkPreview> = _linkPreview.asStateFlow()
+    private var previewJob: kotlinx.coroutines.Job? = null
+
+    /** Debounced metadata lookup for the link being typed/pasted. */
+    fun previewLink(raw: String) {
+        val url = raw.trim()
+        val current = _linkPreview.value
+        if (current is LinkPreview.Ready && current.url == url) return
+        previewJob?.cancel()
+        if (!(url.startsWith("http://") || url.startsWith("https://")) || url.length < 12) {
+            _linkPreview.value = LinkPreview.Idle
+            return
+        }
+        previewJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(PREVIEW_DEBOUNCE_MS)
+            _linkPreview.value = LinkPreview.Loading(url)
+            _linkPreview.value = try {
+                LinkPreview.Ready(url, c.linkExtractor.inspect(url))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LinkPreview.Failed(url, e.message ?: "Couldn't read this link")
+            }
+        }
+    }
+
+    fun clearPreview() {
+        previewJob?.cancel()
+        _linkPreview.value = LinkPreview.Idle
+    }
+
+    fun addLink(url: String, folderId: Long?, quality: app.stillwater.extract.Quality = app.stillwater.extract.Quality.BEST) =
+        launchReporting {
+            c.localLibrary.ingest(IngestRequest.Link(url, folderId, quality = quality.name))
+            clearPreview()
+            "Adding video…"
+        }
+
+    /** Each playlist entry becomes its own item through the same pipeline. */
+    fun addPlaylist(
+        playlist: app.stillwater.extract.LinkInfo.Playlist,
+        folderId: Long?,
+        quality: app.stillwater.extract.Quality = app.stillwater.extract.Quality.BEST,
+    ) = launchReporting {
+        playlist.entries.forEach { e ->
+            c.localLibrary.ingest(IngestRequest.Link(e.url, folderId, title = e.title, quality = quality.name))
+        }
+        clearPreview()
+        "Adding ${playlist.entries.size} videos…"
     }
 
     fun addFiles(files: List<PickedFile>, keepInPlace: Boolean, folderId: Long?) = launchReporting {
@@ -118,6 +173,8 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         if (_filter.value == FolderFilter.InFolder(id)) _filter.value = FolderFilter.All
         "Folder deleted; its videos moved to Unsorted"
     }
+
+    private companion object { const val PREVIEW_DEBOUNCE_MS = 500L }
 
     private fun launchReporting(block: suspend () -> String?) {
         viewModelScope.launch {
