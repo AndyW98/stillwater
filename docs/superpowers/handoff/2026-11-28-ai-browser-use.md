@@ -7,22 +7,15 @@ The branch also carries, ahead of this plan: the folders-sidebar toggle/panel-co
 ## Status
 
 - Task 1 (site rules, capability tiers, DuckDuckGo removed): done, reviewed after 3 fix rounds.
-- Task 2 (clean-session browser, page port): implemented through fix round 2 (093851b). The
-  round-2 re-review found one **open Important issue — fix it first**:
-  - After the owner hands control back, `PageState.url` and `elements` can still describe the
-    previous (approved) page, because they're only refreshed by the snapshot launched from
-    `onPageFinished`. If the owner navigated to a Never-tier host and handed back before that
-    snapshot ran, Task 3's per-action check would see the old host while actions run on the new
-    document (a planted matching `data-sw-id` would even pass `actionTarget`). Fix in Task 2: in
-    `onPageStarted` (every navigation, owner or not) immediately replace the state with
-    `url = <new url>` and empty elements (so `actionTarget` reports Stale until a fresh snapshot),
-    and expose the current host from the committed `view.url` for Task 3, not from a lagging
-    snapshot. Add tests.
-  - Open minors from the same review (fix if cheap): `act`/`snapshot` swallow `SCRIPT_TIMEOUT` /
-    `STOPPED` into "stale" / an empty snapshot (surface the real message; don't overwrite the
-    nulled state after a renderer crash); a hand-back while an owner POST is in flight reloads it
-    as a GET (fails closed, loses the owner's login result); a planted `data-sw-id="1000000"`
-    forces id renumbering every snapshot (cap/reset `next`).
+- Task 2 (clean-session browser, page port): implemented through fix round 3 (5cbff30, ce9ceae):
+  page state is cleared on every navigation (`PageTracker`), `BrowserPage.currentHost()` gives the
+  committed page's host (use it in Task 3's per-action check), `BrowserPage.elements()` re-reads
+  the page (use it in `browser_elements`); read/scroll/screenshot refuse until that read happened;
+  timeouts/stopped surface their own messages; an owner-started navigation survives hand-back;
+  element ids stay stable. **Round 3 was not yet re-reviewed when work stopped — review
+  `git diff 093851b..ce9ceae` first.** Known residual (implementer): a commit landing between the
+  element check and the click inside the page could still hit the new document; if the assistant
+  acts while an owner navigation is still loading, that navigation is gated again.
 - Tasks 3–5: not started.
 
 ## Owner decisions
@@ -102,3 +95,5 @@ The branch also carries, ahead of this plan: the folders-sidebar toggle/panel-co
     Owner instruction: once the browser-use plan is complete (incl. final review), merge ccr-30297095-de9p3e onto main (owner wants to update the app; push to main authorized for that merge).
     Task 2: fix round 2/5 (4 addressed; 1 new open — after hand-back, state.url/elements lag the committed document so the assistant can act on a host Task 3 never checked; handed to Codex; commits 72ffa10..093851b)
     Task 2: minor (open, for Codex): timeout/stopped errors swallowed into "stale"/empty snapshot; hand-back during an in-flight owner POST reloads it as GET; planted id 1000000 forces id churn.
+    Task 2: fix round 3 dispatched (stale state after hand-back + 3 minors); currentHost() for Task 3
+    Task 2: fix round 3 implemented (5cbff30, ce9ceae; 385 tests); PageTracker, currentHost(), elements(); re-review dispatched
