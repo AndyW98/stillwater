@@ -42,6 +42,11 @@ class AppContainer(context: Context) {
 
     val playback = app.stillwater.playback.PlaybackStore(db.playback())
 
+    val aiKeyStore: app.stillwater.ai.keys.AiKeyStore = app.stillwater.ai.keys.TinkAiKeyStore(appContext)
+    /** In-flight AI work registers its cancellation here (wired by the chat engine); the wiper calls it first. */
+    var cancelActiveAi: () -> Unit = {}
+    val aiDataWiper = app.stillwater.ai.AiDataWiper(db.ai(), aiKeyStore) { cancelActiveAi() }
+
     val downloadSettings = app.stillwater.downloads.DownloadSettings(appContext)
     val downloadGate = app.stillwater.downloads.DownloadGate { downloadSettings.value.value.maxConcurrent }
 

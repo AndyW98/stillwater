@@ -90,3 +90,6 @@ Before a release, check by hand:
 - Share a YouTube link into the app; pause/resume a download; subscribe to a small playlist.
 - Back up with files to a folder, uninstall, reinstall, restore.
 - Turn on app lock; check picture-in-picture and background sharing with the screen off.
+
+Verified on device only: the Android Keystore master key behind the AI key store (`TinkAiKeyStore`).
+Robolectric has no Keystore, so tests exercise the same class through an in-memory Tink keyset.
