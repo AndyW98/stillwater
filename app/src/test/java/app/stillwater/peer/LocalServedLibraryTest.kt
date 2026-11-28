@@ -59,4 +59,52 @@ class LocalServedLibraryTest {
         assertNull(served.openMedia("nope"))
         assertNotNull(served.thumbnail(id))
     }
+
+    @Test fun `videos and the video routes stay video-only for older peers`() = runTest {
+        val video = t.add(IngestRequest.Link("https://h/a.mp4"))
+        val pdf = t.add(IngestRequest.Link("https://h/score.pdf"))
+        val other = t.add(IngestRequest.Link("https://h/notes.txt"))
+
+        assertEquals(listOf(video), served.snapshot().videos.map { it.id })
+        assertNotNull(served.openMedia(video))
+        for (id in listOf(pdf, other)) {
+            assertNull(served.openMedia(id))
+            assertNull(served.thumbnail(id))
+            assertNull(served.subtitle(id, "en"))
+        }
+    }
+
+    @Test fun `the typed catalog lists every ready file with its kind`() = runTest {
+        val video = t.add(IngestRequest.Link("https://h/a.mp4"))
+        val pdf = t.add(IngestRequest.Link("https://h/score.pdf"))
+        val other = t.add(IngestRequest.Link("https://h/notes.txt"))
+        t.library.ingest(IngestRequest.Link("https://h/pending.pdf")) // never processed
+
+        val files = served.snapshot().files.associateBy { it.id }
+        assertEquals(setOf(video, pdf, other), files.keys)
+        assertEquals("VIDEO", files.getValue(video).kind)
+        assertEquals(60_000L, files.getValue(video).durationMs)
+        assertEquals("PDF", files.getValue(pdf).kind)
+        assertEquals(12, files.getValue(pdf).pageCount)
+        assertEquals(null, files.getValue(pdf).durationMs)
+        assertEquals("OTHER", files.getValue(other).kind)
+        assertEquals(null, files.getValue(other).pageCount)
+    }
+
+    @Test fun `the files routes serve every kind, named after the file`() = runTest {
+        val video = t.add(IngestRequest.Link("https://h/a.mp4"))
+        val pdf = t.add(IngestRequest.Link("https://h/score.pdf"))
+        val other = t.add(IngestRequest.Link("https://h/notes.txt"))
+        val pending = t.library.ingest(IngestRequest.Link("https://h/pending.pdf"))
+
+        val p = served.openFile(pdf)!!
+        assertEquals("application/pdf", p.mimeType)
+        assertEquals("score.pdf", p.fileName)
+        assertArrayEquals(payload, p.openAt(0).use { it.readBytes() })
+        assertNotNull(served.fileThumbnail(pdf))
+        assertNotNull(served.openFile(video))
+        assertEquals("notes.txt", served.openFile(other)!!.fileName)
+        assertNull(served.openFile(pending))
+        assertNull(served.openFile("nope"))
+    }
 }

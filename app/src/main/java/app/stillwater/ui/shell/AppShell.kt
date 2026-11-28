@@ -88,7 +88,7 @@ import app.stillwater.data.local.FolderFilter
 import app.stillwater.data.local.FolderOverview
 import app.stillwater.source.SourceEntry
 import app.stillwater.source.SourceId
-import app.stillwater.source.VideoCard
+import app.stillwater.source.FileCard
 import app.stillwater.ui.AppViewModel
 import app.stillwater.ui.Screen
 import app.stillwater.ui.appContainer
@@ -131,6 +131,13 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
                             onPlayNext = app.stillwater.playback.nextInQueue(s.queue, s.videoId)?.let { next ->
                                 { vm.replaceTop(s.copy(videoId = next)) }
                             },
+                            onItemChanged = vm::onPlayerItemChanged,
+                        )
+                    }
+                    is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {
+                        app.stillwater.ui.reader.PdfReaderScreen(
+                            source = s.source, fileId = s.fileId, onBack = { vm.back() },
+                            onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
                         )
                     }
                     Screen.Settings -> SettingsScreen(onBack = { vm.back() }, onOpenStorage = { vm.open(Screen.Storage) })
@@ -143,6 +150,22 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp))
     } }
+    DownloadPrompt(vm)
+}
+
+/** "Download ‹title› to this device?" for a peer's file that can't be opened from there. */
+@Composable
+private fun DownloadPrompt(vm: AppViewModel) {
+    val card by vm.downloadPrompt.collectAsStateWithLifecycle()
+    val c = card ?: return
+    AlertDialog(
+        onDismissRequest = vm::dismissDownload,
+        title = { Text("Download \"${c.title}\" to this device?") },
+        text = { Text("It's copied into this device's library, then you can open it in another app.") },
+        confirmButton = { TextButton(onClick = vm::confirmDownload) { Text("Download") } },
+        dismissButton = { TextButton(onClick = vm::dismissDownload) { Text("Cancel") } },
+        containerColor = Sw.Sidebar,
+    )
 }
 
 // ---------------------------------------------------------------- rail (wide)
@@ -265,7 +288,7 @@ private fun SidebarHeader(entry: SourceEntry?) {
 }
 
 fun filterTitle(f: FolderFilter, folders: FolderOverview?, tags: List<app.stillwater.data.local.TagSummary>): String = when (f) {
-    FolderFilter.All -> "All videos"
+    FolderFilter.All -> "All files"
     FolderFilter.Unsorted -> "Unsorted"
     is FolderFilter.InFolder -> folders?.folders?.firstOrNull { it.id == f.id }?.name ?: "Folder"
     FolderFilter.Favorites -> "Favourites"
@@ -287,7 +310,7 @@ private fun FolderList(
     onDeleteTag: (Long, String) -> Unit = { _, _ -> },
 ) {
     LazyColumn(modifier.fillMaxWidth().padding(horizontal = 8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-        item { FolderRow(Icons.Rounded.VideoLibrary, "All videos", folders?.total, filter == FolderFilter.All) { onSelect(FolderFilter.All) } }
+        item { FolderRow(Icons.Rounded.VideoLibrary, "All files", folders?.total, filter == FolderFilter.All) { onSelect(FolderFilter.All) } }
         item { FolderRow(Icons.Rounded.Inbox, "Unsorted", folders?.unsorted, filter == FolderFilter.Unsorted) { onSelect(FolderFilter.Unsorted) } }
         if (!readOnly) {
             item { FolderRow(Icons.Rounded.Star, "Favourites", null, filter == FolderFilter.Favorites) { onSelect(FolderFilter.Favorites) } }
@@ -407,7 +430,7 @@ private fun LibraryPane(
                 ExtendedFloatingActionButton(
                     onClick = { adding = true },
                     icon = { Icon(Icons.Rounded.Add, null) },
-                    text = { Text("Add video") },
+                    text = { Text("Add files") },
                     containerColor = Sw.Accent, contentColor = Sw.OnAccent,
                     shape = MaterialTheme.shapes.large,
                 )
@@ -424,7 +447,7 @@ private fun LibraryPane(
                         Text(folderTitle, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             buildString {
-                                videos?.let { append("${it.size} video${if (it.size == 1) "" else "s"}") }
+                                videos?.let { append("${it.size} file${if (it.size == 1) "" else "s"}") }
                                 if (readOnly) append(" · streamed from ${entry?.name ?: "peer"} · read-only")
                             },
                             style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
@@ -440,6 +463,7 @@ private fun LibraryPane(
                     onClear = vm::clearSelection, onSelectAll = vm::selectAll, onMove = vm::moveSelected,
                     onDelete = vm::deleteSelected, onWatched = vm::markSelectedWatched,
                     onFavorite = vm::setSelectedFavorite, onDownload = vm::downloadSelected, onTag = vm::tagSelected,
+                    allVideos = videos.orEmpty().filter { it.id in selection }.all { it.kind == app.stillwater.core.model.FileKind.VIDEO },
                 )
             } else {
                 val searchAll by vm.searchAll.collectAsStateWithLifecycle()
@@ -456,10 +480,14 @@ private fun LibraryPane(
                     }
                 }
             }
+            val kindsShown by vm.kindsShown.collectAsStateWithLifecycle()
+            if (selection.isEmpty() && app.stillwater.ui.library.showKindChips(kindsShown, options.kind)) {
+                app.stillwater.ui.library.KindChips(options.kind, { k -> vm.updateListOptions { it.copy(kind = k) } })
+            }
             val searchAllOn by vm.searchAll.collectAsStateWithLifecycle()
             val groups by vm.searchGroups.collectAsStateWithLifecycle()
             if (searchAllOn && query.isNotBlank()) {
-                SearchAcrossDevices(groups, query, onOpen = { v -> vm.open(Screen.Player(v.sourceId, v.id)) })
+                SearchAcrossDevices(groups, query, onOpen = { v -> vm.openFile(v) })
                 return@Column
             }
 
@@ -474,11 +502,14 @@ private fun LibraryPane(
                 list.isEmpty() && options.filter != app.stillwater.ui.library.QuickFilter.ALL -> EmptyState(
                     Icons.Rounded.Search, "Nothing matches \"${options.filter.label}\"", "Try another filter.",
                 ) { TextButton(onClick = { vm.updateListOptions { it.copy(filter = app.stillwater.ui.library.QuickFilter.ALL) } }) { Text("Show all") } }
-                list.isEmpty() && readOnly -> EmptyState(Icons.Rounded.Wifi, "Nothing here", "This peer has no videos in this view.")
+                list.isEmpty() && options.kind != null -> EmptyState(
+                    Icons.Rounded.Search, "No files of this kind here", "Try another type.",
+                ) { TextButton(onClick = { vm.updateListOptions { it.copy(kind = null) } }) { Text("Show all") } }
+                list.isEmpty() && readOnly -> EmptyState(Icons.Rounded.Wifi, "Nothing here", "This peer has no files in this view.")
                 list.isEmpty() -> EmptyState(
                     Icons.Rounded.VideoLibrary, "Your library is empty",
-                    "Paste a link or pick videos from your device. They're organized into folders and indexed for fast browsing.",
-                ) { TextButton(onClick = { adding = true }) { Text("Add your first video") } }
+                    "Paste a link or pick videos, PDFs and other files from your device. They're organized into folders and indexed for fast browsing.",
+                ) { TextButton(onClick = { adding = true }) { Text("Add your first file") } }
                 else -> {
                     val continueList by vm.continueWatching.collectAsStateWithLifecycle()
                     val showContinue = filter == FolderFilter.All && query.isBlank() && continueList.isNotEmpty() &&
@@ -487,7 +518,7 @@ private fun LibraryPane(
                         list,
                         onOpen = { v ->
                             if (selection.isNotEmpty()) vm.toggleSelect(v.id)
-                            else vm.open(Screen.Player(v.sourceId, v.id, list.filter { it.status == app.stillwater.core.model.IngestStatus.READY }.map { it.id }))
+                            else vm.openFile(v, queue = list.filter { it.status == app.stillwater.core.model.IngestStatus.READY && it.kind == app.stillwater.core.model.FileKind.VIDEO }.map { it.id })
                         },
                         view = options.view,
                         selection = selection,
@@ -495,7 +526,7 @@ private fun LibraryPane(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                         header = if (showContinue) ({
                             app.stillwater.ui.library.ContinueWatchingRow(
-                                continueList, onOpen = { v -> vm.open(Screen.Player(v.sourceId, v.id)) },
+                                continueList, onOpen = { v -> vm.openFile(v) },
                                 modifier = Modifier.padding(bottom = 4.dp),
                             )
                         }) else null,
@@ -525,7 +556,7 @@ private fun LibraryPane(
 
 /** Results grouped by device, each under its own header. */
 @Composable
-private fun SearchAcrossDevices(groups: List<AppViewModel.SearchGroup>, query: String, onOpen: (VideoCard) -> Unit) {
+private fun SearchAcrossDevices(groups: List<AppViewModel.SearchGroup>, query: String, onOpen: (FileCard) -> Unit) {
     if (groups.isEmpty()) {
         EmptyState(Icons.Rounded.Search, "No matches on any device", "Nothing titled \"$query\" on this device or your online devices.")
         return
@@ -742,7 +773,7 @@ private fun FolderDialogs(dialog: FolderDialog?, onDismiss: () -> Unit, vm: AppV
         is FolderDialog.DeleteTag -> AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text("Delete tag \"${dialog.name}\"?") },
-            text = { Text("The tag is removed from all videos. The videos themselves are kept.") },
+            text = { Text("The tag is removed from all files. The files themselves are kept.") },
             confirmButton = { TextButton(onClick = { vm.deleteTag(dialog.id); onDismiss() }) { Text("Delete", color = Sw.Danger) } },
             dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
             containerColor = Sw.Sidebar,
@@ -750,7 +781,7 @@ private fun FolderDialogs(dialog: FolderDialog?, onDismiss: () -> Unit, vm: AppV
         is FolderDialog.Delete -> AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text("Delete \"${dialog.name}\"?") },
-            text = { Text("The folder is removed. Its videos are kept and moved to Unsorted.") },
+            text = { Text("The folder is removed. Its files are kept and moved to Unsorted.") },
             confirmButton = { TextButton(onClick = { vm.deleteFolder(dialog.id); onDismiss() }) { Text("Delete", color = Sw.Danger) } },
             dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
             containerColor = Sw.Sidebar,

@@ -4,7 +4,7 @@
 
 ## Folders
 
-A video is in one folder (or *Unsorted*). Folders are listed in the sidebar (tablet) or as chips
+A file is in one folder (or *Unsorted*). Folders are listed in the sidebar (tablet) or as chips
 under the top bar (phone).
 
 | To… | Tablet / landscape | Phone |
@@ -25,11 +25,12 @@ videos**: they move to *Unsorted*.
 
 ## Sort, filter and view
 
-Above the videos:
+Above the files:
 
 - **Sort**: Newest, Oldest, Title A–Z, Longest, Shortest, Largest, Recently watched. Remembered.
 - **Filter**: Unwatched, In progress, Watched, Favourites, Under 5 min, Over 20 min. Videos still
   being added always stay visible.
+- **All / Videos / PDFs / Other**: chips above the grid, shown when the folder holds more than one kind of file.
 - **Grid / list**: the icon on the right switches to a compact list with dates. Remembered.
 
 ## Search
@@ -38,11 +39,11 @@ Type in **Search** (tablet) or tap **🔍** (phone). Results match titles in the
 folder. To search **all your devices at once**, tap the **All devices** chip that appears while
 searching: results are shown under each device's name.
 
-## Select several videos
+## Select several files
 
-**Long-press** a video to start selecting, then tap others to add them. The bar at the top offers:
+**Long-press** a file to start selecting, then tap others to add them. The bar at the top offers:
 
-| Your videos | Another device's videos |
+| Your files | Another device's files |
 |---|---|
 | **Move**, **Delete** (with confirmation) | **Download to this device** |
 | ⋮: Select all, Mark watched / unwatched, Add to / remove from favourites, **Add tag…** | ⋮: Select all, Mark watched / unwatched |

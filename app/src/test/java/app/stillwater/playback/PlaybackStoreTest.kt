@@ -61,7 +61,7 @@ class PlaybackStoreTest {
         val source = LocalLibrarySource(t.library, store)
         now = 5_000
         store.save(PlaybackKeys.local(id), 30_000, 60_000)
-        val card = source.videos(FolderFilter.All, "").first { it.single().watchFraction != null }.single()
+        val card = source.files(FolderFilter.All, "").first { it.single().watchFraction != null }.single()
         assertEquals(0.5f, card.watchFraction!!, 0.001f)
         assertTrue(card.resumable)
         assertFalse(card.watched)

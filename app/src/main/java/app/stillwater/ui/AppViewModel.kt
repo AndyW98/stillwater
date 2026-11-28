@@ -8,7 +8,10 @@ import app.stillwater.data.local.FolderOverview
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.source.SourceEntry
 import app.stillwater.source.SourceId
-import app.stillwater.source.VideoCard
+import app.stillwater.source.FileCard
+import app.stillwater.source.OpenTarget
+import app.stillwater.core.model.FileKind
+import app.stillwater.core.model.IngestStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -29,9 +32,36 @@ sealed interface Screen {
     data object Library : Screen
     /** [queue]: ids of the list it was opened from, for "play next". */
     data class Player(val source: SourceId, val videoId: String, val queue: List<String> = emptyList()) : Screen
+    /** The in-app PDF reader. */
+    data class Reader(val source: SourceId, val fileId: String) : Screen
     data object Settings : Screen
     data object Downloads : Screen
     data object Storage : Screen
+}
+
+/** Where the player sends an item that turned out not to be a video once it was added. */
+enum class PlayerReroute {
+    /** Replace the player with the PDF reader. */
+    Reader,
+    /** Leave the player and open the item again by its kind. */
+    Reopen,
+}
+
+/**
+ * Items still arriving are shown in the player (they're typed VIDEO until probed). Once [card] is
+ * READY its real kind is known: null keeps it in the player, otherwise where it belongs.
+ */
+fun playerReroute(card: FileCard): PlayerReroute? = when {
+    card.status != IngestStatus.READY -> null
+    card.kind == FileKind.VIDEO -> null
+    card.kind == FileKind.PDF -> PlayerReroute.Reader
+    else -> PlayerReroute.Reopen
+}
+
+/** One-shot requests from the view model to the activity. */
+sealed interface UiEvent {
+    /** Hand a file to another app (ACTION_VIEW). */
+    data class OpenExternal(val target: OpenTarget.External) : UiEvent
 }
 
 data class PickedFile(val uri: String, val displayName: String?, val size: Long? = null)
@@ -44,7 +74,7 @@ sealed interface LinkPreview {
         val url: String,
         val info: app.stillwater.extract.LinkInfo,
         /** Single video already in the library (from this link or its canonical page). */
-        val existing: app.stillwater.data.local.LocalVideo? = null,
+        val existing: app.stillwater.data.local.LocalFile? = null,
         /** Playlist entries already in the library; they're skipped when adding. */
         val alreadyHave: Set<String> = emptySet(),
     ) : LinkPreview
@@ -62,6 +92,88 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     fun open(screen: Screen) { _stack.value = _stack.value + screen }
     /** Swap the current screen (e.g. the next video) without growing the back stack. */
     fun replaceTop(screen: Screen) { _stack.value = _stack.value.dropLast(1) + screen }
+
+    private val _events = Channel<UiEvent>(Channel.BUFFERED)
+    val events: Flow<UiEvent> = _events.receiveAsFlow()
+
+    /**
+     * Opens a card by kind: videos in the player ([queue] is its "play next" list), PDFs in the
+     * reader, anything else in another app. A peer's other files can only be downloaded.
+     */
+    fun openFile(card: FileCard, queue: List<String> = emptyList()) {
+        when {
+            // Items still arriving are typed VIDEO until probed, so the player shows their progress.
+            card.kind == FileKind.VIDEO -> open(Screen.Player(card.sourceId, card.id, queue))
+            // A PDF or other file whose ingest failed after it was typed has nothing to open yet.
+            card.status != IngestStatus.READY -> viewModelScope.launch {
+                _messages.send(if (card.status == IngestStatus.FAILED) "Couldn't add this file. Retry it from Downloads." else "This file is still being added")
+            }
+            card.kind == FileKind.PDF -> open(Screen.Reader(card.sourceId, card.id))
+            else -> launchReporting {
+                when (val target = c.sources.source(card.sourceId)?.open(card.id)) {
+                    is OpenTarget.External -> { _events.send(UiEvent.OpenExternal(target)); null }
+                    OpenTarget.DownloadOnly -> {
+                        val peer = card.sourceId as? SourceId.Peer
+                        when {
+                            peer == null -> "Download it to this device to open it"
+                            hasLocalCopy(peer, card.id) -> ALREADY_HERE
+                            else -> { _downloadPrompt.value = card; null } // asks; nothing is copied yet
+                        }
+                    }
+                    else -> "This file is not available"
+                }
+            }
+        }
+    }
+
+    private val _downloadPrompt = MutableStateFlow<FileCard?>(null)
+    /** A peer's file waiting for the user to confirm "Download to this device?". */
+    val downloadPrompt: StateFlow<FileCard?> = _downloadPrompt.asStateFlow()
+
+    fun confirmDownload() {
+        val card = _downloadPrompt.value ?: return
+        _downloadPrompt.value = null
+        (card.sourceId as? SourceId.Peer)?.let { downloadFromPeer(it, card.id) }
+    }
+
+    fun dismissDownload() { _downloadPrompt.value = null }
+
+    /** Explicit, per-item "Download to this device" for one of [peer]'s files. */
+    fun downloadFromPeer(peer: SourceId.Peer, id: String) = launchReporting {
+        when (queueFromPeer(peer, id)) {
+            PeerDownload.QUEUED -> "Downloading to this device…"
+            PeerDownload.ALREADY_HERE -> ALREADY_HERE
+            PeerDownload.UNAVAILABLE ->
+                if (sources.value.any { it.id == peer && it.online == true }) "This file isn't on that device any more" else "The device is offline"
+        }
+    }
+
+    private enum class PeerDownload { QUEUED, ALREADY_HERE, UNAVAILABLE }
+
+    private suspend fun hasLocalCopy(peer: SourceId.Peer, id: String) =
+        c.localLibrary.copyOf(app.stillwater.source.PeerLinks.provenance(peer.peerId, id)).first() != null
+
+    /** The one place a peer's file is copied here: skips it if already downloaded, else ingests it. */
+    private suspend fun queueFromPeer(peer: SourceId.Peer, id: String): PeerDownload {
+        if (hasLocalCopy(peer, id)) return PeerDownload.ALREADY_HERE
+        val request = c.sources.source(peer)?.downloadRequest(id) ?: return PeerDownload.UNAVAILABLE // offline, or gone
+        c.localLibrary.ingest(request)
+        return PeerDownload.QUEUED
+    }
+
+    /** The player's item changed; moves it to the reader (or reopens it) if it isn't a video after all. */
+    fun onPlayerItemChanged(card: FileCard) {
+        val top = _stack.value.last() as? Screen.Player ?: return
+        if (top.source != card.sourceId || top.videoId != card.id) return
+        when (playerReroute(card)) {
+            null -> Unit
+            PlayerReroute.Reader -> replaceTop(Screen.Reader(card.sourceId, card.id))
+            PlayerReroute.Reopen -> { back(); openFile(card) }
+        }
+    }
+
+    /** Shows [text] in the shell's snackbar (for messages from outside the view model). */
+    fun showMessage(text: String) { viewModelScope.launch { _messages.send(text) } }
 
     fun back(): Boolean {
         if (_stack.value.size <= 1) return false
@@ -91,12 +203,19 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     fun updateListOptions(change: (app.stillwater.ui.library.ListOptions) -> app.stillwater.ui.library.ListOptions) =
         c.viewPrefs.update(change)
 
-    val videos: StateFlow<List<VideoCard>?> = combine(selected, _filter, _query) { s, f, q -> Triple(s, f, q) }
+    val videos: StateFlow<List<FileCard>?> = combine(selected, _filter, _query) { s, f, q -> Triple(s, f, q) }
         .flatMapLatest { (s, f, q) ->
             val src = c.sources.source(s) ?: return@flatMapLatest flowOf(emptyList())
-            combine(src.videos(f, q), c.viewPrefs.options) { list, opts -> opts.apply(list) } as Flow<List<VideoCard>?>
+            combine(src.files(f, q), c.viewPrefs.options) { list, opts -> opts.apply(list) } as Flow<List<FileCard>?>
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Kinds present in the list currently shown, before the kind filter is applied. */
+    val kindsShown: StateFlow<Set<app.stillwater.core.model.FileKind>> = combine(selected, _filter, _query) { s, f, q -> Triple(s, f, q) }
+        .flatMapLatest { (s, f, q) ->
+            c.sources.source(s)?.files(f, q)?.map { list -> list.map { it.kind }.toSet() } ?: flowOf(emptySet())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     // ---- search across devices ----
 
@@ -105,7 +224,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     fun setSearchAll(on: Boolean) { _searchAll.value = on }
 
     /** One group per source; results from different devices are never merged into one list. */
-    data class SearchGroup(val source: SourceEntry, val results: List<VideoCard>)
+    data class SearchGroup(val source: SourceEntry, val results: List<FileCard>)
 
     val searchGroups: StateFlow<List<SearchGroup>> = combine(_searchAll, _query, sources) { on, q, list -> Triple(on, q.trim(), list) }
         .flatMapLatest { (on, q, list) ->
@@ -113,7 +232,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             val flows = list.mapNotNull { entry ->
                 // Offline devices can't be searched (their videos couldn't be played anyway).
                 if (entry.online == false) return@mapNotNull null
-                c.sources.source(entry.id)?.videos(FolderFilter.All, q)?.map { SearchGroup(entry, it) }
+                c.sources.source(entry.id)?.files(FolderFilter.All, q)?.map { SearchGroup(entry, it) }
             }
             if (flows.isEmpty()) flowOf(emptyList()) else combine(flows) { groups -> groups.filter { it.results.isNotEmpty() } }
         }
@@ -140,12 +259,13 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     fun deleteSelected() = launchReporting {
         val ids = selectedIds()
         ids.forEach { c.localLibrary.deleteVideo(it) }
-        "Deleted ${ids.size}"
+        "Deleted ${files(ids.size)}"
     }
 
     fun markSelectedWatched(watched: Boolean) = launchReporting {
-        val ids = selectedIds()
         val cards = videos.value.orEmpty().associateBy { it.id }
+        // Watched state only exists for videos; other kinds in the selection are left alone.
+        val ids = selectedIds().filter { cards[it]?.kind == app.stillwater.core.model.FileKind.VIDEO }
         ids.forEach { id ->
             val key = when (val s = selected.value) {
                 SourceId.ThisDevice -> app.stillwater.playback.PlaybackKeys.local(id)
@@ -165,22 +285,13 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     /** Explicit bulk download from a peer: each item goes through the normal pipeline. */
     fun downloadSelected() = launchReporting {
         val peer = selected.value as? SourceId.Peer ?: return@launchReporting null
-        val source = c.sources.source(peer) ?: return@launchReporting null
-        val ids = selectedIds()
-        var queued = 0
-        for (id in ids) {
-            val provenance = app.stillwater.source.PeerLinks.provenance(peer.peerId, id)
-            if (c.localLibrary.copyOf(provenance).first() != null) continue // already downloaded
-            val p = source.playback(id) ?: continue
-            c.localLibrary.ingest(IngestRequest.Link(p.uri, title = p.title, provenanceUrl = provenance))
-            queued++
-        }
-        if (queued == 0) "Nothing new to download" else "Downloading ${videos(queued)} to this device…"
+        val queued = selectedIds().count { id -> queueFromPeer(peer, id) == PeerDownload.QUEUED }
+        if (queued == 0) "Nothing new to download" else "Downloading ${files(queued)} to this device…"
     }
 
     /** In-progress videos of the selected source, most recently played first. */
-    val continueWatching: StateFlow<List<VideoCard>> = selected
-        .flatMapLatest { s -> c.sources.source(s)?.videos(FolderFilter.All, "") ?: flowOf(emptyList()) }
+    val continueWatching: StateFlow<List<FileCard>> = selected
+        .flatMapLatest { s -> c.sources.source(s)?.files(FolderFilter.All, "") ?: flowOf(emptyList()) }
         .map { list -> list.filter { it.resumable }.sortedByDescending { it.lastPlayedAt ?: 0 }.take(12) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -305,7 +416,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             f.displayName != null && c.localLibrary.findSimilarFile(app.stillwater.ingest.TitleHeuristics.fromFileName(f.displayName), f.size) != null
         }
         fresh.forEach { f -> c.localLibrary.ingest(IngestRequest.File(f.uri, keepInPlace, folderId, f.displayName)) }
-        val adding = if (fresh.size == 1) "Adding video…" else "Adding ${videos(fresh.size)}…"
+        val adding = "Adding ${files(fresh.size)}…"
         when {
             fresh.isEmpty() -> if (dupes.size == 1) "Already in your library" else "All ${dupes.size} are already in your library"
             dupes.isNotEmpty() -> "$adding Skipped ${dupes.size} already in your library."
@@ -344,13 +455,16 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     fun deleteFolder(id: Long) = launchReporting {
         c.localLibrary.deleteFolder(id)
         if (_filter.value == FolderFilter.InFolder(id)) _filter.value = FolderFilter.All
-        "Folder deleted; its videos moved to Unsorted"
+        "Folder deleted; its files moved to Unsorted"
     }
 
     private companion object {
         const val PREVIEW_DEBOUNCE_MS = 500L
+        const val ALREADY_HERE = "Already on this device"
         /** "1 video", "3 videos". */
         fun videos(n: Int) = if (n == 1) "1 video" else "$n videos"
+        /** "1 file", "3 files": counts items of any kind. */
+        fun files(n: Int) = if (n == 1) "1 file" else "$n files"
     }
 
     private fun launchReporting(block: suspend () -> String?) {

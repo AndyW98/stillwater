@@ -1,10 +1,13 @@
 package app.stillwater.data.db
 
 import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.Relation
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.Origin
 import app.stillwater.core.model.Provenance
@@ -18,11 +21,12 @@ data class FolderEntity(
 )
 
 /**
- * This device's own library. Content that lives on peers is NOT stored here (it has its own
- * table), so a query on this table can never return a mix of local and remote rows.
+ * This device's own library: one row per file, whatever its kind. Per-kind details live in
+ * [VideoDetailsEntity] / [PdfDetailsEntity]. Content that lives on peers is NOT stored here (it
+ * has its own table), so a query on this table can never return a mix of local and remote rows.
  */
 @Entity(
-    tableName = "local_videos",
+    tableName = "local_files",
     foreignKeys = [
         ForeignKey(
             entity = FolderEntity::class,
@@ -33,7 +37,7 @@ data class FolderEntity(
     ],
     indices = [Index("folderId"), Index("addedAt"), Index("title")],
 )
-data class LocalVideoEntity(
+data class LocalFileEntity(
     @PrimaryKey val id: String,
     val title: String,
     val titleIsExplicit: Boolean,
@@ -45,11 +49,8 @@ data class LocalVideoEntity(
     /** Relative path under the library root (MANAGED) or a content URI (REFERENCE); null until acquired. */
     val location: String?,
     val folderId: Long?,
-    val durationMs: Long?,
     val sizeBytes: Long?,
     val mimeType: String?,
-    val width: Int?,
-    val height: Int?,
     val thumbnailPath: String?,
     val addedAt: Long,
     val status: IngestStatus,
@@ -61,6 +62,41 @@ data class LocalVideoEntity(
     @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
     /** Canonical page URL reported by the extractor (e.g. youtube.com/watch?v=… for a youtu.be link). */
     val pageUrl: String? = null,
+    @ColumnInfo(defaultValue = "VIDEO") val kind: FileKind = FileKind.VIDEO,
+)
+
+/** Video-only facts about a [LocalFileEntity]. */
+@Entity(
+    tableName = "video_details",
+    foreignKeys = [
+        ForeignKey(entity = LocalFileEntity::class, parentColumns = ["id"], childColumns = ["fileId"], onDelete = ForeignKey.CASCADE),
+    ],
+)
+data class VideoDetailsEntity(
+    @PrimaryKey val fileId: String,
+    val durationMs: Long?,
+    val width: Int?,
+    val height: Int?,
+)
+
+/** PDF-only facts about a [LocalFileEntity]; [lastPage] is where the reader was left. */
+@Entity(
+    tableName = "pdf_details",
+    foreignKeys = [
+        ForeignKey(entity = LocalFileEntity::class, parentColumns = ["id"], childColumns = ["fileId"], onDelete = ForeignKey.CASCADE),
+    ],
+)
+data class PdfDetailsEntity(
+    @PrimaryKey val fileId: String,
+    val pageCount: Int?,
+    @ColumnInfo(defaultValue = "0") val lastPage: Int = 0,
+)
+
+/** A local file row with whichever details row its kind has (the other is null). */
+data class LocalFileWithDetails(
+    @Embedded val file: LocalFileEntity,
+    @Relation(parentColumn = "id", entityColumn = "fileId") val video: VideoDetailsEntity?,
+    @Relation(parentColumn = "id", entityColumn = "fileId") val pdf: PdfDetailsEntity?,
 )
 
 data class FolderWithCount(
@@ -86,23 +122,67 @@ data class PeerEntity(
  * Cached catalog of a peer's library (content that lives ELSEWHERE and is streamed on demand).
  * Kept in its own table, keyed by peer, so it can never be listed together with local rows.
  */
-@Entity(tableName = "remote_videos", primaryKeys = ["peerId", "remoteId"], indices = [Index("peerId")])
-data class RemoteVideoEntity(
+@Entity(tableName = "remote_files", primaryKeys = ["peerId", "remoteId"], indices = [Index("peerId")])
+data class RemoteFileEntity(
     val peerId: String,
     val remoteId: String,
     val title: String,
     val folderId: Long?,
-    val durationMs: Long?,
     val sizeBytes: Long?,
     val mimeType: String?,
-    val width: Int?,
-    val height: Int?,
     val addedAt: Long,
     val hasThumbnail: Boolean,
     val syncedAt: Long,
+    @ColumnInfo(defaultValue = "PEER") val provenance: Provenance = Provenance.PEER,
+    @ColumnInfo(defaultValue = "VIDEO") val kind: FileKind = FileKind.VIDEO,
+)
+
+/** Video-only facts about a peer's [RemoteFileEntity]. */
+@Entity(
+    tableName = "remote_video_details",
+    primaryKeys = ["peerId", "remoteId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = RemoteFileEntity::class, parentColumns = ["peerId", "remoteId"], childColumns = ["peerId", "remoteId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class RemoteVideoDetailsEntity(
+    val peerId: String,
+    val remoteId: String,
+    val durationMs: Long?,
+    val width: Int?,
+    val height: Int?,
     /** Comma-separated subtitle languages the peer offers. */
     @ColumnInfo(defaultValue = "") val subtitleLangs: String = "",
-    @ColumnInfo(defaultValue = "PEER") val provenance: Provenance = Provenance.PEER,
+)
+
+/** PDF-only facts about a peer's [RemoteFileEntity]. */
+@Entity(
+    tableName = "remote_pdf_details",
+    primaryKeys = ["peerId", "remoteId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = RemoteFileEntity::class, parentColumns = ["peerId", "remoteId"], childColumns = ["peerId", "remoteId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class RemotePdfDetailsEntity(
+    val peerId: String,
+    val remoteId: String,
+    val pageCount: Int?,
+)
+
+/**
+ * A peer's file row with whichever details row its kind has. Read through a LEFT JOIN projection
+ * (Room relations can't join on a composite key), so the details columns are prefixed.
+ */
+data class RemoteFileWithDetails(
+    @Embedded val file: RemoteFileEntity,
+    @Embedded(prefix = "vd_") val video: RemoteVideoDetailsEntity?,
+    @Embedded(prefix = "pd_") val pdf: RemotePdfDetailsEntity?,
 )
 
 @Entity(tableName = "remote_folders", primaryKeys = ["peerId", "remoteId"])

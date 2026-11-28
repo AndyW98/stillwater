@@ -8,7 +8,7 @@ These need explicit sign-off from the owner before they change.
     - Discovery is automatic (mDNS), but only installs added in Settings become sources.
     - No anonymous LAN browsing, and no per-session pairing.
 2. **Streaming is the default for anything remote.**
-    - Browsing or viewing a peer's video never copies it.
+    - Browsing or viewing a peer's file never copies it.
     - **Download to this device** is explicit and per item.
     - The same rule will apply to a future server source.
 3. **Each install serves its own library over LAN HTTP.**
@@ -19,7 +19,7 @@ These need explicit sign-off from the owner before they change.
 | Decision | Why |
 |---|---|
 | Room is the source of truth; files follow it | Fast queries for browsing and search. Folders can be renamed without touching files. |
-| Local and remote rows in separate tables | Makes it structurally impossible to mix them into one list. |
+| Local and remote rows in separate tables (`local_files` vs `remote_files`) | Makes it structurally impossible to mix them into one list. |
 | One ingestion pipeline; the only branch is the acquirer | Links, files and peer downloads behave identically downstream. |
 | App-specific storage as the library root | No storage permission needed. Paths are relative, so a user-chosen root (SAF) can be added later. |
 | Serve and discover only while the app is in the foreground | No always-on service or notification. A trade-off: a device must be open to be streamed from. |
@@ -28,6 +28,9 @@ These need explicit sign-off from the owner before they change.
 | Current toolchain (AGP 9, compileSdk 37) | Current AndroidX releases require it. |
 | yt-dlp (via youtubedl-android) for pasted links | The same engine MeTube uses, covering thousands of sites. The cost is about 50 MB of native runtime per ABI, so APKs are split per ABI. Users can update yt-dlp in Settings. |
 | Background sharing is opt-in | Locked decision 3 unchanged (each install serves its own library); this only keeps serving when the app isn't open. Off by default because of battery cost; visible notification. Approved by the owner. |
+| Peer PDFs are viewed from a temporary copy | `PdfRenderer` needs a local file; the copy lives in the cache, is deleted when the reader closes, and is never added to the library. Clarifies locked decision 2. Approved by the owner. |
+| A peer's other files are download-only | Handing a LAN URL to another app, or caching the bytes, would bend locked decision 2. It can be downloaded (explicitly, per item), and the downloaded copy opens in another app. |
+| Watched folders add videos and PDFs only | So upgrading doesn't flood libraries with `.srt`, `.nfo` and `.jpg` files that sit next to videos. No setting for it. |
 | Subscriptions apply to pasted links only | Locked decision 2 unchanged: nothing from peers (or a future server) is ever copied automatically. Approved by the owner. |
 | Cross-device search is grouped per device | Keeps "never mix local and remote rows into one unified list". Approved by the owner. |
 | App lock uses the system credential | No PIN of our own to store or forget; requires a device screen lock. |

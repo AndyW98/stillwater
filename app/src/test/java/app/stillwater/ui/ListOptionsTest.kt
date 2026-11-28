@@ -2,7 +2,8 @@ package app.stillwater.ui
 
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.source.SourceId
-import app.stillwater.source.VideoCard
+import app.stillwater.core.model.FileKind
+import app.stillwater.source.FileCard
 import app.stillwater.ui.library.ListOptions
 import app.stillwater.ui.library.QuickFilter
 import app.stillwater.ui.library.SortOrder
@@ -13,7 +14,8 @@ class ListOptionsTest {
     private fun c(
         id: String, title: String = id, added: Long = 0, dur: Long? = null, size: Long? = null, played: Long? = null,
         watched: Boolean = false, resumable: Boolean = false, fav: Boolean = false, status: IngestStatus = IngestStatus.READY,
-    ) = VideoCard(SourceId.ThisDevice, id, title, dur, null, size, status, addedAt = added, watched = watched,
+        kind: FileKind = FileKind.VIDEO,
+    ) = FileCard(SourceId.ThisDevice, id, title, kind, dur, null, size, status, addedAt = added, watched = watched,
         resumable = resumable, lastPlayedAt = played, favorite = fav)
 
     private val cards = listOf(
@@ -41,5 +43,30 @@ class ListOptionsTest {
         assertEquals(setOf("c", "d"), ids(ListOptions(filter = QuickFilter.FAVORITES)).toSet())
         assertEquals(setOf("a", "d"), ids(ListOptions(filter = QuickFilter.SHORT)).toSet())
         assertEquals(setOf("b", "d"), ids(ListOptions(filter = QuickFilter.LONG)).toSet())
+    }
+
+    @Test fun `kind filter keeps only that kind and null keeps all`() {
+        val mixed = listOf(c("v", kind = FileKind.VIDEO), c("p", kind = FileKind.PDF), c("o", kind = FileKind.OTHER))
+        assertEquals(listOf("p"), ListOptions(kind = FileKind.PDF).apply(mixed).map { it.id })
+        assertEquals(setOf("v", "p", "o"), ListOptions(kind = null).apply(mixed).map { it.id }.toSet())
+    }
+
+    @Test fun `kind chips show only when there is a choice or a filter to clear`() {
+        assertEquals(false, app.stillwater.ui.library.showKindChips(setOf(FileKind.VIDEO), null))
+        assertEquals(false, app.stillwater.ui.library.showKindChips(emptySet(), null))
+        assertEquals(true, app.stillwater.ui.library.showKindChips(setOf(FileKind.VIDEO, FileKind.PDF), null))
+        assertEquals(true, app.stillwater.ui.library.showKindChips(setOf(FileKind.PDF), FileKind.PDF))
+    }
+
+    @Test fun `card labels per kind`() {
+        fun card(kind: FileKind, dur: Long? = null, pages: Int? = null, ext: String? = null, size: Long? = 2048) =
+            FileCard(SourceId.ThisDevice, "x", "X", kind, dur, null, size, pageCount = pages, extension = ext)
+        assertEquals("1:05", app.stillwater.ui.library.cornerBadge(card(FileKind.VIDEO, dur = 65_000)))
+        assertEquals("PDF", app.stillwater.ui.library.cornerBadge(card(FileKind.PDF, pages = 3)))
+        assertEquals("ZIP", app.stillwater.ui.library.cornerBadge(card(FileKind.OTHER, ext = "zip")))
+        assertEquals(null, app.stillwater.ui.library.cornerBadge(card(FileKind.OTHER)))
+        assertEquals("3 pages · 2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.PDF, pages = 3)))
+        assertEquals("1 page · 2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.PDF, pages = 1)))
+        assertEquals("2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.OTHER, ext = "zip")))
     }
 }

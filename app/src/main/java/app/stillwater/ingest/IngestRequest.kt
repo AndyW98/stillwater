@@ -1,11 +1,12 @@
 package app.stillwater.ingest
 
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.Origin
 import app.stillwater.core.model.StorageMode
 
 /** What the user asked for. Both entry points (link paste, file picker) produce one of these. */
 /** Identity to keep when re-adding a video from a backup (so progress/tags still match). */
-data class RestoreInfo(val id: String, val title: String, val addedAt: Long)
+data class RestoreInfo(val id: String, val title: String, val addedAt: Long, val lastPage: Int = 0)
 
 sealed interface IngestRequest {
     val folderId: Long?
@@ -25,6 +26,11 @@ sealed interface IngestRequest {
         /** Download quality for sites the extractor handles (a [app.stillwater.extract.Quality] name). */
         val quality: String? = null,
         override val restore: RestoreInfo? = null,
+        /**
+         * The kind the source already knows the file is (a peer's catalog entry). Stored as the
+         * new row's kind and, for a peer download, used when the response's type says nothing.
+         */
+        val expectedKind: FileKind? = null,
     ) : IngestRequest
 
     /** A file picked via the system chooser. */
@@ -35,6 +41,8 @@ sealed interface IngestRequest {
         override val folderId: Long? = null,
         val displayName: String? = null,
         override val restore: RestoreInfo? = null,
+        /** The kind a restore already knows the file is; stored as the row's initial kind. */
+        val expectedKind: FileKind? = null,
     ) : IngestRequest
 }
 
@@ -53,7 +61,21 @@ data class IngestSpec(
     val sourceUrl: String? = null,
     val quality: String? = null,
     val restore: RestoreInfo? = null,
+    val expectedKind: FileKind? = null,
 )
+
+/** Provenance of a copy downloaded from a peer: `stillwater-peer://<installId>/<videoId>`. */
+object PeerProvenance {
+    const val SCHEME = "stillwater-peer://"
+
+    /**
+     * The kind a download with this provenance is known to be, whatever type its response
+     * claims: the kind the peer's catalog gave, stored on the row when it was queued. A row
+     * queued before kinds were recorded is a video (peers served nothing else then).
+     */
+    fun expectedKind(sourceUrl: String?, storedKind: FileKind?): FileKind? =
+        if (sourceUrl?.startsWith(SCHEME) == true) storedKind ?: FileKind.VIDEO else null
+}
 
 class InvalidIngestRequestException(message: String) : IllegalArgumentException(message)
 
@@ -78,6 +100,7 @@ object IngestNormalizer {
                 sourceUrl = request.provenanceUrl ?: url,
                 quality = request.quality,
                 restore = request.restore,
+                expectedKind = request.expectedKind,
             ).withRestore()
         }
         is IngestRequest.File -> {
@@ -91,6 +114,7 @@ object IngestNormalizer {
                 provisionalTitle = request.displayName?.let(TitleHeuristics::fromFileName)
                     ?: TitleHeuristics.fromUrl(request.uri),
                 restore = request.restore,
+                expectedKind = request.expectedKind,
             ).withRestore()
         }
     }

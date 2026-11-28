@@ -75,7 +75,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.source.SourceId
-import app.stillwater.source.VideoDetail
+import app.stillwater.source.FileDetail
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.formatBytes
 import app.stillwater.ui.components.formatDuration
@@ -95,6 +95,8 @@ fun PlayerScreen(
     onFullscreenChange: (Boolean) -> Unit,
     /** Opens the next video in the list; null when this is the last one. */
     onPlayNext: (() -> Unit)? = null,
+    /** Told about the item as it changes, so one that turns out not to be a video can move on. */
+    onItemChanged: (app.stillwater.source.FileCard) -> Unit = {},
 ) {
     val container = appContainer()
     val context = LocalContext.current
@@ -107,6 +109,8 @@ fun PlayerScreen(
     var fullscreen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(closed) { if (closed) onBack() }
+    val card = detail?.card
+    LaunchedEffect(card?.status, card?.kind) { card?.let(onItemChanged) }
 
     // Autoplay the next video from the list this one was opened from.
     val playerPrefs by container.playerPrefs.value.collectAsStateWithLifecycle()
@@ -244,7 +248,7 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun IngestStatusBox(d: VideoDetail, canRetry: Boolean, onRetry: () -> Unit) {
+private fun IngestStatusBox(d: FileDetail, canRetry: Boolean, onRetry: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
         if (d.card.status == IngestStatus.FAILED) {
             Icon(Icons.Rounded.ErrorOutline, null, tint = Sw.Danger, modifier = Modifier.size(36.dp))
@@ -266,7 +270,7 @@ private fun IngestStatusBox(d: VideoDetail, canRetry: Boolean, onRetry: () -> Un
 
 @kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailsPanel(d: VideoDetail, vm: PlayerViewModel, modifier: Modifier) {
+private fun DetailsPanel(d: FileDetail, vm: PlayerViewModel, modifier: Modifier) {
     val folders by vm.folders.collectAsStateWithLifecycle()
     val tags by vm.tags.collectAsStateWithLifecycle()
     val allTags by vm.allTags.collectAsStateWithLifecycle()

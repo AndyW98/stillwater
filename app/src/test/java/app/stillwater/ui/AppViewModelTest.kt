@@ -91,7 +91,7 @@ class AppViewModelTest {
         assertEquals("Adding 2 videos…", await { vm.messages.first() })
         val rows = await { c.localLibrary.videos(FolderFilter.All).first { it.size == 2 } }
         assertEquals(setOf("Waves", "Currents"), rows.map { it.title }.toSet())
-        assertEquals(setOf("P720"), runBlocking { rows.map { c.db.localVideos().get(it.id)!!.downloadQuality } }.toSet())
+        assertEquals(setOf("P720"), runBlocking { rows.map { c.db.localFiles().get(it.id)!!.file.downloadQuality } }.toSet())
     }
 
     @Test fun `shared text opens this device's library with the link`() {
@@ -133,11 +133,45 @@ class AppViewModelTest {
         runBlocking { assertTrue(c.playback.get(app.stillwater.playback.PlaybackKeys.local(ids[1]))!!.watched) }
 
         vm.toggleSelect(ids[0]); vm.deleteSelected()
-        assertEquals("Deleted 1", await { vm.messages.first() })
+        assertEquals("Deleted 1 file", await { vm.messages.first() })
         runBlocking { assertEquals(null, c.localLibrary.get(ids[0])) }
 
         vm.toggleSelect(ids[2]); vm.selectFolder(FolderFilter.Unsorted)
         assertTrue(vm.selection.value.isEmpty()) // changing folder clears the selection
+    }
+
+    @Test fun `deleting selected items says files and pluralises`() {
+        val ids = runBlocking { listOf("a", "b", "c").map { c.localLibrary.ingest(IngestRequest.Link("https://h/$it.mp4")) } }
+        await { vm.videos.first { it?.size == 3 } }
+        vm.toggleSelect(ids[0]); vm.toggleSelect(ids[1]); vm.deleteSelected()
+        assertEquals("Deleted 2 files", await { vm.messages.first() })
+        vm.toggleSelect(ids[2]); vm.deleteSelected()
+        assertEquals("Deleted 1 file", await { vm.messages.first() })
+    }
+
+    @Test fun `marking watched ignores selected items that are not videos`() {
+        val videoId = runBlocking { c.localLibrary.ingest(IngestRequest.Link("https://h/v.mp4")) }
+        runBlocking {
+            c.db.localFiles().insert(
+                app.stillwater.data.db.LocalFileEntity(
+                    id = "doc1", title = "notes", titleIsExplicit = false,
+                    origin = app.stillwater.core.model.Origin.LOCAL_FILE,
+                    storageMode = app.stillwater.core.model.StorageMode.MANAGED,
+                    input = "content://x/1", sourceUrl = null, location = null, folderId = null,
+                    sizeBytes = 5, mimeType = "text/plain", thumbnailPath = null, addedAt = 1,
+                    status = app.stillwater.core.model.IngestStatus.READY, progress = null, error = null,
+                    kind = app.stillwater.core.model.FileKind.OTHER,
+                ),
+            )
+        }
+        await { vm.videos.first { it?.size == 2 } }
+        vm.toggleSelect(videoId); vm.toggleSelect("doc1")
+        vm.markSelectedWatched(true)
+        assertEquals("Marked 1 watched", await { vm.messages.first() })
+        runBlocking {
+            assertTrue(c.playback.get(app.stillwater.playback.PlaybackKeys.local(videoId))!!.watched)
+            assertEquals(null, c.playback.get(app.stillwater.playback.PlaybackKeys.local("doc1")))
+        }
     }
 
     @Test fun `playlist adds skip videos already in the library`() {
@@ -148,7 +182,7 @@ class AppViewModelTest {
         )
         vm.addPlaylist(playlist, null)
         assertEquals("Adding 1 video (1 already in your library)…", await { vm.messages.first() })
-        runBlocking { assertEquals(2, c.db.localVideos().all().size) }
+        runBlocking { assertEquals(2, c.db.localFiles().all().size) }
     }
 
     @Test fun `search across devices groups results per device and skips offline ones`() {
@@ -178,6 +212,175 @@ class AppViewModelTest {
         assertEquals(LinkPreview.Idle, vm.linkPreview.value)
         vm.previewLink("ftp://x/y.mp4")
         assertEquals(LinkPreview.Idle, vm.linkPreview.value)
+    }
+
+    private fun card(kind: app.stillwater.core.model.FileKind, id: String = "f1", source: SourceId = SourceId.ThisDevice) =
+        app.stillwater.source.FileCard(source, id, "File", kind, durationMs = null, thumbnail = null)
+
+    @Test fun `opening a card routes by kind`() {
+        vm.openFile(card(app.stillwater.core.model.FileKind.PDF))
+        assertEquals(Screen.Reader(SourceId.ThisDevice, "f1"), vm.screen.value)
+        vm.back()
+        vm.openFile(card(app.stillwater.core.model.FileKind.VIDEO), queue = listOf("f1", "f2"))
+        assertEquals(Screen.Player(SourceId.ThisDevice, "f1", listOf("f1", "f2")), vm.screen.value)
+    }
+
+    @Test fun `opening a local other file hands it to another app through the file provider`() {
+        val rel = c.storage.let { s ->
+            s.tempFile("o1").writeText("hello")
+            s.commitTemp("o1", null, "txt")
+        }
+        runBlocking {
+            c.db.localFiles().insert(
+                app.stillwater.data.db.LocalFileEntity(
+                    id = "o1", title = "notes", titleIsExplicit = false,
+                    origin = app.stillwater.core.model.Origin.LOCAL_FILE,
+                    storageMode = app.stillwater.core.model.StorageMode.MANAGED,
+                    input = "content://x/1", sourceUrl = null, location = rel, folderId = null,
+                    sizeBytes = 5, mimeType = "text/plain", thumbnailPath = null, addedAt = 1,
+                    status = app.stillwater.core.model.IngestStatus.READY, progress = null, error = null,
+                    kind = app.stillwater.core.model.FileKind.OTHER,
+                ),
+            )
+        }
+        vm.openFile(card(app.stillwater.core.model.FileKind.OTHER, id = "o1"))
+        val event = await { vm.events.first() } as UiEvent.OpenExternal
+        assertEquals("text/plain", event.target.mimeType)
+        assertTrue(event.target.uri, event.target.uri.startsWith("content://${ApplicationProvider.getApplicationContext<StillwaterApp>().packageName}.files/"))
+        assertEquals(Screen.Library, vm.screen.value)
+    }
+
+    /** A stand-in peer "p" whose files are download-only and downloadable as [kind]. */
+    private fun downloadOnlyPeer(kind: app.stillwater.core.model.FileKind = app.stillwater.core.model.FileKind.OTHER) {
+        val peer = object : app.stillwater.source.LibrarySource by c.sources.source(SourceId.ThisDevice)!! {
+            override suspend fun open(id: String) = app.stillwater.source.OpenTarget.DownloadOnly
+            override suspend fun downloadRequest(id: String) = IngestRequest.Link(
+                "http://10.0.0.9:1/api/v1/files/$id/stream", title = "File $id",
+                provenanceUrl = app.stillwater.source.PeerLinks.provenance("p", id), expectedKind = kind,
+            )
+        }
+        c.sources.setRemote(listOf(SourceEntry(SourceId.Peer("p"), "Tablet", true) to peer))
+    }
+
+    @Test fun `tapping a peer's other file asks before downloading it, and confirming queues one download`() {
+        downloadOnlyPeer()
+        val other = card(app.stillwater.core.model.FileKind.OTHER, source = SourceId.Peer("p"))
+        vm.openFile(other)
+        assertEquals(other, await { vm.downloadPrompt.first { it != null } })
+        runBlocking { assertEquals(0, c.db.localFiles().all().size) } // asking copies nothing
+        vm.confirmDownload()
+        assertEquals("Downloading to this device…", await { vm.messages.first() })
+        assertEquals(null, vm.downloadPrompt.value)
+        runBlocking {
+            val rows = c.db.localFiles().all()
+            assertEquals(1, rows.size)
+            val copy = c.localLibrary.copyOf(app.stillwater.source.PeerLinks.provenance("p", "f1")).first()!!
+            assertEquals(app.stillwater.core.model.FileKind.OTHER, copy.kind)
+        }
+    }
+
+    @Test fun `dismissing the download prompt copies nothing`() {
+        downloadOnlyPeer()
+        vm.openFile(card(app.stillwater.core.model.FileKind.OTHER, source = SourceId.Peer("p")))
+        await { vm.downloadPrompt.first { it != null } }
+        vm.dismissDownload()
+        assertEquals(null, vm.downloadPrompt.value)
+        runBlocking { assertEquals(0, c.db.localFiles().all().size) }
+    }
+
+    @Test fun `a peer PDF's temporary copy can never be handed to another app`() {
+        // Read the provider's paths directly: FileProvider caches them per authority across tests.
+        val context = ApplicationProvider.getApplicationContext<StillwaterApp>()
+        val parser = context.resources.getXml(app.stillwater.R.xml.file_paths)
+        val roots = mutableListOf<String>()
+        while (parser.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name != "paths") roots += parser.name
+        }
+        assertTrue(roots.isNotEmpty())
+        // Library files only; nothing under the cache, where peer copies live.
+        assertEquals(emptyList<String>(), roots.filter { it == "cache-path" || it == "external-cache-path" || it == "root-path" })
+    }
+
+    @Test fun `a peer's other file already on this device is not downloaded again`() {
+        downloadOnlyPeer()
+        vm.downloadFromPeer(SourceId.Peer("p"), "f1")
+        assertEquals("Downloading to this device…", await { vm.messages.first() })
+        vm.openFile(card(app.stillwater.core.model.FileKind.OTHER, source = SourceId.Peer("p")))
+        assertEquals("Already on this device", await { vm.messages.first() })
+        assertEquals(null, vm.downloadPrompt.value)
+        vm.downloadFromPeer(SourceId.Peer("p"), "f1")
+        assertEquals("Already on this device", await { vm.messages.first() })
+        runBlocking { assertEquals(1, c.db.localFiles().all().size) }
+    }
+
+    @Test fun `a file that turns out not to be a video leaves the player`() {
+        val queued = card(app.stillwater.core.model.FileKind.VIDEO).copy(status = app.stillwater.core.model.IngestStatus.ACQUIRING)
+        vm.openFile(queued)
+        assertEquals(Screen.Player(SourceId.ThisDevice, "f1"), vm.screen.value)
+        // Still arriving, or really a video: stay.
+        vm.onPlayerItemChanged(queued)
+        vm.onPlayerItemChanged(card(app.stillwater.core.model.FileKind.VIDEO))
+        vm.onPlayerItemChanged(card(app.stillwater.core.model.FileKind.PDF).copy(status = app.stillwater.core.model.IngestStatus.ACQUIRING))
+        assertEquals(Screen.Player(SourceId.ThisDevice, "f1"), vm.screen.value)
+        // Ready as a PDF: the reader takes the player's place on the stack.
+        vm.onPlayerItemChanged(card(app.stillwater.core.model.FileKind.PDF))
+        assertEquals(Screen.Reader(SourceId.ThisDevice, "f1"), vm.screen.value)
+        assertTrue(vm.back())
+        assertEquals(Screen.Library, vm.screen.value)
+    }
+
+    @Test fun `a file that turns out to be some other kind leaves the player and opens as that kind`() {
+        downloadOnlyPeer()
+        vm.openFile(card(app.stillwater.core.model.FileKind.VIDEO, source = SourceId.Peer("p")))
+        vm.onPlayerItemChanged(card(app.stillwater.core.model.FileKind.OTHER, source = SourceId.Peer("p")))
+        assertEquals(Screen.Library, vm.screen.value)
+        assertEquals(card(app.stillwater.core.model.FileKind.OTHER, source = SourceId.Peer("p")), await { vm.downloadPrompt.first { it != null } })
+    }
+
+    @Test fun `player rerouting is decided by kind once ready`() {
+        val pdf = card(app.stillwater.core.model.FileKind.PDF)
+        assertEquals(PlayerReroute.Reader, playerReroute(pdf))
+        assertEquals(PlayerReroute.Reopen, playerReroute(card(app.stillwater.core.model.FileKind.OTHER)))
+        assertEquals(null, playerReroute(card(app.stillwater.core.model.FileKind.VIDEO)))
+        assertEquals(null, playerReroute(pdf.copy(status = app.stillwater.core.model.IngestStatus.PROBING)))
+    }
+
+    @Test fun `bulk download from a peer takes every kind it offers`() {
+        val kinds = mapOf(
+            "v" to app.stillwater.core.model.FileKind.VIDEO,
+            "p" to app.stillwater.core.model.FileKind.PDF,
+            "o" to app.stillwater.core.model.FileKind.OTHER,
+        )
+        val peer = object : app.stillwater.source.LibrarySource by c.sources.source(SourceId.ThisDevice)!! {
+            override suspend fun downloadRequest(id: String) = kinds[id]?.let {
+                IngestRequest.Link(
+                    "http://10.0.0.9:1/api/v1/files/$id/stream", title = "File $id",
+                    provenanceUrl = app.stillwater.source.PeerLinks.provenance("dl", id), expectedKind = it,
+                )
+            }
+        }
+        c.sources.setRemote(listOf(SourceEntry(SourceId.Peer("dl"), "Tablet", true) to peer))
+        vm.selectSource(SourceId.Peer("dl"))
+        await { vm.selected.first { it == SourceId.Peer("dl") } }
+        listOf("v", "p", "o", "gone").forEach(vm::toggleSelect)
+        vm.downloadSelected()
+        assertEquals("Downloading 3 files to this device…", await { vm.messages.first() })
+        runBlocking {
+            for ((id, kind) in kinds) {
+                val copy = c.localLibrary.copyOf(app.stillwater.source.PeerLinks.provenance("dl", id)).first()!!
+                assertEquals(kind, copy.kind)
+            }
+        }
+        // Already downloaded, or not downloadable: nothing new.
+        listOf("v", "gone").forEach(vm::toggleSelect)
+        vm.downloadSelected()
+        assertEquals("Nothing new to download", await { vm.messages.first() })
+    }
+
+    @Test fun `a PDF whose ingest failed points to Downloads instead of opening`() {
+        vm.openFile(card(app.stillwater.core.model.FileKind.PDF).copy(status = app.stillwater.core.model.IngestStatus.FAILED))
+        assertEquals("Couldn't add this file. Retry it from Downloads.", await { vm.messages.first() })
+        assertEquals(Screen.Library, vm.screen.value)
     }
 
     @Test fun `creating a folder selects it`() {

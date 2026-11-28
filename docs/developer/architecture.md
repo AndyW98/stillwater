@@ -5,11 +5,11 @@ hand in `AppContainer` (one instance per process, owned by `StillwaterApp`).
 
 ```
 app.stillwater
-├── core/model        Origin (REMOTE_LINK | LOCAL_FILE), StorageMode, Provenance (LOCAL | PEER), MediaLocation
+├── core/model        Origin (REMOTE_LINK | LOCAL_FILE), FileKind (VIDEO | PDF | OTHER), StorageMode, Provenance (LOCAL | PEER), MediaLocation
 ├── ingest            the ingestion pipeline (shared by link paste and file pick)
 ├── extract           LinkExtractor port + yt-dlp implementation, JSON parsing, quality
 ├── storage           LibraryStorage: on-disk layout under the library root
-├── data/db           Room entities/DAOs (schema v8, auto-migrations)
+├── data/db           Room entities/DAOs (schema v9)
 ├── playback          resume positions (PlaybackStore, ResumePolicy), player prefs
 ├── downloads         download prefs and the DownloadGate concurrency limit
 ├── subscriptions     playlist/channel subscriptions + periodic worker
@@ -19,18 +19,39 @@ app.stillwater
 ├── data/local        LocalLibrary facade, RoomIngestIndex, IngestWorker (WorkManager)
 ├── source            LibrarySource seam: LocalLibrarySource, RemotePeerSource, SourceRegistry
 ├── peer              protocol, LAN server, NSD discovery, PeerManager, PeerNetworking
-└── ui                Compose: theme, adaptive shell, grid, add sheet, player, settings
+└── ui                Compose: theme, adaptive shell, grid, add sheet, player, PDF reader, settings
 ```
 
 ## The `LibrarySource` seam
 
 Everything the UI shows comes from a `LibrarySource`: folders, a filtered/searchable list of
-`VideoCard`s, details, and a `Playback` (a URI plus a MIME type). Two implementations exist:
+`FileCard`s (any kind), details, and `open(id)`, which returns an `OpenTarget`. Two
+implementations exist:
 
 | Source | Provenance | Writable | Playback URI |
 |---|---|---|---|
 | `LocalLibrarySource` | `LOCAL` | yes | `file://…` (managed) or `content://…` (linked) |
-| `RemotePeerSource` | `PEER` | no | `http://<peer>/api/v1/videos/<id>/stream` |
+| `RemotePeerSource` | `PEER` | no | `http://<peer>/api/v1/videos/<id>/stream` (videos), `/api/v1/files/<id>/stream` (PDF copy, download) |
+
+### Opening a file: `OpenTarget`
+
+`AppViewModel.openFile` routes by the card's kind, and `LibrarySource.open` answers with what to do:
+
+| Kind | `OpenTarget` | Where it goes |
+|---|---|---|
+| `VIDEO` | `Video` (URI, MIME type, subtitles) | `PlayerScreen` (ExoPlayer); peers stream |
+| `PDF` | `Pdf` (URI, last page, `isRemote`) | `PdfReaderScreen` |
+| `OTHER`, this device | `External` (URI, MIME type) | `ACTION_VIEW` intent from `MainActivity` ("Open with…") |
+| `OTHER`, a peer's | `DownloadOnly` | Nothing opens; tapping says to download it first (multi-select ⬇) |
+
+An item that isn't `READY` yet (or failed) is not opened; a message says so instead.
+
+`PdfReaderViewModel` owns the `PdfRenderer` document (through the `PdfPages` port, with a
+`PageCache` of bitmaps) so rotation keeps the position. For a peer's PDF, `PeerViewCache` first
+streams `/api/v1/files/{id}/stream` into `cacheDir/peer-view/`, because `PdfRenderer` needs a
+seekable file. The copy is deleted when the reader closes and any leftovers when the app starts;
+it never enters the library (locked decision 2). The last page is stored in `pdf_details` for
+local files and under `peer/<installId>/<id>` in `playback_state` for a peer's.
 
 `SourceRegistry` holds "This device" plus one source per allowlisted peer; that list is the
 rail. A future server source would be a third implementation with its own `SourceId` and
@@ -49,25 +70,46 @@ Pick files ─┘                                          │
                      REMOTE_LINK ─▶ HttpLinkAcquirer ──┤
                      LOCAL_FILE  ─▶ ContentUriAcquirer ┤
                                                        ▼
-                                AndroidMediaProber ─▶ READY / FAILED
+                              FileKinds.detect ─▶ kind
+                                                       │
+                     VIDEO ─▶ VideoProber ─────────────┤
+                     PDF   ─▶ PdfProber (PdfPages) ────┤
+                     OTHER ─▶ OtherProber ─────────────┤
+                                                       ▼
+                                                READY / FAILED
 ```
 
 - `submit()` validates the request and writes a `PENDING` row straight away, so the grid shows it.
-- `IngestWorker` (WorkManager, `dataSync` foreground) calls `process()`: acquire bytes, then probe
-  duration, size, dimensions and one thumbnail frame, then mark the row `READY`. On failure it marks
-  it `FAILED` and deletes partial files.
-- **The only branch on origin is which `MediaAcquirer` runs.** Downstream code doesn't know
-  whether a video came from a link or a file.
+- `IngestWorker` (WorkManager, `dataSync` foreground) calls `process()`: acquire bytes, decide the
+  file's kind (`FileKinds.detect`: a MIME type naming a video or PDF wins, else the stored file's
+  extension, so `application/x-matroska` + `.mkv` is a video), run that
+  kind's `FileProber`, then mark the row `READY` with its kind and details row (`video_details` or
+  `pdf_details`). On failure it marks it `FAILED` and deletes partial files.
+    - `VideoProber`: duration, dimensions and one thumbnail frame. Best-effort: a video it can't
+      parse is still `READY`.
+    - `PdfProber`: page count and page 1 as the thumbnail (640 px long edge, on white), through the
+      `PdfPages` port (`AndroidPdfPages` wraps `PdfRenderer`). A PDF it can't open throws
+      `UnreadableFileException`, so the item ends `FAILED` with *Can't open this PDF*.
+    - `OtherProber`: nothing beyond the size and MIME type the acquirer found; no thumbnail.
+- **The only branches are which `MediaAcquirer` runs (by origin) and which `FileProber` runs (by
+  kind).** Downstream code doesn't know whether a file came from a link or a file pick.
+- Watched folders only pick up videos and PDFs. A folder watched before PDFs were supported gets a
+  one-time PDF baseline on its first scan (`PdfBaselines`, a prefs flag per folder): unless it was
+  added with "add what's already there" (inferred: every file seen then is in the library), the PDFs
+  already present are marked seen without being added. Folders added now set the flag at creation.
 - For links, `SmartLinkAcquirer` routes as follows:
-    - Direct media URLs and peer downloads (checked with HEAD, or a 1-byte ranged GET) go to
-      `HttpLinkAcquirer`.
-    - HLS/DASH manifests (`.m3u8`, `.mpd`, `audio/mpegurl`…) are never direct media.
+    - Direct file URLs of any type (anything that isn't an HTML page, e.g. a video or a PDF) and
+      peer downloads (checked with HEAD, or a 1-byte ranged GET) go to `HttpLinkAcquirer`.
+    - HLS/DASH manifests (`.m3u8`, `.mpd`, `audio/mpegurl`…) are never direct files.
     - Everything else goes to the `LinkExtractor` at the quality stored on the row. That is
       `PageScanningExtractor` around yt-dlp (see below).
     - If that reports *Unsupported URL*, `HttpLinkAcquirer` downloads the page's first direct file.
     - A site thumbnail fetched by the acquirer takes precedence over the grabbed frame.
 - Downloading a peer's video is a `Link` request with an explicit title and a stable
   `stillwater-peer://<installId>/<videoId>` provenance URL.
+  That provenance tells the acquirer to expect a video (`PeerProvenance.expectedKind`), so a
+  peer that reports a generic type still yields a probed `.mp4`. The peer server sends `video/*`
+  for a generic type too.
 
 ## Link extraction (yt-dlp)
 
@@ -127,16 +169,18 @@ The Room database is the source of truth; files follow it.
 | Table | Holds |
 |---|---|
 | `folders` | This device's folders. |
-| `local_videos` | This device's library (provenance `LOCAL`), including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection). |
-| `tags`, `video_tags` | Tags and their videos (cascade on delete). Local only. |
+| `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection). |
+| `video_details`, `pdf_details` | Per-kind details of a local file, keyed by `fileId` (cascade on delete): duration and dimensions for videos, page count and last page for PDFs. |
+| `tags`, `file_tags` | Tags and their files (cascade on delete). Local only. |
 | `playback_state` | Resume position / watched per key `local/<id>` or `peer/<installId>/<id>`. Kept apart from catalogs so peer refreshes don't wipe it. |
 | `peers` | The allowlist: install id, last-seen device name. |
-| `remote_videos`, `remote_folders` | Per-peer cached catalogs (provenance `PEER`). Every query is scoped to one peer. |
+| `remote_files`, `remote_video_details`, `remote_pdf_details`, `remote_folders` | Per-peer cached catalogs (provenance `PEER`), details keyed by `(peerId, remoteId)`. Every query is scoped to one peer. |
 | `subscriptions`, `subscription_seen` | Followed playlists/channels and entries already added. |
 | `watched_folders`, `watched_folder_seen` | Watched device folders and files already added. |
 
 Local and remote rows live in different tables and are never combined into one list. Schema
-changes use Room auto-migrations; schemas are exported to `app/schemas/` and checked by
+changes use Room auto-migrations, except 8 → 9 (`MIGRATION_8_9`, hand-written because it moves
+columns into the details tables); schemas are exported to `app/schemas/` and checked by
 `MigrationTest`.
 
 ## Peers
@@ -147,8 +191,8 @@ changes use Room auto-migrations; schemas are exported to `app/schemas/` and che
        │ ◀──── mDNS _stillwater._tcp, TXT id=<installId> ─────│
        │ id on the allowlist? otherwise ignore                 │
        │ ── GET /api/v1/info ──────────────────────────────▶   │  health check (id must match)
-       │ ── GET /api/v1/library ───────────────────────────▶   │  cached in remote_videos
-       │ ── GET /api/v1/videos/{id}/stream  Range: bytes=… ─▶  │
+       │ ── GET /api/v1/library ───────────────────────────▶   │  cached in remote_files
+       │ ── GET /api/v1/videos/{id}/stream  Range: bytes=… ─▶  │   (PDFs and downloads: /files/{id}/stream)
        │ ◀──────────────────────────── 206 Partial Content ─── │
 ```
 
@@ -156,8 +200,8 @@ changes use Room auto-migrations; schemas are exported to `app/schemas/` and che
   Devices not on the allowlist are dropped unless Settings' *Add a device* screen is open.
 - **`PeerManager`** joins the allowlist, discovery results and a 15-second `/info` health check
   into `PeerState`s, and publishes one source per allowlisted peer to the registry.
-- **`LibraryServer`** (Ktor CIO) serves **only this device's own ready videos**, read-only, with
-  single-range support. It never relays other peers' content.
+- **`LibraryServer`** (Ktor CIO) serves **only this device's own ready files** (all kinds under
+  `/api/v1/files/…`, videos also under `/api/v1/videos/…`), read-only, with single-range support. It never relays other peers' content.
 - **`PeerNetworking`** starts and stops the server and discovery with the app's foreground
   lifecycle (`ProcessLifecycleOwner`).
 - **`RemotePeerSource`** refreshes a peer's catalog every 30 s, but only while some screen
@@ -176,7 +220,8 @@ changes use Room auto-migrations; schemas are exported to `app/schemas/` and che
 ## Backup format
 
 `stillwater-backup.json` (`BackupManifest`, `format = 1`; unknown fields ignored, newer formats
-rejected) plus optional `videos/<Folder>/<Title>.<ext>`. `RestorePlanner` decides, per video, copy
+rejected) plus optional `videos/<Folder>/<Title>.<ext>` and `files/<Folder>/<Title>.<ext>` (PDFs and other
+files; the manifest's `files` list, which older backups lack). `RestorePlanner` decides, per file, copy
 from backup / re-download from link / relink a still-readable reference / skip (with reason).
 Restored items go through the normal pipeline with their **original ids** (`RestoreInfo`), so
 playback state, tags and favourites re-attach.
@@ -187,7 +232,7 @@ playback state, tags and favourites re-attach.
     - Expanded: rail + sidebar + content.
     - Medium: rail + folder chips.
     - Compact: drawer + top bar.
-- Navigation is a small back stack in `AppViewModel` (Library, Player, Settings, Downloads, Storage).
+- Navigation is a small back stack in `AppViewModel` (Library, Player, Reader, Settings, Downloads, Storage).
 - Sorting and filtering are a pure `ListOptions.apply(cards)` shared by all sources; multi-select
   state and bulk actions live in `AppViewModel`.
 - Cross-device search combines each source's own `videos(All, query)` flow into

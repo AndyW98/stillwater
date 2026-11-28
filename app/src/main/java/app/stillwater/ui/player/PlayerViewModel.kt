@@ -12,7 +12,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import app.stillwater.AppContainer
 import app.stillwater.data.local.FolderOverview
 import app.stillwater.source.SourceId
-import app.stillwater.source.VideoDetail
+import app.stillwater.source.FileDetail
+import app.stillwater.source.OpenTarget
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +42,7 @@ class PlayerViewModel(
     private val source = c.sources.source(sourceId)
     val readOnly: Boolean = source?.readOnly ?: true
 
-    val detail: StateFlow<VideoDetail?> = (source?.video(videoId) ?: flowOf(null))
+    val detail: StateFlow<FileDetail?> = (source?.file(videoId) ?: flowOf(null))
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val folders: StateFlow<FolderOverview?> =
@@ -82,7 +83,7 @@ class PlayerViewModel(
     }
 
     /** For peer items: the local copy, if the user explicitly downloaded it. */
-    val localCopy: StateFlow<app.stillwater.data.local.LocalVideo?> =
+    val localCopy: StateFlow<app.stillwater.data.local.LocalFile?> =
         (if (sourceId is SourceId.Peer) c.localLibrary.copyOf(app.stillwater.source.PeerLinks.provenance(sourceId.peerId, videoId)) else flowOf(null))
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -94,14 +95,10 @@ class PlayerViewModel(
         val peer = sourceId as? SourceId.Peer ?: return
         viewModelScope.launch {
             try {
-                val p = source?.playback(videoId) ?: throw IllegalStateException("The device is offline")
-                c.localLibrary.ingest(
-                    app.stillwater.ingest.IngestRequest.Link(
-                        url = p.uri,
-                        title = p.title,
-                        provenanceUrl = app.stillwater.source.PeerLinks.provenance(peer.peerId, videoId),
-                    ),
+                val request = source?.downloadRequest(videoId) ?: throw IllegalStateException(
+                    if (c.sources.entries.value.any { it.id == peer && it.online == true }) "This file isn't on that device any more" else "The device is offline",
                 )
+                c.localLibrary.ingest(request)
                 _messages.send("Downloading to this device…")
             } catch (e: Exception) {
                 _messages.send(e.message ?: "Download failed")
@@ -140,13 +137,16 @@ class PlayerViewModel(
         viewModelScope.launch {
             // Wait until the item is playable (an ingest may still be running).
             detail.collect { d ->
-                if (!prepared && d != null && d.card.status == app.stillwater.core.model.IngestStatus.READY) prepare()
+                // Something that turned out not to be a video is moved out of the player by the shell.
+                if (!prepared && d != null && d.card.status == app.stillwater.core.model.IngestStatus.READY &&
+                    d.card.kind == app.stillwater.core.model.FileKind.VIDEO
+                ) prepare()
             }
         }
     }
 
     private suspend fun prepare() {
-        val p = source?.playback(videoId) ?: run {
+        val p = source?.open(videoId) as? OpenTarget.Video ?: run {
             _error.value = "This video is not available"
             return
         }

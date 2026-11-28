@@ -3,14 +3,14 @@ package app.stillwater.downloads
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.Origin
 import app.stillwater.core.model.StorageMode
-import app.stillwater.data.local.LocalVideo
+import app.stillwater.data.local.LocalFile
 import app.stillwater.ui.downloads.queueStatusText
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class QueueStatusTextTest {
-    private fun v(status: IngestStatus, progress: Float? = null, error: String? = null, url: String? = "https://h") = LocalVideo(
-        "id", "T", Origin.REMOTE_LINK, StorageMode.MANAGED, url, null, null, null, null, null, null, null, null,
+    private fun v(status: IngestStatus, progress: Float? = null, error: String? = null, url: String? = "https://h") = LocalFile(
+        "id", "T", Origin.REMOTE_LINK, StorageMode.MANAGED, url, null, null, null, null, null,
         0, status, progress, error,
     )
 

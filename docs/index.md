@@ -1,7 +1,7 @@
 # Stillwater
 
-**A private video library for your Android devices.** Paste a link or pick videos from your
-phone, organize them into folders, and find them instantly. Your other phones and tablets running
+**A private file library for your Android devices.** Paste a link or pick videos, PDFs and other
+files from your phone, organize them into folders, and find them instantly. Your other phones and tablets running
 Stillwater on the same home Wi-Fi show up as sources you can stream from: no cloud, no account.
 
 ![Stillwater on a tablet](assets/screens/tablet-library.png){ .screen }
@@ -19,13 +19,13 @@ Stillwater on the same home Wi-Fi show up as sources you can stream from: no clo
 
 | | |
 |---|---|
-| **Add videos** | Paste a link from YouTube, Vimeo and most video sites, including whole playlists, with a preview and quality choice like MeTube. Or pick files on the device (copied in, or kept where they are). |
-| **Watch** | Resumes where you left off, *Continue watching*, double-tap skip, speed, subtitles, picture-in-picture, play next. |
+| **Add files** | Videos, PDFs and any other file. Paste a link from YouTube, Vimeo and most video sites, including whole playlists, with a preview and quality choice like MeTube. Or pick files on the device (copied in, or kept where they are). A PDF gets its first page as a thumbnail. |
+| **Watch and read** | PDFs open in a built-in reader that remembers your page; other files open in the app you choose. Videos resume where you left off, *Continue watching*, double-tap skip, speed, subtitles, picture-in-picture, play next. |
 | **Organize** | Folders, favourites, tags, sort and filter, grid or list, multi-select, duplicate detection, watched folders. |
 | **Downloads** | A queue with pause/resume and Wi-Fi-only, subscriptions that add new uploads automatically, and **Share → Add to Stillwater** from any app. |
 | **Keep it safe** | Backup & restore to any folder, a storage overview, and an optional app lock. |
 | **Make it yours** | Seven colour themes, from dark slate to AMOLED black or a light Daylight theme. |
-| **Your devices** | Other installs you've added in Settings appear in the left rail with an online dot. Their videos stream over your Wi-Fi; nothing is copied unless you tap **Download to this device**. Search all of them at once, and optionally keep a device sharing in the background. |
+| **Your devices** | Other installs you've added in Settings appear in the left rail with an online dot. Their videos stream and their PDFs open over your Wi-Fi; nothing is copied unless you tap **Download to this device**. Search all of them at once, and optionally keep a device sharing in the background. |
 
 ## What it isn't
 

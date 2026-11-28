@@ -1,5 +1,6 @@
 package app.stillwater.peer
 
+import app.stillwater.peer.protocol.FileDto
 import app.stillwater.peer.protocol.LibraryDto
 import app.stillwater.peer.protocol.PeerInfoDto
 import app.stillwater.peer.protocol.PeerProtocol
@@ -73,6 +74,72 @@ class LibraryServerTest {
         assertEquals("application/x-subrip", r.headers[HttpHeaders.ContentType]?.substringBefore(';'))
         assertEquals(true, r.bodyAsText().contains("Hello"))
         assertEquals(HttpStatusCode.NotFound, client.get(PeerProtocol.subtitlePath("v1", "fr")).status)
+    }
+
+    @Test fun `a video with a generic type is streamed as video`() {
+        val f = tmp.newFile("g.bin").apply { writeBytes(bytes) }
+        val served = object : ServedLibrary by lib(f) {
+            override suspend fun openMedia(videoId: String): MediaHandle = FileMediaHandle(f, "application/octet-stream")
+        }
+        testApplication {
+            application { stillwaterPeerApi(served) { PeerInfoDto(PeerProtocol.VERSION, "me", "Pixel") } }
+            val r = client.get(PeerProtocol.streamPath("v1"))
+            assertEquals("video/*", r.headers[HttpHeaders.ContentType]?.substringBefore(';'))
+            val partial = client.get(PeerProtocol.streamPath("v1")) { header(HttpHeaders.Range, "bytes=0-9") }
+            assertEquals("video/*", partial.headers[HttpHeaders.ContentType]?.substringBefore(';'))
+        }
+    }
+
+    /** A video and a PDF: old routes and the `videos` list see only the video. */
+    private fun typedLib(video: File, pdf: File) = object : ServedLibrary {
+        override suspend fun snapshot() = LibraryDto(
+            "me", emptyList(),
+            videos = listOf(VideoDto("v1", "Clip")),
+            files = listOf(FileDto("v1", "Clip", kind = "VIDEO"), FileDto("p1", "Score", kind = "PDF", pageCount = 3)),
+        )
+        override suspend fun openMedia(videoId: String): MediaHandle? = if (videoId == "v1") FileMediaHandle(video, "video/mp4") else null
+        override suspend fun thumbnail(videoId: String): File? = null
+        override suspend fun openFile(id: String): MediaHandle? = when (id) {
+            "v1" -> FileMediaHandle(video, "video/mp4")
+            "p1" -> FileMediaHandle(pdf, "application/pdf", fileName = "Score.pdf")
+            else -> null
+        }
+    }
+
+    @Test fun `the typed catalog lists every file while videos stays video-only`() {
+        val v = tmp.newFile("v.mp4").apply { writeBytes(bytes) }
+        val p = tmp.newFile("p.pdf").apply { writeBytes(bytes) }
+        testApplication {
+            application { stillwaterPeerApi(typedLib(v, p)) { PeerInfoDto(PeerProtocol.VERSION, "me", "Pixel") } }
+            val lib = PeerProtocol.json.decodeFromString(LibraryDto.serializer(), client.get(PeerProtocol.PATH_LIBRARY).bodyAsText())
+            assertEquals(1, lib.videos.size)
+            assertEquals(listOf("v1" to "VIDEO", "p1" to "PDF"), lib.files.map { it.id to it.kind })
+            assertEquals(3, lib.files[1].pageCount)
+
+            assertEquals(HttpStatusCode.NotFound, client.get(PeerProtocol.streamPath("p1")).status)
+            val r = client.get(PeerProtocol.fileStreamPath("p1")) { header(HttpHeaders.Range, "bytes=0-9") }
+            assertEquals(HttpStatusCode.PartialContent, r.status)
+            assertArrayEquals(bytes.copyOfRange(0, 10), r.bodyAsBytes())
+            assertEquals("application/pdf", r.headers[HttpHeaders.ContentType]?.substringBefore(';'))
+            assertEquals(true, r.headers[HttpHeaders.ContentDisposition]?.contains("Score.pdf"))
+            // Videos are on both routes.
+            assertEquals(HttpStatusCode.OK, client.get(PeerProtocol.fileStreamPath("v1")).status)
+            assertEquals(HttpStatusCode.NotFound, client.get(PeerProtocol.fileStreamPath("nope")).status)
+            assertEquals(HttpStatusCode.NotFound, client.get(PeerProtocol.fileThumbnailPath("p1")).status)
+        }
+    }
+
+    @Test fun `a file with a generic type is streamed as octet-stream on the files route`() {
+        val f = tmp.newFile("g.bin").apply { writeBytes(bytes) }
+        val served = object : ServedLibrary by lib(f) {
+            override suspend fun openFile(id: String): MediaHandle = FileMediaHandle(f, null)
+        }
+        testApplication {
+            application { stillwaterPeerApi(served) { PeerInfoDto(PeerProtocol.VERSION, "me", "Pixel") } }
+            val r = client.get(PeerProtocol.fileStreamPath("x"))
+            assertEquals("application/octet-stream", r.headers[HttpHeaders.ContentType]?.substringBefore(';'))
+            assertEquals(null, r.headers[HttpHeaders.ContentDisposition])
+        }
     }
 
     @Test fun `unsatisfiable range and unknown video`() = withServer {

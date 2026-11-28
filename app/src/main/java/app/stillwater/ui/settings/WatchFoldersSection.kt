@@ -62,7 +62,7 @@ fun ColumnScope.WatchFoldersSection() {
     SectionLabel("Watched folders", Modifier.padding(top = 12.dp))
     SettingsCard {
         Text(
-            "Videos that appear in these folders (e.g. your camera folder) are added to the library automatically.",
+            "Videos and PDFs that appear in these folders (e.g. your camera folder) are added to the library automatically.",
             style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
         )
         watched.forEach { w ->

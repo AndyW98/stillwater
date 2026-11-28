@@ -1,5 +1,6 @@
 package app.stillwater.ingest
 
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.Origin
 import app.stillwater.core.model.StorageMode
 import org.junit.Assert.assertEquals
@@ -49,15 +50,33 @@ class NormalizerAndMediaTypesTest {
     @Test fun `media types`() {
         assertEquals("mkv", MediaTypes.extensionFor("video/mp4", "/x/clip.MKV?sig=1"))
         assertEquals("webm", MediaTypes.extensionFor("video/webm", "/stream"))
-        assertEquals("mp4", MediaTypes.extensionFor(null, null))
-        assertTrue(MediaTypes.looksLikeMedia("video/mp4; codecs=avc1", "https://h/x"))
-        assertTrue(MediaTypes.looksLikeMedia("application/octet-stream", "https://h/x.mov"))
-        assertFalse(MediaTypes.looksLikeMedia("application/octet-stream", "https://h/x.zip"))
-        assertFalse(MediaTypes.looksLikeMedia("text/html", "https://h/x.mp4"))
+        assertEquals("pdf", MediaTypes.extensionFor("application/pdf", "/download"))
+        assertEquals("pdf", MediaTypes.extensionFor("application/octet-stream", "/a/Score.PDF?sig=1"))
+        // Unknown MIME: keep the name's extension, else a neutral one.
+        assertEquals("epub", MediaTypes.extensionFor("application/epub+zip", "Book.epub"))
+        assertEquals("bin", MediaTypes.extensionFor(null, null))
+        assertEquals("bin", MediaTypes.extensionFor("application/x-thing", "/download"))
+        assertEquals("mp4", MediaTypes.extensionFor("video/x-unknown", "/stream"))
+        assertEquals("mp4", MediaTypes.extensionFor("video/*", "/stream"))
+        assertEquals("mp4", MediaTypes.extensionFor("application/mp4", "/stream"))
+        // A kind known up front (a peer's video) decides when nothing else does.
+        assertEquals("mp4", MediaTypes.extensionFor("application/octet-stream", "/api/v1/videos/v1/stream", FileKind.VIDEO))
+        assertEquals("bin", MediaTypes.extensionFor("application/octet-stream", "/api/v1/videos/v1/stream"))
+        assertEquals("webm", MediaTypes.extensionFor("video/webm", "/stream", FileKind.VIDEO))
+        assertEquals("application/pdf", MediaTypes.mimeForExtension("pdf"))
+        assertTrue(MediaTypes.looksLikeFile("video/mp4; codecs=avc1", "https://h/x"))
+        assertTrue(MediaTypes.looksLikeFile("application/octet-stream", "https://h/x.mov"))
+        // Any non-page response is a file now: PDFs, archives, documents.
+        assertTrue(MediaTypes.looksLikeFile("application/pdf", "https://h/download?id=1"))
+        assertTrue(MediaTypes.looksLikeFile("application/octet-stream", "https://h/x.zip"))
+        assertTrue(MediaTypes.looksLikeFile(null, "https://h/papers/score.pdf"))
+        assertFalse(MediaTypes.looksLikeFile(null, "https://h/watch?v=1"))
+        assertFalse(MediaTypes.looksLikeFile("text/html", "https://h/x.mp4"))
+        assertFalse(MediaTypes.looksLikeFile("application/xhtml+xml; charset=utf-8", "https://h/x"))
         // Streaming playlists list segments; they must go to the extractor, never a plain GET.
-        assertFalse(MediaTypes.looksLikeMedia("audio/mpegurl", "https://h/x"))
-        assertFalse(MediaTypes.looksLikeMedia("application/vnd.apple.mpegurl", "https://h/x"))
-        assertFalse(MediaTypes.looksLikeMedia(null, "https://h/live/master.m3u8"))
-        assertFalse(MediaTypes.looksLikeMedia("application/octet-stream", "https://h/d/manifest.mpd"))
+        assertFalse(MediaTypes.looksLikeFile("audio/mpegurl", "https://h/x"))
+        assertFalse(MediaTypes.looksLikeFile("application/vnd.apple.mpegurl", "https://h/x"))
+        assertFalse(MediaTypes.looksLikeFile(null, "https://h/live/master.m3u8"))
+        assertFalse(MediaTypes.looksLikeFile("application/octet-stream", "https://h/d/manifest.mpd"))
     }
 }

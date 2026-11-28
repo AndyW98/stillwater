@@ -15,9 +15,14 @@ object PeerProtocol {
 
     const val PATH_INFO = "/api/v1/info"
     const val PATH_LIBRARY = "/api/v1/library"
+    /** Video-only routes: every Stillwater version serves them, and they 404 for other kinds. */
     fun streamPath(videoId: String) = "/api/v1/videos/$videoId/stream"
     fun thumbnailPath(videoId: String) = "/api/v1/videos/$videoId/thumbnail"
     fun subtitlePath(videoId: String, lang: String) = "/api/v1/videos/$videoId/subtitles/$lang"
+
+    /** Any kind (added with the typed catalog, [LibraryDto.files]); same range support. */
+    fun fileStreamPath(id: String) = "/api/v1/files/$id/stream"
+    fun fileThumbnailPath(id: String) = "/api/v1/files/$id/thumbnail"
 
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 }
@@ -44,9 +49,38 @@ data class VideoDto(
     val subtitles: List<String> = emptyList(),
 )
 
+/**
+ * One file of any kind in the typed catalog. [kind] is a `FileKind` name; a client maps names it
+ * doesn't know to OTHER. Kind-specific fields are null (or empty) for the other kinds.
+ */
+@Serializable
+data class FileDto(
+    val id: String,
+    val title: String,
+    val kind: String = "VIDEO",
+    val folderId: Long? = null,
+    val sizeBytes: Long? = null,
+    val mimeType: String? = null,
+    val addedAt: Long = 0,
+    val hasThumbnail: Boolean = false,
+    /** Videos only. */
+    val durationMs: Long? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    val subtitles: List<String> = emptyList(),
+    /** PDFs only. */
+    val pageCount: Int? = null,
+)
+
 @Serializable
 data class LibraryDto(
     val installId: String,
     val folders: List<FolderDto>,
+    /** Videos only, so a peer from before the typed catalog never sees a file it can't play. */
     val videos: List<VideoDto>,
+    /**
+     * Every ready file, videos included (added later; empty from older peers). A client reads
+     * this when it is non-empty and [videos] otherwise, never both.
+     */
+    val files: List<FileDto> = emptyList(),
 )

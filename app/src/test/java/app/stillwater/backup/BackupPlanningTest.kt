@@ -5,6 +5,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackupPlanningTest {
+    @Test fun `backup summary counts kinds, then files copied`() {
+        assertEquals("Backed up 3 videos", BackupWorker.exportSummary(videos = 3, otherFiles = 0, filesCopied = 0))
+        assertEquals("Backed up 3 videos and 2 other files (4 copied)", BackupWorker.exportSummary(3, 2, 4))
+    }
+
     @Test fun `names are sanitized and unique ignoring case`() {
         assertEquals("a_b_c", BackupNames.sanitize("a/b:c"))
         assertEquals("Untitled", BackupNames.sanitize("  ... "))
@@ -63,5 +68,15 @@ class BackupPlanningTest {
         assertEquals("A", BackupRestorer.readManifest(target).videos.single().title)
         target.text = json.replace("\"format\":1", "\"format\":99")
         assertTrue(runCatching { BackupRestorer.readManifest(target) }.isFailure)
+    }
+
+    @Test fun `manifest without a files key still loads and files plan like videos`() {
+        val old = """{"format":1,"exportedAt":5,"appVersion":"1","device":"d","videos":[]}"""
+        assertTrue(BackupManifest.json.decodeFromString(BackupManifest.serializer(), old).files.isEmpty())
+        val f = BackupFile("p", "Doc", null, "REMOTE_LINK", "MANAGED", "https://h/d.pdf", null, null, null, 1, null, kind = "PDF", lastPage = 3)
+        val m = BackupManifest(exportedAt = 0, appVersion = "1", device = "d", files = listOf(f))
+        val plan = RestorePlanner.plan(m, emptySet(), { false }, { false }, redownload = true)
+        assertEquals(RestoreAction.Redownload("https://h/d.pdf"), plan.items.single().action)
+        assertEquals("files/Unsorted/Doc.pdf", BackupNames.filePath(null, "Doc", "pdf", mutableSetOf()))
     }
 }

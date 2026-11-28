@@ -36,7 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.stillwater.data.local.LocalVideo
+import app.stillwater.data.local.LocalFile
 import app.stillwater.data.local.StorageReport
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
@@ -79,7 +79,7 @@ fun StorageScreen(onBack: () -> Unit) {
                         )
                     }
                     Text(
-                        "Thumbnails ${size(r.thumbnailBytes)}" + if (r.linkedCount > 0) " · ${r.linkedCount} linked videos use no library space" else "",
+                        "Thumbnails ${size(r.thumbnailBytes)}" + if (r.linkedCount > 0) " · ${r.linkedCount} linked files use no library space" else "",
                         style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                     )
                 }
@@ -114,7 +114,7 @@ fun StorageScreen(onBack: () -> Unit) {
                 }
 
                 if (r.largest.isNotEmpty()) {
-                    SectionLabel("Biggest videos", Modifier.padding(top = 8.dp))
+                    SectionLabel("Biggest files", Modifier.padding(top = 8.dp))
                     SettingsCard {
                         r.largest.forEach { v -> LargeRow(v) { confirm = "Delete “${v.title}”?" to { c.localLibrary.deleteVideo(v.id); refresh++ } } }
                     }
@@ -155,7 +155,7 @@ private fun CleanupRow(title: String, subtitle: String, enabled: Boolean, action
 }
 
 @Composable
-private fun LargeRow(v: LocalVideo, onDelete: () -> Unit) {
+private fun LargeRow(v: LocalFile, onDelete: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(v.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)

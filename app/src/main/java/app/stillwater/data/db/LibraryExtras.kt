@@ -11,28 +11,28 @@ import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
-/** A free-form label; unlike folders, a video can have many. Local library only. */
+/** A free-form label; unlike folders, a file can have many. Local library only. */
 @Entity(tableName = "tags", indices = [Index(value = ["name"], unique = true)])
 data class TagEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String)
 
 @Entity(
-    tableName = "video_tags",
-    primaryKeys = ["videoId", "tagId"],
+    tableName = "file_tags",
+    primaryKeys = ["fileId", "tagId"],
     foreignKeys = [
-        ForeignKey(entity = LocalVideoEntity::class, parentColumns = ["id"], childColumns = ["videoId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = LocalFileEntity::class, parentColumns = ["id"], childColumns = ["fileId"], onDelete = ForeignKey.CASCADE),
         ForeignKey(entity = TagEntity::class, parentColumns = ["id"], childColumns = ["tagId"], onDelete = ForeignKey.CASCADE),
     ],
     indices = [Index("tagId")],
 )
-data class VideoTagEntity(val videoId: String, val tagId: Long)
+data class FileTagEntity(val fileId: String, val tagId: Long)
 
 data class TagWithCount(val id: Long, val name: String, val videoCount: Int)
 
 @Dao
 interface TagDao {
     @Query(
-        """SELECT t.id, t.name, COUNT(vt.videoId) AS videoCount FROM tags t
-           LEFT JOIN video_tags vt ON vt.tagId = t.id GROUP BY t.id ORDER BY t.name COLLATE NOCASE""",
+        """SELECT t.id, t.name, COUNT(ft.fileId) AS videoCount FROM tags t
+           LEFT JOIN file_tags ft ON ft.tagId = t.id GROUP BY t.id ORDER BY t.name COLLATE NOCASE""",
     )
     fun observeWithCounts(): Flow<List<TagWithCount>>
 
@@ -51,25 +51,25 @@ interface TagDao {
     @Query("DELETE FROM tags WHERE id = :id")
     suspend fun delete(id: Long)
 
-    @Query("SELECT t.* FROM tags t JOIN video_tags vt ON vt.tagId = t.id WHERE vt.videoId = :videoId ORDER BY t.name COLLATE NOCASE")
-    fun observeForVideo(videoId: String): Flow<List<TagEntity>>
+    @Query("SELECT t.* FROM tags t JOIN file_tags ft ON ft.tagId = t.id WHERE ft.fileId = :fileId ORDER BY t.name COLLATE NOCASE")
+    fun observeForFile(fileId: String): Flow<List<TagEntity>>
 
-    @Query("SELECT * FROM video_tags")
-    suspend fun allLinks(): List<VideoTagEntity>
+    @Query("SELECT * FROM file_tags")
+    suspend fun allLinks(): List<FileTagEntity>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun link(rows: List<VideoTagEntity>)
+    suspend fun link(rows: List<FileTagEntity>)
 
-    @Query("DELETE FROM video_tags WHERE videoId = :videoId AND tagId = :tagId")
-    suspend fun unlink(videoId: String, tagId: Long)
+    @Query("DELETE FROM file_tags WHERE fileId = :fileId AND tagId = :tagId")
+    suspend fun unlink(fileId: String, tagId: Long)
 
-    @Query("DELETE FROM video_tags WHERE videoId = :videoId")
-    suspend fun clearVideo(videoId: String)
+    @Query("DELETE FROM file_tags WHERE fileId = :fileId")
+    suspend fun clearFile(fileId: String)
 
     @Transaction
-    suspend fun replaceForVideo(videoId: String, tagIds: List<Long>) {
-        clearVideo(videoId)
-        link(tagIds.map { VideoTagEntity(videoId, it) })
+    suspend fun replaceForFile(fileId: String, tagIds: List<Long>) {
+        clearFile(fileId)
+        link(tagIds.map { FileTagEntity(fileId, it) })
     }
 }
 

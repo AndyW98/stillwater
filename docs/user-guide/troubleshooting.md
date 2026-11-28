@@ -91,7 +91,9 @@ or add it with *Keep files where they are* so it stays in your own folders.
 
 ## Does watching another device's video use storage on mine?
 
-No. It streams. Only **Download to this device** stores a copy.
+No. It streams. Only **Download to this device** stores a copy. A PDF from another device is
+copied to temporary storage while you read it and removed when you close the reader; it never
+enters your library.
 
 ## Where do I see what's downloading?
 

@@ -13,7 +13,7 @@ import java.io.IOException
 
 /**
  * Acquirer for [app.stillwater.core.model.Origin.REMOTE_LINK]:
- *  - direct media URLs (and peer downloads) → plain HTTP download (fast, exact progress);
+ *  - direct file URLs of any type (and peer downloads) → plain HTTP download (fast, exact progress);
  *  - anything else → the site-aware [LinkExtractor] (yt-dlp), with the page's own metadata;
  *  - if the extractor doesn't recognise the page → the built-in og:video / <video> parser.
  */
@@ -25,7 +25,7 @@ class SmartLinkAcquirer(
 ) : MediaAcquirer {
 
     override suspend fun acquire(job: AcquireJob, onProgress: suspend (Float?) -> Unit): Acquired {
-        if (extractor == null || isDirectMedia(job.input)) return http.acquire(job, onProgress)
+        if (extractor == null || isDirectFile(job.input)) return http.acquire(job, onProgress)
         return try {
             viaExtractor(job, extractor, onProgress)
         } catch (e: UnsupportedLinkByExtractorException) {
@@ -69,7 +69,7 @@ class SmartLinkAcquirer(
         )
     }
 
-    private suspend fun isDirectMedia(url: String): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun isDirectFile(url: String): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             // HEAD first; some servers reject it, so fall back to a 1-byte ranged GET.
             val head = client.newCall(Request.Builder().url(url).head().build()).execute().use { r ->
@@ -77,7 +77,7 @@ class SmartLinkAcquirer(
             }
             val type = head ?: client.newCall(Request.Builder().url(url).header("Range", "bytes=0-0").build())
                 .execute().use { r -> if (r.isSuccessful) r.header("Content-Type") else null }
-            MediaTypes.looksLikeMedia(type, url)
+            MediaTypes.looksLikeFile(type, url)
         }.getOrDefault(false)
     }
 

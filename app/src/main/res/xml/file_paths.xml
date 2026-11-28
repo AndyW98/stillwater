@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared through the FileProvider (authority ${applicationId}.files). -->
+<paths>
+    <!-- The library's own files (getExternalFilesDir(null)/library/). -->
+    <external-files-path name="library" path="library/" />
+    <!-- Same layout when external storage is unavailable and the library falls back to filesDir. -->
+    <files-path name="library-internal" path="library/" />
+    <!-- Nothing under the cache: peers' PDFs copied there for reading are never handed to other apps. -->
+</paths>

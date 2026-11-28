@@ -8,18 +8,20 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [
-        FolderEntity::class, LocalVideoEntity::class, PeerEntity::class,
-        RemoteVideoEntity::class, RemoteFolderEntity::class,
+        FolderEntity::class, LocalFileEntity::class, VideoDetailsEntity::class, PdfDetailsEntity::class, PeerEntity::class,
+        RemoteFileEntity::class, RemoteVideoDetailsEntity::class, RemotePdfDetailsEntity::class, RemoteFolderEntity::class,
         app.stillwater.playback.PlaybackStateEntity::class,
         app.stillwater.subscriptions.SubscriptionEntity::class, app.stillwater.subscriptions.SubscriptionSeenEntity::class,
-        TagEntity::class, VideoTagEntity::class, WatchedFolderEntity::class, WatchedSeenEntity::class,
+        TagEntity::class, FileTagEntity::class, WatchedFolderEntity::class, WatchedSeenEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
+    // 8 → 9 moved columns into new tables, which Room can't auto-migrate: see MIGRATION_8_9.
 )
 abstract class StillwaterDatabase : RoomDatabase() {
-    abstract fun localVideos(): LocalVideoDao
+    abstract fun localFiles(): LocalFileDao
+    abstract fun details(): DetailsDao
     abstract fun folders(): FolderDao
     abstract fun peers(): PeerDao
     abstract fun remote(): RemoteDao
@@ -30,6 +32,8 @@ abstract class StillwaterDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): StillwaterDatabase =
-            Room.databaseBuilder(context, StillwaterDatabase::class.java, "stillwater.db").build()
+            Room.databaseBuilder(context, StillwaterDatabase::class.java, "stillwater.db")
+                .addMigrations(MIGRATION_8_9)
+                .build()
     }
 }

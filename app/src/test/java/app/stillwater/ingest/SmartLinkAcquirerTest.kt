@@ -112,6 +112,15 @@ class SmartLinkAcquirerTest {
         assertEquals("Video unavailable. This video is private", e?.message)
     }
 
+    @Test fun `a direct PDF link skips the extractor`() = runTest {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/pdf").build()) // HEAD
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/pdf").body(Buffer().write(bytes)).build())
+        val ex = FakeExtractor()
+        val a = acquirer(ex).acquire(AcquireJob("p1", server.url("/papers/score").toString(), StorageMode.MANAGED, null)) {}
+        assertTrue(ex.downloads.isEmpty())
+        assertEquals("library/unsorted/p1.pdf", (a.location as MediaLocation.Managed).relativePath)
+    }
+
     @Test fun `without an extractor everything uses plain http`() = runTest {
         server.enqueue(MockResponse.Builder().addHeader("Content-Type", "video/mp4").body(Buffer().write(bytes)).build())
         val a = acquirer(null).acquire(AcquireJob("v5", server.url("/a.mp4").toString(), StorageMode.MANAGED, null)) {}

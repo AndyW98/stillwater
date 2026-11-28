@@ -2,6 +2,7 @@ package app.stillwater
 
 import android.app.Application
 import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 open class StillwaterApp : Application() {
@@ -19,6 +20,8 @@ open class StillwaterApp : Application() {
      * nothing touches the databases or WorkManager concurrently with the test.
      */
     protected open fun startBackgroundWork() {
+        // Copies of peers' PDFs left by a reader that never closed (the process was killed).
+        container.appScope.launch(Dispatchers.IO) { runCatching { container.peerViewCache.sweep() } }
         container.peerManager.start()
         // LAN serving + discovery follow the app's foreground lifecycle.
         ProcessLifecycleOwner.get().lifecycle.addObserver(container.peerNetworking)

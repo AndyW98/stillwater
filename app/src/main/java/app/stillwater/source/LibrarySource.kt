@@ -1,5 +1,6 @@
 package app.stillwater.source
 
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.Provenance
 import app.stillwater.data.local.FolderFilter
@@ -15,11 +16,13 @@ sealed interface SourceId {
     data class Peer(val peerId: String) : SourceId
 }
 
-/** Grid/list summary of a video. Each source only ever emits its own items. */
-data class VideoCard(
+/** Grid/list summary of a file (video, PDF or other). Each source only ever emits its own items. */
+data class FileCard(
     val sourceId: SourceId,
     val id: String,
     val title: String,
+    val kind: FileKind,
+    /** Null for non-video files. */
     val durationMs: Long?,
     /** Anything Coil can load: a File for local thumbnails, a URL string for remote ones. */
     val thumbnail: Any?,
@@ -37,10 +40,14 @@ data class VideoCard(
     val resumable: Boolean = false,
     /** Local only (for now). */
     val favorite: Boolean = false,
+    /** PDFs only; null when unknown or not a PDF. */
+    val pageCount: Int? = null,
+    /** Lower-case extension of the stored file, null when unknown. */
+    val extension: String? = null,
 )
 
-data class VideoDetail(
-    val card: VideoCard,
+data class FileDetail(
+    val card: FileCard,
     val provenance: Provenance,
     val folderId: Long?,
     val folderName: String?,
@@ -53,18 +60,30 @@ data class VideoDetail(
     val isReference: Boolean = false,
 )
 
-/** What the player needs. Same shape for file://, content:// and peer http:// URLs. */
-data class Playback(
-    val uri: String,
-    val mimeType: String?,
-    val title: String,
-    /** Sidecar subtitles: language code → URI (file:// locally, http:// from a peer). */
-    val subtitles: Map<String, String> = emptyMap(),
-)
+/** What opening a file means, by kind and by where it lives. */
+sealed interface OpenTarget {
+    /** What the player needs. Same shape for file://, content:// and peer http:// URLs. */
+    data class Video(
+        val uri: String,
+        val mimeType: String?,
+        val title: String,
+        /** Sidecar subtitles: language code → URI (file:// locally, http:// from a peer). */
+        val subtitles: Map<String, String> = emptyMap(),
+    ) : OpenTarget
+
+    /** [uri] is file:// or content:// locally, http:// for a peer. */
+    data class Pdf(val uri: String, val title: String, val lastPage: Int, val isRemote: Boolean) : OpenTarget
+
+    /** Handed to another app. */
+    data class External(val uri: String, val mimeType: String?, val title: String) : OpenTarget
+
+    /** Nothing to open: the file can only be downloaded (a peer's OTHER file). */
+    data object DownloadOnly : OpenTarget
+}
 
 /**
  * The seam between UI and where a library lives. Local and remote sources share this
- * contract; only the backing URL scheme of [playback] differs. Remote sources are read-only.
+ * contract; only the backing URL scheme of [open] differs. Remote sources are read-only.
  */
 interface LibrarySource {
     val id: SourceId
@@ -72,7 +91,20 @@ interface LibrarySource {
     val readOnly: Boolean
 
     fun folders(): Flow<FolderOverview>
-    fun videos(filter: FolderFilter, query: String): Flow<List<VideoCard>>
-    fun video(videoId: String): Flow<VideoDetail?>
-    suspend fun playback(videoId: String): Playback?
+    fun files(filter: FolderFilter, query: String): Flow<List<FileCard>>
+    fun file(id: String): Flow<FileDetail?>
+    suspend fun open(id: String): OpenTarget?
+
+    /**
+     * What explicitly downloading [id] to this device submits to the ingest pipeline, or null
+     * when it can't be downloaded from here (this device's own files, an offline peer).
+     */
+    suspend fun downloadRequest(id: String): app.stillwater.ingest.IngestRequest.Link? = null
+}
+
+/** Lower-case extension of the last path segment (no dot), or null when it has none. */
+internal fun fileExtension(name: String): String? {
+    val last = name.substringAfterLast('/')
+    val ext = last.substringAfterLast('.', "")
+    return ext.lowercase().takeIf { it.isNotEmpty() && it.length <= 8 && it.all { c -> c.isLetterOrDigit() } }
 }

@@ -32,3 +32,6 @@ sealed interface MediaLocation {
     /** A content:// (or file://) URI the user already had; the library does not own it. */
     data class Reference(val uri: String) : MediaLocation
 }
+
+/** What a library file is, which decides how it is opened. */
+enum class FileKind { VIDEO, PDF, OTHER }

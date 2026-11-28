@@ -3,12 +3,12 @@ package app.stillwater
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.Origin
 import app.stillwater.data.db.StillwaterDatabase
 import app.stillwater.data.local.LocalLibrary
 import app.stillwater.data.local.RoomIngestIndex
 import app.stillwater.data.local.WorkManagerIngestScheduler
-import app.stillwater.ingest.AndroidMediaProber
 import app.stillwater.ingest.ContentUriAcquirer
 import app.stillwater.ingest.HttpLinkAcquirer
 import app.stillwater.ingest.IngestPipeline
@@ -60,7 +60,15 @@ class AppContainer(context: Context) {
         .followRedirects(true)
         .build()
 
-    private val prober = AndroidMediaProber(appContext, storage)
+    /** Temporary copies of peers' PDFs for the reader (cache, never the library). */
+    val peerViewCache = app.stillwater.source.PeerViewCache(File(appContext.cacheDir, "peer-view"), http)
+
+    /** One prober per file kind; the pipeline picks by the acquired file's kind. */
+    private val probers: Map<FileKind, app.stillwater.ingest.FileProber> = mapOf(
+        FileKind.VIDEO to app.stillwater.ingest.VideoProber(appContext, storage),
+        FileKind.PDF to app.stillwater.ingest.PdfProber(appContext, storage, app.stillwater.ingest.AndroidPdfPages()),
+        FileKind.OTHER to app.stillwater.ingest.OtherProber(),
+    )
 
     /** yt-dlp, for pasted links to video sites (MeTube-style). */
     val ytDlp = app.stillwater.extract.YtDlpLinkExtractor(appContext)
@@ -69,7 +77,7 @@ class AppContainer(context: Context) {
     val linkExtractor: app.stillwater.extract.LinkExtractor = app.stillwater.ingest.PageScanningExtractor(ytDlp, http)
 
     val pipeline = IngestPipeline(
-        index = RoomIngestIndex(db.localVideos()),
+        index = RoomIngestIndex(db),
         storage = storage,
         acquirers = mapOf(
             Origin.REMOTE_LINK to app.stillwater.ingest.SmartLinkAcquirer(
@@ -80,10 +88,10 @@ class AppContainer(context: Context) {
             ),
             Origin.LOCAL_FILE to ContentUriAcquirer(appContext.contentResolver, storage) { uri ->
                 // Copy finished: drop the read grant unless another row still references this file.
-                if (db.localVideos().countWithLocation(uri) == 0) releaseGrant(uri)
+                if (db.localFiles().countWithLocation(uri) == 0) releaseGrant(uri)
             },
         ),
-        prober = prober,
+        probers = probers,
         subtitleLangs = {
             if (downloadSettings.value.value.subtitles) app.stillwater.extract.SubtitleFiles.preferredLanguages() else emptyList()
         },
@@ -94,7 +102,7 @@ class AppContainer(context: Context) {
         storage = storage,
         pipeline = pipeline,
         scheduler = WorkManagerIngestScheduler(appContext) { downloadSettings.value.value.wifiOnly },
-        prober = prober,
+        probers = probers,
         releaseReference = ::releaseGrant,
         onVideoDeleted = { playback.forget(app.stillwater.playback.PlaybackKeys.local(it)) },
     )
@@ -104,10 +112,20 @@ class AppContainer(context: Context) {
         android.provider.Settings.Global.getString(appContext.contentResolver, android.provider.Settings.Global.DEVICE_NAME)
             ?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL
 
-    val sources = SourceRegistry(LocalLibrarySource(localLibrary, playback)) { deviceName }
+    /** Authority of the FileProvider that hands library files to other apps (see res/xml/file_paths.xml). */
+    val fileProviderAuthority = "${appContext.packageName}.files"
+
+    val sources = SourceRegistry(
+        LocalLibrarySource(localLibrary, playback) { file ->
+            androidx.core.content.FileProvider.getUriForFile(appContext, fileProviderAuthority, file).toString()
+        },
+    ) { deviceName }
 
     val subscriptions = app.stillwater.subscriptions.SubscriptionManager(db.subscriptions(), linkExtractor, localLibrary)
-    val watchFolders = app.stillwater.watch.WatchFolders(db.watchedFolders(), app.stillwater.watch.DocumentTreeLister(appContext), localLibrary)
+    val watchFolders = app.stillwater.watch.WatchFolders(
+        db.watchedFolders(), app.stillwater.watch.DocumentTreeLister(appContext), localLibrary,
+        baselines = app.stillwater.watch.PrefsPdfBaselines(appContext),
+    )
 
     // ---- peers ----
 
@@ -165,7 +183,7 @@ class AppContainer(context: Context) {
     /** Plans a restore from [target] against what's already in the library. */
     suspend fun planRestore(target: app.stillwater.backup.BackupTarget, redownload: Boolean): app.stillwater.backup.RestorePlan {
         val manifest = app.stillwater.backup.BackupRestorer.readManifest(target)
-        val existing = db.localVideos().allIds().toSet()
+        val existing = db.localFiles().allIds().toSet()
         return app.stillwater.backup.RestorePlanner.plan(
             manifest, existing, fileExists = target::exists,
             canRead = { uri ->

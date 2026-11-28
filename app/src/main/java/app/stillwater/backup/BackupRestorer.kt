@@ -1,5 +1,6 @@
 package app.stillwater.backup
 
+import app.stillwater.core.model.FileKind
 import app.stillwater.data.db.FolderEntity
 import app.stillwater.data.db.PeerEntity
 import app.stillwater.data.db.StillwaterDatabase
@@ -18,7 +19,8 @@ sealed interface RestoreAction {
     data class Skip(val reason: String) : RestoreAction
 }
 
-data class RestoreItem(val video: BackupVideo, val action: RestoreAction)
+/** [video] is the backed-up item, whatever its kind (a [BackupVideo] or a [BackupFile]). */
+data class RestoreItem(val video: BackupEntry, val action: RestoreAction)
 
 data class RestorePlan(val manifest: BackupManifest, val items: List<RestoreItem>) {
     val copies get() = items.count { it.action is RestoreAction.CopyFile }
@@ -35,10 +37,10 @@ object RestorePlanner {
         fileExists: (String) -> Boolean,
         canRead: (String) -> Boolean,
         redownload: Boolean,
-    ): RestorePlan = RestorePlan(manifest, manifest.videos.map { v -> RestoreItem(v, action(v, existingIds, fileExists, canRead, redownload)) })
+    ): RestorePlan = RestorePlan(manifest, (manifest.videos + manifest.files).map { v -> RestoreItem(v, action(v, existingIds, fileExists, canRead, redownload)) })
 
     private fun action(
-        v: BackupVideo,
+        v: BackupEntry,
         existing: Set<String>,
         fileExists: (String) -> Boolean,
         canRead: (String) -> Boolean,
@@ -87,19 +89,21 @@ class BackupRestorer(
         var queued = 0
         for (item in plan.items) {
             val v = item.video
-            val restore = RestoreInfo(v.id, v.title, v.addedAt)
+            val pdfPage = (v as? BackupFile)?.lastPage ?: 0
+            val restore = RestoreInfo(v.id, v.title, v.addedAt, lastPage = pdfPage)
+            val kind = (v as? BackupFile)?.let { f -> FileKind.entries.firstOrNull { it.name == f.kind } }
             val folder = v.folderId?.let(folderMap::get)
             val request = when (val a = item.action) {
-                is RestoreAction.CopyFile -> IngestRequest.File(target.uriFor(a.path), keepInPlace = false, folderId = folder, restore = restore)
-                is RestoreAction.Redownload -> IngestRequest.Link(a.url, folder, restore = restore)
-                is RestoreAction.Relink -> IngestRequest.File(a.uri, keepInPlace = true, folderId = folder, restore = restore)
+                is RestoreAction.CopyFile -> IngestRequest.File(target.uriFor(a.path), keepInPlace = false, folderId = folder, restore = restore, expectedKind = kind)
+                is RestoreAction.Redownload -> IngestRequest.Link(a.url, folder, restore = restore, expectedKind = kind)
+                is RestoreAction.Relink -> IngestRequest.File(a.uri, keepInPlace = true, folderId = folder, restore = restore, expectedKind = kind)
                 is RestoreAction.Skip -> null
             } ?: continue
             library.ingest(request)
             queued++
         }
         // Positions: only for videos now in the library, and for peers' videos.
-        val present = db.localVideos().allIds().toSet()
+        val present = db.localFiles().allIds().toSet()
         m.playback.filter { p -> !p.key.startsWith("local/") || p.key.removePrefix("local/") in present }.forEach {
             if (db.playback().get(it.key) == null) {
                 db.playback().upsert(PlaybackStateEntity(it.key, it.positionMs, it.durationMs, it.watched, it.updatedAt))
@@ -107,11 +111,11 @@ class BackupRestorer(
         }
         // Favourites and tags, for videos now in the library (matched by their original ids).
         val tagMap = m.tags.associate { t -> t.id to (db.tags().byName(t.name)?.id ?: db.tags().insert(app.stillwater.data.db.TagEntity(name = t.name))) }
-        for (v in m.videos) {
+        for (v in m.videos + m.files) {
             if (v.id !in present) continue
-            if (v.favorite) db.localVideos().setFavorite(v.id, true)
+            if (v.favorite) db.localFiles().setFavorite(v.id, true)
             val ids = v.tagIds.mapNotNull(tagMap::get)
-            if (ids.isNotEmpty()) db.tags().link(ids.map { app.stillwater.data.db.VideoTagEntity(v.id, it) })
+            if (ids.isNotEmpty()) db.tags().link(ids.map { app.stillwater.data.db.FileTagEntity(v.id, it) })
         }
         extend(m, folderMap)
         return RestoreResult(queued, plan.skipped.size, created)
