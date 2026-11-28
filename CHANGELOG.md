@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.6.0](https://github.com/AndyW98/stillwater/compare/v1.5.0...v1.6.0) (2026-11-28)
+
+### Features
+
+* **ai:** add a clean-session browser for the assistant ([dafd1c9](https://github.com/AndyW98/stillwater/commit/dafd1c931e51cd57e568eb07f496b46c2e5fb5af))
+* **ai:** approve browser actions per site; drop DuckDuckGo scraping ([43f6d4a](https://github.com/AndyW98/stillwater/commit/43f6d4aa980700384c791bae378d7b6ebf3581fc))
+* **ai:** let the assistant add links to the download queue ([b16ecfe](https://github.com/AndyW98/stillwater/commit/b16ecfee8f2f2d1c21796a4399759044c12160e5))
+* **ai:** let the assistant browse, read and click with approval ([77d9517](https://github.com/AndyW98/stillwater/commit/77d951725699293006d53e90a7a22319027a0fe3))
+* **ai:** show the assistant browser beside your files ([539e141](https://github.com/AndyW98/stillwater/commit/539e1414f85ed8f18e98afdd745b0209b0735a8c))
+
+### Bug fixes
+
+* **ai:** bind browser actions to the visible document ([cf39f75](https://github.com/AndyW98/stillwater/commit/cf39f75557a8c899a7bef8655da7b06ac1ce258d))
+* **ai:** finish the owner's sign-in after hand-back and keep element numbers steady ([ce9ceae](https://github.com/AndyW98/stillwater/commit/ce9ceae38f065661c344169786c63c64d2caf2a5))
+* **ai:** keep site matching for hosts with ports and paths ([8b82df6](https://github.com/AndyW98/stillwater/commit/8b82df6dfe64e4b51cda9e990dab6669bd87662f))
+* **ai:** keep the assistant's browser from leaking typed values or trusting page-reported state ([72ffa10](https://github.com/AndyW98/stillwater/commit/72ffa10f82a05c2949417b5689875d79b4b0aa56))
+* **ai:** let the owner's own logins through the assistant browser ([093851b](https://github.com/AndyW98/stillwater/commit/093851b77e7fd970475893f430c5a44944286eff))
+* **ai:** match IPv6 sites in approval rules ([2febf01](https://github.com/AndyW98/stillwater/commit/2febf0181baaaba7ed4b0d71aa9ff344aac53042))
+* **ai:** match sites the same way everywhere approvals are checked ([3fe3f73](https://github.com/AndyW98/stillwater/commit/3fe3f73339703db7989ad86b97d6724de061aec1))
+* **ai:** never act on a page the assistant hasn't seen yet ([5cbff30](https://github.com/AndyW98/stillwater/commit/5cbff3016617ec6c43196019019a7ff73af37776))
+* **ai:** preserve owner logins and block stale browser actions ([41451eb](https://github.com/AndyW98/stillwater/commit/41451eb8561353bfb4f2ff679beb8c800b8a1751))
+* **ui:** put the folders sidebar toggle on the sidebar and round the panels consistently ([256e9f3](https://github.com/AndyW98/stillwater/commit/256e9f3fbb5cb6f684102463f67ca6feec498922))
+
 ## [1.5.0](https://github.com/AndyW98/stillwater/compare/v1.4.0...v1.5.0) (2026-11-28)
 
 ### Features
