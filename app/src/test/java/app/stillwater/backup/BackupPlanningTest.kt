@@ -5,6 +5,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackupPlanningTest {
+    @Test fun `backup summary counts kinds, then files copied`() {
+        assertEquals("Backed up 3 videos", BackupWorker.exportSummary(videos = 3, otherFiles = 0, filesCopied = 0))
+        assertEquals("Backed up 3 videos and 2 other files (4 copied)", BackupWorker.exportSummary(3, 2, 4))
+    }
+
     @Test fun `names are sanitized and unique ignoring case`() {
         assertEquals("a_b_c", BackupNames.sanitize("a/b:c"))
         assertEquals("Untitled", BackupNames.sanitize("  ... "))

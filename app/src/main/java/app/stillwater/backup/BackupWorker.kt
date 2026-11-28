@@ -35,7 +35,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                         setProgress(workDataOf(KEY_DONE to done, KEY_TOTAL to total, KEY_CURRENT to current))
                     }
                     c.backupInfo.recordBackup(target.displayName)
-                    Result.success(workDataOf(KEY_SUMMARY to "Backed up ${r.videos} videos" + (if (r.otherFiles > 0) " and ${r.otherFiles} other files" else "") + if (r.filesCopied > 0) " (${r.filesCopied} files)" else ""))
+                    Result.success(workDataOf(KEY_SUMMARY to exportSummary(r.videos, r.otherFiles, r.filesCopied)))
                 }
                 MODE_RESTORE -> {
                     val target = DocumentTreeTarget.open(applicationContext, tree)
@@ -65,6 +65,11 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     }
 
     companion object {
+        /** "Backed up 3 videos and 2 other files (4 copied)": entries by kind, then files copied into the backup. */
+        fun exportSummary(videos: Int, otherFiles: Int, filesCopied: Int): String =
+            "Backed up $videos videos" + (if (otherFiles > 0) " and $otherFiles other files" else "") +
+                if (filesCopied > 0) " ($filesCopied copied)" else ""
+
         const val UNIQUE = "backup"
         const val KEY_MODE = "mode"; const val MODE_EXPORT = "export"; const val MODE_RESTORE = "restore"
         const val KEY_TREE = "tree"; const val KEY_FILES = "files"; const val KEY_REDOWNLOAD = "redownload"
