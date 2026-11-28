@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.3.0](https://github.com/AndyW98/stillwater/compare/v1.2.0...v1.3.0) (2026-11-28)
+
+### Features
+
+* **ai:** add AI settings switch and storage ([6ae5219](https://github.com/AndyW98/stillwater/commit/6ae5219adfcdbfc0e3b3d5b7d78a8fbefd3ae68b))
+* **ai:** chat with the assistant about what you're viewing ([5b8b12a](https://github.com/AndyW98/stillwater/commit/5b8b12affb8564185182a5a4154d43303b74e8a3))
+* **ai:** configure AI connections in Settings ([c832a05](https://github.com/AndyW98/stillwater/commit/c832a050c4516d7620c8fcbe6991a10459e60331))
+* **ai:** encrypt API keys at rest ([a66118b](https://github.com/AndyW98/stillwater/commit/a66118b250ccd087605e8759452b136287558790))
+* **ai:** run AI actions behind approvals ([f4fa0e3](https://github.com/AndyW98/stillwater/commit/f4fa0e300a4a4db522890c58fc158835830ffdd8))
+* **ai:** talk to OpenAI-compatible servers ([1c3e2d8](https://github.com/AndyW98/stillwater/commit/1c3e2d820b287021375516287687fa019db3a9ec))
+
+### Bug fixes
+
+* **ai:** harden model streams and verify backup privacy ([28daf03](https://github.com/AndyW98/stillwater/commit/28daf0327f5fd3b0590d2060f5e345463dd7cd2f))
+* **ai:** never drop streamed reply chunks ([fc048d2](https://github.com/AndyW98/stillwater/commit/fc048d275ff8d300d55fc345e88b0905663a5093))
+* **ai:** never store the key set unencrypted ([7b845d5](https://github.com/AndyW98/stillwater/commit/7b845d5ece299cf16476d5973a913afa9b298cba))
+* **ai:** store only an encrypted key set ([1db9d59](https://github.com/AndyW98/stillwater/commit/1db9d59721933c9fcc41289133ec5dd8b3709676))
+
 ## [1.2.0](https://github.com/AndyW98/stillwater/compare/v1.1.0...v1.2.0) (2026-11-28)
 
 ### Features
