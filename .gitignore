@@ -16,3 +16,7 @@ captures/
 
 # Built APKs (distribute via CI artifacts, not git)
 *.apk
+
+# Release tooling
+/node_modules/
+/dist/
