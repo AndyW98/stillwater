@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -34,6 +35,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -110,6 +112,7 @@ import kotlinx.coroutines.launch
 fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
     val screen by vm.screen.collectAsStateWithLifecycle()
     val aiEnabled by vm.aiEnabled.collectAsStateWithLifecycle()
+    var foldersExpanded by rememberSaveable { mutableStateOf(true) }
     var chatOpen by rememberSaveable { mutableStateOf(false) }
     var chatTarget by remember { mutableStateOf<ChatTarget?>(null) }
     LaunchedEffect(aiEnabled, screen) {
@@ -117,7 +120,7 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
         if (!aiEnabled || screen == Screen.Library) chatTarget = null
     }
     val openLibraryChat: (() -> Unit)? = if (aiEnabled) {
-        { chatTarget = null; chatOpen = true }
+        { chatTarget = null; chatOpen = !chatOpen }
     } else null
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
@@ -129,7 +132,8 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
     val fullscreen = fullscreenRequested || pip.inPip
 
     val showChat = aiEnabled && chatOpen
-    val dockChat = showChat && screen is Screen.Player && widthClass == WindowWidthSizeClass.Expanded && !fullscreen
+    val dockChat = showChat && widthClass == WindowWidthSizeClass.Expanded && !fullscreen &&
+        (screen == Screen.Library || screen is Screen.Player || screen is Screen.Reader)
     val target = if (showChat) {
         when (val current = screen) {
             is Screen.Player -> chatTarget?.takeIf { it.source == current.source && it.fileId == current.videoId }
@@ -149,7 +153,13 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 when (val s = screen) {
                     Screen.Library ->
-                        if (wide) WideLibrary(vm, showSidebar = widthClass == WindowWidthSizeClass.Expanded, onChat = openLibraryChat)
+                        if (wide) WideLibrary(
+                            vm, showSidebar = widthClass == WindowWidthSizeClass.Expanded && foldersExpanded,
+                            onToggleSidebar = if (widthClass == WindowWidthSizeClass.Expanded) {
+                                { foldersExpanded = !foldersExpanded }
+                            } else null,
+                            onChat = openLibraryChat,
+                        )
                         else CompactLibrary(vm, onChat = openLibraryChat)
                     is Screen.Player -> androidx.compose.runtime.key(s.videoId) {
                         PlayerScreen(
@@ -159,14 +169,14 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
                                 { vm.replaceTop(s.copy(videoId = next)) }
                             },
                             onItemChanged = vm::onPlayerItemChanged,
-                            onChat = if (aiEnabled) { { video -> chatTarget = ChatTarget(s.source, s.videoId, video = video); chatOpen = true } } else null,
+                            onChat = if (aiEnabled) { { video -> chatTarget = ChatTarget(s.source, s.videoId, video = video); chatOpen = !chatOpen } } else null,
                         )
                     }
                     is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {
                         app.stillwater.ui.reader.PdfReaderScreen(
                             source = s.source, fileId = s.fileId, onBack = { vm.back() },
                             onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
-                            onChat = if (aiEnabled) { { page -> chatTarget = ChatTarget(s.source, s.fileId, page); chatOpen = true } } else null,
+                            onChat = if (aiEnabled) { { page -> chatTarget = ChatTarget(s.source, s.fileId, page); chatOpen = !chatOpen } } else null,
                         )
                     }
                     Screen.Settings -> SettingsScreen(onBack = { vm.back() }, onOpenStorage = { vm.open(Screen.Storage) })
@@ -177,7 +187,7 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
                 }
             }
             if (dockChat) {
-                Box(Modifier.fillMaxWidth(.40f).fillMaxHeight()) {
+                Box(Modifier.fillMaxWidth(.35f).fillMaxHeight()) {
                     ChatPanel(target, expanded = true, docked = true, onDismiss = closeChat)
                 }
             }
@@ -265,7 +275,7 @@ private fun RailButton(icon: ImageVector, label: String, active: Boolean, onClic
 // ---------------------------------------------------------------- wide library
 
 @Composable
-private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean, onChat: (() -> Unit)?) {
+private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean, onToggleSidebar: (() -> Unit)?, onChat: (() -> Unit)?) {
     val folders by vm.folders.collectAsStateWithLifecycle()
     val tags by vm.tags.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
@@ -300,7 +310,7 @@ private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean, onChat: (() -> U
             Modifier.weight(1f).fillMaxHeight()
                 .clip(RoundedCornerShape(topStart = if (showSidebar) 0.dp else 16.dp)).background(Sw.Content),
         ) {
-            LibraryPane(vm, entry, readOnly, showFolderChips = !showSidebar, onNewFolder = { dialog = FolderDialog.Create }, onChat = onChat)
+            LibraryPane(vm, entry, readOnly, showFolderChips = !showSidebar, onNewFolder = { dialog = FolderDialog.Create }, onChat = onChat, onToggleSidebar = onToggleSidebar)
         }
     }
     FolderDialogs(dialog, onDismiss = { dialog = null }, vm = vm)
@@ -441,6 +451,7 @@ private fun LibraryPane(
     onNewFolder: () -> Unit,
     showHeader: Boolean = true,
     onChat: (() -> Unit)? = null,
+    onToggleSidebar: (() -> Unit)? = null,
 ) {
     val folders by vm.folders.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
@@ -491,7 +502,12 @@ private fun LibraryPane(
                             style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                         )
                     }
-                    SearchField(query, vm::setQuery, Modifier.width(260.dp))
+                    SearchField(query, vm::setQuery, Modifier.widthIn(max = 260.dp).weight(1f))
+                    onToggleSidebar?.let { toggle ->
+                        IconButton(onClick = toggle) {
+                            Icon(Icons.Rounded.ViewSidebar, if (showFolderChips) "Expand folders sidebar" else "Collapse folders sidebar", tint = Sw.TextDim)
+                        }
+                    }
                     onChat?.let { ChatAction(it) }
                 }
             }

@@ -26,6 +26,7 @@ tink = "1.24.0"
 markdownRenderer = "0.46.0"
 
 [libraries]
+jsoup = { module = "org.jsoup:jsoup", version = "1.24.1" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }

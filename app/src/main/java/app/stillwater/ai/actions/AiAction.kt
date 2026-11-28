@@ -10,9 +10,17 @@ interface AiAction {
     suspend fun run(argumentsJson: String): String
 }
 
-class AiActionRegistry(val actions: List<AiAction>) {
-    private val byId = actions.associateBy { it.id }
-    operator fun get(id: String): AiAction? = byId[id]
+class AiActionRegistry(
+    private val builtIn: List<AiAction>,
+    private val dynamic: () -> List<AiAction> = { emptyList() },
+) {
+    val actions: List<AiAction> get() = builtIn + dynamic()
+    operator fun get(id: String): AiAction? = actions.firstOrNull { it.id == id }
+}
+
+/** A plugin delegates to built-in actions so each step passes the regular approval policy. */
+internal interface AiActionSequence : AiAction {
+    fun steps(): List<Pair<String, String>>
 }
 
 internal fun AiAction.toolSpec() = AiToolSpec(id, description, parametersJsonSchema)

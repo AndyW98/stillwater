@@ -460,6 +460,16 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         "Folder deleted; its files moved to Unsorted"
     }
 
+    init {
+        viewModelScope.launch {
+            c.aiOpenFiles.requests.collect { request ->
+                val accepted = request.owner.isActive && c.aiClient.enabled
+                if (accepted) openFile(request.card)
+                request.accepted.complete(accepted)
+            }
+        }
+    }
+
     private companion object {
         const val PREVIEW_DEBOUNCE_MS = 500L
         const val ALREADY_HERE = "Already on this device"

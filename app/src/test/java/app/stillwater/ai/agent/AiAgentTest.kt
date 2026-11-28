@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.ai.actions.AiAction
 import app.stillwater.ai.actions.AiActionRegistry
+import app.stillwater.ai.actions.AiActionSequence
 import app.stillwater.ai.data.AiApprovalEntity
 import app.stillwater.ai.data.AiTier
 import app.stillwater.ai.provider.AiEvent
@@ -104,6 +105,28 @@ class AiAgentTest {
         agent.run(provider, "model", emptyList(), true) { _, _ -> error("No prompt expected") }.toList()
         assertEquals(0, runs)
         assertEquals(2, provider.requests.last().messages.count { it.text == "The model sent an invalid action" })
+    }
+
+    @Test fun `enabling a plugin cannot bypass a built-in action approval`() = runBlocking {
+        val plugin = object : AiActionSequence {
+            override val id = "plugin_test"
+            override val description = "Test plugin"
+            override val parametersJsonSchema = """{"type":"object"}"""
+            override val readOnly = false
+            override fun steps() = listOf(action.id to "{}")
+            override suspend fun run(argumentsJson: String): String = error("Plugin must delegate")
+        }
+        val plugins = AiActionRegistry(listOf(action)) { listOf(plugin) }
+        db.ai().setApproval(AiApprovalEntity(action.id, AiTier.NEVER))
+        val provider = ScriptedProvider(listOf(call.copy(name = plugin.id)))
+        val prompts = mutableListOf<String>()
+        AiAgent(plugins, AiApprovals(db.ai())).run(provider, "model", emptyList(), true) { requested, _ ->
+            prompts += requested.id
+            Decision.ALLOW_ONCE
+        }.toList()
+        assertEquals(listOf(plugin.id), prompts)
+        assertEquals(0, runs)
+        assertTrue(provider.requests.last().messages.last().text.contains("denied"))
     }
 
     private class ScriptedProvider(private val calls: List<AiToolCall>) : AiProvider {

@@ -1,0 +1,95 @@
+package app.stillwater.ai.workspace
+
+import android.content.Context
+import app.stillwater.ai.actions.AiAction
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+internal class AiWorkspace(context: Context, private val runner: PythonRunner) {
+    private val prefs = context.getSharedPreferences("assistant_workspace", Context.MODE_PRIVATE)
+    private val lock = Mutex()
+
+    fun clear() { prefs.edit().clear().apply() }
+
+    private fun files(): Map<String, String> =
+        prefs.getString("files", null)?.let { Json.decodeFromString(it) } ?: emptyMap()
+
+    private suspend fun save(files: Map<String, String>): Boolean = withContext(Dispatchers.IO) {
+        validWorkspace(files) && prefs.edit().putString("files", Json.encodeToString(files)).commit()
+    }
+
+    private suspend fun run(code: String, files: Map<String, String>): String {
+        require(code.isNotBlank() && code.sizeInBytes() <= MAX_FILE_BYTES)
+        val result = try {
+            runner.run(PythonInput(code, files))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return "Couldn't start the on-device Python sandbox."
+        }
+        result.error?.let { return buildString {
+            if (result.output.isNotBlank()) appendLine(result.output.take(MAX_FILE_BYTES))
+            append(it.take(MAX_FILE_BYTES))
+        } }
+        val updated = result.files ?: return "Python did not return workspace files."
+        if (!save(updated)) return "The workspace could not save the output. It accepts up to 16 small UTF-8 text files."
+        return result.output.take(MAX_FILE_BYTES).ifBlank { "Python finished." }
+    }
+
+    @Serializable private data class Name(val name: String)
+    @Serializable private data class TextFile(val name: String, val text: String)
+    @Serializable private data class Script(val name: String? = null, val code: String? = null)
+
+    val actions: List<AiAction> = listOf(
+        action("list_sandbox_files", "List files in the isolated assistant workspace.", """{"type":"object"}""") {
+            lock.withLock { files().keys.sorted().joinToString("\n").ifEmpty { "The workspace is empty." } }
+        },
+        action("read_sandbox_file", "Read a text file in the isolated assistant workspace.",
+            """{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}""") { args ->
+            val name = Json.decodeFromString<Name>(args).name
+            require(validWorkspaceName(name))
+            lock.withLock { files()[name] ?: "File not found." }
+        },
+        action("write_sandbox_file", "Write or replace a text file in the isolated assistant workspace.",
+            """{"type":"object","properties":{"name":{"type":"string"},"text":{"type":"string"}},"required":["name","text"]}""") { args ->
+            val (name, text) = Json.decodeFromString<TextFile>(args)
+            require(validWorkspaceName(name))
+            lock.withLock {
+                if (save(files() + (name to text))) "Saved $name."
+                else "The workspace could not save this file. It accepts up to 16 small UTF-8 text files."
+            }
+        },
+        action("run_python", "Run Python offline in the isolated workspace. Pass a saved file name or inline code.",
+            """{"type":"object","properties":{"name":{"type":"string"},"code":{"type":"string"}}}""") { args ->
+            val (name, source) = Json.decodeFromString<Script>(args)
+            require((name == null) != (source == null))
+            if (name != null) require(validWorkspaceName(name))
+            lock.withLock {
+                val current = files()
+                val code = source ?: name?.let(current::get) ?: return@withLock "Script not found."
+                run(code, current)
+            }
+        },
+    )
+}
+
+private fun action(actionId: String, label: String, schema: String, execute: suspend (String) -> String) =
+    object : AiAction {
+        override val id = actionId
+        override val description = label
+        override val parametersJsonSchema = schema
+        override val readOnly = false
+        override suspend fun run(argumentsJson: String) = execute(argumentsJson)
+    }
+
+private const val MAX_FILE_BYTES = 16 * 1024
+private fun String.sizeInBytes() = encodeToByteArray().size
+private val workspaceName = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+internal fun validWorkspaceName(name: String) = workspaceName.matches(name)
+internal fun validWorkspace(files: Map<String, String>) =
+    files.size <= 16 && files.keys.all(::validWorkspaceName) &&
+        files.values.all { it.sizeInBytes() <= MAX_FILE_BYTES } && files.values.sumOf { it.sizeInBytes() } <= 64 * 1024

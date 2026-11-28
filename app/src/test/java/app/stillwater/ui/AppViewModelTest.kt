@@ -48,6 +48,21 @@ class AppViewModelTest {
         assertFalse(vm.aiEnabled.value)
     }
 
+    @Test fun `approved assistant file open uses player navigation`() {
+        val id = await {
+            val fileId = c.localLibrary.ingest(IngestRequest.Link("https://example.com/lesson.mp4", title = "Lesson"))
+            c.db.localFiles().setStatus(fileId, app.stillwater.core.model.IngestStatus.READY, null)
+            fileId
+        }
+        c.aiSettings.setEnabled(true)
+        try {
+            assertEquals("Opening Lesson.", await { c.aiOpenFiles.run("""{"title":"Lesson"}""") })
+            assertEquals(Screen.Player(SourceId.ThisDevice, id), await { vm.screen.first { it is Screen.Player } })
+        } finally {
+            c.aiSettings.setEnabled(false)
+        }
+    }
+
     @Test fun `navigation is a stack and the root cannot be popped`() {
         assertEquals(Screen.Library, vm.screen.value)
         vm.open(Screen.Settings)

@@ -7,6 +7,12 @@ import app.stillwater.ai.AiClient
 import app.stillwater.ai.AiDataWiper
 import app.stillwater.ai.AiSettings
 import app.stillwater.ai.actions.AiActionRegistry
+import app.stillwater.ai.actions.OpenLibraryFileAction
+import app.stillwater.ai.actions.WebSearchAction
+import app.stillwater.ai.plugins.AssistantPlugins
+import app.stillwater.ai.workspace.AiWorkspace
+import app.stillwater.ai.workspace.WebViewPythonRunner
+import kotlinx.coroutines.flow.first
 import app.stillwater.ai.actions.SearchLibraryAction
 import app.stillwater.ai.agent.AiAgent
 import app.stillwater.ai.agent.AiApprovals
@@ -76,7 +82,14 @@ class AppContainer(context: Context) {
     val aiSpeech = app.stillwater.ai.speech.AiSpeech(appContext, http, aiKeyStore)
     val aiExportAuthority = "${appContext.packageName}.chat-exports"
     val aiExportDirectory = File(appContext.cacheDir, "ai-exports")
-    val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient) { aiExportDirectory.deleteRecursively() }
+    internal val aiWorkspace = AiWorkspace(appContext, WebViewPythonRunner(appContext))
+    internal val assistantPlugins = AssistantPlugins(appContext)
+    val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient) {
+        aiExportDirectory.deleteRecursively()
+        aiWorkspace.clear()
+        assistantPlugins.clear()
+        aiSettings.setSandboxEnabled(false)
+    }
 
     /** Temporary copies of peers' PDFs for the reader (cache, never the library). */
     val peerViewCache = app.stillwater.source.PeerViewCache(File(appContext.cacheDir, "peer-view"), http)
@@ -125,8 +138,6 @@ class AppContainer(context: Context) {
         onVideoDeleted = { playback.forget(app.stillwater.playback.PlaybackKeys.local(it)) },
     )
 
-    val aiActions = AiActionRegistry(listOf(SearchLibraryAction(localLibrary)))
-    val aiAgent = AiAgent(aiActions, AiApprovals(db.ai()))
 
     /** Name this install advertises to peers and shows for "This device". */
     val deviceName: String =
@@ -141,6 +152,19 @@ class AppContainer(context: Context) {
             androidx.core.content.FileProvider.getUriForFile(appContext, fileProviderAuthority, file).toString()
         },
     ) { deviceName }
+
+    val aiOpenFiles = OpenLibraryFileAction { id, title ->
+        val localSource = checkNotNull(sources.source(app.stillwater.source.SourceId.ThisDevice))
+        if (id != null) listOfNotNull(localSource.file(id).first()?.card)
+        else localSource.files(app.stillwater.data.local.FolderFilter.All, title.orEmpty()).first()
+            .filter { it.title.equals(title, ignoreCase = true) }
+    }
+    val aiActions = AiActionRegistry(listOf(SearchLibraryAction(localLibrary), aiOpenFiles, WebSearchAction(http), assistantPlugins.proposalAction)) {
+        val sandbox = aiSettings.sandboxEnabled.value
+        aiWorkspace.actions.takeIf { sandbox }.orEmpty() + assistantPlugins.enabledActions(sandbox)
+    }
+    val aiAgent = AiAgent(aiActions, AiApprovals(db.ai()))
+
 
     val subscriptions = app.stillwater.subscriptions.SubscriptionManager(db.subscriptions(), linkExtractor, localLibrary)
     val watchFolders = app.stillwater.watch.WatchFolders(

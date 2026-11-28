@@ -88,6 +88,7 @@ These need real devices on a real network:
   key-store port and an in-memory Tink AEAD;
 - the compact bottom chat sheet on a phone and expanded side sheet on a tablet, including the
   keyboard and PDF attachment flow;
+- the offline Python worker in Android System WebView, including timeouts and file outputs;
 - video frame capture from the Media3 surface during local and LAN playback;
 - microphone input, playback, and hands-free call timing with the device's Android speech
   services and a real OpenAI-compatible audio server.

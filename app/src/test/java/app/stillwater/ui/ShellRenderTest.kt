@@ -11,7 +11,9 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.AppContainer
 import app.stillwater.StillwaterApp
@@ -190,6 +192,44 @@ class ShellRenderTest {
     @Test fun tabletAiLibrary() {
         render("tablet-library-ai", WindowWidthSizeClass.Expanded) { c.aiSettings.setEnabled(true) }
         compose.onNodeWithContentDescription("AI assistant").assertExists()
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletAssistantWorkspace() {
+        render("tablet-assistant-workspace", WindowWidthSizeClass.Expanded) {
+            c.aiSettings.setEnabled(true)
+            val dao = c.db.ai()
+            runBlocking {
+                dao.upsertConnection(app.stillwater.ai.data.AiConnectionEntity(
+                    "local", "Local model", app.stillwater.ai.data.AiProviderType.OPENAI_COMPATIBLE,
+                    "http://127.0.0.1/v1", "demo", null, isDefault = true, createdAt = 1, contextWindowTokens = 8192,
+                ))
+                dao.createChat(app.stillwater.ai.data.AiChatEntity("chat", "Library help", "local", 1, 1))
+                dao.insertMessage(app.stillwater.ai.data.AiMessageEntity(
+                    "user", "chat", app.stillwater.ai.data.AiRole.USER, "Can you find my trip itinerary?", null, 1,
+                ))
+                dao.insertMessage(app.stillwater.ai.data.AiMessageEntity(
+                    "answer", "chat", app.stillwater.ai.data.AiRole.ASSISTANT,
+                    "I found **Trip itinerary**, a PDF in your library.", null, 2,
+                ))
+            }
+            val left = compose.onNodeWithContentDescription("Collapse folders sidebar")
+            val expandLeft = compose.onNodeWithContentDescription("Expand folders sidebar")
+            val assistant = compose.onNodeWithContentDescription("AI assistant")
+            val collapseRight = compose.onNodeWithContentDescription("Collapse assistant sidebar")
+            left.performClick()
+            expandLeft.assertExists()
+            expandLeft.performClick()
+            left.assertExists()
+            assistant.performClick()
+            collapseRight.assertExists().performClick()
+            collapseRight.assertDoesNotExist()
+            assistant.performClick()
+            collapseRight.assertExists()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("Can you find my trip itinerary?").fetchSemanticsNodes().isNotEmpty()
+            }
+        }
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")

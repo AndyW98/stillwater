@@ -2,6 +2,7 @@ package app.stillwater.ai.agent
 
 import app.stillwater.ai.actions.AiAction
 import app.stillwater.ai.actions.AiActionRegistry
+import app.stillwater.ai.actions.AiActionSequence
 import app.stillwater.ai.actions.toolSpec
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.data.AiTier
@@ -103,15 +104,31 @@ class AiAgent(
             }
         }
         currentCoroutineContext().ensureActive()
+        if (registry[action.id] == null) return DENIED
         emit(AgentEvent.ActionStarted(action.id))
         val result = try {
-            action.run(arguments)
+            if (action is AiActionSequence) {
+                action.steps().joinResults { id, args ->
+                    val delegate = registry[id]?.takeUnless { it is AiActionSequence }
+                    runAction(delegate, args, decide)
+                }
+            } else action.run(arguments)
         } catch (_: IllegalArgumentException) {
             INVALID
         }
         emit(AgentEvent.ActionResult(action.id, result))
         return result
     }
+
+    private suspend fun List<Pair<String, String>>.joinResults(
+        run: suspend (String, String) -> String,
+    ): String = buildString {
+        for ((id, args) in this@joinResults) {
+            val result = run(id, args)
+            appendLine("$id: $result")
+            if (result == DENIED || result == INVALID) break
+        }
+    }.trimEnd()
 
     private companion object {
         const val INVALID = "The model sent an invalid action"

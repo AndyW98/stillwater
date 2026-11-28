@@ -160,6 +160,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    implementation(libs.jsoup)
     implementation(libs.okhttp.sse)
     implementation(libs.tink.android)
     implementation(libs.markdown.renderer)

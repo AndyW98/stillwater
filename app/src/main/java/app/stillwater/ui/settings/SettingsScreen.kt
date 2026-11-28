@@ -34,6 +34,7 @@ import app.stillwater.ui.theme.Sw
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onOpenStorage: () -> Unit = {}) {
     val c = appContainer()
+    val assistantEnabled by c.aiSettings.enabled.collectAsStateWithLifecycle()
     val overview by c.localLibrary.folderOverview().collectAsStateWithLifecycle(null)
 
     Column(Modifier.fillMaxSize().background(Sw.Content)) {
@@ -48,6 +49,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenStorage: () -> Unit = {}) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppearanceSection()
                 AiSection()
+                if (assistantEnabled) PluginsSection()
                 PeersSection()
                 PlaybackSection()
                 DownloadsSection()

@@ -94,10 +94,14 @@ internal fun AiSection() {
 
 @Composable
 private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boolean) -> Unit) {
+    val container = appContainer()
+    val sandbox by container.aiSettings.sandboxEnabled.collectAsStateWithLifecycle()
+    val plugins by container.assistantPlugins.plugins.collectAsStateWithLifecycle()
     val connections by vm.connections.collectAsStateWithLifecycle(emptyList())
     val instructions by vm.customInstructions.collectAsStateWithLifecycle()
     val approvals by vm.approvals.collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
+    val availableActions = remember(sandbox, plugins) { vm.actions }
     var editor by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
     var showApprovals by remember { mutableStateOf(false) }
@@ -131,7 +135,7 @@ private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boo
         )
         TextButton(enabled = !working, onClick = { showApprovals = !showApprovals }) { Text("Approvals") }
         if (showApprovals) {
-            vm.actions.forEach { action ->
+            availableActions.forEach { action ->
                 Text(action.description, style = MaterialTheme.typography.titleSmall)
                 val selected = approvals.find { it.actionId == action.id }?.tier ?: AiApprovals.defaultTier(action)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -153,6 +157,13 @@ private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boo
         status?.let { Text(it.message, color = Sw.Danger) }
     }
     AiSpeechSettings(vm, connections, working)
+    SettingsCard {
+        AiToggle("Python sandbox", sandbox, enabled = !working,
+            subtitle = "Run Python offline in a separate workspace. Files there can be read or written by approved actions.") { enabled ->
+            container.aiSettings.setSandboxEnabled(enabled)
+            if (!enabled) scope.launch { container.aiClient.cancelActive() }
+        }
+    }
     if (editor) {
         val connection = connections.find { it.id == editingId }
         if (editingId == null || connection != null) AiConnectionSheet(vm, connection) { editor = false }

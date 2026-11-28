@@ -1,0 +1,6 @@
+Pyodide 314.0.8 (MPL-2.0)
+Source: https://github.com/pyodide/pyodide/tree/314.0.8
+Distribution: https://registry.npmjs.org/pyodide/-/pyodide-314.0.8.tgz
+Distribution SHA-256: 9a52704e0ae5b07aaacb8e4fed9f1658e8024694a078695ea45ac79dee4cefcb
+The runtime embeds CPython and its standard library. Python license:
+https://docs.python.org/3/license.html

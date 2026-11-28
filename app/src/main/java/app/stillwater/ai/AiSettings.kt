@@ -38,6 +38,14 @@ class AiSettings(context: Context) {
         _speech.value = value
     }
 
+    private val _sandboxEnabled = MutableStateFlow(prefs.getBoolean("sandbox", false))
+    val sandboxEnabled: StateFlow<Boolean> = _sandboxEnabled.asStateFlow()
+
+    fun setSandboxEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("sandbox", enabled).apply()
+        _sandboxEnabled.value = enabled
+    }
+
     private val disabledCallbacks = CopyOnWriteArrayList<() -> Unit>()
 
     internal fun onDisabled(callback: () -> Unit) { disabledCallbacks += callback }

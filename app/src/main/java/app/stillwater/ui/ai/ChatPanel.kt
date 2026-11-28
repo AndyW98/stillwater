@@ -16,6 +16,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.LastPage
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -85,8 +89,8 @@ internal fun ChatPanel(target: ChatTarget?, expanded: Boolean, docked: Boolean =
     LaunchedEffect(vm) { vm.selectRecent() }
 
     if (docked) {
-        Surface(color = Sw.Sidebar, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) {
-            ChatContents(vm, target, onDismiss, Modifier.fillMaxSize())
+        Surface(color = Sw.Card, contentColor = Sw.Text, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(topStart = 18.dp)) {
+            ChatContents(vm, target, onDismiss, Modifier.fillMaxSize(), docked = true)
         }
     } else if (expanded) {
         Dialog(
@@ -99,7 +103,7 @@ internal fun ChatPanel(target: ChatTarget?, expanded: Boolean, docked: Boolean =
                 ))
                 Surface(
                     modifier = Modifier.align(Alignment.CenterEnd).widthIn(max = 460.dp).fillMaxWidth().fillMaxHeight(),
-                    color = Sw.Sidebar, contentColor = Sw.Text,
+                    color = Sw.Card, contentColor = Sw.Text,
                 ) { ChatContents(vm, target, onDismiss, Modifier.fillMaxSize()) }
             }
         }
@@ -107,7 +111,7 @@ internal fun ChatPanel(target: ChatTarget?, expanded: Boolean, docked: Boolean =
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Sw.Sidebar,
+            containerColor = Sw.Card,
             contentColor = Sw.Text,
         ) {
             ChatContents(vm, target, onDismiss, Modifier.fillMaxWidth().fillMaxHeight(.92f))
@@ -116,7 +120,7 @@ internal fun ChatPanel(target: ChatTarget?, expanded: Boolean, docked: Boolean =
 }
 
 @Composable
-private fun ChatContents(vm: ChatViewModel, target: ChatTarget?, onDismiss: () -> Unit, modifier: Modifier) {
+private fun ChatContents(vm: ChatViewModel, target: ChatTarget?, onDismiss: () -> Unit, modifier: Modifier, docked: Boolean = false) {
     val chats by vm.chats.collectAsStateWithLifecycle(emptyList())
     val session by vm.selected.collectAsStateWithLifecycle()
     val connections by vm.connections.collectAsStateWithLifecycle(emptyList())
@@ -125,9 +129,9 @@ private fun ChatContents(vm: ChatViewModel, target: ChatTarget?, onDismiss: () -
     val chat = chats.firstOrNull { it.id == selected?.chatId }
     val connection = connections.firstOrNull { it.id == chat?.connectionId } ?: connections.firstOrNull { it.isDefault }
 
-    Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("AI assistant", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Text("Assistant", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Box {
                 TextButton(onClick = { history = true }) { Text("Chats") }
                 DropdownMenu(expanded = history, onDismissRequest = { history = false }) {
@@ -140,9 +144,12 @@ private fun ChatContents(vm: ChatViewModel, target: ChatTarget?, onDismiss: () -
                     }
                 }
             }
-            IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Close chat") }
+            IconButton(onClick = onDismiss) {
+                Icon(if (docked) Icons.Rounded.LastPage else Icons.Rounded.Close,
+                    if (docked) "Collapse assistant sidebar" else "Close assistant", tint = Sw.TextDim)
+            }
         }
-        HorizontalDivider(color = Sw.Hairline)
+        HorizontalDivider(color = Sw.Hairline.copy(alpha = .6f))
         if (selected != null && chat != null) {
             key(chat.id) { ChatConversation(vm, selected, chat, connections, connection, target, Modifier.weight(1f)) }
         } else {
@@ -244,7 +251,7 @@ private fun ChatConversation(
         }
         LazyColumn(
             state = list, modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(top = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(messages, key = { it.id }) { ChatMessage(it) }
         }
@@ -283,7 +290,7 @@ private fun ChatConversation(
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 text, { text = it }, Modifier.weight(1f), enabled = !busy && !voiceActive && connection != null,
-                label = { Text("Message") }, maxLines = 4,
+                placeholder = { Text("Message", color = Sw.TextMuted) }, maxLines = 4, shape = RoundedCornerShape(18.dp),
             )
             if (busy) {
                 TextButton(onClick = { vm.stop(session) }) { Text("Stop") }
@@ -340,7 +347,7 @@ private fun ContextWheel(estimated: Long, limit: Int?) {
 private fun ChatMessage(message: AiMessageEntity) {
     val details = MessageDetails.decode(message.toolCallJson)
     when (message.role) {
-        AiRole.USER -> Surface(color = Sw.Card, shape = MaterialTheme.shapes.medium) {
+        AiRole.USER -> Surface(color = Sw.Sidebar, shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(12.dp)) {
                 if (message.content.isNotBlank()) SelectionContainer { Text(message.content) }
                 if (details.attachedVideoPositions.isNotEmpty()) {
@@ -372,10 +379,12 @@ private fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> Un
             val args = remember(approval.argumentsJson) {
                 runCatching { Json.parseToJsonElement(approval.argumentsJson) as JsonObject }.getOrNull()
             }
-            args?.forEach { (name, value) ->
-                Text("${name.replace('_', ' ')} · ${(value as? JsonPrimitive)?.content ?: value}", color = Sw.TextDim)
+            Column(Modifier.heightIn(max = 128.dp).verticalScroll(rememberScrollState())) {
+                args?.forEach { (name, value) ->
+                    Text("${name.replace('_', ' ')} · ${(value as? JsonPrimitive)?.content ?: value}", color = Sw.TextDim)
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 TextButton(onClick = { onDecision(Decision.ALLOW_ONCE) }) { Text("Allow once") }
                 TextButton(onClick = { onDecision(Decision.ALWAYS_ALLOW) }) { Text("Always allow") }
                 TextButton(onClick = { onDecision(Decision.DENY) }) { Text("Deny") }

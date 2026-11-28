@@ -80,6 +80,33 @@ Change the action's tier in **Settings → AI → Approvals**.
 | **Allow** | The action may run without a prompt. Library search starts with this tier. |
 | **Never** | The action is hidden from the model and any request for it is refused. |
 
+## Open files and search the web
+
+Ask the assistant to open a video, PDF, or other file from this device's library. It can find
+a file by title or ID and use the same viewer that opens when you tap the file in the library.
+If several files share a title, ask for the search results and pick one.
+
+**Web search** sends the approved query to DuckDuckGo and returns links with excerpts. It needs
+no API key. DuckDuckGo can limit automated requests, in which case the assistant reports that
+the search was unavailable.
+
+On wider screens, use the sidebar button in the library header to collapse or expand the folders
+pane. The sparkle button opens or collapses the assistant pane. The pane also has its own
+collapse button.
+
+## Python workspace and plugins
+
+Enable **Python sandbox** in **Settings → AI** to let the assistant list, read, and write text files
+in a separate workspace and run Python on this device. A run can use the saved workspace files
+and keep its text outputs there. It starts offline with Python's standard library and has a time
+limit. The workspace holds up to 16 UTF-8 files, with 16 KiB per file and 64 KiB in total.
+
+Ask the assistant to create a plugin for a task you repeat. A plugin can combine built-in actions
+with a Python script. It first appears disabled in **Settings → Plugins**. Open **Review** to see
+the action permissions, arguments, and script before approving it. Enabled plugins appear as
+assistant tools. Each step still follows the approval setting for the built-in action it invokes.
+Plugins that use the workspace are available while the Python sandbox is on.
+
 ## Privacy and deletion
 
 Messages, file metadata you discuss, PDF pages you attach, and results from approved actions are
@@ -89,5 +116,5 @@ library backups and peer sharing.
 Turn off **AI assistant** to hide the chat and cancel active requests. Connections, saved keys,
 approvals and chats are kept unless you select **Also delete all AI data** in the confirmation.
 While the assistant is on, **Delete all AI data** in Settings removes the saved conversations,
-connections, keys, approvals and custom instructions. Markdown files you've saved or shared
+connections, keys, approvals, custom instructions, workspace files and plugins. Markdown files you've saved or shared
 are managed by their destination apps.

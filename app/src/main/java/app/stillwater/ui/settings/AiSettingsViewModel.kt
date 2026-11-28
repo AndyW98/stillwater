@@ -52,14 +52,14 @@ internal class AiSettingsViewModel(
     private val keys: AiKeyStore,
     private val client: AiClient,
     private val wiper: AiDataWiper,
-    registry: AiActionRegistry,
+    private val registry: AiActionRegistry,
 ) : ViewModel() {
     val enabled = settings.enabled
     val customInstructions = settings.customInstructions
     val speech = settings.speech
     fun setSpeech(value: app.stillwater.ai.speech.SpeechSettings) = settings.setSpeech(value)
     val connections = dao.observeConnections()
-    val actions = registry.actions
+    val actions: List<app.stillwater.ai.actions.AiAction> get() = registry.actions
     val approvals = dao.observeApprovals()
 
     fun turnOn() = settings.setEnabled(true)
