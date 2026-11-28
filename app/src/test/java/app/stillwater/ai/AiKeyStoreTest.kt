@@ -10,8 +10,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import java.security.GeneralSecurityException
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 /** The Android Keystore itself is verified on device only; here the Aead comes from an in-memory keyset. */
 class AiKeyStoreTest {
     private fun inMemoryAead(): Aead {
@@ -46,5 +53,20 @@ class AiKeyStoreTest {
         assertEquals(1, cleared)
         assertThrows(GeneralSecurityException::class.java) { s.decrypt(old, "c1") }
         assertEquals("sk2", s.decrypt(s.encrypt("sk2", "c1"), "c1"))
+    }
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private fun keysetPrefs() = context.getSharedPreferences("ai_keyset", Context.MODE_PRIVATE)
+
+    @Test fun failsClosedWhenKeystoreIsUnavailable() {
+        // Robolectric has no AndroidKeyStore provider, so this is the "Keystore broken" path.
+        assertThrows(GeneralSecurityException::class.java) { TinkAiKeyStore(context).encrypt("sk", "c1") }
+        assertEquals(emptyMap<String, Any?>(), keysetPrefs().all)
+    }
+
+    @Test fun destroyClearsKeysetPrefs() {
+        keysetPrefs().edit().putString("ai_keys", "x").commit()
+        TinkAiKeyStore(context).destroy()
+        assertEquals(emptyMap<String, Any?>(), keysetPrefs().all)
     }
 }
