@@ -237,7 +237,7 @@ Chat Completions with OkHttp, SSE and kotlinx.serialization. `AiKeyStore` wraps 
 with the Android Keystore master key and binds each encrypted API key to its connection ID.
 Connections hold ciphertext. The provider decrypts the key in memory when building a request.
 
-Room has four `ai_*` tables for connections, chats, messages and approval tiers. The activity-scoped
+Room has five `ai_*` tables for connections, chats, messages, approval tiers and site exceptions. The activity-scoped
 chat view model holds a `ChatSession` per active conversation. Sessions persist the transcript,
 tool calls and results. Draft replies become stopped replies on cancellation or restore. The
 approval card is kept in memory.
@@ -247,6 +247,25 @@ Allow when read-only and Ask otherwise. The agent checks the tier before executi
 results to the model, and limits each user turn to eight tool rounds. The first action searches
 the local library index. Chat context uses source metadata, with an optional JPEG from the
 reader's open `PdfPages` document. The stored image attachment is represented by its page number.
+
+### Assistant browser
+
+`ai/browser` exposes eight tools over the `BrowserPage` port. `WebViewBrowserPage` uses Android
+System WebView and Mozilla Readability. The shell presents it in the Browser tab and acknowledges
+visibility before the assistant can drive it. The session is available in the library, player and
+reader, with a docked chat on wide layouts and a collapsible sheet on phones.
+
+`BrowserSession` creates a fresh AndroidX WebKit profile for each session. Ending the session
+destroys its WebView and deletes the profile. The app sweeps leftover assistant profiles on
+startup with AI enabled. Browser support requires `MULTI_PROFILE`.
+
+`AiAgent` checks Browse or Interact against the destination for `browser_open` and the committed
+host for other tools. A parent Never rule overrides subdomain allowances. Main-frame cross-host
+navigation is gated during assistant control. Form POSTs require Take over, so the owner can
+submit them directly. Download links use the separately approved `queue_download` action.
+
+Browser tool responses label page content as untrusted. The transcript stores tool text and a
+screenshot marker. Image bytes stay in the live model request.
 
 ## UI
 

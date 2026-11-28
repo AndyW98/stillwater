@@ -30,7 +30,7 @@ and chats stay on the device. Re-enter any keys your servers require.
 Use the sparkle button in the library, video player or PDF reader to open the chat panel. Create a
 **New chat** or reopen a conversation from **Chats**. The chat header lets you switch connections.
 Replies stream as they arrive. **Stop** saves the partial reply and cancels the request. Closing
-the panel leaves the conversation running.
+the panel leaves the conversation running and ends its browser session.
 
 The assistant sees metadata for the open video or PDF, including the title and available file
 details. In the PDF reader, a connection with **Can see images** also offers the current page.
@@ -80,7 +80,7 @@ Change the action's tier in **Settings → AI → Approvals**.
 | **Allow** | The action may run without a prompt. Library search starts with this tier. |
 | **Never** | The action is hidden from the model and any request for it is refused. |
 
-## Open files and search the web
+## Open files and add downloads
 
 Ask the assistant to open a video, PDF, or other file from this device's library. It can find
 a file by title or ID and use the same viewer that opens when you tap the file in the library.
@@ -93,14 +93,41 @@ folder and pick a video quality. It skips links that are already in your library
 20 links at a time, and starts on **Ask every time**. It never downloads files from your other
 devices: those stay a choice you make yourself.
 
-**Web search** has been removed: DuckDuckGo blocks automated requests. Web access is moving
-to a visible browser the assistant can drive, with approvals per site.
-
 On wider screens, the folders pane has a collapse button (|←) at the top of the pane; once it's
 collapsed, the →| button at the start of the library header brings it back. The sparkle button
 opens or collapses the assistant pane, which has its own collapse button (→|) at the top.
 
 ![The folders pane, library and assistant pane side by side on a tablet](../assets/screens/tablet-assistant-workspace.png){ .screen }
+
+## Browse the web
+
+Choose a connection with **Can use tools**, open the assistant, and ask it to visit a page.
+You can also use **Assistant options → Open browser** to start on a blank page. The address
+bar accepts a URL or searches DuckDuckGo when you enter search terms.
+
+![The Browser tab with its address bar and Take over control, beside the assistant on a tablet](../assets/screens/tablet-browser.png){ .screen }
+
+Use **Files** to return to the library, player, or PDF reader. The assistant brings **Browser**
+to the front when it uses the page. On a phone, the chat collapses while the page is visible.
+Use **Open chat** to return to the conversation or respond to an approval request.
+
+Use **Take over** whenever you want to browse yourself. You handle sign-ins, payments, file
+uploads, form POSTs, and robot checks in this mode. **Hand back** returns control to the
+assistant and restores its site checks. If a page offers a download, ask the assistant to add
+the link to **Downloads** for approval.
+
+In **Settings → AI → Approvals**, **Browse** starts at **Allow**, and **Interact** starts at
+**Ask every time**. Browse covers opening, reading, scrolling, and taking a screenshot.
+Interact covers clicking and typing. Use **Site exceptions** to set a tier for a site and its
+subdomains. A parent site's **Never** takes precedence over any allowance for its subdomains.
+For a browser approval, **Always allow on this site** saves a rule for the named site.
+
+Every browser session starts signed out. Use **End browser session** under **Browser options**
+or close the chat to clear its cookies and site data. Page text returned to the model stays in the chat
+history. A connection with **Can see images** can receive a screenshot, and the saved chat
+records that a screenshot was attached.
+
+Browser use requires an Android System WebView version that keeps separate browser profiles.
 
 ## Python workspace and plugins
 
@@ -117,8 +144,8 @@ Plugins that use the workspace are available while the Python sandbox is on.
 
 ## Privacy and deletion
 
-Messages, file metadata you discuss, PDF pages you attach, and results from approved actions are
-sent to the configured server. Chats and AI settings are stored on this device and excluded from
+Messages, file metadata you discuss, PDF pages you attach, and results from approved actions
+go to the configured server. Browser tools can include text or screenshots from the visible page. Chats and AI settings are stored on this device and excluded from
 library backups and peer sharing.
 
 Turn off **AI assistant** to hide the chat and cancel active requests. Connections, saved keys,
