@@ -127,6 +127,16 @@ unless it conflicts with the app's networking.
   history, delete one). Not shared with peers, not in backups.
 - Errors show inline with Retry.
 
+### System prompt and custom instructions (owner request)
+
+- **Custom instructions** (Settings → AI): one free-text field applied to every chat
+  (`AiSettings.customInstructions`, default empty).
+- **Per-chat instructions**: each chat has an optional system prompt (`ai_chats.systemPrompt`),
+  edited from the chat panel's menu ("Chat instructions"); empty for a new chat.
+- The system message sent with every request is built in this order: the app's built-in note
+  (role, the open item's context, available actions), then the custom instructions, then the
+  chat's instructions, with a line telling the model the later parts take precedence.
+
 ### Agent loop and approvals
 
 - If the model **can use tools**, requests include tool definitions; when the reply asks for a
@@ -161,7 +171,7 @@ unless it conflicts with the app's networking.
 | Table | Columns |
 |---|---|
 | `ai_connections` | `id` PK, `name`, `providerType`, `baseUrl`, `model`, `encryptedKey` (BLOB, nullable), `canSeeImages`, `canUseTools`, `isDefault`, `createdAt` |
-| `ai_chats` | `id` PK, `title`, `connectionId` (nullable, SET NULL), `createdAt`, `updatedAt` |
+| `ai_chats` | `id` PK, `title`, `connectionId` (nullable, SET NULL), `systemPrompt` (nullable), `createdAt`, `updatedAt` |
 | `ai_messages` | `id` PK, `chatId` → `ai_chats` CASCADE, `role` (user/assistant/tool/system), `content`, `toolCallJson` (nullable), `createdAt` |
 | `ai_approvals` | `actionId` PK, `tier` |
 

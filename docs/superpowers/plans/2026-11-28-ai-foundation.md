@@ -45,7 +45,7 @@ All main paths under `app/src/main/java/app/stillwater/`, tests under `app/src/t
 **Interfaces:**
 - Produces:
   - `class AiSettings(context)` (SharedPreferences `"ai"`): `val enabled: StateFlow<Boolean>`, `fun setEnabled(on: Boolean)`.
-  - Entities: `AiConnectionEntity(id: String PK, name, providerType: AiProviderType, baseUrl, model, encryptedKey: ByteArray?, canSeeImages: Boolean = false, canUseTools: Boolean = true, isDefault: Boolean, createdAt: Long)`; `AiChatEntity(id: String PK, title, connectionId: String? FK SET_NULL, createdAt, updatedAt)`; `AiMessageEntity(id: String PK, chatId FK CASCADE, role: AiRole, content: String, toolCallJson: String?, createdAt)`; `AiApprovalEntity(actionId: String PK, tier: AiTier)`.
+  - Entities: `AiConnectionEntity(id: String PK, name, providerType: AiProviderType, baseUrl, model, encryptedKey: ByteArray?, canSeeImages: Boolean = false, canUseTools: Boolean = true, isDefault: Boolean, createdAt: Long)`; `AiChatEntity(id: String PK, title, connectionId: String? FK SET_NULL, systemPrompt: String? = null, createdAt, updatedAt)` (+ `AiDao.setSystemPrompt`); `AiSettings.customInstructions: StateFlow<String>` / `setCustomInstructions`; `AiMessageEntity(id: String PK, chatId FK CASCADE, role: AiRole, content: String, toolCallJson: String?, createdAt)`; `AiApprovalEntity(actionId: String PK, tier: AiTier)`.
   - Enums: `AiProviderType { OPENAI_COMPATIBLE }` (more later), `AiRole { SYSTEM, USER, ASSISTANT, TOOL }`, `AiTier { ASK, ALLOW, NEVER }`.
   - `AiDao`: connections (observe all, get, upsert, delete, `setDefault(id)` in one `@Transaction` that clears others; `deleteAndRepairDefault(id)` promotes the newest remaining), chats (observe, create, rename, delete), messages (observe by chat, insert, update content), approvals (get, set, observe all), `wipeAll()` (`@Transaction`).
   - `StillwaterDatabase.ai(): AiDao`.
@@ -129,6 +129,7 @@ All main paths under `app/src/main/java/app/stillwater/`, tests under `app/src/t
   - When on: connections list ("Add connection"), each with name, model, "Default" badge; sheet fields Name, Server URL, API key (optional, write-only: "Key saved · Replace · Remove"), Model (picker from `listModels()` + free text), "Can see images", "Can use tools", "Make default"; **Test connection** → "Connected · replied in 1.2 s" or the provider error text.
   - "Approvals" → list of registered actions with ASK/ALLOW/NEVER.
   - "Delete all AI data" (destructive confirm).
+  - "Custom instructions" multi-line field (applies to every chat).
   - Privacy note: "Messages, and the file details or pages you attach, are sent to the server you configure."
 - [ ] **Step 1: Failing tests** (`AiSettingsViewModelTest`): saving a connection stores ciphertext (not the key) and makes the first connection default; test-connection success/failure states; turning off with "delete" checked calls the wiper; with it unchecked keeps rows.
 - [ ] **Step 2:** Run → FAIL.
@@ -146,6 +147,8 @@ All main paths under `app/src/main/java/app/stillwater/`, tests under `app/src/t
 **Interfaces:**
 - Consumes: Tasks 1–5.
 - Produces:
+  - `AiContext.systemMessage(builtIn: String, customInstructions: String, chatPrompt: String?): String` — joins the three parts in that order with a precedence line; empty parts skipped.
+  - Chat panel menu "Chat instructions" edits `ai_chats.systemPrompt`.
   - `AiContext.describe(item: FileDetail?, tags: List<String>, deviceName: String): String` — system note listing title, kind, duration or page count, folder, tags, device ("This device" / peer name). Never file bytes.
   - PDF page attach: `PdfReaderViewModel` exposes `suspend fun renderForAi(page: Int, maxEdge: Int = 1024): ByteArray?` (JPEG) reusing its open document; attached only if the connection `canSeeImages`; removable chip "Attached: page N".
   - Panel: side sheet (expanded width) / bottom sheet (compact); chat list ("New chat", history, delete), streamed Markdown replies (mikepenz m3, `Sw.*` colours), Stop, approval card (Allow once / Always allow / Deny), inline errors with Retry, connection switcher.
