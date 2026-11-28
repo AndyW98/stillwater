@@ -121,14 +121,28 @@ interface AiDao {
     @Query("SELECT * FROM ai_approvals")
     fun observeApprovals(): Flow<List<AiApprovalEntity>>
 
+    // Site rules
+    @Query("SELECT * FROM ai_site_rules ORDER BY host, capability")
+    suspend fun siteRules(): List<AiSiteRuleEntity>
+
+    @Query("SELECT * FROM ai_site_rules ORDER BY host, capability")
+    fun observeSiteRules(): Flow<List<AiSiteRuleEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun setSiteRule(rule: AiSiteRuleEntity)
+
+    @Query("DELETE FROM ai_site_rules WHERE host = :host AND capability = :capability")
+    suspend fun deleteSiteRule(host: String, capability: String)
+
     // Wipe
     @Query("DELETE FROM ai_messages") suspend fun deleteAllMessages()
     @Query("DELETE FROM ai_chats") suspend fun deleteAllChats()
     @Query("DELETE FROM ai_connections") suspend fun deleteAllConnections()
     @Query("DELETE FROM ai_approvals") suspend fun deleteAllApprovals()
+    @Query("DELETE FROM ai_site_rules") suspend fun deleteAllSiteRules()
 
     @Transaction
     suspend fun wipeAll() {
-        deleteAllMessages(); deleteAllChats(); deleteAllConnections(); deleteAllApprovals()
+        deleteAllMessages(); deleteAllChats(); deleteAllConnections(); deleteAllApprovals(); deleteAllSiteRules()
     }
 }

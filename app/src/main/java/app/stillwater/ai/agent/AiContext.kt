@@ -5,6 +5,9 @@ import app.stillwater.source.FileDetail
 import kotlinx.serialization.json.JsonPrimitive
 
 object AiContext {
+    /** Appended to the assistant's built-in instructions. */
+    const val BROWSER_NOTE = "For anything on the web, use the browser_* tools; the owner can see the browser."
+
     fun systemMessage(builtIn: String, customInstructions: String, chatPrompt: String?): String {
         val parts = listOfNotNull(builtIn, customInstructions, chatPrompt).map(String::trim).filter(String::isNotEmpty)
         return if (parts.size < 2) parts.joinToString("") else

@@ -93,9 +93,8 @@ folder and pick a video quality. It skips links that are already in your library
 20 links at a time, and starts on **Ask every time**. It never downloads files from your other
 devices: those stay a choice you make yourself.
 
-**Web search** sends the approved query to DuckDuckGo and returns links with excerpts. It needs
-no API key. DuckDuckGo can limit automated requests, in which case the assistant reports that
-the search was unavailable.
+**Web search** has been removed: DuckDuckGo blocks automated requests. Web access is moving
+to a visible browser the assistant can drive, with approvals per site.
 
 On wider screens, the folders pane has a collapse button (|←) at the top of the pane; once it's
 collapsed, the →| button at the start of the library header brings it back. The sparkle button

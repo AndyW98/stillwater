@@ -177,7 +177,20 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v11 approvals survive and the site rules table starts empty`() {
+        helper.createDatabase(DB, 11).apply {
+            execSQL("INSERT INTO ai_approvals (actionId, tier) VALUES ('search_library', 'NEVER')")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT tier FROM ai_approvals WHERE actionId = 'search_library'").use { c ->
+                assertTrue(c.moveToFirst()); assertEquals("NEVER", c.getString(0))
+            }
+            db.query("SELECT COUNT(*) FROM ai_site_rules").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 11 }
+        const val LATEST = 12 }
 }

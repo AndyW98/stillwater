@@ -160,7 +160,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
-    implementation(libs.jsoup)
     implementation(libs.okhttp.sse)
     implementation(libs.tink.android)
     implementation(libs.markdown.renderer)
@@ -173,6 +172,7 @@ dependencies {
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment) // biometric 1.1.0 pulls an older Fragment
+    implementation(libs.androidx.webkit) // browser sessions: ProfileStore, MULTI_PROFILE
 
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)

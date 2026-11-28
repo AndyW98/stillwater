@@ -62,7 +62,7 @@ internal class AssistantPlugins(context: Context) {
         override val description = "Create a disabled plugin for the user to review in Settings. Use static built-in action steps, offline Python, or both."
         override val readOnly = false
         override val parametersJsonSchema = """
-            {"type":"object","properties":{"name":{"type":"string"},"description":{"type":"string"},"steps":{"type":"array","items":{"type":"object","properties":{"action":{"type":"string","enum":["search_library","open_library_file","web_search","list_sandbox_files","read_sandbox_file","write_sandbox_file","run_python"]},"arguments":{"type":"object"}},"required":["action","arguments"]}},"python":{"type":"string"}},"required":["name","description"],"additionalProperties":false}
+            {"type":"object","properties":{"name":{"type":"string"},"description":{"type":"string"},"steps":{"type":"array","items":{"type":"object","properties":{"action":{"type":"string","enum":["search_library","open_library_file","list_sandbox_files","read_sandbox_file","write_sandbox_file","run_python"]},"arguments":{"type":"object"}},"required":["action","arguments"]}},"python":{"type":"string"}},"required":["name","description"],"additionalProperties":false}
         """.trimIndent()
 
         override suspend fun run(argumentsJson: String): String = withContext(Dispatchers.IO) {
@@ -104,6 +104,6 @@ internal class AssistantPlugins(context: Context) {
 
     private companion object {
         val sandboxActions = setOf("list_sandbox_files", "read_sandbox_file", "write_sandbox_file", "run_python")
-        val permitted = sandboxActions + setOf("search_library", "open_library_file", "web_search")
+        val permitted = sandboxActions + setOf("search_library", "open_library_file")
     }
 }

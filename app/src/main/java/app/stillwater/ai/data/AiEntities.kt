@@ -70,3 +70,7 @@ data class AiMessageEntity(
 
 @Entity(tableName = "ai_approvals")
 data class AiApprovalEntity(@PrimaryKey val actionId: String, val tier: AiTier)
+
+/** A per-site override of a browser capability tier; [host] also covers its subdomains. */
+@Entity(tableName = "ai_site_rules", primaryKeys = ["host", "capability"])
+data class AiSiteRuleEntity(val host: String, val capability: String, val tier: AiTier)

@@ -15,10 +15,11 @@ import androidx.room.RoomDatabase
         TagEntity::class, FileTagEntity::class, WatchedFolderEntity::class, WatchedSeenEntity::class,
         app.stillwater.ai.data.AiConnectionEntity::class, app.stillwater.ai.data.AiChatEntity::class,
         app.stillwater.ai.data.AiMessageEntity::class, app.stillwater.ai.data.AiApprovalEntity::class,
+        app.stillwater.ai.data.AiSiteRuleEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12)],
     // 8 → 9 moved columns into new tables, which Room can't auto-migrate: see MIGRATION_8_9.
 )
 abstract class StillwaterDatabase : RoomDatabase() {

@@ -9,7 +9,6 @@ import app.stillwater.ai.AiSettings
 import app.stillwater.ai.actions.AiActionRegistry
 import app.stillwater.ai.actions.OpenLibraryFileAction
 import app.stillwater.ai.actions.QueueDownloadAction
-import app.stillwater.ai.actions.WebSearchAction
 import app.stillwater.ai.plugins.AssistantPlugins
 import app.stillwater.ai.workspace.AiWorkspace
 import app.stillwater.ai.workspace.WebViewPythonRunner
@@ -160,7 +159,7 @@ class AppContainer(context: Context) {
         else localSource.files(app.stillwater.data.local.FolderFilter.All, title.orEmpty()).first()
             .filter { it.title.equals(title, ignoreCase = true) }
     }
-    val aiActions = AiActionRegistry(listOf(SearchLibraryAction(localLibrary), aiOpenFiles, QueueDownloadAction(localLibrary), WebSearchAction(http), assistantPlugins.proposalAction)) {
+    val aiActions = AiActionRegistry(listOf(SearchLibraryAction(localLibrary), aiOpenFiles, QueueDownloadAction(localLibrary), assistantPlugins.proposalAction)) {
         val sandbox = aiSettings.sandboxEnabled.value
         aiWorkspace.actions.takeIf { sandbox }.orEmpty() + assistantPlugins.enabledActions(sandbox)
     }

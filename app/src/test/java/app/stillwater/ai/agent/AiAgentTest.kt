@@ -5,7 +5,10 @@ import androidx.test.core.app.ApplicationProvider
 import app.stillwater.ai.actions.AiAction
 import app.stillwater.ai.actions.AiActionRegistry
 import app.stillwater.ai.actions.AiActionSequence
+import app.stillwater.ai.browser.BrowserAction
+import app.stillwater.ai.browser.BrowserCapability
 import app.stillwater.ai.data.AiApprovalEntity
+import app.stillwater.ai.data.AiSiteRuleEntity
 import app.stillwater.ai.data.AiTier
 import app.stillwater.ai.provider.AiEvent
 import app.stillwater.ai.provider.AiProvider
@@ -127,6 +130,86 @@ class AiAgentTest {
         assertEquals(listOf(plugin.id), prompts)
         assertEquals(0, runs)
         assertTrue(provider.requests.last().messages.last().text.contains("denied"))
+    }
+
+    private class FakeBrowserAction(override val capability: BrowserCapability) : BrowserAction {
+        var runs = 0
+        override val id = "browser_${capability.name.lowercase()}"
+        override val description = "Browser"
+        override val parametersJsonSchema = """{"type":"object"}"""
+        override val readOnly = false
+        override fun hostFor(argumentsJson: String, currentHost: String?) = currentHost
+        override suspend fun run(argumentsJson: String): String { runs++; return "page" }
+    }
+
+    private fun browserAgent(vararg actions: AiAction, host: String? = "bad.com") =
+        AiAgent(AiActionRegistry(actions.toList()), AiApprovals(db.ai()), currentHost = { host })
+
+    @Test fun `browser capabilities default to browse allow and interact ask`() = runBlocking {
+        val approvals = AiApprovals(db.ai())
+        assertEquals(AiTier.ALLOW, approvals.tierFor(FakeBrowserAction(BrowserCapability.BROWSE)))
+        assertEquals(AiTier.ASK, approvals.tierFor(FakeBrowserAction(BrowserCapability.INTERACT)))
+        assertEquals(AiTier.ALLOW, approvals.tierFor(action))
+    }
+
+    @Test fun `a capability set to never hides the browser tool`() = runBlocking {
+        val browse = FakeBrowserAction(BrowserCapability.BROWSE)
+        AiApprovals(db.ai()).setCapabilityTier(BrowserCapability.BROWSE, AiTier.NEVER)
+        val provider = ScriptedProvider(emptyList())
+        browserAgent(browse, action).run(provider, "model", emptyList(), true) { _, _ -> error("No prompt") }.toList()
+        assertEquals(listOf(action.id), provider.requests.single().tools.map { it.name })
+    }
+
+    @Test fun `a site rule of never denies the call but keeps the tool listed`() = runBlocking {
+        val browse = FakeBrowserAction(BrowserCapability.BROWSE)
+        db.ai().setSiteRule(AiSiteRuleEntity("bad.com", BrowserCapability.BROWSE.id, AiTier.NEVER))
+        val provider = ScriptedProvider(listOf(call.copy(name = browse.id)))
+        browserAgent(browse).run(provider, "model", emptyList(), true) { _, _ -> error("No prompt") }.toList()
+        assertEquals(listOf(browse.id), provider.requests.first().tools.map { it.name })
+        assertEquals(0, browse.runs)
+        assertTrue(provider.requests.last().messages.last().text.contains("denied"))
+    }
+
+    @Test fun `always allow on a browser action writes a site rule not a capability row`() = runBlocking {
+        val interact = FakeBrowserAction(BrowserCapability.INTERACT)
+        val provider = ScriptedProvider(listOf(call.copy(name = interact.id)))
+        browserAgent(interact, host = "Shop.Example.com").run(provider, "model", emptyList(), true) { _, _ -> Decision.ALWAYS_ALLOW }.toList()
+        assertEquals(1, interact.runs)
+        assertEquals(listOf(AiSiteRuleEntity("shop.example.com", BrowserCapability.INTERACT.id, AiTier.ALLOW)), db.ai().siteRules())
+        assertNull(db.ai().getApproval(BrowserCapability.INTERACT.id))
+        assertNull(db.ai().getApproval(interact.id))
+    }
+
+    @Test fun `allowOnSite writes a site rule only`() = runBlocking {
+        AiApprovals(db.ai()).allowOnSite(BrowserCapability.INTERACT, "example.com")
+        assertEquals(1, db.ai().siteRules().size)
+        assertNull(db.ai().getApproval(BrowserCapability.INTERACT.id))
+        val interact = FakeBrowserAction(BrowserCapability.INTERACT)
+        assertEquals(AiTier.ALLOW, AiApprovals(db.ai()).tierFor(interact, "{}", "a.example.com"))
+        assertEquals(AiTier.ASK, AiApprovals(db.ai()).tierFor(interact, "{}", "other.org"))
+    }
+
+    @Test fun `the offered filter hides a tool`() = runBlocking {
+        val provider = ScriptedProvider(emptyList())
+        AiAgent(AiActionRegistry(listOf(action)), AiApprovals(db.ai()), isOffered = { false })
+            .run(provider, "model", emptyList(), true) { _, _ -> error("No prompt") }.toList()
+        assertTrue(provider.requests.single().tools.isEmpty())
+    }
+
+    @Test fun `a plugin step naming web_search says it is gone`() = runBlocking {
+        val plugin = object : AiActionSequence {
+            override val id = "plugin_old"
+            override val description = "Old plugin"
+            override val parametersJsonSchema = """{"type":"object"}"""
+            override val readOnly = false
+            override fun steps() = listOf("web_search" to """{"query":"x"}""", action.id to "{}")
+            override suspend fun run(argumentsJson: String): String = error("Plugin must delegate")
+        }
+        val provider = ScriptedProvider(listOf(call.copy(name = plugin.id)))
+        AiAgent(AiActionRegistry(listOf(action)) { listOf(plugin) }, AiApprovals(db.ai()))
+            .run(provider, "model", emptyList(), true) { _, _ -> Decision.ALLOW_ONCE }.toList()
+        assertTrue(provider.requests.last().messages.last().text.contains("web_search is no longer available; use the browser"))
+        assertEquals(0, runs)
     }
 
     private class ScriptedProvider(private val calls: List<AiToolCall>) : AiProvider {

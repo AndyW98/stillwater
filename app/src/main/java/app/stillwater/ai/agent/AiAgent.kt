@@ -4,6 +4,7 @@ import app.stillwater.ai.actions.AiAction
 import app.stillwater.ai.actions.AiActionRegistry
 import app.stillwater.ai.actions.AiActionSequence
 import app.stillwater.ai.actions.toolSpec
+import app.stillwater.ai.browser.BrowserAction
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.data.AiTier
 import app.stillwater.ai.provider.AiEvent
@@ -35,6 +36,10 @@ class AiAgent(
     private val registry: AiActionRegistry,
     private val approvals: AiApprovals,
     private val maxRounds: Int = 8,
+    /** The host of the page the browser is on, for per-site approvals. */
+    private val currentHost: () -> String? = { null },
+    /** Extra filter on the tool list, e.g. hiding screenshots from models that can't see images. */
+    private val isOffered: (AiAction) -> Boolean = { true },
 ) {
     fun run(
         provider: AiProvider,
@@ -46,7 +51,7 @@ class AiAgent(
         val messages = history.toMutableList()
         repeat(maxRounds + 1) { round ->
             val tools = if (toolsEnabled) {
-                registry.actions.filter { approvals.tierFor(it) != AiTier.NEVER }.map { it.toolSpec() }
+                registry.actions.filter { isOffered(it) && approvals.tierFor(it) != AiTier.NEVER }.map { it.toolSpec() }
             } else emptyList()
 
             val text = StringBuilder()
@@ -91,7 +96,8 @@ class AiAgent(
     ): String {
         val objectArgs = runCatching { Json.parseToJsonElement(arguments) }.getOrNull() as? JsonObject
         if (action == null || objectArgs == null) return INVALID
-        when (approvals.tierFor(action)) {
+        val host = currentHost()
+        when (approvals.tierFor(action, arguments, host)) {
             AiTier.NEVER -> return DENIED
             AiTier.ALLOW -> Unit
             AiTier.ASK -> {
@@ -99,7 +105,10 @@ class AiAgent(
                 when (decide(action, arguments)) {
                     Decision.DENY -> return DENIED
                     Decision.ALLOW_ONCE -> Unit
-                    Decision.ALWAYS_ALLOW -> approvals.alwaysAllow(action.id)
+                    Decision.ALWAYS_ALLOW -> if (action is BrowserAction) {
+                        // Always-allow applies to the site, never to the whole capability.
+                        action.hostFor(arguments, host)?.let { approvals.allowOnSite(action.capability, it) }
+                    } else approvals.alwaysAllow(action.id)
                 }
             }
         }
@@ -110,7 +119,8 @@ class AiAgent(
             if (action is AiActionSequence) {
                 action.steps().joinResults { id, args ->
                     val delegate = registry[id]?.takeUnless { it is AiActionSequence }
-                    runAction(delegate, args, decide)
+                    if (delegate == null && id in REMOVED_ACTIONS) REMOVED_ACTIONS.getValue(id)
+                    else runAction(delegate, args, decide)
                 }
             } else action.run(arguments)
         } catch (_: IllegalArgumentException) {
@@ -126,12 +136,13 @@ class AiAgent(
         for ((id, args) in this@joinResults) {
             val result = run(id, args)
             appendLine("$id: $result")
-            if (result == DENIED || result == INVALID) break
+            if (result == DENIED || result == INVALID || result in REMOVED_ACTIONS.values) break
         }
     }.trimEnd()
 
     private companion object {
         const val INVALID = "The model sent an invalid action"
         const val DENIED = "The action was denied"
+        val REMOVED_ACTIONS = mapOf("web_search" to "web_search is no longer available; use the browser")
     }
 }

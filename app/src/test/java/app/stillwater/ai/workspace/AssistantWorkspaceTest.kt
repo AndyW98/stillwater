@@ -59,4 +59,14 @@ class AssistantWorkspaceTest {
         }
         assertTrue(store.plugins.value.isEmpty())
     }
+
+    @Test fun `new plugins cannot use web_search and the schema no longer offers it`() {
+        val store = AssistantPlugins(context)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                store.proposalAction.run("""{"name":"Search","description":"Old","steps":[{"action":"web_search","arguments":{"query":"x"}}]}""")
+            }
+        }
+        assertFalse("web_search" in store.proposalAction.parametersJsonSchema)
+    }
 }
