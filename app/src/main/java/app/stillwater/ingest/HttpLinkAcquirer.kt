@@ -64,14 +64,12 @@ class HttpLinkAcquirer(
                     throw IOException("Download incomplete ($written of $total bytes).")
                 }
                 val fileNameHint = contentDispositionFileName(response.header("Content-Disposition"))
-                val ext = MediaTypes.extensionFor(mime, fileNameHint ?: finalUrl)
+                val ext = MediaTypes.extensionFor(mime, fileNameHint ?: finalUrl, job.expectedKind)
                 val rel = storage.commitTemp(job.videoId, job.folderId, ext)
                 Acquired(
                     location = MediaLocation.Managed(rel),
                     sizeBytes = written,
-                    // A generic type says nothing; the stored extension knows better.
-                    mimeType = mime?.lowercase()?.takeUnless { it.isEmpty() || it.endsWith("/octet-stream") }
-                        ?: MediaTypes.mimeForExtension(ext),
+                    mimeType = MediaTypes.mimeToStore(mime, ext),
                     titleHint = titleHint ?: fileNameHint?.let(TitleHeuristics::fromFileName),
                     resolvedUrl = finalUrl.takeIf { it != job.input },
                     fileName = fileNameHint,

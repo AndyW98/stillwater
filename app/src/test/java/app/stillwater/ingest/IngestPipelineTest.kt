@@ -112,6 +112,33 @@ class IngestPipelineTest {
         assertEquals("Score", index.ready[id]!!.title)
     }
 
+    @Test fun `a download from a peer is acquired as the peer's kind, a pasted link isn't`() = runTest {
+        val p = pipeline()
+        val peer = p.submit(
+            IngestRequest.Link("http://10.0.0.2:8765/api/v1/videos/v1/stream", title = "Clip", provenanceUrl = "stillwater-peer://tablet/v1"),
+        )
+        val pasted = p.submit(IngestRequest.Link("https://h/download"))
+        p.process(peer); p.process(pasted)
+        assertEquals(FileKind.VIDEO, seen.single { it.second.videoId == peer }.second.expectedKind)
+        assertNull(seen.single { it.second.videoId == pasted }.second.expectedKind)
+    }
+
+    @Test fun `a peer video downloaded with a generic type ends up a probed video`() = runTest {
+        // Like HttpLinkAcquirer: the extension follows the expected kind when the type says nothing.
+        val generic = object : MediaAcquirer {
+            override suspend fun acquire(job: AcquireJob, onProgress: suspend (Float?) -> Unit): Acquired {
+                storage.tempFile(job.videoId).writeBytes(ByteArray(10))
+                val ext = MediaTypes.extensionFor("application/octet-stream", job.input, job.expectedKind)
+                return Acquired(MediaLocation.Managed(storage.commitTemp(job.videoId, null, ext)), 10, null, null)
+            }
+        }
+        val p = pipeline(link = generic)
+        val id = p.submit(IngestRequest.Link("http://10.0.0.2:8765/api/v1/videos/v1/stream", provenanceUrl = "stillwater-peer://tablet/v1"))
+        p.process(id)
+        assertEquals(FileKind.VIDEO, index.ready[id]!!.kind)
+        assertEquals(65_000L, index.ready[id]!!.durationMs)
+    }
+
     @Test fun `any other file type is stored as OTHER without a thumbnail`() = runTest {
         val p = pipeline(link = typedAcquirer("text/plain", "txt"))
         val id = p.submit(IngestRequest.Link("https://h/notes.txt"))

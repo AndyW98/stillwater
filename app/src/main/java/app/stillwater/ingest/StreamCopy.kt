@@ -43,7 +43,7 @@ internal object MediaTypes {
         "video/mp4" to "mp4", "video/webm" to "webm", "video/x-matroska" to "mkv",
         "video/quicktime" to "mov", "video/3gpp" to "3gp", "video/mp2t" to "ts",
         "video/x-msvideo" to "avi", "video/mpeg" to "mpg", "audio/mp4" to "m4a",
-        "application/pdf" to "pdf",
+        "application/pdf" to "pdf", "application/mp4" to "mp4",
     )
 
     /** Pages, not files: a link answering with these is scanned for a video instead. */
@@ -58,18 +58,34 @@ internal object MediaTypes {
 
     /**
      * The extension to store a file under: a known one from the name, else the MIME type's,
-     * else whatever the name has, else `mp4` for unknown video/audio types and `bin` for the rest.
+     * else whatever the name has, else `mp4` for other video/audio types (or when [expectedKind]
+     * says video), `pdf` when it says PDF, and `bin` for the rest.
      */
-    fun extensionFor(mime: String?, nameOrUrl: String?): String {
+    fun extensionFor(mime: String?, nameOrUrl: String?, expectedKind: FileKind? = null): String {
         val fromName = extensionOf(nameOrUrl)
         val m = mime?.lowercase()?.substringBefore(';')?.trim()
         return when {
-            fromName != null && FileKinds.detect(null, "x.$fromName") != FileKind.OTHER -> fromName
+            fromName != null && kindOfExtension(fromName) != FileKind.OTHER -> fromName
             m != null && extByMime.containsKey(m) -> extByMime.getValue(m)
             fromName != null -> fromName
-            m != null && (m.startsWith("video/") || m.startsWith("audio/")) -> "mp4"
+            m != null && FileKinds.detect(m, null) == FileKind.VIDEO -> "mp4"
+            expectedKind == FileKind.VIDEO -> "mp4"
+            expectedKind == FileKind.PDF -> "pdf"
             else -> "bin"
         }
+    }
+
+    fun kindOfExtension(ext: String): FileKind = FileKinds.detect(null, "x.$ext")
+
+    /**
+     * The MIME type to record for a file stored as `.ext`: the server's, unless it is generic or
+     * contradicts a video/PDF extension (e.g. `text/plain` for an `.mp4`); then the extension's.
+     */
+    fun mimeToStore(serverMime: String?, ext: String): String? {
+        val server = serverMime?.lowercase()?.substringBefore(';')?.trim()?.takeUnless { FileKinds.isGeneric(it) }
+        val extKind = kindOfExtension(ext)
+        val agrees = server != null && (extKind == FileKind.OTHER || FileKinds.detect(server, null) == extKind)
+        return if (agrees) server else mimeForExtension(ext) ?: server
     }
 
     fun mimeForExtension(ext: String): String? =
@@ -88,7 +104,7 @@ internal object MediaTypes {
         val m = mime?.lowercase()?.substringBefore(';')?.trim()
         if (!m.isNullOrEmpty()) return m !in pageMimes
         val ext = extensionOf(url) ?: return false
-        return FileKinds.detect(null, "x.$ext") != FileKind.OTHER
+        return kindOfExtension(ext) != FileKind.OTHER
     }
 
     /** A [looksLikeFile] response that is a video (or audio): what a page's video link must return. */

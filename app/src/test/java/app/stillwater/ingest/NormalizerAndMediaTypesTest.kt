@@ -1,5 +1,6 @@
 package app.stillwater.ingest
 
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.Origin
 import app.stillwater.core.model.StorageMode
 import org.junit.Assert.assertEquals
@@ -56,6 +57,12 @@ class NormalizerAndMediaTypesTest {
         assertEquals("bin", MediaTypes.extensionFor(null, null))
         assertEquals("bin", MediaTypes.extensionFor("application/x-thing", "/download"))
         assertEquals("mp4", MediaTypes.extensionFor("video/x-unknown", "/stream"))
+        assertEquals("mp4", MediaTypes.extensionFor("video/*", "/stream"))
+        assertEquals("mp4", MediaTypes.extensionFor("application/mp4", "/stream"))
+        // A kind known up front (a peer's video) decides when nothing else does.
+        assertEquals("mp4", MediaTypes.extensionFor("application/octet-stream", "/api/v1/videos/v1/stream", FileKind.VIDEO))
+        assertEquals("bin", MediaTypes.extensionFor("application/octet-stream", "/api/v1/videos/v1/stream"))
+        assertEquals("webm", MediaTypes.extensionFor("video/webm", "/stream", FileKind.VIDEO))
         assertEquals("application/pdf", MediaTypes.mimeForExtension("pdf"))
         assertTrue(MediaTypes.looksLikeFile("video/mp4; codecs=avc1", "https://h/x"))
         assertTrue(MediaTypes.looksLikeFile("application/octet-stream", "https://h/x.mov"))

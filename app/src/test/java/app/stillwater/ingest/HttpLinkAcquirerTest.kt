@@ -1,5 +1,6 @@
 package app.stillwater.ingest
 
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.MediaLocation
 import app.stillwater.core.model.StorageMode
 import app.stillwater.storage.LibraryStorage
@@ -11,6 +12,7 @@ import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -96,6 +98,35 @@ class HttpLinkAcquirerTest {
         assertEquals("library/unsorted/p1.pdf", rel)
         assertEquals("application/pdf", a.mimeType)
         assertArrayEquals(bytes, storage.resolve(rel).readBytes())
+    }
+
+    private fun octetStream() = MockResponse.Builder()
+        .addHeader("Content-Type", "application/octet-stream").body(Buffer().write(bytes)).build()
+
+    @Test fun `a peer's video with a generic type is still saved as a video`() = runTest {
+        server.enqueue(octetStream())
+        val job = AcquireJob("g1", server.url("/api/v1/videos/v1/stream").toString(), StorageMode.MANAGED, null, expectedKind = FileKind.VIDEO)
+        val a = acquirer.acquire(job) {}
+        assertEquals("library/unsorted/g1.mp4", (a.location as MediaLocation.Managed).relativePath)
+        assertEquals("video/mp4", a.mimeType)
+    }
+
+    @Test fun `a generic type on an extensionless link with no other hint stays a plain file`() = runTest {
+        server.enqueue(octetStream())
+        val a = acquirer.acquire(AcquireJob("g2", server.url("/download").toString(), StorageMode.MANAGED, null)) {}
+        assertEquals("library/unsorted/g2.bin", (a.location as MediaLocation.Managed).relativePath)
+        assertNull(a.mimeType)
+    }
+
+    @Test fun `a server type that contradicts a known extension is not stored`() = runTest {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/plain").body(Buffer().write(bytes)).build())
+        val a = acquirer.acquire(AcquireJob("g3", server.url("/clips/a.mp4").toString(), StorageMode.MANAGED, null)) {}
+        assertEquals("library/unsorted/g3.mp4", (a.location as MediaLocation.Managed).relativePath)
+        assertEquals("video/mp4", a.mimeType)
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/mp4").body(Buffer().write(bytes)).build())
+        val b = acquirer.acquire(AcquireJob("g4", server.url("/stream").toString(), StorageMode.MANAGED, null)) {}
+        assertEquals("library/unsorted/g4.mp4", (b.location as MediaLocation.Managed).relativePath)
+        assertEquals("application/mp4", b.mimeType)
     }
 
     @Test fun `an html page is never saved as a file`() = runTest {

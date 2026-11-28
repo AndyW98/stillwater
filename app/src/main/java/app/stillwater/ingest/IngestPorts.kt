@@ -57,6 +57,8 @@ data class AcquireJob(
     val quality: String? = null,
     /** Subtitle languages to fetch when the source offers them. */
     val subtitleLangs: List<String> = emptyList(),
+    /** The kind the source already told us (a peer's file); used when the response's type says nothing. */
+    val expectedKind: FileKind? = null,
 )
 
 data class Acquired(

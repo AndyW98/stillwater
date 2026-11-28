@@ -15,11 +15,16 @@ class FileKindsTest {
         assertEquals(FileKind.VIDEO, FileKinds.detect("video/mp4", null))
         assertEquals(FileKind.VIDEO, FileKinds.detect("audio/mp4", null))
         assertEquals(FileKind.VIDEO, FileKinds.detect(null, "clip.mkv"))
+        // MP4 files are sometimes served as application/mp4.
+        assertEquals(FileKind.VIDEO, FileKinds.detect("application/mp4", null))
     }
 
     @Test fun genericMimeFallsBackToExtension() {
         assertEquals(FileKind.PDF, FileKinds.detect("application/octet-stream", "notes.pdf"))
         assertEquals(FileKind.VIDEO, FileKinds.detect("binary/octet-stream", "a.mp4"))
+        assertEquals(true, FileKinds.isGeneric("application/octet-stream; charset=binary"))
+        assertEquals(true, FileKinds.isGeneric(" "))
+        assertEquals(false, FileKinds.isGeneric("video/mp4"))
     }
 
     @Test fun everythingElseIsOther() {

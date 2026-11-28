@@ -1,5 +1,6 @@
 package app.stillwater.peer.server
 
+import app.stillwater.core.model.FileKinds
 import app.stillwater.peer.protocol.PeerInfoDto
 import app.stillwater.peer.protocol.PeerProtocol
 import io.ktor.http.ContentType
@@ -48,7 +49,9 @@ fun Application.stillwaterPeerApi(library: ServedLibrary, identity: () -> PeerIn
 
 private suspend fun streamRange(call: ApplicationCall, media: MediaHandle) {
     val length = media.length
-    val type = media.mimeType?.let { runCatching { ContentType.parse(it) }.getOrNull() } ?: ContentType.Video.Any
+    // Only videos are served here, so a generic type (some providers report octet-stream) says video.
+    val type = media.mimeType?.takeUnless { FileKinds.isGeneric(it) }
+        ?.let { runCatching { ContentType.parse(it) }.getOrNull() } ?: ContentType.Video.Any
     call.response.header(HttpHeaders.AcceptRanges, "bytes")
     when (val range = ByteRange.parse(call.request.headers[HttpHeaders.Range], length)) {
         ByteRange.Full -> call.respondOutputStream(type, HttpStatusCode.OK, length) { copy(media, 0, length) }

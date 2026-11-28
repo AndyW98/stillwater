@@ -1,5 +1,6 @@
 package app.stillwater.ingest
 
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.Origin
 import app.stillwater.core.model.StorageMode
 
@@ -54,6 +55,18 @@ data class IngestSpec(
     val quality: String? = null,
     val restore: RestoreInfo? = null,
 )
+
+/** Provenance of a copy downloaded from a peer: `stillwater-peer://<installId>/<videoId>`. */
+object PeerProvenance {
+    const val SCHEME = "stillwater-peer://"
+
+    /**
+     * The kind a download with this provenance is known to be: a peer serves only videos on its
+     * `/api/v1/videos` routes, so a peer copy is a video whatever type its response claims.
+     */
+    fun expectedKind(sourceUrl: String?): FileKind? =
+        if (sourceUrl?.startsWith(SCHEME) == true) FileKind.VIDEO else null
+}
 
 class InvalidIngestRequestException(message: String) : IllegalArgumentException(message)
 

@@ -75,6 +75,20 @@ class LibraryServerTest {
         assertEquals(HttpStatusCode.NotFound, client.get(PeerProtocol.subtitlePath("v1", "fr")).status)
     }
 
+    @Test fun `a video with a generic type is streamed as video`() {
+        val f = tmp.newFile("g.bin").apply { writeBytes(bytes) }
+        val served = object : ServedLibrary by lib(f) {
+            override suspend fun openMedia(videoId: String): MediaHandle = FileMediaHandle(f, "application/octet-stream")
+        }
+        testApplication {
+            application { stillwaterPeerApi(served) { PeerInfoDto(PeerProtocol.VERSION, "me", "Pixel") } }
+            val r = client.get(PeerProtocol.streamPath("v1"))
+            assertEquals("video/*", r.headers[HttpHeaders.ContentType]?.substringBefore(';'))
+            val partial = client.get(PeerProtocol.streamPath("v1")) { header(HttpHeaders.Range, "bytes=0-9") }
+            assertEquals("video/*", partial.headers[HttpHeaders.ContentType]?.substringBefore(';'))
+        }
+    }
+
     @Test fun `unsatisfiable range and unknown video`() = withServer {
         val r = client.get(PeerProtocol.streamPath("v1")) { header(HttpHeaders.Range, "bytes=999999-") }
         assertEquals(HttpStatusCode.RequestedRangeNotSatisfiable, r.status)

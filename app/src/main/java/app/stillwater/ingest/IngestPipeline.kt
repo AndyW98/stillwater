@@ -63,7 +63,10 @@ class IngestPipeline(
         try {
             index.setStatus(id, IngestStatus.ACQUIRING, progress = null)
             acquired = acquirers.getValue(pending.origin).acquire(
-                AcquireJob(id, pending.input, pending.storageMode, pending.folderId, pending.quality, subtitleLangs()),
+                AcquireJob(
+                    id, pending.input, pending.storageMode, pending.folderId, pending.quality, subtitleLangs(),
+                    expectedKind = PeerProvenance.expectedKind(pending.sourceUrl),
+                ),
             ) { p -> index.setStatus(id, IngestStatus.ACQUIRING, p) }
 
             index.setStatus(id, IngestStatus.PROBING)

@@ -82,6 +82,9 @@ Pick files ─┘                                          │
     - A site thumbnail fetched by the acquirer takes precedence over the grabbed frame.
 - Downloading a peer's video is a `Link` request with an explicit title and a stable
   `stillwater-peer://<installId>/<videoId>` provenance URL.
+  That provenance tells the acquirer to expect a video (`PeerProvenance.expectedKind`), so a
+  peer that reports a generic type still yields a probed `.mp4`. The peer server sends `video/*`
+  for a generic type too.
 
 ## Link extraction (yt-dlp)
 

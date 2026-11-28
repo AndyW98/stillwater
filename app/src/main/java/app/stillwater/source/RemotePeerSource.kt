@@ -37,7 +37,7 @@ import java.io.IOException
 
 object PeerLinks {
     /** Stable provenance for a local copy downloaded from a peer (no IPs persisted). */
-    fun provenance(installId: String, videoId: String) = "stillwater-peer://$installId/$videoId"
+    fun provenance(installId: String, videoId: String) = "${app.stillwater.ingest.PeerProvenance.SCHEME}$installId/$videoId"
 }
 
 /**
