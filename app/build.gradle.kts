@@ -138,6 +138,8 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.documentfile)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.fragment) // biometric 1.1.0 pulls an older Fragment
 
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)

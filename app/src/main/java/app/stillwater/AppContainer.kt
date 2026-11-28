@@ -48,6 +48,7 @@ class AppContainer(context: Context) {
     val themeStore = app.stillwater.ui.theme.ThemeStore(appContext)
     val viewPrefs = app.stillwater.ui.library.ViewPrefs(appContext)
     val playerPrefs = app.stillwater.playback.PlaybackPrefs(appContext)
+    val appLock = app.stillwater.lock.AppLock(appContext)
 
     /** App-specific external storage (no permission needed); falls back to internal. */
     val libraryRoot: File = appContext.getExternalFilesDir(null) ?: appContext.filesDir
@@ -127,7 +128,10 @@ class AppContainer(context: Context) {
         PeerInfoDto(PeerProtocol.VERSION, identity.installId, deviceName)
     }
 
-    val peerNetworking = PeerNetworking(server, discovery, { deviceName }, appScope)
+    val sharingPrefs = app.stillwater.peer.SharingPrefs(appContext)
+    val peerNetworking = PeerNetworking(server, discovery, { deviceName }, appScope) {
+        app.stillwater.peer.SharingService.running.value
+    }
 
     private fun peerSourceFactory() = PeerSourceFactory { installId, state ->
         RemotePeerSource(installId, state, db.remote(), http, appScope, playback = playback)

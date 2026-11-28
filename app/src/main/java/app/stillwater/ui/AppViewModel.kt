@@ -98,6 +98,27 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    // ---- search across devices ----
+
+    private val _searchAll = MutableStateFlow(false)
+    val searchAll: StateFlow<Boolean> = _searchAll.asStateFlow()
+    fun setSearchAll(on: Boolean) { _searchAll.value = on }
+
+    /** One group per source; results from different devices are never merged into one list. */
+    data class SearchGroup(val source: SourceEntry, val results: List<VideoCard>)
+
+    val searchGroups: StateFlow<List<SearchGroup>> = combine(_searchAll, _query, sources) { on, q, list -> Triple(on, q.trim(), list) }
+        .flatMapLatest { (on, q, list) ->
+            if (!on || q.isEmpty()) return@flatMapLatest flowOf(emptyList())
+            val flows = list.mapNotNull { entry ->
+                // Offline devices can't be searched (their videos couldn't be played anyway).
+                if (entry.online == false) return@mapNotNull null
+                c.sources.source(entry.id)?.videos(FolderFilter.All, q)?.map { SearchGroup(entry, it) }
+            }
+            if (flows.isEmpty()) flowOf(emptyList()) else combine(flows) { groups -> groups.filter { it.results.isNotEmpty() } }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     // ---- multi-select ----
 
     private val _selection = MutableStateFlow<Set<String>>(emptySet())

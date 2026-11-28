@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -441,7 +442,25 @@ private fun LibraryPane(
                     onFavorite = vm::setSelectedFavorite, onDownload = vm::downloadSelected, onTag = vm::tagSelected,
                 )
             } else {
-                app.stillwater.ui.library.ListControls(options, showFavorites = !readOnly, onChange = vm::updateListOptions)
+                val searchAll by vm.searchAll.collectAsStateWithLifecycle()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        app.stillwater.ui.library.ListControls(options, showFavorites = !readOnly, onChange = vm::updateListOptions)
+                    }
+                    if (query.isNotBlank()) {
+                        FilterChip(
+                            searchAll, { vm.setSearchAll(!searchAll) }, { Text("All devices") },
+                            leadingIcon = { Icon(Icons.Rounded.Devices, null, Modifier.size(16.dp)) },
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
+                    }
+                }
+            }
+            val searchAllOn by vm.searchAll.collectAsStateWithLifecycle()
+            val groups by vm.searchGroups.collectAsStateWithLifecycle()
+            if (searchAllOn && query.isNotBlank()) {
+                SearchAcrossDevices(groups, query, onOpen = { v -> vm.open(Screen.Player(v.sourceId, v.id)) })
+                return@Column
             }
 
             val list = videos
@@ -501,6 +520,39 @@ private fun LibraryPane(
             defaultQuality = downloadPrefs.defaultQuality,
             onAddFiles = vm::addFiles,
         )
+    }
+}
+
+/** Results grouped by device, each under its own header. */
+@Composable
+private fun SearchAcrossDevices(groups: List<AppViewModel.SearchGroup>, query: String, onOpen: (VideoCard) -> Unit) {
+    if (groups.isEmpty()) {
+        EmptyState(Icons.Rounded.Search, "No matches on any device", "Nothing titled \"$query\" on this device or your online devices.")
+        return
+    }
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(172.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        groups.forEach { g ->
+            item(key = "h-" + g.source.id, span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                    SourceAvatar(g.source, selected = false, size = 28.dp)
+                    Text(
+                        "${g.source.name} · ${g.results.size}", style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(start = 10.dp),
+                    )
+                    if (g.source.id != SourceId.ThisDevice) {
+                        Text("  streamed", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
+                    }
+                }
+            }
+            g.results.forEach { v ->
+                item(key = "${g.source.id}/${v.id}") { app.stillwater.ui.library.VideoCardView(v, onClick = { onOpen(v) }) }
+            }
+        }
     }
 }
 

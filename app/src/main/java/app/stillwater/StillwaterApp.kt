@@ -15,6 +15,7 @@ open class StillwaterApp : Application() {
         // LAN serving + discovery follow the app's foreground lifecycle.
         ProcessLifecycleOwner.get().lifecycle.addObserver(container.peerNetworking)
         container.appScope.launch { container.localLibrary.resumeUnfinished() }
+        if (container.sharingPrefs.background.value) runCatching { app.stillwater.peer.SharingService.start(this) }
         runCatching { app.stillwater.subscriptions.SubscriptionWorker.schedule(this, container.downloadSettings.value.value.wifiOnly) }
         runCatching { app.stillwater.watch.WatchFolderWorker.schedule(this) }
         container.appScope.launch { runCatching { container.watchFolders.scanAll() } }

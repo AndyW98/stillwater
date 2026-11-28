@@ -134,7 +134,7 @@ fun PlayerScreen(
     }
 
     // Immersive fullscreen.
-    val activity = context as? Activity
+    val activity = androidx.activity.compose.LocalActivity.current
     DisposableEffect(fullscreen) {
         onFullscreenChange(fullscreen)
         val window = activity?.window

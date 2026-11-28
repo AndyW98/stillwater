@@ -18,13 +18,19 @@ class PeerNetworking(
     private val discovery: PeerDiscovery,
     private val advertisedName: () -> String,
     private val scope: CoroutineScope,
+    /** True while background sharing is on: leaving the app then doesn't stop serving. */
+    private val keepRunning: () -> Boolean = { false },
 ) : DefaultLifecycleObserver {
+    @Volatile private var inForeground = false
     private val mutex = Mutex()
     @Volatile var port: Int? = null
         private set
 
-    override fun onStart(owner: LifecycleOwner) = start()
-    override fun onStop(owner: LifecycleOwner) = stop()
+    override fun onStart(owner: LifecycleOwner) { inForeground = true; start() }
+    override fun onStop(owner: LifecycleOwner) { inForeground = false; if (!keepRunning()) stop() }
+
+    /** Called when background sharing ends. */
+    fun stopIfBackground() { if (!inForeground) stop() }
 
     fun start() {
         scope.launch {

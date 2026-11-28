@@ -3,7 +3,7 @@ package app.stillwater
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,7 +19,8 @@ import app.stillwater.ui.AppViewModel
 import app.stillwater.ui.shell.StillwaterRoot
 import app.stillwater.ui.theme.StillwaterTheme
 
-class MainActivity : ComponentActivity() {
+/** FragmentActivity (a ComponentActivity) because the biometric prompt needs one. */
+class MainActivity : FragmentActivity() {
     private val container get() = (application as StillwaterApp).container
 
     private val localNetworkPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -61,6 +62,17 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        container.appLock.onForeground()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Not while in picture-in-picture: the video is still on screen.
+        if (!isInPictureInPictureMode) container.appLock.onBackground()
+    }
+
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -76,6 +88,12 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !palette.isDark
                 }
             }
+            val lockPrefs by container.appLock.settings.collectAsStateWithLifecycle()
+            val locked by container.appLock.locked.collectAsStateWithLifecycle()
+            LaunchedEffect(lockPrefs.hideInRecents) {
+                if (lockPrefs.hideInRecents) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            }
             // Android 12+: keep the auto-enter flag in sync with whether a video is playing.
             LaunchedEffect(pip.wantsPip) { runCatching { setPictureInPictureParams(pipParams()) } }
             androidx.compose.runtime.CompositionLocalProvider(app.stillwater.ui.player.LocalPip provides pip) {
@@ -86,6 +104,7 @@ class MainActivity : ComponentActivity() {
                     for (text in shareIntents) vm.handleSharedText(text)
                 }
                 StillwaterRoot(vm, calculateWindowSizeClass(this).widthSizeClass)
+                if (locked && !pip.inPip) app.stillwater.lock.LockScreen(onUnlocked = container.appLock::unlocked)
             }
             }
         }

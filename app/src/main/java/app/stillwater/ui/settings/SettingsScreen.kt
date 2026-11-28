@@ -52,6 +52,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenStorage: () -> Unit = {}) {
                 LinkDownloaderSection()
                 WatchFoldersSection()
                 BackupSection()
+                AppLockSection()
 
                 SectionLabel("Library storage", Modifier.padding(top = 12.dp))
                 SettingsCard {

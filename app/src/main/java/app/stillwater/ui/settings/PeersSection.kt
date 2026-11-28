@@ -83,6 +83,29 @@ fun ColumnScope.PeersSection() {
         }
     }
 
+    val background by c.sharingPrefs.background.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    SettingsCard {
+        ToggleRow(
+            "Keep sharing in the background",
+            "Your other devices can stream from this one even when Stillwater isn't open. Shows a notification " +
+                "and keeps Wi-Fi awake, which uses more battery. Good for an old tablet that stays plugged in.",
+            background,
+        ) { on ->
+            c.sharingPrefs.setBackground(on)
+            if (on) app.stillwater.peer.SharingService.start(context) else app.stillwater.peer.SharingService.stop(context)
+        }
+        if (background) {
+            androidx.compose.material3.TextButton(onClick = {
+                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            }) { Text("Battery optimisation settings…") }
+            Text(
+                "If sharing stops after a while, set Stillwater to \u201CUnrestricted\u201D / \u201CNot optimised\u201D there.",
+                style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
+            )
+        }
+    }
+
     SectionLabel("Add a device", Modifier.padding(top = 12.dp))
     SettingsCard {
         if (candidates.isEmpty()) {

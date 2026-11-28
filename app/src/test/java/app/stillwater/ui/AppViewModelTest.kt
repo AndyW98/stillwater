@@ -152,6 +152,28 @@ class AppViewModelTest {
         runBlocking { assertEquals(2, c.db.localVideos().all().size) }
     }
 
+    @Test fun `search across devices groups results per device and skips offline ones`() {
+        runBlocking {
+            c.localLibrary.ingest(IngestRequest.Link("https://h/beach_day.mp4"))
+            c.localLibrary.ingest(IngestRequest.Link("https://h/forest.mp4"))
+        }
+        val local = c.sources.source(SourceId.ThisDevice)!!
+        // Stand-in peers backed by the local library, enough to check grouping.
+        c.sources.setRemote(
+            listOf(
+                SourceEntry(SourceId.Peer("on"), "Tablet", true) to local,
+                SourceEntry(SourceId.Peer("off"), "Old phone", false) to local,
+            ),
+        )
+        vm.setQuery("beach")
+        vm.setSearchAll(true)
+        val groups = await { vm.searchGroups.first { it.size == 2 } }
+        assertEquals(listOf("Tablet", c.deviceName).sorted(), groups.map { it.source.name }.sorted())
+        assertTrue(groups.all { g -> g.results.map { it.title } == listOf("beach day") })
+        vm.setSearchAll(false)
+        assertEquals(emptyList<Any>(), await { vm.searchGroups.first { it.isEmpty() } })
+    }
+
     @Test fun `non-links don't trigger a preview`() {
         vm.previewLink("hello")
         assertEquals(LinkPreview.Idle, vm.linkPreview.value)
