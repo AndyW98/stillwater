@@ -1,0 +1,33 @@
+package app.stillwater.core
+
+import app.stillwater.core.model.FileKind
+import app.stillwater.core.model.FileKinds
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class FileKindsTest {
+    @Test fun pdfByMimeAndByExtension() {
+        assertEquals(FileKind.PDF, FileKinds.detect("application/pdf", null))
+        assertEquals(FileKind.PDF, FileKinds.detect(null, "Score.PDF"))
+    }
+
+    @Test fun videoAndAudioByMimeAndByExtension() {
+        assertEquals(FileKind.VIDEO, FileKinds.detect("video/mp4", null))
+        assertEquals(FileKind.VIDEO, FileKinds.detect("audio/mp4", null))
+        assertEquals(FileKind.VIDEO, FileKinds.detect(null, "clip.mkv"))
+    }
+
+    @Test fun genericMimeFallsBackToExtension() {
+        assertEquals(FileKind.PDF, FileKinds.detect("application/octet-stream", "notes.pdf"))
+        assertEquals(FileKind.VIDEO, FileKinds.detect("binary/octet-stream", "a.mp4"))
+    }
+
+    @Test fun everythingElseIsOther() {
+        assertEquals(FileKind.OTHER, FileKinds.detect("text/plain", "a.txt"))
+        assertEquals(FileKind.OTHER, FileKinds.detect(null, null))
+    }
+
+    @Test fun specificMimeWinsOverExtension() {
+        assertEquals(FileKind.OTHER, FileKinds.detect("text/plain", "weird.mp4"))
+    }
+}
