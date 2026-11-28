@@ -100,6 +100,7 @@ fun PlayerScreen(
     /** Told about the item as it changes, so one that turns out not to be a video can move on. */
     onItemChanged: (app.stillwater.source.FileCard) -> Unit = {},
     onChat: ((VideoAttachment?) -> Unit)? = null,
+    onVideoAttachment: ((VideoAttachment) -> Unit)? = null,
 ) {
     val container = appContainer()
     val context = LocalContext.current
@@ -111,6 +112,10 @@ fun PlayerScreen(
     val closed by vm.closed.collectAsStateWithLifecycle()
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     val videoView = remember { arrayOfNulls<PlayerView>(1) }
+    val attachment = remember(vm) {
+        VideoAttachment(playing = { vm.player.isPlaying }) { videoView[0]?.captureAiFrame() }
+    }
+    LaunchedEffect(attachment, onVideoAttachment != null) { onVideoAttachment?.invoke(attachment) }
 
     LaunchedEffect(closed) { if (closed) onBack() }
     val card = detail?.card
@@ -160,6 +165,7 @@ fun PlayerScreen(
     DisposableEffect(Unit) {
         onDispose {
             onFullscreenChange(false)
+            if (activity?.isChangingConfigurations != true) vm.player.pause()
             activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars()) }
         }
     }
@@ -241,12 +247,7 @@ fun PlayerScreen(
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             onChat?.let { open ->
-                ChatAction {
-                    val attachment = videoView[0]?.let {
-                        VideoAttachment(playing = { vm.player.isPlaying }) { videoView[0]?.captureAiFrame() }
-                    }
-                    open(attachment)
-                }
+                ChatAction { open(attachment.takeIf { videoView[0] != null }) }
             }
         }
         Column(

@@ -75,6 +75,7 @@ class BrowserSession(private val profiles: WebProfiles, private val pageFactory:
     fun start(): BrowserPage? {
         _active.value?.let { return it }
         if (!supported()) return null
+        sweepLeftovers()
         val name = "$PREFIX${UUID.randomUUID()}"
         profiles.create(name)
         val page = try {
@@ -97,9 +98,13 @@ class BrowserSession(private val profiles: WebProfiles, private val pageFactory:
         val page = _active.value
         _active.value = null
         ownerInControl.value = false
-        page?.destroy()
-        profile?.let { name -> runCatching { profiles.delete(name) } }
+        val name = profile
         profile = null
+        try {
+            page?.destroy()
+        } finally {
+            name?.let { runCatching { profiles.delete(it) } }
+        }
     }
 
     /** Deletes profiles left by sessions that never ended (the process was killed). */

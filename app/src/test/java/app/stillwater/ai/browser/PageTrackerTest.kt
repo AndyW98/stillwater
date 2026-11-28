@@ -3,6 +3,7 @@ package app.stillwater.ai.browser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,6 +54,17 @@ class PageTrackerTest {
         val fresh = tracker.accept(tracker.token(), seen("https://n.example/"))
         assertTrue(fresh!!.ready)
         assertSame(fresh, tracker.requireReady())
+    }
+
+    @Test fun `reused element numbers have a different identity in a new document even on the same host`() {
+        val tracker = PageTracker()
+        tracker.committed("https://h.example/first")
+        val first = tracker.documentKey
+        tracker.accept(tracker.token(), seen("https://h.example/first"))
+        assertEquals(first, tracker.documentKey)
+        tracker.committed("https://h.example/second")
+        assertNotEquals(first, tracker.documentKey)
+        assertFalse(tracker.state.value!!.ready)
     }
 
     @Test fun `nothing is open before the first page`() {

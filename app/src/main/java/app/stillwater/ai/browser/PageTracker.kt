@@ -3,6 +3,7 @@ package app.stillwater.ai.browser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
 
 /**
  * Which document the assistant has actually read. Every navigation (started or committed) starts
@@ -13,6 +14,8 @@ internal class PageTracker {
     private val _state = MutableStateFlow<PageState?>(null)
     val state: StateFlow<PageState?> = _state.asStateFlow()
     private var generation = 0
+    var documentKey: String = UUID.randomUUID().toString()
+        private set
     private var stopped = false
 
     /** Host of the committed document: what approvals check, never a lagging read. */
@@ -34,6 +37,7 @@ internal class PageTracker {
 
     private fun changed(url: String) {
         generation++
+        documentKey = UUID.randomUUID().toString()
         if (!stopped) _state.value = PageState(url, "", emptyList(), challenge = false, ready = false)
     }
 
@@ -49,6 +53,8 @@ internal class PageTracker {
             if (seenByAssistant) {
                 _state.value = read
             } else if (_state.value?.ready != true) {
+                _state.value = read.copy(elements = emptyList(), ready = false)
+            } else if (read.challenge) {
                 _state.value = read.copy(elements = emptyList(), ready = false)
             }
         }

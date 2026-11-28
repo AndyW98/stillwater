@@ -21,6 +21,8 @@ interface BrowserAction : AiAction {
     /** The host the call would act on, or null when unknown. */
     fun hostFor(argumentsJson: String, currentHost: String?): String?
 
+    fun elementDocument(): String? = null
+
     fun elementLabel(argumentsJson: String): String? = null
 
     suspend fun runBrowser(argumentsJson: String, approvedHost: String?): BrowserResult =

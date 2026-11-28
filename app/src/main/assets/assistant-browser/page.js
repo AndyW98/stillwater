@@ -1,8 +1,8 @@
-// Evaluated by WebViewBrowserPage as `<this file>(op, id, text, submit)` on every call: the helpers
+// Evaluated by WebViewBrowserPage as `<this file>(op, id, text, submit, host, documentKey)` on every call: the helpers
 // live in a fresh closure each time, so nothing the page defines on `window` stands in for them.
 // Numbers the visible interactive elements (data-sw-id), reports them, and clicks or types.
 // What it reports is page-supplied data: the URL and title come from the WebView, not from here.
-(function (op, id, text, submit) {
+(function (op, id, text, submit, host, documentKey) {
   var SELECTOR = 'a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=checkbox], [contenteditable=""], [contenteditable=true]';
 
   function clean(s) { return (s || '').replace(/\s+/g, ' ').trim().slice(0, 80); }
@@ -51,6 +51,20 @@
     return Number.isSafeInteger(n) && n > 0 && n <= LIMIT ? n : 0;
   }
 
+  function frames() {
+    return Array.prototype.map.call(document.querySelectorAll('iframe[src]'), function (frame) { return frame.src; });
+  }
+
+  function robotCheck() {
+    return /^just a moment/i.test(document.title.trim()) || frames().some(function (src) {
+      try {
+        var url = new URL(src), name = url.hostname.toLowerCase().replace(/\.+$/, '');
+        return /(^|\.)hcaptcha\.com$/.test(name) || /(^|\.)challenges\.cloudflare\.com$/.test(name) ||
+          /(^|\.)(google\.com|recaptcha\.net)$/.test(name) && url.pathname.indexOf('/recaptcha/') >= 0;
+      } catch (_) { return false; }
+    });
+  }
+
   function snapshot() {
     var all = document.querySelectorAll(SELECTOR), next = 1, seen = {}, used = {}, elements = [];
     all.forEach(function (el) { var n = ownId(el); if (n) used[n] = true; if (n >= next) next = n + 1; });
@@ -72,8 +86,7 @@
         autocomplete: el.getAttribute('autocomplete'),
       });
     });
-    var frames = Array.prototype.map.call(document.querySelectorAll('iframe[src]'), function (f) { return f.src; });
-    return { frames: frames, elements: elements };
+    return { frames: frames(), elements: elements };
   }
 
   function target() {
@@ -95,6 +108,7 @@
   function type() {
     var el = target();
     if (typeof el === 'string') return el;
+    if (role(el) !== 'field' && role(el) !== 'select') return 'stale';
     el.focus();
     if (el.isContentEditable) {
       el.textContent = text;
@@ -114,7 +128,17 @@
     return 'ok';
   }
 
-  if (op === 'snapshot') return snapshot();
+  var root = document.documentElement;
+  var actualHost = location.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (!root || !host || actualHost !== host) return 'stale';
+  if (op === 'signals') return { frames: frames() };
+  if (op === 'snapshot') {
+    root.setAttribute('data-sw-document', documentKey);
+    return robotCheck() ? { frames: frames() } : snapshot();
+  }
+  if (root.getAttribute('data-sw-document') !== documentKey) return 'stale';
+  if (robotCheck()) return 'robot';
+  if (op === 'verify') return 'ok';
   if (op === 'click') return click();
   if (op === 'type') return type();
   if (op === 'scroll') { window.scrollBy(0, (id < 0 ? -0.8 : 0.8) * innerHeight); return 'ok'; }

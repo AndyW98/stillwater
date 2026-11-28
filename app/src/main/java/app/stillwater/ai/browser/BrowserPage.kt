@@ -25,6 +25,7 @@ interface BrowserPage {
 
     /** Host of the committed document, from the WebView (any thread); null before the first page. */
     fun currentHost(): String?
+    fun currentDocument(): String? = null
 
     /** Reads the page again: the numbered elements of the document now showing. */
     suspend fun elements(): PageState

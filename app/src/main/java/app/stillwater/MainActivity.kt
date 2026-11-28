@@ -113,7 +113,7 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                 }
-                StillwaterRoot(vm, calculateWindowSizeClass(this).widthSizeClass)
+                StillwaterRoot(vm, calculateWindowSizeClass(this).widthSizeClass, locked = locked)
                 if (locked && !pip.inPip) app.stillwater.lock.LockScreen(onUnlocked = container.appLock::unlocked)
             }
             }

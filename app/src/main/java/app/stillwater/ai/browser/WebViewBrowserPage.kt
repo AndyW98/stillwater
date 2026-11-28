@@ -27,6 +27,7 @@ import androidx.core.graphics.scale
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.stillwater.ai.data.AiTier
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -227,8 +228,14 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         gating = url
         scope.launch {
             try {
-                val tier = navigationGate(host)
-                if (!assistantVisible() || ownerInControl()) return@launch
+                val tier = try {
+                    navigationGate(host)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    AiTier.NEVER
+                }
+                if (!assistantVisible() || ownerInControl() || gating != url) return@launch
                 notice = PageModel.navigationNotice(url, host, tier)
                 if (notice == null) {
                     allowedHost = host
@@ -270,6 +277,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     fun ownerStop() {
         if (stopped) return
+        gating = null
         view.stopLoading()
         tracker.navigationFinished()
         finished.value++
@@ -307,6 +315,8 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     override fun currentHost(): String? = tracker.currentHost
 
+    override fun currentDocument(): String? = tracker.documentKey.takeIf { tracker.state.value?.ready == true }
+
     override suspend fun elements(): PageState = onMain {
         tracker.assistantActing()
         snapshot()
@@ -314,14 +324,21 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     override suspend fun readText(find: String?): String = onMain {
         tracker.requireReady()
+        val read = tracker.token()
         val raw = view.evaluate(
-            // Readability's declaration stays inside this closure, out of the page's reach.
-            "(function () {\n" + readabilityScript + "\n;try { var a = new Readability(document.cloneNode(true)).parse();" +
-                " if (a && a.textContent && a.textContent.trim()) return (a.title ? a.title + '\\n\\n' : '') + a.textContent; } catch (e) {}" +
-                " return document.body ? document.body.innerText : ''; })()",
+            "(function () { var guard = (" + script("verify") + ");" +
+                " if (guard !== 'ok') return {status: guard};\n" +
+                readabilityScript + "\n;var doc = document.cloneNode(true);" +
+                " doc.querySelectorAll('[contenteditable],input,select,textarea,script,style').forEach(function (el) { el.remove(); });" +
+                " try { var a = new Readability(doc.cloneNode(true)).parse();" +
+                " if (a && a.textContent && a.textContent.trim()) return {status: 'ok', text: (a.title ? a.title + '\\n\\n' : '') + a.textContent}; } catch (e) {}" +
+                " return {status: 'ok', text: doc.body ? doc.body.innerText || doc.body.textContent : ''}; })()",
         )
-        val text = runCatching { Json.decodeFromString<String?>(raw) }.getOrNull().orEmpty()
-            .replace(Regex("[ \\t\\u00a0]+"), " ").replace(Regex("\\s*\\n\\s*\\n\\s*"), "\n\n").trim()
+        check(read == tracker.token()) { PageModel.PAGE_CHANGED }
+        val result = json.decodeFromString<Reading>(raw)
+        checkAction(result.status)
+        val text = result.text
+            .replace(Regex("[ \t\u00a0]+"), " ").replace(Regex("""\s*\n\s*\n\s*"""), "\n\n").trim()
         PageModel.excerpt(text, find)
     }
 
@@ -332,7 +349,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
     override suspend fun scroll(up: Boolean): PageState = onMain {
         tracker.requireReady()
         tracker.assistantActing()
-        view.evaluate(script("scroll", if (up) -1 else 1))
+        checkAction(json.decodeFromString<String>(view.evaluate(script("scroll", if (up) -1 else 1))))
         delay(SETTLE_MS)
         snapshot()
     }
@@ -340,6 +357,9 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
     override suspend fun screenshot(): ByteArray? {
         val full = onMain {
             tracker.requireReady()
+            val read = tracker.token()
+            checkAction(json.decodeFromString<String>(view.evaluate(script("verify"))))
+            check(read == tracker.token() && assistantVisible() && !ownerInControl()) { PageModel.PAGE_CHANGED }
             if (view.width == 0 || view.height == 0) return@onMain null
             createBitmap(view.width, view.height).also { view.draw(Canvas(it)) }
         } ?: return null
@@ -370,22 +390,26 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     /** `page.js` called with its arguments, in one script: a fresh closure each time. */
     private fun script(op: String, id: Int = 0, text: String = "", submit: Boolean = false) =
-        "$pageScript\n(${Json.encodeToString(op)}, $id, ${Json.encodeToString(text)}, $submit)"
+        "$pageScript\n(${Json.encodeToString(op)}, $id, ${Json.encodeToString(text)}, $submit, " +
+            "${Json.encodeToString(tracker.currentHost)}, ${Json.encodeToString(tracker.documentKey)})"
 
     private suspend fun act(id: Int, op: String, target: Int, text: String = "", submit: Boolean = false): PageState = onMain {
         PageModel.actionTarget(tracker.state.value?.elements.orEmpty(), id)
         tracker.assistantActing()
-        lateinit var outcome: String
-        val page = load(expectNavigation = false) {
-            // A stopped or unresponsive page throws its own message; only an unreadable answer counts as stale.
+        load(expectNavigation = false) {
             val answer = view.evaluate(script(op, target, text, submit))
-            outcome = runCatching { Json.decodeFromString<String>(answer) }.getOrDefault("stale")
+            val outcome = runCatching { Json.decodeFromString<String>(answer) }.getOrDefault("stale")
+            checkAction(outcome)
         }
+    }
+
+    private fun checkAction(outcome: String) {
         when (outcome) {
-            "stale" -> throw StaleElementException()
+            "ok" -> Unit
             "owner" -> throw IllegalStateException(PageModel.NEEDS_OWNER)
+            "robot" -> throw IllegalStateException(PageModel.ROBOT_CHECK)
+            else -> throw StaleElementException()
         }
-        page
     }
 
     /** Runs [action], waits for the navigation it starts (if any), then reads the page. */
@@ -406,8 +430,9 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
     /** Reads the page; a read that a navigation overtook gives the pending state instead. */
     private suspend fun snapshot(seenByAssistant: Boolean = true): PageState {
         val token = tracker.token()
-        val answer = view.evaluate(script("snapshot"))
-        val s = runCatching { json.decodeFromString<Snapshot>(answer) }.getOrNull() ?: Snapshot()
+        val answer = view.evaluate(script(if (seenByAssistant) "snapshot" else "signals"))
+        val s = runCatching { json.decodeFromString<Snapshot>(answer) }.getOrNull()
+            ?: return tracker.state.value?.copy(ready = false, elements = emptyList()) ?: throw IllegalStateException(PageModel.PAGE_CHANGED)
         val read = PageModel.pageState(tracker.committedUrl ?: view.url.orEmpty(), view.title.orEmpty(), s.frames, s.elements, download)
         return tracker.accept(token, read, seenByAssistant) ?: throw IllegalStateException(STOPPED)
     }
@@ -420,6 +445,9 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     private suspend fun WebView.evaluate(source: String): String =
         awaitScript(stopped = { stopped }) { done -> evaluateJavascript(source) { done(it) } }
+
+    @Serializable
+    private data class Reading(val status: String, val text: String = "")
 
     @Serializable
     private data class Snapshot(

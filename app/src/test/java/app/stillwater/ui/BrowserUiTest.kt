@@ -1,6 +1,7 @@
 package app.stillwater.ui
 
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -45,13 +46,25 @@ class BrowserUiTest {
         val container = ApplicationProvider.getApplicationContext<StillwaterApp>().container
         val fixture = BrowserFixture()
         val vm = AppViewModel(container)
-        compose.setContent { StillwaterTheme(Palettes.default) { StillwaterRoot(vm, WindowWidthSizeClass.Expanded, fixture.session) } }
+        val locked = mutableStateOf(false)
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                StillwaterRoot(vm, WindowWidthSizeClass.Expanded, fixture.session, locked = locked.value)
+            }
+        }
         compose.onNodeWithText("Browser").assertDoesNotExist()
         compose.runOnIdle { container.aiSettings.setEnabled(true) }
         compose.onNodeWithText("Browser").assertDoesNotExist()
         compose.onNodeWithContentDescription("AI assistant").performClick()
         compose.onNodeWithContentDescription("Assistant options").performClick()
         compose.onNodeWithText("Open browser").performClick()
+        compose.onNodeWithText("Browser").assertIsSelected()
+        compose.runOnIdle { locked.value = true }
+        compose.onNodeWithText("Browser").assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(fixture.profiles.isNotEmpty())
+            locked.value = false
+        }
         compose.onNodeWithText("Browser").assertIsSelected()
         compose.onNodeWithText("Hand back").performClick()
         compose.onNodeWithText("Files").performClick()

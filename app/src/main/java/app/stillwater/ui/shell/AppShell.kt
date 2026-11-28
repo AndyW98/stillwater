@@ -120,7 +120,12 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 
 @Composable
-fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass, browser: BrowserSession = vm.browserSession) {
+fun StillwaterRoot(
+    vm: AppViewModel,
+    widthClass: WindowWidthSizeClass,
+    browser: BrowserSession = vm.browserSession,
+    locked: Boolean = false,
+) {
     val screen by vm.screen.collectAsStateWithLifecycle()
     val aiEnabled by vm.aiEnabled.collectAsStateWithLifecycle()
     var foldersExpanded by rememberSaveable { mutableStateOf(true) }
@@ -155,7 +160,7 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass, browser: 
     val pip = app.stillwater.ui.player.LocalPip.current
     val fullscreen = fullscreenRequested || pip.inPip
 
-    val showChat = aiEnabled && chatOpen
+    val showChat = aiEnabled && chatOpen && chatScreen && !locked
     val dockChat = showChat && widthClass == WindowWidthSizeClass.Expanded && !fullscreen && chatScreen
     val browserAvailable = showChat && chatScreen && !fullscreen
     val showTabs = browserAvailable && page != null
@@ -194,7 +199,7 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass, browser: 
     }
     val target = if (showChat) {
         when (val current = screen) {
-            is Screen.Player -> chatTarget?.takeIf { it.source == current.source && it.fileId == current.videoId }
+            is Screen.Player -> chatTarget?.takeIf { !showBrowser && it.source == current.source && it.fileId == current.videoId }
                 ?: ChatTarget(current.source, current.videoId)
             is Screen.Reader -> chatTarget?.takeIf { it.source == current.source && it.fileId == current.fileId }
                 ?: ChatTarget(current.source, current.fileId)
@@ -244,6 +249,9 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass, browser: 
                                                     { vm.replaceTop(s.copy(videoId = next)) }
                                                 },
                                                 onItemChanged = vm::onPlayerItemChanged,
+                                                onVideoAttachment = if (showChat) {
+                                                    { video -> chatTarget = ChatTarget(s.source, s.videoId, video = video) }
+                                                } else null,
                                                 onChat = if (aiEnabled) {
                                                     { video ->
                                                         if (chatOpen) closeChat()

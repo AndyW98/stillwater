@@ -9,6 +9,7 @@ import app.stillwater.ai.browser.BrowserCapability
 import app.stillwater.ai.browser.BrowserHostChanged
 import app.stillwater.ai.browser.BrowserResult
 import app.stillwater.ai.browser.PageModel
+import app.stillwater.ai.browser.StaleElementException
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.data.AiTier
 import app.stillwater.ai.provider.AiEvent
@@ -170,6 +171,7 @@ class AiAgent(
     ): BrowserResult {
         if (runCatching { Json.parseToJsonElement(arguments) }.getOrNull() !is JsonObject) return BrowserResult(INVALID)
         fun hostNow() = approvals.hostOf(action, arguments, currentHost())
+        val document = action.elementDocument().takeIf { action.capability == BrowserCapability.INTERACT }
         while (true) {
             currentCoroutineContext().ensureActive()
             val now = currentHost()
@@ -199,6 +201,9 @@ class AiAgent(
             if (host != hostNow()) continue
             emit(AgentEvent.ActionStarted(action.id))
             if (host != hostNow()) continue
+            if (document != null && document != action.elementDocument()) {
+                return BrowserResult(checkNotNull(StaleElementException().message))
+            }
             val output = try {
                 action.runBrowser(arguments, host)
             } catch (_: BrowserHostChanged) {

@@ -47,7 +47,7 @@ class QueueDownloadActionTest {
     @Test fun `refuses non web links and other devices' files`() = withLibrary { lib ->
         val action = QueueDownloadAction(lib.library)
         val out = action.run(
-            """{"urls":["file:///sdcard/x.mp4","ftp://h/x","http://192.168.1.5:41000/api/v1/files/abc/stream","stillwater-peer://dev/abc"]}""",
+            """{"urls":["file:///sdcard/x.mp4","ftp://h/x","http://192.168.1.5:41000/api/v1/files/abc/stream","http://192.168.1.5:41000/api/v1/%76ideos/abc/stream","stillwater-peer://dev/abc"]}""",
         )
         assertEquals(emptyList<String>(), lib.queuedInputs())
         assertTrue(out, out.contains("Not a web link: file:///sdcard/x.mp4"))

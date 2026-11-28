@@ -7,22 +7,13 @@ The branch also carries, ahead of this plan: the folders-sidebar toggle/panel-co
 ## Status
 
 - Task 1 (site rules, capability tiers, DuckDuckGo removed): done, reviewed after 3 fix rounds.
-- Task 2 (clean-session browser, page port): implemented through fix round 3 (5cbff30, ce9ceae).
-  Round-3 re-review: host tracking fixed; **still open (fix before Task 3):**
-  1. `onPageFinished` runs `snapshot()` in the background and `PageTracker.accept` publishes it as
-     `ready=true`, so after the owner navigates and hands back, an old element number (ids restart
-     at 1 on a new document) passes `actionTarget` on a page the assistant never read. Fix: the
-     background read must keep `ready=false` (or not publish elements); only `elements()` or the
-     read returned by `act`/`open`/`navigate` marks the page seen. Add a PageTracker test for a
-     read after `onPageFinished`.
-  2. `ownerNavigation` can stick at true (set in `ownerDriving(true)` before the gate decision;
-     blocked schemes, downloads, 204/aborted loads never reach `onPageFinished`), letting later
-     page-initiated redirects through ungated. Fix: set it only when the decision is Allow and a
-     load actually starts, or clear it at hand-back unless a load is in flight.
-  3. `elements()` should call `assistantActing()` like the other assistant calls.
-  Follow-up (non-blocking): a per-document random token stored by page.js during snapshot and
-  checked by the act script, so a new document can't be clicked with old ids.
-- Tasks 3–5: not started.
+- Task 2 (clean-session browser, page port): reviewed and fixed through `41451eb`.
+- Task 3 (browser actions and site approval checks): implemented in `77d9517`.
+- Task 4 (visible browser, takeover, settings): implemented in `539e141`.
+- Task 5 (guide and developer documentation): implemented in `b522e76`.
+- Final branch review covered the open findings below, including document identity, owner
+  hand-back, navigation gating, and profile cleanup retry. Before testing on device, see
+  [Developer testing](../../developer/testing.md#not-covered-by-automated-tests).
 
 ## Owner decisions
 
@@ -52,15 +43,15 @@ The branch also carries, ahead of this plan: the folders-sidebar toggle/panel-co
 ## Full progress log (rulings, deferred minor findings)
 
     # SDD ledger — plan: docs/superpowers/plans/2026-11-28-ai-browser-use.md
-    
+
     Spec: docs/superpowers/specs/2026-11-28-ai-browser-use-design.md
     Branch: ccr-30297095-de9p3e (session branch, restarted from main f32fad4; holds the sidebar/corner fix 256e9f3 and queue_download b16ecfe ahead of this plan). Plan commit: 72aa743.
     Ruling: execute on the session branch (owner said "Implement"; session git rules restrict pushes to this branch) — cost if wrong: none.
     Ruling: execution method = subagent-driven (owner's standing "step by step" preference; "Implement" = plan approval) — cost if wrong: owner redirects.
     Baseline: 337 tests / 0 failures / 0 lint errors at b16ecfe (my own full check).
-    
+
     ## Pre-flight scan
-    
+
     | Tasks | Shared file/interface | Produced vs consumed | Finding |
     |---|---|---|---|
     | 1→3 | BrowserAction, BrowserCapability, AiApprovals.tierFor(action,args,host), allowOnSite | 3 implements BrowserAction | consistent |
@@ -71,10 +62,10 @@ The branch also carries, ahead of this plan: the folders-sidebar toggle/panel-co
     | 1 AiAgent host supplier vs 3 ChatSession | 1 adds `() -> String?` param; 3 wires it from BrowserSession | R1 |
     | 3 screenshot registration vs canSeeImages | per-connection flag known at request time | R2 |
     | each task self | tests vs code | agree | ok |
-    
+
     - R1: Task 1 adds the host-supplier parameter with default `{ null }`; Task 3 wires it to `BrowserSession.active?.state?.value?.url` host — cost: none.
     - R2: `browser_screenshot` is always registered but hidden from the tool list (and refused) when the active connection's `canSeeImages` is false — simpler than per-connection registration — cost: none.
-    
+
     ## Progress
     Task 1: dispatched (base 72aa743)
     Task 1: implementer DONE 43f6d4a (348 tests, 0 lint; no separate RED run; jsoup removed); review dispatched

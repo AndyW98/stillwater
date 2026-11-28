@@ -15,7 +15,11 @@ class BrowserSessionTest {
         val profiles = existing.toMutableList()
         override fun supported() = isSupported
         override fun create(name: String) { profiles += name }
-        override fun delete(name: String) { profiles -= name }
+        var failDelete = false
+        override fun delete(name: String) {
+            check(!failDelete) { "Profile still shutting down" }
+            profiles -= name
+        }
         override fun names() = profiles.toList()
     }
 
@@ -80,6 +84,19 @@ class BrowserSessionTest {
         session.sweepLeftovers()
         assertEquals(1, profiles.profiles.size)
         assertTrue(profiles.profiles.single() != "assistant-old")
+    }
+
+    @Test fun `a later session retries deleting a profile left by a failed shutdown`() {
+        val profiles = FakeProfiles()
+        val session = session(profiles)
+        session.start()
+        val old = profiles.profiles.single()
+        profiles.failDelete = true
+        session.end()
+        profiles.failDelete = false
+        session.start()
+        assertEquals(1, profiles.profiles.size)
+        assertFalse(old in profiles.profiles)
     }
 
     @Test fun `without multi-profile support there is no browser`() {

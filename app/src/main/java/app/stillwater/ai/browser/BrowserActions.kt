@@ -69,6 +69,8 @@ internal class BrowserActions(
             else currentHost?.let(SiteRules::normalizeHost)
         }
 
+        override fun elementDocument(): String? = session.active.value?.currentDocument()
+
         override fun elementLabel(argumentsJson: String): String? {
             val id = argumentsJson.arguments()?.primitive("element")?.intOrNull ?: return null
             return session.active.value?.state?.value?.elements?.firstOrNull { it.id == id }?.label

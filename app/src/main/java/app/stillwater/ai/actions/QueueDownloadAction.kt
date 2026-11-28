@@ -45,7 +45,7 @@ class QueueDownloadAction(private val library: LocalLibrary) : AiAction {
             val url = raw.toHttpUrlOrNull()
             when {
                 url == null -> notes += "Not a web link: $raw"
-                url.encodedPath.startsWith("/api/v1/files/") || url.encodedPath.startsWith("/api/v1/videos/") ->
+                url.pathSegments.take(3) in PEER_ROUTES ->
                     notes += "Files on your other devices can only be downloaded by you: $raw"
                 library.findByUrl(raw) != null -> notes += "Already in the library: $raw"
                 else -> {
@@ -57,5 +57,8 @@ class QueueDownloadAction(private val library: LocalLibrary) : AiAction {
         return (listOf("Queued $queued download${if (queued == 1) "" else "s"}.") + notes).joinToString("\n")
     }
 
-    private companion object { const val MAX_URLS = 20 }
+    private companion object {
+        const val MAX_URLS = 20
+        val PEER_ROUTES = setOf(listOf("api", "v1", "files"), listOf("api", "v1", "videos"))
+    }
 }
