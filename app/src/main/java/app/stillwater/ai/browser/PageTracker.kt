@@ -46,6 +46,23 @@ internal class PageTracker {
 
     fun requireReady(): PageState = _state.value?.takeIf { it.ready } ?: throw IllegalStateException(PageModel.PAGE_CHANGED)
 
+    /** Set while a navigation the owner started is still loading; any thread. */
+    @Volatile private var ownerNavigation = false
+
+    /**
+     * Whether this navigation event is the owner's: they have control now, or it belongs to a
+     * navigation they started before handing back (so a login post isn't cut off mid-flight).
+     */
+    fun ownerDriving(ownerInControl: Boolean): Boolean {
+        if (ownerInControl) ownerNavigation = true
+        return ownerNavigation
+    }
+
+    fun navigationFinished() { ownerNavigation = false }
+
+    /** The assistant's own action: whatever navigates from here on is gated again. */
+    fun assistantActing() { ownerNavigation = false }
+
     fun stop() {
         stopped = true
         _state.value = null

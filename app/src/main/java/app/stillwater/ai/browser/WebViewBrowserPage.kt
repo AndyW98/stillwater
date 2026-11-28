@@ -122,7 +122,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
-                return when (val next = PageModel.navigation(request.url.toString(), allowedHost, ownerInControl())) {
+                return when (val next = PageModel.navigation(request.url.toString(), allowedHost, tracker.ownerDriving(ownerInControl()))) {
                     Navigation.Allow -> false
                     Navigation.Block -> true
                     is Navigation.Gate -> { gateThenLoad(next.host, request.url.toString()); true }
@@ -134,7 +134,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 if (!request.isForMainFrame) return null
                 val url = request.url.toString()
-                val next = PageModel.navigation(url, allowedHost, ownerInControl()) as? Navigation.Gate ?: return null
+                val next = PageModel.navigation(url, allowedHost, tracker.ownerDriving(ownerInControl())) as? Navigation.Gate ?: return null
                 // Assistant driving: drop it (a post is never re-sent) and load it as a GET if the gate allows.
                 mainThread.post { gateThenLoad(next.host, url) }
                 return WebResourceResponse("text/plain", "UTF-8", 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -144,7 +144,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
                 started.value++
                 // Nothing to act on until the new page has been read.
                 tracker.started(url)
-                if (ownerInControl()) {
+                if (tracker.ownerDriving(ownerInControl())) {
                     // The owner's page is where the assistant resumes.
                     SiteRules.normalizeHost(url)?.let { allowedHost = it }
                     return
@@ -162,6 +162,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
             override fun onPageFinished(view: WebView, url: String) {
                 finished.value++
+                tracker.navigationFinished()
                 scope.launch { runCatching { snapshot() } }
             }
 
@@ -197,11 +198,13 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
     override suspend fun open(url: String): PageState = onMain {
         val host = (PageModel.navigation(url, null) as? Navigation.Gate)?.host
             ?: throw IllegalArgumentException("Only http and https pages can be opened")
+        tracker.assistantActing()
         allowedHost = host
         load(expectNavigation = true) { view.loadUrl(url) }
     }
 
     override suspend fun navigate(direction: String): PageState = onMain {
+        tracker.assistantActing()
         when (direction) {
             "reload" -> load(expectNavigation = true) { view.reload() }
             "back", "forward" -> {
@@ -242,6 +245,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     override suspend fun scroll(up: Boolean): PageState = onMain {
         tracker.requireReady()
+        tracker.assistantActing()
         view.evaluate(script("scroll", if (up) -1 else 1))
         delay(SETTLE_MS)
         snapshot()
@@ -281,6 +285,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     private suspend fun act(id: Int, op: String, target: Int, text: String = "", submit: Boolean = false): PageState = onMain {
         PageModel.actionTarget(tracker.state.value?.elements.orEmpty(), id)
+        tracker.assistantActing()
         lateinit var outcome: String
         val page = load(expectNavigation = false) {
             // A stopped or unresponsive page throws its own message; only an unreadable answer counts as stale.

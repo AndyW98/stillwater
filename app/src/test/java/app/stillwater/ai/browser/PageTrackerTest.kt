@@ -70,4 +70,21 @@ class PageTrackerTest {
         tracker.committed("https://n.example/")
         assertNull(tracker.state.value)
     }
+
+    @Test fun `a navigation the owner started stays theirs until it finishes`() {
+        val tracker = PageTracker()
+        assertFalse(tracker.ownerDriving(ownerInControl = false))
+        // The owner submits a login form, then hands back while the post is in flight.
+        assertTrue(tracker.ownerDriving(ownerInControl = true))
+        assertTrue(tracker.ownerDriving(ownerInControl = false))
+        tracker.navigationFinished()
+        assertFalse(tracker.ownerDriving(ownerInControl = false))
+    }
+
+    @Test fun `the assistant acting ends the owner's claim on a navigation`() {
+        val tracker = PageTracker()
+        tracker.ownerDriving(ownerInControl = true)
+        tracker.assistantActing()
+        assertFalse(tracker.ownerDriving(ownerInControl = false))
+    }
 }

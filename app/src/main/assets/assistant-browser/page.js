@@ -45,18 +45,26 @@
   }
 
   // An id this script could have given; anything else (planted by the page) is replaced.
+  var LIMIT = 1000000;
   function ownId(el) {
     var n = Number(el.getAttribute('data-sw-id'));
-    return Number.isSafeInteger(n) && n > 0 && n <= 1000000 ? n : 0;
+    return Number.isSafeInteger(n) && n > 0 && n <= LIMIT ? n : 0;
   }
 
   function snapshot() {
-    var all = document.querySelectorAll(SELECTOR), next = 1, seen = {}, elements = [];
-    all.forEach(function (el) { var n = ownId(el); if (n >= next) next = n + 1; });
+    var all = document.querySelectorAll(SELECTOR), next = 1, seen = {}, used = {}, elements = [];
+    all.forEach(function (el) { var n = ownId(el); if (n) used[n] = true; if (n >= next) next = n + 1; });
     all.forEach(function (el) {
       if (elements.length >= 300 || !visible(el)) return;
       var n = ownId(el);
-      if (!n || seen[n]) { n = next++; el.setAttribute('data-sw-id', String(n)); }
+      if (!n || seen[n]) {
+        // New ids count up; past the limit (a planted high id) they fill the lowest free number instead.
+        if (next > LIMIT) next = 1;
+        while (used[next]) next++;
+        n = next++;
+        el.setAttribute('data-sw-id', String(n));
+      }
+      used[n] = true;
       seen[n] = true;
       elements.push({
         id: n, role: role(el), label: label(el),
