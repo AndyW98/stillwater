@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import app.stillwater.core.model.FileKind
 import app.stillwater.data.local.FolderOverview
 import app.stillwater.ui.theme.Sw
 
@@ -67,6 +69,17 @@ fun ListControls(options: ListOptions, showFavorites: Boolean, onChange: ((ListO
                 if (options.view == ViewMode.GRID) "Show as list" else "Show as grid", tint = Sw.TextDim,
             )
         }
+    }
+}
+
+/** All / Videos / PDFs / Other chips; call only when [showKindChips] says so. */
+@Composable
+fun KindChips(active: FileKind?, onSelect: (FileKind?) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf<Pair<String, FileKind?>>("All" to null, "Videos" to FileKind.VIDEO, "PDFs" to FileKind.PDF, "Other" to FileKind.OTHER)
+            .forEach { (label, kind) ->
+                FilterChip(active == kind, { onSelect(kind) }, { Text(label) })
+            }
     }
 }
 
@@ -105,6 +118,8 @@ fun SelectionBar(
     onFavorite: (Boolean) -> Unit,
     onDownload: () -> Unit,
     onTag: (String) -> Unit = {},
+    /** "Mark watched" only applies when every selected item is a video. */
+    allVideos: Boolean = true,
 ) {
     var tagging by remember { mutableStateOf(false) }
     var moveOpen by remember { mutableStateOf(false) }
@@ -131,8 +146,10 @@ fun SelectionBar(
                 IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, "More actions") }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                     DropdownMenuItem(text = { Text("Select all") }, leadingIcon = { Icon(Icons.Rounded.SelectAll, null) }, onClick = { more = false; onSelectAll() })
-                    DropdownMenuItem(text = { Text("Mark watched") }, leadingIcon = { Icon(Icons.Rounded.Visibility, null) }, onClick = { more = false; onWatched(true) })
-                    DropdownMenuItem(text = { Text("Mark unwatched") }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, onClick = { more = false; onWatched(false) })
+                    if (allVideos) {
+                        DropdownMenuItem(text = { Text("Mark watched") }, leadingIcon = { Icon(Icons.Rounded.Visibility, null) }, onClick = { more = false; onWatched(true) })
+                        DropdownMenuItem(text = { Text("Mark unwatched") }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, onClick = { more = false; onWatched(false) })
+                    }
                     if (!readOnly) {
                         DropdownMenuItem(text = { Text("Add to favourites") }, leadingIcon = { Icon(Icons.Rounded.Star, null) }, onClick = { more = false; onFavorite(true) })
                         DropdownMenuItem(text = { Text("Remove from favourites") }, leadingIcon = { Icon(Icons.Rounded.StarBorder, null) }, onClick = { more = false; onFavorite(false) })
@@ -142,11 +159,11 @@ fun SelectionBar(
             }
         }
     }
-    if (tagging) app.stillwater.ui.shell.NameDialog("Add tag to $count videos", "", "Add", { tagging = false }) { onTag(it); tagging = false }
+    if (tagging) app.stillwater.ui.shell.NameDialog("Add tag to $count files", "", "Add", { tagging = false }) { onTag(it); tagging = false }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete $count videos?") },
+            title = { Text("Delete ${if (count == 1) "1 file" else "$count files"}?") },
             text = { Text("Copied and downloaded files are removed from this device. Linked files are left untouched.") },
             confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete", color = Sw.Danger) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },

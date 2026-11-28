@@ -21,7 +21,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.foundation.combinedClickable
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.source.FileCard
 import app.stillwater.ui.components.formatBytes
@@ -102,16 +105,16 @@ fun VideoCardView(video: FileCard, onClick: () -> Unit, selected: Boolean = fals
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
-                        error = { ThumbPlaceholder() },
-                        loading = { ThumbPlaceholder() },
+                        error = { ThumbPlaceholder(video) },
+                        loading = { ThumbPlaceholder(video) },
                     )
                 } else {
-                    ThumbPlaceholder()
+                    ThumbPlaceholder(video)
                 }
                 StatusOverlay(video)
-                if (video.status == IngestStatus.READY) WatchIndicator(video, Modifier.align(Alignment.BottomStart))
+                if (video.status == IngestStatus.READY && video.kind == FileKind.VIDEO) WatchIndicator(video, Modifier.align(Alignment.BottomStart))
                 Badges(video, selected, Modifier.align(Alignment.TopStart))
-                formatDuration(video.durationMs)?.let {
+                cornerBadge(video)?.let {
                     Text(
                         it,
                         style = MaterialTheme.typography.labelMedium,
@@ -128,7 +131,7 @@ fun VideoCardView(video: FileCard, onClick: () -> Unit, selected: Boolean = fals
                     overflow = TextOverflow.Ellipsis, color = Sw.Text,
                 )
                 val sub = when (video.status) {
-                    IngestStatus.READY -> formatBytes(video.sizeBytes)
+                    IngestStatus.READY -> cardSubtitle(video)
                     IngestStatus.FAILED -> "Couldn't add · tap for details"
                     IngestStatus.PROBING -> "Reading metadata…"
                     IngestStatus.PAUSED -> "Paused · see Downloads"
@@ -178,17 +181,17 @@ fun VideoRowView(video: FileCard, selected: Boolean, onClick: () -> Unit, onLong
                 if (video.thumbnail != null) {
                     SubcomposeAsyncImage(
                         model = video.thumbnail, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(), error = { ThumbPlaceholder() }, loading = { ThumbPlaceholder() },
+                        modifier = Modifier.fillMaxSize(), error = { ThumbPlaceholder(video) }, loading = { ThumbPlaceholder(video) },
                     )
-                } else ThumbPlaceholder()
+                } else ThumbPlaceholder(video)
                 StatusOverlay(video)
-                if (video.status == IngestStatus.READY) WatchIndicator(video, Modifier.align(Alignment.BottomStart))
+                if (video.status == IngestStatus.READY && video.kind == FileKind.VIDEO) WatchIndicator(video, Modifier.align(Alignment.BottomStart))
                 Badges(video, selected, Modifier.align(Alignment.TopStart))
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(video.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Sw.Text)
                 val meta = listOfNotNull(
-                    formatDuration(video.durationMs), formatBytes(video.sizeBytes),
+                    cornerBadge(video).takeIf { video.kind == FileKind.VIDEO }, cardSubtitle(video),
                     video.addedAt?.let { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(it)) },
                 )
                 Text(
@@ -233,9 +236,21 @@ fun ContinueWatchingRow(videos: List<FileCard>, onOpen: (FileCard) -> Unit, modi
 }
 
 @Composable
-private fun ThumbPlaceholder() {
+private fun ThumbPlaceholder(file: FileCard) {
     Box(Modifier.fillMaxSize().background(Sw.CardHigh), contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.Movie, null, tint = Sw.TextMuted, modifier = Modifier.size(36.dp))
+        val icon = when (file.kind) {
+            FileKind.VIDEO -> Icons.Rounded.Movie
+            FileKind.PDF -> Icons.Rounded.PictureAsPdf
+            FileKind.OTHER -> Icons.Rounded.InsertDriveFile
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, tint = Sw.TextMuted, modifier = Modifier.size(36.dp))
+            if (file.kind == FileKind.OTHER) {
+                file.extension?.let {
+                    Text(it.uppercase(), style = MaterialTheme.typography.labelLarge, color = Sw.TextMuted, maxLines = 1)
+                }
+            }
+        }
     }
 }
 
@@ -264,5 +279,22 @@ private fun StatusOverlay(video: FileCard) {
                 )
             }
         }
+    }
+}
+
+/** The pill in a card's bottom-right corner: duration for videos, "PDF" for PDFs, the extension otherwise. */
+internal fun cornerBadge(file: FileCard): String? = when (file.kind) {
+    FileKind.VIDEO -> formatDuration(file.durationMs)
+    FileKind.PDF -> "PDF"
+    FileKind.OTHER -> file.extension?.uppercase()
+}
+
+/** The line under a card's title: "12 pages · 1.2 MB" for PDFs, the size for everything else. */
+internal fun cardSubtitle(file: FileCard): String? {
+    val size = formatBytes(file.sizeBytes)
+    return when (file.kind) {
+        FileKind.PDF -> listOfNotNull(file.pageCount?.takeIf { it > 0 }?.let { if (it == 1) "1 page" else "$it pages" }, size)
+            .joinToString(" · ").ifEmpty { null }
+        else -> size
     }
 }

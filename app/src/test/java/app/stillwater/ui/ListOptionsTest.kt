@@ -50,4 +50,23 @@ class ListOptionsTest {
         assertEquals(listOf("p"), ListOptions(kind = FileKind.PDF).apply(mixed).map { it.id })
         assertEquals(setOf("v", "p", "o"), ListOptions(kind = null).apply(mixed).map { it.id }.toSet())
     }
+
+    @Test fun `kind chips show only when there is a choice or a filter to clear`() {
+        assertEquals(false, app.stillwater.ui.library.showKindChips(setOf(FileKind.VIDEO), null))
+        assertEquals(false, app.stillwater.ui.library.showKindChips(emptySet(), null))
+        assertEquals(true, app.stillwater.ui.library.showKindChips(setOf(FileKind.VIDEO, FileKind.PDF), null))
+        assertEquals(true, app.stillwater.ui.library.showKindChips(setOf(FileKind.PDF), FileKind.PDF))
+    }
+
+    @Test fun `card labels per kind`() {
+        fun card(kind: FileKind, dur: Long? = null, pages: Int? = null, ext: String? = null, size: Long? = 2048) =
+            FileCard(SourceId.ThisDevice, "x", "X", kind, dur, null, size, pageCount = pages, extension = ext)
+        assertEquals("1:05", app.stillwater.ui.library.cornerBadge(card(FileKind.VIDEO, dur = 65_000)))
+        assertEquals("PDF", app.stillwater.ui.library.cornerBadge(card(FileKind.PDF, pages = 3)))
+        assertEquals("ZIP", app.stillwater.ui.library.cornerBadge(card(FileKind.OTHER, ext = "zip")))
+        assertEquals(null, app.stillwater.ui.library.cornerBadge(card(FileKind.OTHER)))
+        assertEquals("3 pages · 2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.PDF, pages = 3)))
+        assertEquals("1 page · 2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.PDF, pages = 1)))
+        assertEquals("2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.OTHER, ext = "zip")))
+    }
 }

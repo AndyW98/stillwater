@@ -133,11 +133,45 @@ class AppViewModelTest {
         runBlocking { assertTrue(c.playback.get(app.stillwater.playback.PlaybackKeys.local(ids[1]))!!.watched) }
 
         vm.toggleSelect(ids[0]); vm.deleteSelected()
-        assertEquals("Deleted 1", await { vm.messages.first() })
+        assertEquals("Deleted 1 file", await { vm.messages.first() })
         runBlocking { assertEquals(null, c.localLibrary.get(ids[0])) }
 
         vm.toggleSelect(ids[2]); vm.selectFolder(FolderFilter.Unsorted)
         assertTrue(vm.selection.value.isEmpty()) // changing folder clears the selection
+    }
+
+    @Test fun `deleting selected items says files and pluralises`() {
+        val ids = runBlocking { listOf("a", "b", "c").map { c.localLibrary.ingest(IngestRequest.Link("https://h/$it.mp4")) } }
+        await { vm.videos.first { it?.size == 3 } }
+        vm.toggleSelect(ids[0]); vm.toggleSelect(ids[1]); vm.deleteSelected()
+        assertEquals("Deleted 2 files", await { vm.messages.first() })
+        vm.toggleSelect(ids[2]); vm.deleteSelected()
+        assertEquals("Deleted 1 file", await { vm.messages.first() })
+    }
+
+    @Test fun `marking watched ignores selected items that are not videos`() {
+        val videoId = runBlocking { c.localLibrary.ingest(IngestRequest.Link("https://h/v.mp4")) }
+        runBlocking {
+            c.db.localFiles().insert(
+                app.stillwater.data.db.LocalFileEntity(
+                    id = "doc1", title = "notes", titleIsExplicit = false,
+                    origin = app.stillwater.core.model.Origin.LOCAL_FILE,
+                    storageMode = app.stillwater.core.model.StorageMode.MANAGED,
+                    input = "content://x/1", sourceUrl = null, location = null, folderId = null,
+                    sizeBytes = 5, mimeType = "text/plain", thumbnailPath = null, addedAt = 1,
+                    status = app.stillwater.core.model.IngestStatus.READY, progress = null, error = null,
+                    kind = app.stillwater.core.model.FileKind.OTHER,
+                ),
+            )
+        }
+        await { vm.videos.first { it?.size == 2 } }
+        vm.toggleSelect(videoId); vm.toggleSelect("doc1")
+        vm.markSelectedWatched(true)
+        assertEquals("Marked 1 watched", await { vm.messages.first() })
+        runBlocking {
+            assertTrue(c.playback.get(app.stillwater.playback.PlaybackKeys.local(videoId))!!.watched)
+            assertEquals(null, c.playback.get(app.stillwater.playback.PlaybackKeys.local("doc1")))
+        }
     }
 
     @Test fun `playlist adds skip videos already in the library`() {

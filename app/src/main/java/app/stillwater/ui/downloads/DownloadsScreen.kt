@@ -96,7 +96,7 @@ fun DownloadsScreen(onBack: () -> Unit, extraContent: @Composable () -> Unit = {
                 item {
                     EmptyState(
                         Icons.Rounded.Download, "Nothing downloading",
-                        "Links you add and videos you download from other devices show up here while they're on their way.",
+                        "Links you add and files you download from other devices show up here while they're on their way.",
                         modifier = Modifier.height(360.dp),
                     )
                 }

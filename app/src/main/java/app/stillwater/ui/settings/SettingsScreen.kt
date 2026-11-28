@@ -62,13 +62,13 @@ fun SettingsScreen(onBack: () -> Unit, onOpenStorage: () -> Unit = {}) {
                         Text(c.libraryRoot.absolutePath, style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
                     }
                     Text(
-                        "App-managed storage on this device. Copied and downloaded videos live here, organized by folder; " +
+                        "App-managed storage on this device. Copied and downloaded files live here, organized by folder; " +
                             "linked files stay where they are. The database index is the source of truth for folders.",
                         style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                     )
                     overview?.let {
                         Text(
-                            "${it.total} videos · ${it.folders.size} folders",
+                            "${it.total} files · ${it.folders.size} folders",
                             style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim, modifier = Modifier.padding(top = 4.dp),
                         )
                     }

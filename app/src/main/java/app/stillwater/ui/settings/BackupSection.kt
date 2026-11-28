@@ -95,7 +95,7 @@ fun ColumnScope.BackupSection() {
             style = MaterialTheme.typography.titleSmall,
         )
         Text(
-            "Saves your folders, titles, links, watch progress and devices, and optionally the video files, " +
+            "Saves your folders, titles, links, watch progress and devices, and optionally the files, " +
                 "to a folder you choose (e.g. an SD card or a synced cloud folder). Uninstalling Stillwater deletes " +
                 "its library, so back up first.",
             style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
@@ -127,9 +127,9 @@ fun ColumnScope.BackupSection() {
                     Text("Choose a folder next. A new “Stillwater backup <date>” folder is created inside it.")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Include video files", style = MaterialTheme.typography.bodyLarge)
+                            Text("Include files", style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                (filesSize?.let { formatBytes(it) ?: "0 B" } ?: "…") + " · without them, videos with a link are re-downloaded on restore",
+                                (filesSize?.let { formatBytes(it) ?: "0 B" } ?: "…") + " · without them, files with a link are re-downloaded on restore",
                                 style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                             )
                         }
@@ -147,7 +147,7 @@ fun ColumnScope.BackupSection() {
     if (plan != null && restoreTree != null) {
         AlertDialog(
             onDismissRequest = { restorePlan = null },
-            title = { Text("Restore ${plan.items.size} videos?") },
+            title = { Text("Restore ${plan.items.size} files?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("From a backup of “${plan.manifest.device}”, ${DateFormat.getDateInstance().format(Date(plan.manifest.exportedAt))}.")

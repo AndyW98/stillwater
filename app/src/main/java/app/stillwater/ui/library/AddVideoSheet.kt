@@ -151,7 +151,7 @@ fun AddVideoSheet(
                 onValueChange = { url = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Video link") },
+                label = { Text("Link") },
                 placeholder = { Text("https://…") },
                 leadingIcon = { Icon(Icons.Rounded.Link, null) },
                 trailingIcon = {
@@ -168,7 +168,7 @@ fun AddVideoSheet(
             if (url.isBlank()) {
                 Text(
                     "Paste a link to a video page (YouTube, Vimeo and most video sites), a playlist, " +
-                        "or a direct video file. It's downloaded into this device's library.",
+                        "or a direct link to a video, PDF or other file. It's downloaded into this device's library.",
                     style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                 )
             }
@@ -234,7 +234,7 @@ fun AddVideoSheet(
             ) {
                 Icon(Icons.Rounded.FolderOpen, null)
                 Spacer(Modifier.width(8.dp))
-                Text("Choose files")
+                Text("Choose videos, PDFs or other files")
             }
             Spacer(Modifier.height(4.dp))
         }

@@ -79,7 +79,7 @@ fun StorageScreen(onBack: () -> Unit) {
                         )
                     }
                     Text(
-                        "Thumbnails ${size(r.thumbnailBytes)}" + if (r.linkedCount > 0) " · ${r.linkedCount} linked videos use no library space" else "",
+                        "Thumbnails ${size(r.thumbnailBytes)}" + if (r.linkedCount > 0) " · ${r.linkedCount} linked files use no library space" else "",
                         style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                     )
                 }
@@ -114,7 +114,7 @@ fun StorageScreen(onBack: () -> Unit) {
                 }
 
                 if (r.largest.isNotEmpty()) {
-                    SectionLabel("Biggest videos", Modifier.padding(top = 8.dp))
+                    SectionLabel("Biggest files", Modifier.padding(top = 8.dp))
                     SettingsCard {
                         r.largest.forEach { v -> LargeRow(v) { confirm = "Delete “${v.title}”?" to { c.localLibrary.deleteVideo(v.id); refresh++ } } }
                     }

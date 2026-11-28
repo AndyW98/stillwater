@@ -14,11 +14,13 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.AppContainer
 import app.stillwater.StillwaterApp
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.Origin
 import app.stillwater.core.model.StorageMode
 import app.stillwater.data.db.FolderEntity
 import app.stillwater.data.db.LocalFileEntity
+import app.stillwater.data.db.PdfDetailsEntity
 import app.stillwater.data.db.VideoDetailsEntity
 import app.stillwater.data.db.PeerEntity
 import app.stillwater.data.local.FolderFilter
@@ -110,6 +112,32 @@ class ShellRenderTest {
                 VideoDetailsEntity(id, if (adding) null else listOf(83_000L, 1_204_000L, 3_725_000L, 45_000L, 611_000L)[i], 1920, 1080),
             )
         }
+
+        // One PDF (first-page thumbnail) and one other file, so the kind badges show in the pictures.
+        val pdfThumb = c.storage.thumbnailFile("pdf1")
+        Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888).also { bmp ->
+            Canvas(bmp).drawPaint(Paint().apply { color = 0xFFF4F1EA.toInt() })
+            pdfThumb.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        }
+        db.localFiles().insert(
+            LocalFileEntity(
+                id = "pdf1", title = "Trip itinerary", titleIsExplicit = true, origin = Origin.LOCAL_FILE, storageMode = StorageMode.MANAGED,
+                input = "", sourceUrl = null, location = "library/unsorted/pdf1.pdf", folderId = null,
+                sizeBytes = 2_400_000L, mimeType = "application/pdf", thumbnailPath = c.storage.relativize(pdfThumb),
+                addedAt = 1_764_300_000_000L - 7 * 86_400_000L, status = IngestStatus.READY, progress = null, error = null,
+                kind = FileKind.PDF,
+            ),
+        )
+        db.details().upsertPdf(PdfDetailsEntity("pdf1", 12))
+        db.localFiles().insert(
+            LocalFileEntity(
+                id = "doc1", title = "Backup archive", titleIsExplicit = true, origin = Origin.LOCAL_FILE, storageMode = StorageMode.MANAGED,
+                input = "", sourceUrl = null, location = "library/unsorted/doc1.zip", folderId = null,
+                sizeBytes = 18_500_000L, mimeType = "application/zip", thumbnailPath = null,
+                addedAt = 1_764_300_000_000L - 8 * 86_400_000L, status = IngestStatus.READY, progress = null, error = null,
+                kind = FileKind.OTHER,
+            ),
+        )
     }
 
     /** Stand-in peer library for the picture: this device's ready videos, like a real peer would list. */

@@ -138,6 +138,13 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Kinds present in the list currently shown, before the kind filter is applied. */
+    val kindsShown: StateFlow<Set<app.stillwater.core.model.FileKind>> = combine(selected, _filter, _query) { s, f, q -> Triple(s, f, q) }
+        .flatMapLatest { (s, f, q) ->
+            c.sources.source(s)?.files(f, q)?.map { list -> list.map { it.kind }.toSet() } ?: flowOf(emptySet())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     // ---- search across devices ----
 
     private val _searchAll = MutableStateFlow(false)
@@ -180,12 +187,13 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     fun deleteSelected() = launchReporting {
         val ids = selectedIds()
         ids.forEach { c.localLibrary.deleteVideo(it) }
-        "Deleted ${ids.size}"
+        "Deleted ${files(ids.size)}"
     }
 
     fun markSelectedWatched(watched: Boolean) = launchReporting {
-        val ids = selectedIds()
         val cards = videos.value.orEmpty().associateBy { it.id }
+        // Watched state only exists for videos; other kinds in the selection are left alone.
+        val ids = selectedIds().filter { cards[it]?.kind == app.stillwater.core.model.FileKind.VIDEO }
         ids.forEach { id ->
             val key = when (val s = selected.value) {
                 SourceId.ThisDevice -> app.stillwater.playback.PlaybackKeys.local(id)
@@ -215,7 +223,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             c.localLibrary.ingest(IngestRequest.Link(p.uri, title = p.title, provenanceUrl = provenance))
             queued++
         }
-        if (queued == 0) "Nothing new to download" else "Downloading ${videos(queued)} to this device…"
+        if (queued == 0) "Nothing new to download" else "Downloading ${files(queued)} to this device…"
     }
 
     /** In-progress videos of the selected source, most recently played first. */
@@ -345,7 +353,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             f.displayName != null && c.localLibrary.findSimilarFile(app.stillwater.ingest.TitleHeuristics.fromFileName(f.displayName), f.size) != null
         }
         fresh.forEach { f -> c.localLibrary.ingest(IngestRequest.File(f.uri, keepInPlace, folderId, f.displayName)) }
-        val adding = if (fresh.size == 1) "Adding video…" else "Adding ${videos(fresh.size)}…"
+        val adding = "Adding ${files(fresh.size)}…"
         when {
             fresh.isEmpty() -> if (dupes.size == 1) "Already in your library" else "All ${dupes.size} are already in your library"
             dupes.isNotEmpty() -> "$adding Skipped ${dupes.size} already in your library."
@@ -384,13 +392,15 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     fun deleteFolder(id: Long) = launchReporting {
         c.localLibrary.deleteFolder(id)
         if (_filter.value == FolderFilter.InFolder(id)) _filter.value = FolderFilter.All
-        "Folder deleted; its videos moved to Unsorted"
+        "Folder deleted; its files moved to Unsorted"
     }
 
     private companion object {
         const val PREVIEW_DEBOUNCE_MS = 500L
         /** "1 video", "3 videos". */
         fun videos(n: Int) = if (n == 1) "1 video" else "$n videos"
+        /** "1 file", "3 files": counts items of any kind. */
+        fun files(n: Int) = if (n == 1) "1 file" else "$n files"
     }
 
     private fun launchReporting(block: suspend () -> String?) {

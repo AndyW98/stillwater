@@ -18,6 +18,9 @@ enum class QuickFilter(val label: String) {
     FAVORITES("Favourites"), SHORT("Under 5 min"), LONG("Over 20 min"),
 }
 
+/** Kind chips show only when there is a choice to make, or a kind filter that needs clearing. */
+fun showKindChips(kindsShown: Set<FileKind>, active: FileKind?): Boolean = kindsShown.size > 1 || active != null
+
 enum class ViewMode { GRID, LIST }
 
 data class ListOptions(
