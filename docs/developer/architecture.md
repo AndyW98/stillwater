@@ -1,0 +1,118 @@
+# Architecture
+
+One Android app module, `:app`, written in Kotlin with Jetpack Compose. Dependencies are wired by
+hand in `AppContainer` (one instance per process, owned by `StillwaterApp`).
+
+```
+app.stillwater
+├── core/model        Origin (REMOTE_LINK | LOCAL_FILE), StorageMode, Provenance (LOCAL | PEER), MediaLocation
+├── ingest            the ingestion pipeline (shared by link paste and file pick)
+├── storage           LibraryStorage: on-disk layout under the library root
+├── data/db           Room: folders, local_videos, peers, remote_videos, remote_folders
+├── data/local        LocalLibrary facade, RoomIngestIndex, IngestWorker (WorkManager)
+├── source            LibrarySource seam: LocalLibrarySource, RemotePeerSource, SourceRegistry
+├── peer              protocol, LAN server, NSD discovery, PeerManager, PeerNetworking
+└── ui                Compose: theme, adaptive shell, grid, add sheet, player, settings
+```
+
+## The `LibrarySource` seam
+
+Everything the UI shows comes from a `LibrarySource`: folders, a filtered/searchable list of
+`VideoCard`s, details, and a `Playback` (a URI plus a MIME type). Two implementations exist:
+
+| Source | Provenance | Writable | Playback URI |
+|---|---|---|---|
+| `LocalLibrarySource` | `LOCAL` | yes | `file://…` (managed) or `content://…` (linked) |
+| `RemotePeerSource` | `PEER` | no | `http://<peer>/api/v1/videos/<id>/stream` |
+
+`SourceRegistry` holds "This device" plus one source per allowlisted peer; that list is the
+rail. A future server source would be a third implementation with its own `SourceId` and
+`Provenance` values and its own catalog table, following the same streaming-by-default rule.
+
+## Ingestion: one pipeline
+
+```text
+Paste link ─┐
+            ├─▶ IngestRequest ─▶ IngestNormalizer ─▶ IngestSpec
+Pick files ─┘                                          │
+                                       submit(): PENDING row (grid)
+                                                       │
+                                       IngestWorker ─▶ process()
+                                                       │
+                     REMOTE_LINK ─▶ HttpLinkAcquirer ──┤
+                     LOCAL_FILE  ─▶ ContentUriAcquirer ┤
+                                                       ▼
+                                AndroidMediaProber ─▶ READY / FAILED
+```
+
+- `submit()` validates the request and writes a `PENDING` row straight away, so the grid shows it.
+- `IngestWorker` (WorkManager, `dataSync` foreground) calls `process()`: acquire bytes, then probe
+  duration, size, dimensions and one thumbnail frame, then mark the row `READY`. On failure it marks
+  it `FAILED` and deletes partial files.
+- **The only branch on origin is which `MediaAcquirer` runs.** Downstream code doesn't know
+  whether a video came from a link or a file.
+- Downloading a peer's video is a `Link` request with an explicit title and a stable
+  `stillwater-peer://<installId>/<videoId>` provenance URL.
+
+## Storage and the index
+
+The Room database is the source of truth; files follow it.
+
+```
+<root>/library/unsorted/<videoId>.<ext>     <root>/thumbnails/<videoId>.jpg
+<root>/library/f<folderId>/<videoId>.<ext>  <root>/tmp/<videoId>.part
+```
+
+- `<root>` is `Context.getExternalFilesDir(null)`, app-specific storage that needs no permission.
+- Paths are stored relative to `<root>`, so a user-chosen root (SAF) could be added later without
+  rewriting rows.
+- Folder directories are keyed by id, so renaming a folder never touches files.
+- `LibraryStorage.resolve` refuses paths that escape the root.
+
+**Tables**
+
+| Table | Holds |
+|---|---|
+| `folders` | This device's folders. |
+| `local_videos` | This device's library (provenance `LOCAL`), including downloads from peers. |
+| `peers` | The allowlist: install id, last-seen device name. |
+| `remote_videos`, `remote_folders` | Per-peer cached catalogs (provenance `PEER`). Every query is scoped to one peer. |
+
+Local and remote rows live in different tables and are never combined into one list. Schema
+changes use Room auto-migrations; schemas are exported to `app/schemas/` and checked by
+`MigrationTest`.
+
+## Peers
+
+```text
+ Device A (viewer)                                Device B (owner)
+       │                                  LibraryServer on an ephemeral port
+       │ ◀──── mDNS _stillwater._tcp, TXT id=<installId> ─────│
+       │ id on the allowlist? otherwise ignore                 │
+       │ ── GET /api/v1/info ──────────────────────────────▶   │  health check (id must match)
+       │ ── GET /api/v1/library ───────────────────────────▶   │  cached in remote_videos
+       │ ── GET /api/v1/videos/{id}/stream  Range: bytes=… ─▶  │
+       │ ◀──────────────────────────── 206 Partial Content ─── │
+```
+
+- **`NsdPeerDiscovery`** advertises this install and browses for others, resolving one at a time.
+  Devices not on the allowlist are dropped unless Settings' *Add a device* screen is open.
+- **`PeerManager`** joins the allowlist, discovery results and a 15-second `/info` health check
+  into `PeerState`s, and publishes one source per allowlisted peer to the registry.
+- **`LibraryServer`** (Ktor CIO) serves **only this device's own ready videos**, read-only, with
+  single-range support. It never relays other peers' content.
+- **`PeerNetworking`** starts and stops the server and discovery with the app's foreground
+  lifecycle (`ProcessLifecycleOwner`).
+- **`RemotePeerSource`** refreshes a peer's catalog every 30 s, but only while some screen
+  observes it and the peer is online.
+
+## UI
+
+- **`StillwaterRoot`** picks a layout from the window width class:
+    - Expanded: rail + sidebar + content.
+    - Medium: rail + folder chips.
+    - Compact: drawer + top bar.
+- Navigation is a small back stack in `AppViewModel` (Library, Player, Settings).
+- `PlayerViewModel` owns the `ExoPlayer`, so playback survives rotation.
+- The theme (`ui/theme/Theme.kt`) defines layered surfaces (rail < sidebar < content < card <
+  elevated) and a single teal accent.

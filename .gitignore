@@ -6,3 +6,10 @@ build/
 .DS_Store
 captures/
 .kotlin/
+# Docs build / CI caches
+/public/
+/site/
+/.venv/
+/.android-sdk/
+/.gradle-home/
+/.pip-cache/

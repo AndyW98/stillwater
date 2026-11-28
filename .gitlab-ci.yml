@@ -1,0 +1,129 @@
+# Stillwater CI: unit tests + coverage, lint, debug APK, and the documentation site on GitLab Pages.
+# See docs/developer/ci-and-pages.md.
+
+stages:
+  - test
+  - build
+  - deploy
+
+variables:
+  ANDROID_PLATFORM: "android-37.2"
+  ANDROID_BUILD_TOOLS: "37.0.0"
+  ANDROID_CMDLINE_TOOLS: "16111833"
+  ANDROID_HOME: "$CI_PROJECT_DIR/.android-sdk"
+  GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle-home"
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false"
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+# ---------------------------------------------------------------- Android jobs
+
+.android:
+  image: eclipse-temurin:21-jdk
+  cache:
+    key: "android-$ANDROID_PLATFORM-$ANDROID_BUILD_TOOLS"
+    paths:
+      - .android-sdk/
+      - .gradle-home/caches/
+      - .gradle-home/wrapper/
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends unzip curl > /dev/null
+    - |
+      if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+        mkdir -p "$ANDROID_HOME/cmdline-tools"
+        curl -fsSL -o /tmp/cmdline-tools.zip \
+          "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS}_latest.zip"
+        unzip -q /tmp/cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools"
+        mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+      fi
+    - yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses > /dev/null || true
+    - '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;$ANDROID_PLATFORM" "build-tools;$ANDROID_BUILD_TOOLS" > /dev/null'
+    - chmod +x ./gradlew
+
+unit-tests:
+  extends: .android
+  stage: test
+  script:
+    - ./gradlew :app:testDebugUnitTest :app:koverHtmlReportDebug :app:koverXmlReportDebug :app:koverLogDebug
+  coverage: '/application line coverage: (\d+(?:\.\d+)?)%/'
+  artifacts:
+    when: always
+    expire_in: 30 days
+    reports:
+      junit: app/build/test-results/testDebugUnitTest/TEST-*.xml
+    paths:
+      - app/build/reports/tests/testDebugUnitTest/
+      - app/build/reports/kover/
+
+lint:
+  extends: .android
+  stage: test
+  script:
+    - ./gradlew :app:lintDebug
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - app/build/reports/lint-results-debug.html
+
+assemble-apk:
+  extends: .android
+  stage: build
+  needs: []
+  script:
+    - ./gradlew :app:assembleDebug
+  artifacts:
+    name: "stillwater-debug-$CI_COMMIT_SHORT_SHA"
+    expire_in: 30 days
+    paths:
+      - app/build/outputs/apk/debug/app-debug.apk
+
+# ---------------------------------------------------------------- documentation
+
+.docs:
+  image: python:3.12-slim
+  cache:
+    key: docs-pip
+    paths:
+      - .pip-cache/
+  variables:
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
+    NO_MKDOCS_2_WARNING: "1"
+  before_script:
+    - pip install -q -r docs/requirements.txt
+
+# Validates the docs (broken links fail the build) on branches and merge requests.
+docs-check:
+  extends: .docs
+  stage: deploy
+  needs: []
+  script:
+    - mkdocs build --strict -d site
+  rules:
+    - if: $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
+
+# Publishes docs + latest test and coverage reports to GitLab Pages from the default branch.
+pages:
+  extends: .docs
+  stage: deploy
+  needs:
+    - job: unit-tests
+      artifacts: true
+  variables:
+    SITE_URL: "$CI_PAGES_URL/"
+    REPO_URL: "$CI_PROJECT_URL"
+  script:
+    - mkdocs build --strict -d public
+    - mkdir -p public/reports/tests public/reports/coverage
+    - cp -r app/build/reports/tests/testDebugUnitTest/. public/reports/tests/
+    - cp -r app/build/reports/kover/htmlDebug/. public/reports/coverage/
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

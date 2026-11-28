@@ -1,0 +1,62 @@
+site_name: Stillwater
+site_description: Private, self-hosted video library for Android, with LAN streaming between your own devices.
+# GitLab CI sets SITE_URL to $CI_PAGES_URL; local previews fall back to localhost.
+site_url: !ENV [SITE_URL, "http://127.0.0.1:8000/"]
+repo_url: !ENV [REPO_URL, "https://github.com/AndyW98/stillwater"]
+edit_uri: ""
+docs_dir: docs
+strict: true
+
+theme:
+  name: material
+  palette:
+    scheme: slate
+    primary: custom
+    accent: custom
+  icon:
+    logo: material/play-circle-outline
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+
+extra_css:
+  - stylesheets/extra.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.keys
+
+exclude_docs: |
+  requirements.txt
+
+nav:
+  - Home: index.md
+  - User guide:
+      - Install: user-guide/install.md
+      - Tour of the app: user-guide/tour.md
+      - Adding videos: user-guide/adding-videos.md
+      - Organizing your library: user-guide/organizing.md
+      - Watching videos: user-guide/watching.md
+      - Your other devices: user-guide/devices.md
+      - Settings: user-guide/settings.md
+      - Troubleshooting & FAQ: user-guide/troubleshooting.md
+  - Developer guide:
+      - Architecture: developer/architecture.md
+      - Building: developer/building.md
+      - Testing: developer/testing.md
+      - Peer protocol: developer/peer-protocol.md
+      - CI and GitLab Pages: developer/ci-and-pages.md
+      - Design decisions: developer/decisions.md
+  - Test & coverage reports: reports/index.md

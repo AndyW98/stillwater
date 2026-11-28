@@ -1,0 +1,2 @@
+# Documentation site toolchain (GitLab Pages job and local preview).
+mkdocs-material==9.8.2

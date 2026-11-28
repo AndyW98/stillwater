@@ -1,0 +1,46 @@
+# Tour of the app
+
+Stillwater adapts to the screen. Tablets and landscape phones get a three-column layout; phones
+in portrait get a compact layout with a drawer.
+
+## Tablet and landscape
+
+![Tablet layout](../assets/screens/tablet-library.png){ .screen }
+
+1. **Source rail** (far left). The top icon is **This device**: your own library. Below the
+   divider are your other devices, each with a dot: **green** = online, **grey** = not on the
+   network. The gear at the bottom opens **Settings**.
+2. **Folder sidebar.** *All videos*, *Unsorted* (videos not in a folder), then your folders with
+   counts. The **+** next to *Folders* creates one; **⋮** on a folder renames or deletes it.
+3. **Content.** The folder name, a count, the **search** box, and a grid of videos showing a
+   thumbnail, title, duration and size. Videos still being added show a progress bar.
+4. **Add video** (bottom right) appears only for *This device*.
+
+On medium-width screens the sidebar is replaced by a row of folder chips above the grid.
+
+## Phone (portrait)
+
+<div class="grid-2" markdown>
+<div markdown>
+
+- **☰** (top left) opens the drawer: a mini rail of sources on the left, with folders and
+  **Settings** (gear) next to it.
+- The title shows which source and folder you're looking at.
+- **🔍** (top right) opens search.
+- Folder chips under the top bar switch folders quickly; the last chip is **New folder**.
+- **Add video** is at the bottom right.
+
+</div>
+
+![Phone layout](../assets/screens/phone-library.png){ .screen }
+</div>
+
+## Looking at another device
+
+Tap a device in the rail (or in the drawer on a phone). The content area switches to *that*
+device's library, marked **streamed from … · read-only**. You can browse its folders and search
+it, but you can't add, move or delete anything there.
+
+![Browsing a peer](../assets/screens/tablet-peer.png){ .screen }
+
+More in [Your other devices](devices.md).
