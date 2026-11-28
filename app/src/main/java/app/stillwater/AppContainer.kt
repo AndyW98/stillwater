@@ -80,13 +80,16 @@ class AppContainer(context: Context) {
             },
         ),
         prober = prober,
+        subtitleLangs = {
+            if (downloadSettings.value.value.subtitles) app.stillwater.extract.SubtitleFiles.preferredLanguages() else emptyList()
+        },
     )
 
     val localLibrary = LocalLibrary(
         db = db,
         storage = storage,
         pipeline = pipeline,
-        scheduler = WorkManagerIngestScheduler(appContext),
+        scheduler = WorkManagerIngestScheduler(appContext) { downloadSettings.value.value.wifiOnly },
         prober = prober,
         releaseReference = ::releaseGrant,
         onVideoDeleted = { playback.forget(app.stillwater.playback.PlaybackKeys.local(it)) },
@@ -98,6 +101,8 @@ class AppContainer(context: Context) {
             ?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL
 
     val sources = SourceRegistry(LocalLibrarySource(localLibrary, playback)) { deviceName }
+
+    val subscriptions = app.stillwater.subscriptions.SubscriptionManager(db.subscriptions(), linkExtractor, localLibrary)
 
     // ---- peers ----
 
@@ -134,8 +139,20 @@ class AppContainer(context: Context) {
     private val appVersion: String =
         runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName }.getOrNull() ?: "?"
 
-    val backupExporter = app.stillwater.backup.BackupExporter(db, storage, appVersion, deviceName)
-    val backupRestorer = app.stillwater.backup.BackupRestorer(db, localLibrary)
+    val backupExporter = app.stillwater.backup.BackupExporter(db, storage, appVersion, deviceName) { m ->
+        m.copy(subscriptions = db.subscriptions().all().map { app.stillwater.backup.BackupSubscription(it.url, it.title, it.folderId, it.quality) })
+    }
+    val backupRestorer = app.stillwater.backup.BackupRestorer(db, localLibrary) { m, folderMap ->
+        // Restored subscriptions start fresh from "now": already-present videos aren't re-added.
+        m.subscriptions.forEach { s ->
+            if (db.subscriptions().byUrl(s.url) == null) {
+                runCatching {
+                    val info = linkExtractor.inspect(s.url) as? app.stillwater.extract.LinkInfo.Playlist
+                    if (info != null) subscriptions.subscribe(info.copy(webpageUrl = s.url), s.folderId?.let(folderMap::get), s.quality, addExisting = false)
+                }
+            }
+        }
+    }
 
     /** Plans a restore from [target] against what's already in the library. */
     suspend fun planRestore(target: app.stillwater.backup.BackupTarget, redownload: Boolean): app.stillwater.backup.RestorePlan {

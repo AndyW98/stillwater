@@ -47,7 +47,8 @@ class LocalLibrarySource(
         val v = library.get(videoId) ?: return null
         val (file, uri) = library.mediaFileOrUri(v)
         val playUri = file?.let { Uri.fromFile(it).toString() } ?: uri ?: return null
-        return Playback(playUri, v.mimeType, v.title)
+        val subs = library.subtitles(videoId).mapValues { (_, f) -> Uri.fromFile(f).toString() }
+        return Playback(playUri, v.mimeType, v.title, subs)
     }
 
     private fun LocalVideo.toCard(st: Map<String, app.stillwater.playback.PlaybackState>) =

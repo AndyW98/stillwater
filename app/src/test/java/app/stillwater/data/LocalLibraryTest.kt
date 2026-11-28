@@ -46,6 +46,7 @@ class LocalLibraryTest {
     private lateinit var pipeline: IngestPipeline
     private lateinit var library: LocalLibrary
     private val enqueued = mutableListOf<String>()
+    private val networkNeeded = mutableMapOf<String, Boolean>()
     private val released = mutableListOf<String>()
 
     private val acquirer = object : MediaAcquirer {
@@ -68,7 +69,7 @@ class LocalLibraryTest {
             mapOf(Origin.REMOTE_LINK to acquirer, Origin.LOCAL_FILE to acquirer), prober,
         )
         val scheduler = object : IngestScheduler {
-            override fun enqueue(videoId: String) { enqueued += videoId }
+            override fun enqueue(videoId: String, needsNetwork: Boolean) { enqueued += videoId; networkNeeded[videoId] = needsNetwork }
             override fun cancel(videoId: String) {}
         }
         library = LocalLibrary(db, storage, pipeline, scheduler, prober, releaseReference = { released += it })
@@ -87,6 +88,16 @@ class LocalLibraryTest {
         val v = library.get(id)!!
         assertEquals(IngestStatus.READY, v.status)
         assertEquals(1000L, v.durationMs)
+    }
+
+    @Test fun `downloads need the network, file copies don't`() = runTest {
+        val link = library.ingest(IngestRequest.Link("https://h/a.mp4"))
+        val file = library.ingest(IngestRequest.File("content://docs/1", keepInPlace = false))
+        assertEquals(true, networkNeeded[link])
+        assertEquals(false, networkNeeded[file])
+        db.localVideos().markFailed(file, "x")
+        library.retry(file)
+        assertEquals(false, networkNeeded[file]) // a retry keeps the right constraint
     }
 
     @Test fun `folder filters and search are scoped correctly`() = runTest {

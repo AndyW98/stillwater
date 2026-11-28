@@ -91,13 +91,17 @@ fun AddVideoSheet(
     onDismiss: () -> Unit,
     onAddLink: (url: String, folderId: Long?, quality: Quality) -> Unit,
     onAddPlaylist: (playlist: LinkInfo.Playlist, folderId: Long?, quality: Quality) -> Unit,
+    onSubscribe: (playlist: LinkInfo.Playlist, folderId: Long?, quality: Quality, addExisting: Boolean) -> Unit = { _, _, _, _ -> },
+    defaultQuality: Quality = Quality.BEST,
     onAddFiles: (files: List<PickedFile>, keepInPlace: Boolean, folderId: Long?) -> Unit,
 ) {
     val context = LocalContext.current
     var url by rememberSaveable(initialUrl) { mutableStateOf(initialUrl) }
     var keepInPlace by rememberSaveable { mutableStateOf(false) }
     var folderId by rememberSaveable { mutableStateOf(initialFolderId) }
-    var quality by rememberSaveable { mutableStateOf(Quality.BEST) }
+    var quality by rememberSaveable { mutableStateOf(defaultQuality) }
+    var subscribe by rememberSaveable { mutableStateOf(false) }
+    var addExisting by rememberSaveable { mutableStateOf(false) }
 
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     fun askNotificationsOnce() {
@@ -112,7 +116,7 @@ fun AddVideoSheet(
     fun submitLink() {
         askNotificationsOnce()
         when (val info = ready?.info) {
-            is LinkInfo.Playlist -> onAddPlaylist(info, folderId, quality)
+            is LinkInfo.Playlist -> if (subscribe) onSubscribe(info, folderId, quality, addExisting) else onAddPlaylist(info, folderId, quality)
             else -> onAddLink(url.trim(), folderId, quality)
         }
         onDismiss()
@@ -167,6 +171,22 @@ fun AddVideoSheet(
                     style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                 )
             }
+            val playlist = ready?.info as? LinkInfo.Playlist
+            if (playlist != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Keep checking for new videos", style = MaterialTheme.typography.bodyLarge)
+                        Text("New uploads are added automatically every few hours.", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
+                    }
+                    Switch(checked = subscribe, onCheckedChange = { subscribe = it })
+                }
+                if (subscribe) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Also add the ${playlist.entries.size} current videos", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = addExisting, onCheckedChange = { addExisting = it })
+                    }
+                }
+            }
             Button(
                 onClick = ::submitLink,
                 enabled = url.isNotBlank(),
@@ -175,7 +195,11 @@ fun AddVideoSheet(
             ) {
                 Text(
                     when (val info = ready?.info) {
-                        is LinkInfo.Playlist -> "Add ${info.entries.size} videos"
+                        is LinkInfo.Playlist -> when {
+                            subscribe && addExisting -> "Subscribe & add ${info.entries.size} videos"
+                            subscribe -> "Subscribe"
+                            else -> "Add ${info.entries.size} videos"
+                        }
                         is LinkInfo.Single -> "Add video"
                         null -> "Add link"
                     },

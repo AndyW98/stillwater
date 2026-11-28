@@ -54,12 +54,24 @@ class IngestWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     }
 }
 
-class WorkManagerIngestScheduler(private val context: Context) : IngestScheduler {
-    override fun enqueue(videoId: String) {
+class WorkManagerIngestScheduler(
+    private val context: Context,
+    /** Read at enqueue time: downloads wait for an unmetered network when true. */
+    private val wifiOnly: () -> Boolean = { false },
+) : IngestScheduler {
+    override fun enqueue(videoId: String, needsNetwork: Boolean) {
+        val constraints = androidx.work.Constraints.Builder().apply {
+            if (needsNetwork) {
+                setRequiredNetworkType(if (wifiOnly()) androidx.work.NetworkType.UNMETERED else androidx.work.NetworkType.CONNECTED)
+            }
+        }.build()
         val req = OneTimeWorkRequestBuilder<IngestWorker>()
             .setInputData(workDataOf(IngestWorker.KEY_ID to videoId))
+            .setConstraints(constraints)
             .addTag("ingest")
             .build()
+        // KEEP: never cancel a running download (e.g. one WorkManager resumed after a restart).
+        // Retries/resumes re-enqueue finished or cancelled work, which KEEP replaces anyway.
         WorkManager.getInstance(context).enqueueUniqueWork(name(videoId), ExistingWorkPolicy.KEEP, req)
     }
 

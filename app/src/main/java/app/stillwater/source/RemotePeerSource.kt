@@ -93,7 +93,7 @@ class RemotePeerSource(
                     peerId = installId, remoteId = it.id, title = it.title, folderId = it.folderId,
                     durationMs = it.durationMs, sizeBytes = it.sizeBytes, mimeType = it.mimeType,
                     width = it.width, height = it.height, addedAt = it.addedAt,
-                    hasThumbnail = it.hasThumbnail, syncedAt = now,
+                    hasThumbnail = it.hasThumbnail, syncedAt = now, subtitleLangs = it.subtitles.joinToString(","),
                 )
             },
         )
@@ -146,7 +146,8 @@ class RemotePeerSource(
     override suspend fun playback(videoId: String): Playback? {
         val base = peer.value?.takeIf { it.online }?.baseUrl ?: return null
         val v = dao.video(installId, videoId) ?: return null
-        return Playback(base + PeerProtocol.streamPath(videoId), v.mimeType, v.title)
+        val subs = v.subtitleLangs.split(',').filter { it.isNotBlank() }.associateWith { base + PeerProtocol.subtitlePath(videoId, it) }
+        return Playback(base + PeerProtocol.streamPath(videoId), v.mimeType, v.title, subs)
     }
 
     private fun RemoteVideoEntity.toCard(base: String?, st: Map<String, app.stillwater.playback.PlaybackState>): VideoCard {

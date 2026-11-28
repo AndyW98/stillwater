@@ -67,7 +67,7 @@ class BackupRoundTripTest {
             prober,
         )
         val library = LocalLibrary(db, storage, pipeline, object : IngestScheduler {
-            override fun enqueue(videoId: String) { enqueued += videoId }
+            override fun enqueue(videoId: String, needsNetwork: Boolean) { enqueued += videoId }
             override fun cancel(videoId: String) {}
         }, prober)
         val playback = PlaybackStore(db.playback())

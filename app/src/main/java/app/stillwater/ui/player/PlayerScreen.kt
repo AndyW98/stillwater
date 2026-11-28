@@ -167,6 +167,7 @@ fun PlayerScreen(
                             player = vm.player
                             setShowNextButton(false)
                             setShowPreviousButton(false)
+                            setShowSubtitleButton(true)
                             setFullscreenButtonClickListener { fullscreen = it }
                             // Double-tap left/right half to skip; single tap toggles the controls.
                             // Taps on the controls themselves are handled by the buttons first.

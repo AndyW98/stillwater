@@ -51,7 +51,8 @@ data class FolderOverview(val total: Int, val unsorted: Int, val folders: List<F
 class FolderNameException(message: String) : IllegalArgumentException(message)
 
 interface IngestScheduler {
-    fun enqueue(videoId: String)
+    /** [needsNetwork]: true for downloads (subject to the Wi-Fi-only setting), false for local copies. */
+    fun enqueue(videoId: String, needsNetwork: Boolean = true)
     fun cancel(videoId: String)
 }
 
@@ -77,13 +78,18 @@ class LocalLibrary(
 
     /** Single entry point for both link paste and file pick. Returns the new video id. */
     suspend fun ingest(request: IngestRequest): String =
-        pipeline.submit(request).also(scheduler::enqueue)
+        pipeline.submit(request).also { scheduler.enqueue(it, needsNetwork = request is IngestRequest.Link) }
+
+    private suspend fun schedule(id: String) {
+        val v = videos.get(id) ?: return
+        scheduler.enqueue(id, needsNetwork = v.origin == Origin.REMOTE_LINK)
+    }
 
     suspend fun retry(id: String) {
         val v = videos.get(id) ?: return
         if (v.status == IngestStatus.FAILED) {
             videos.setStatus(id, IngestStatus.PENDING, null)
-            scheduler.enqueue(id)
+            schedule(id)
         }
     }
 
@@ -102,14 +108,14 @@ class LocalLibrary(
         val v = videos.get(id) ?: return
         if (v.status != IngestStatus.PAUSED) return
         videos.setStatus(id, IngestStatus.PENDING, v.progress)
-        scheduler.enqueue(id)
+        schedule(id)
     }
 
     suspend fun retryAllFailed() = videos.failedIds().forEach { retry(it) }
     suspend fun clearFailed() = videos.failedIds().forEach { deleteVideo(it) }
 
     /** Re-queues rows left unfinished by process death (WorkManager normally resumes them itself). */
-    suspend fun resumeUnfinished() = videos.unfinished().forEach { scheduler.enqueue(it.id) }
+    suspend fun resumeUnfinished() = videos.unfinished().forEach { schedule(it.id) }
 
     // ---- browse ----
 
@@ -143,6 +149,8 @@ class LocalLibrary(
         is MediaLocation.Reference -> null to loc.uri
         null -> null to null
     }
+
+    fun subtitles(videoId: String): Map<String, File> = storage.subtitles(videoId)
 
     fun thumbnailFile(video: LocalVideo): File? =
         video.thumbnailPath?.let { runCatching { storage.resolve(it) }.getOrNull() }?.takeIf { it.exists() }
@@ -194,6 +202,7 @@ class LocalLibrary(
         runCatching { onVideoDeleted(id) }
         storage.deleteTemp(id)
         v.thumbnailPath?.let(storage::delete)
+        storage.deleteSubtitles(id)
         when (v.storageMode) {
             StorageMode.MANAGED -> {
                 v.location?.let(storage::delete)

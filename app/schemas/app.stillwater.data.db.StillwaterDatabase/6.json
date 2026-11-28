@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 6,
-    "identityHash": "0ddd4a522a3c84e3e59286c4bd135e86",
+    "identityHash": "50139f558cc5dedd86543967e4f549b3",
     "entities": [
       {
         "tableName": "folders",
@@ -253,7 +253,7 @@
       },
       {
         "tableName": "remote_videos",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`peerId` TEXT NOT NULL, `remoteId` TEXT NOT NULL, `title` TEXT NOT NULL, `folderId` INTEGER, `durationMs` INTEGER, `sizeBytes` INTEGER, `mimeType` TEXT, `width` INTEGER, `height` INTEGER, `addedAt` INTEGER NOT NULL, `hasThumbnail` INTEGER NOT NULL, `syncedAt` INTEGER NOT NULL, `provenance` TEXT NOT NULL DEFAULT 'PEER', PRIMARY KEY(`peerId`, `remoteId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`peerId` TEXT NOT NULL, `remoteId` TEXT NOT NULL, `title` TEXT NOT NULL, `folderId` INTEGER, `durationMs` INTEGER, `sizeBytes` INTEGER, `mimeType` TEXT, `width` INTEGER, `height` INTEGER, `addedAt` INTEGER NOT NULL, `hasThumbnail` INTEGER NOT NULL, `syncedAt` INTEGER NOT NULL, `subtitleLangs` TEXT NOT NULL DEFAULT '', `provenance` TEXT NOT NULL DEFAULT 'PEER', PRIMARY KEY(`peerId`, `remoteId`))",
         "fields": [
           {
             "fieldPath": "peerId",
@@ -320,6 +320,13 @@
             "columnName": "syncedAt",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "subtitleLangs",
+            "columnName": "subtitleLangs",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
           },
           {
             "fieldPath": "provenance",
@@ -423,7 +430,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0ddd4a522a3c84e3e59286c4bd135e86')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '50139f558cc5dedd86543967e4f549b3')"
     ]
   }
 }

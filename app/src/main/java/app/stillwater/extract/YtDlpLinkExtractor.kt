@@ -60,8 +60,9 @@ class YtDlpLinkExtractor(context: Context) : LinkExtractor {
         quality: Quality,
         outDir: File,
         baseName: String,
+        subtitleLangs: List<String>,
         onProgress: suspend (Float?) -> Unit,
-    ): File {
+    ): Downloaded {
         ensureInit()
         outDir.mkdirs()
         val req = YoutubeDLRequest(url).apply {
@@ -73,13 +74,19 @@ class YtDlpLinkExtractor(context: Context) : LinkExtractor {
             addOption("--no-warnings")
             addOption("-o", File(outDir, "$baseName.%(ext)s").absolutePath)
             addOption("--print", "after_move:filepath")
+            if (subtitleLangs.isNotEmpty()) {
+                addOption("--write-subs")
+                addOption("--write-auto-subs") // many sites only have auto-generated captions
+                addOption("--sub-langs", subtitleLangs.joinToString(","))
+                addOption("--convert-subs", "srt")
+            }
         }
         val out = run(req, baseName) { p -> onProgress(p) }
         val path = out.lineSequence().map { it.trim() }.lastOrNull { it.startsWith("/") }
         val file = path?.let(::File)?.takeIf { it.exists() }
             ?: outDir.listFiles { f -> f.name.startsWith("$baseName.") && !f.name.endsWith(".part") }?.firstOrNull()
             ?: throw IOException("Download finished but no file was produced")
-        return file
+        return Downloaded(file, SubtitleFiles.collect(outDir, baseName))
     }
 
     override suspend fun version(): String? =

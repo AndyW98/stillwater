@@ -37,10 +37,19 @@ class SmartLinkAcquirer(
         val info = runCatching { ex.inspect(job.input) }.getOrNull()
         val single = info as? app.stillwater.extract.LinkInfo.Single
         var last = -1
-        val file = ex.download(job.input, Quality.fromId(job.quality), storage.tempDir(), job.videoId) { p ->
+        val result = ex.download(job.input, Quality.fromId(job.quality), storage.tempDir(), job.videoId, job.subtitleLangs) { p ->
             // Throttle: only report whole-percent changes.
             val pct = p?.let { (it * 100).toInt() } ?: -1
             if (pct != last) { last = pct; onProgress(p) }
+        }
+        val file = result.video
+        // Keep subtitles with the video: subtitles/<videoId>/<lang>.srt
+        if (result.subtitles.isNotEmpty()) {
+            val dir = storage.subtitleDir(job.videoId).apply { mkdirs() }
+            result.subtitles.forEach { (lang, f) ->
+                val dest = java.io.File(dir, "$lang.srt")
+                if (!f.renameTo(dest)) { f.copyTo(dest, overwrite = true); f.delete() }
+            }
         }
         val ext = file.extension.ifBlank { "mp4" }
         if (file != storage.tempFile(job.videoId)) {

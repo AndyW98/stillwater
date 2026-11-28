@@ -31,6 +31,8 @@ class LibraryServerTest {
         override suspend fun snapshot() = LibraryDto("me", emptyList(), listOf(VideoDto("v1", "Clip", sizeBytes = bytes.size.toLong())))
         override suspend fun openMedia(videoId: String): MediaHandle? = if (videoId == "v1") FileMediaHandle(file, "video/mp4") else null
         override suspend fun thumbnail(videoId: String): File? = null
+        override suspend fun subtitle(videoId: String, lang: String): File? =
+            if (videoId == "v1" && lang == "en") tmp.newFile("v1.en.srt").apply { writeText("1\n00:00:00,000 --> 00:00:01,000\nHello\n") } else null
     }
 
     private fun withServer(block: suspend io.ktor.server.testing.ApplicationTestBuilder.() -> Unit) {
@@ -63,6 +65,14 @@ class LibraryServerTest {
 
         val tail = client.get(PeerProtocol.streamPath("v1")) { header(HttpHeaders.Range, "bytes=-10") }
         assertArrayEquals(bytes.copyOfRange(bytes.size - 10, bytes.size), tail.bodyAsBytes())
+    }
+
+    @Test fun `subtitles are served as subrip`() = withServer {
+        val r = client.get(PeerProtocol.subtitlePath("v1", "en"))
+        assertEquals(HttpStatusCode.OK, r.status)
+        assertEquals("application/x-subrip", r.headers[HttpHeaders.ContentType]?.substringBefore(';'))
+        assertEquals(true, r.bodyAsText().contains("Hello"))
+        assertEquals(HttpStatusCode.NotFound, client.get(PeerProtocol.subtitlePath("v1", "fr")).status)
     }
 
     @Test fun `unsatisfiable range and unknown video`() = withServer {

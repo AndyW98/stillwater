@@ -152,6 +152,15 @@ class PlayerViewModel(
         prepared = true
         val item = MediaItem.Builder().setUri(p.uri).setMediaId(videoId).apply {
             p.mimeType?.let { setMimeType(it) }
+            setSubtitleConfigurations(
+                p.subtitles.map { (lang, uri) ->
+                    MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(uri))
+                        .setMimeType(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP)
+                        .setLanguage(lang)
+                        .setLabel(app.stillwater.extract.SubtitleFiles.label(lang))
+                        .build()
+                },
+            )
         }.build()
         val resumeAt = app.stillwater.playback.ResumePolicy.resumeFrom(c.playback.get(playbackKey))
         player.setMediaItem(item, resumeAt ?: 0L)

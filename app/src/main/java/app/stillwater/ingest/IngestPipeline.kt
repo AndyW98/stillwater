@@ -24,6 +24,8 @@ class IngestPipeline(
     private val prober: MediaProber,
     private val clock: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = { UUID.randomUUID().toString() },
+    /** Subtitle languages to request for link downloads (empty = none). Read per item. */
+    private val subtitleLangs: () -> List<String> = { emptyList() },
 ) {
     init {
         require(acquirers.keys.containsAll(Origin.entries)) { "Every Origin needs an acquirer" }
@@ -56,7 +58,7 @@ class IngestPipeline(
         try {
             index.setStatus(id, IngestStatus.ACQUIRING, progress = null)
             acquired = acquirers.getValue(pending.origin).acquire(
-                AcquireJob(id, pending.input, pending.storageMode, pending.folderId, pending.quality),
+                AcquireJob(id, pending.input, pending.storageMode, pending.folderId, pending.quality, subtitleLangs()),
             ) { p -> index.setStatus(id, IngestStatus.ACQUIRING, p) }
 
             index.setStatus(id, IngestStatus.PROBING)
@@ -107,6 +109,7 @@ class IngestPipeline(
     private fun cleanup(p: PendingVideo, acquired: Acquired?) {
         storage.deleteTemp(p.id)
         storage.thumbnailFile(p.id).delete()
+        storage.deleteSubtitles(p.id)
         (acquired?.location as? MediaLocation.Managed)?.let { storage.delete(it.relativePath) }
         // Never delete a referenced user file; only bytes the library itself wrote.
         if (p.storageMode == app.stillwater.core.model.StorageMode.MANAGED) storage.deleteManaged(p.id, p.folderId)

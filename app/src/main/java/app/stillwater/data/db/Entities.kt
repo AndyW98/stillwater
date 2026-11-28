@@ -98,6 +98,8 @@ data class RemoteVideoEntity(
     val addedAt: Long,
     val hasThumbnail: Boolean,
     val syncedAt: Long,
+    /** Comma-separated subtitle languages the peer offers. */
+    @ColumnInfo(defaultValue = "") val subtitleLangs: String = "",
     @ColumnInfo(defaultValue = "PEER") val provenance: Provenance = Provenance.PEER,
 )
 

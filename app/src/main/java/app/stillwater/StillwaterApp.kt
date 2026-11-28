@@ -15,6 +15,7 @@ open class StillwaterApp : Application() {
         // LAN serving + discovery follow the app's foreground lifecycle.
         ProcessLifecycleOwner.get().lifecycle.addObserver(container.peerNetworking)
         container.appScope.launch { container.localLibrary.resumeUnfinished() }
+        runCatching { app.stillwater.subscriptions.SubscriptionWorker.schedule(this, container.downloadSettings.value.value.wifiOnly) }
         // Unpack the yt-dlp runtime early so the first pasted link previews quickly.
         if (android.os.Build.FINGERPRINT != "robolectric") {
             (container.linkExtractor as? app.stillwater.extract.YtDlpLinkExtractor)?.warmUp(container.appScope)

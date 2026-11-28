@@ -64,6 +64,9 @@ enum class Quality(val label: String, val maxHeight: Int?) {
     }
 }
 
+/** A finished extractor download: the video plus any subtitle files, keyed by language. */
+data class Downloaded(val video: File, val subtitles: Map<String, File> = emptyMap())
+
 class UnsupportedLinkByExtractorException(message: String) : IOException(message)
 
 /**
@@ -83,8 +86,10 @@ interface LinkExtractor {
         quality: Quality,
         outDir: File,
         baseName: String,
+        /** Subtitle languages to save alongside (e.g. ["en", "de"]); empty for none. */
+        subtitleLangs: List<String> = emptyList(),
         onProgress: suspend (Float?) -> Unit,
-    ): File
+    ): Downloaded
 
     /** Installed extractor version, or null if not initialised yet. */
     suspend fun version(): String?

@@ -48,6 +48,8 @@ data class AcquireJob(
     val storageMode: StorageMode,
     val folderId: Long?,
     val quality: String? = null,
+    /** Subtitle languages to fetch when the source offers them. */
+    val subtitleLangs: List<String> = emptyList(),
 )
 
 data class Acquired(

@@ -96,7 +96,7 @@ class PeerStreamingIntegrationTest {
             prober,
         )
         val scheduler = object : IngestScheduler {
-            override fun enqueue(videoId: String) {}
+            override fun enqueue(videoId: String, needsNetwork: Boolean) {}
             override fun cancel(videoId: String) {}
         }
         library = LocalLibrary(db, storage, pipeline, scheduler, prober)

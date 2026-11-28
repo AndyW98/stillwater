@@ -17,6 +17,7 @@ object PeerProtocol {
     const val PATH_LIBRARY = "/api/v1/library"
     fun streamPath(videoId: String) = "/api/v1/videos/$videoId/stream"
     fun thumbnailPath(videoId: String) = "/api/v1/videos/$videoId/thumbnail"
+    fun subtitlePath(videoId: String, lang: String) = "/api/v1/videos/$videoId/subtitles/$lang"
 
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 }
@@ -39,6 +40,8 @@ data class VideoDto(
     val height: Int? = null,
     val addedAt: Long = 0,
     val hasThumbnail: Boolean = false,
+    /** Subtitle languages available at [PeerProtocol.subtitlePath]. Added later; defaults keep old peers working. */
+    val subtitles: List<String> = emptyList(),
 )
 
 @Serializable

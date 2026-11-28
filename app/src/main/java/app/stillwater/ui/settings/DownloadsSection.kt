@@ -10,6 +10,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -39,6 +40,31 @@ fun ColumnScope.DownloadsSection(extra: @Composable ColumnScope.() -> Unit = {})
                         onClick = { settings.update { it.copy(maxConcurrent = n) } },
                         shape = SegmentedButtonDefaults.itemShape(i, range.size),
                     ) { Text("$n") }
+                }
+            }
+        }
+        val context = androidx.compose.ui.platform.LocalContext.current
+        ToggleRow("Wi-Fi only", "Downloads from links wait for Wi-Fi. Applies to newly queued items.", prefs.wifiOnly) { on ->
+            settings.update { it.copy(wifiOnly = on) }
+            runCatching { app.stillwater.subscriptions.SubscriptionWorker.schedule(context, on) }
+        }
+        ToggleRow(
+            "Download subtitles",
+            "Save captions in ${app.stillwater.extract.SubtitleFiles.preferredLanguages().joinToString(" and ") { app.stillwater.extract.SubtitleFiles.label(it) }} when a site offers them.",
+            prefs.subtitles,
+        ) { on -> settings.update { it.copy(subtitles = on) } }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                Text("Default quality", style = MaterialTheme.typography.bodyLarge)
+                Text("Pre-selected when you add a link.", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
+            }
+            var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            androidx.compose.foundation.layout.Box {
+                androidx.compose.material3.TextButton(onClick = { open = true }) { Text(prefs.defaultQuality.label) }
+                androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    app.stillwater.extract.Quality.entries.forEach { q ->
+                        androidx.compose.material3.DropdownMenuItem(text = { Text(q.label) }, onClick = { settings.update { it.copy(defaultQuality = q) }; open = false })
+                    }
                 }
             }
         }

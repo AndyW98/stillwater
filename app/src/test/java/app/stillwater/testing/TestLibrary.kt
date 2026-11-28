@@ -49,7 +49,7 @@ class TestLibrary(root: File, private val payload: ByteArray = ByteArray(1024) {
         mapOf(Origin.REMOTE_LINK to acquirer, Origin.LOCAL_FILE to acquirer), prober,
     )
     val library = LocalLibrary(db, storage, pipeline, object : IngestScheduler {
-        override fun enqueue(videoId: String) {}
+        override fun enqueue(videoId: String, needsNetwork: Boolean) {}
         override fun cancel(videoId: String) {}
     }, prober)
 

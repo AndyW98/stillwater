@@ -88,6 +88,7 @@ import app.stillwater.source.SourceId
 import app.stillwater.source.VideoCard
 import app.stillwater.ui.AppViewModel
 import app.stillwater.ui.Screen
+import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.EmptyState
 import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.components.SourceAvatar
@@ -130,7 +131,9 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
                         )
                     }
                     Screen.Settings -> SettingsScreen(onBack = { vm.back() })
-                    Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() })
+                    Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() }) {
+                        app.stillwater.ui.downloads.SubscriptionsList()
+                    }
                 }
             }
         }
@@ -463,6 +466,8 @@ private fun LibraryPane(
             onDismiss = { adding = false; addInitialUrl = ""; vm.clearPreview() },
             onAddLink = vm::addLink,
             onAddPlaylist = vm::addPlaylist,
+            onSubscribe = vm::subscribe,
+            defaultQuality = appContainer().downloadSettings.value.value.defaultQuality,
             onAddFiles = vm::addFiles,
         )
     }

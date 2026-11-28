@@ -34,6 +34,14 @@ class LibraryStorage(val root: File) {
         folderDir(folderId).listFiles { f -> f.name.substringBeforeLast('.') == videoId }?.forEach { it.delete() }
     }
 
+    /** `subtitles/<videoId>/<lang>.srt` */
+    fun subtitleDir(videoId: String): File = File(root, "subtitles/$videoId")
+
+    fun subtitles(videoId: String): Map<String, File> =
+        subtitleDir(videoId).listFiles { f -> f.extension == "srt" }.orEmpty().associateBy { it.nameWithoutExtension }
+
+    fun deleteSubtitles(videoId: String) { subtitleDir(videoId).deleteRecursively() }
+
     fun thumbnailFile(videoId: String): File = File(thumbsDir.apply { mkdirs() }, "$videoId.jpg")
 
     /** Moves a finished temp file into its folder and returns the relative path to store. */

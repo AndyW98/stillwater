@@ -25,4 +25,5 @@ interface ServedLibrary {
     suspend fun snapshot(): LibraryDto
     suspend fun openMedia(videoId: String): MediaHandle?
     suspend fun thumbnail(videoId: String): File?
+    suspend fun subtitle(videoId: String, lang: String): File? = null
 }

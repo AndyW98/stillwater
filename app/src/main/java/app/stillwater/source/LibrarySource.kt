@@ -54,7 +54,13 @@ data class VideoDetail(
 )
 
 /** What the player needs. Same shape for file://, content:// and peer http:// URLs. */
-data class Playback(val uri: String, val mimeType: String?, val title: String)
+data class Playback(
+    val uri: String,
+    val mimeType: String?,
+    val title: String,
+    /** Sidecar subtitles: language code → URI (file:// locally, http:// from a peer). */
+    val subtitles: Map<String, String> = emptyMap(),
+)
 
 /**
  * The seam between UI and where a library lives. Local and remote sources share this

@@ -36,12 +36,17 @@ class SmartLinkAcquirerTest {
         val fail: Exception? = null,
     ) : LinkExtractor {
         val downloads = mutableListOf<Pair<String, Quality>>()
+        var subtitleRequest: List<String> = emptyList()
         override suspend fun inspect(url: String) = info ?: throw IOException("no info")
-        override suspend fun download(url: String, quality: Quality, outDir: File, baseName: String, onProgress: suspend (Float?) -> Unit): File {
+        override suspend fun download(
+            url: String, quality: Quality, outDir: File, baseName: String, subtitleLangs: List<String>, onProgress: suspend (Float?) -> Unit,
+        ): app.stillwater.extract.Downloaded {
             fail?.let { throw it }
             downloads += url to quality
+            subtitleRequest = subtitleLangs
             onProgress(0.5f); onProgress(0.501f); onProgress(1f)
-            return File(outDir, "$baseName.webm").apply { writeBytes(bytes) }
+            val subs = subtitleLangs.associateWith { File(outDir, "$baseName.$it.srt").apply { writeText("1\n00:00:00,000 --> 00:00:01,000\n$it\n") } }
+            return app.stillwater.extract.Downloaded(File(outDir, "$baseName.webm").apply { writeBytes(bytes) }, subs)
         }
         override suspend fun version() = "test"
         override suspend fun update() = false
@@ -78,6 +83,15 @@ class SmartLinkAcquirerTest {
         assertTrue(a.wroteThumbnail)
         assertEquals("JPEGDATA", storage.thumbnailFile("v2").readText())
         assertEquals(listOf(0.5f, 1f), progress) // throttled to whole-percent changes
+    }
+
+    @Test fun `subtitles are requested and stored with the video`() = runTest {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/html").build()) // HEAD
+        val ex = FakeExtractor(LinkInfo.Single("T", "u", null, null, null, null, emptyList()))
+        acquirer(ex).acquire(AcquireJob("v9", server.url("/w").toString(), StorageMode.MANAGED, null, subtitleLangs = listOf("de", "en"))) {}
+        assertEquals(listOf("de", "en"), ex.subtitleRequest)
+        assertEquals(setOf("de", "en"), storage.subtitles("v9").keys)
+        assertTrue(storage.subtitles("v9").getValue("de").readText().contains("de"))
     }
 
     @Test fun `unsupported by the extractor falls back to the built-in page parser`() = runTest {

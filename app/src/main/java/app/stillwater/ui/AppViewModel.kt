@@ -234,6 +234,18 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             "Adding video…"
         }
 
+    /** Follow a playlist/channel: new uploads are added automatically from now on. */
+    fun subscribe(
+        playlist: app.stillwater.extract.LinkInfo.Playlist,
+        folderId: Long?,
+        quality: app.stillwater.extract.Quality,
+        addExisting: Boolean,
+    ) = launchReporting {
+        c.subscriptions.subscribe(playlist, folderId, quality.name, addExisting)
+        clearPreview()
+        if (addExisting) "Subscribed · adding ${playlist.entries.size} videos…" else "Subscribed · new videos will be added automatically"
+    }
+
     /** Each playlist entry becomes its own item through the same pipeline. */
     fun addPlaylist(
         playlist: app.stillwater.extract.LinkInfo.Playlist,

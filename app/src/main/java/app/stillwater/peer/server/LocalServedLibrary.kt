@@ -26,6 +26,7 @@ class LocalServedLibrary(
                 id = v.id, title = v.title, folderId = v.folderId, durationMs = v.durationMs,
                 sizeBytes = v.sizeBytes, mimeType = v.mimeType, width = v.width, height = v.height,
                 addedAt = v.addedAt, hasThumbnail = library.thumbnailFile(v) != null,
+                subtitles = library.subtitles(v.id).keys.sorted(),
             )
         }
         return LibraryDto(installId, folders, videos)
@@ -40,6 +41,8 @@ class LocalServedLibrary(
             else -> null
         }
     }
+
+    override suspend fun subtitle(videoId: String, lang: String): File? = library.subtitles(videoId)[lang]
 
     override suspend fun thumbnail(videoId: String): File? =
         library.get(videoId)?.let { library.thumbnailFile(it) }
