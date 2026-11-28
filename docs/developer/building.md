@@ -24,6 +24,7 @@ sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"
 
 ```sh
 ./gradlew :app:assembleDebug          # APKs → app/build/outputs/apk/debug/app-<abi>-debug.apk
+./gradlew :app:assembleDebug -PappVersion=1.2.3   # override the version (default: app/version.properties)
 ./gradlew :app:installDebug           # install on a connected device / emulator
 ./gradlew :app:testDebugUnitTest      # unit + Robolectric tests
 ./gradlew :app:koverHtmlReportDebug   # coverage → app/build/reports/kover/htmlDebug/
@@ -45,6 +46,9 @@ app/                 the Android app module
 app/schemas/         exported Room schemas (committed; used by migration tests)
 docs/                this documentation (MkDocs Material)
 mkdocs.yml           docs site config
-.gitlab-ci.yml       tests, lint, APK, GitLab Pages
+.github/             GitHub Actions: CI, release (semantic-release), Pages
+.gitlab-ci.yml       GitLab mirror pipeline
+release.config.cjs   semantic-release config (package.json/lock: release tooling only)
+AGENTS.md CLAUDE.md  guidance for AI coding agents
 gradle/libs.versions.toml   dependency versions
 ```

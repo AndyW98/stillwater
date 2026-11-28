@@ -1,4 +1,20 @@
-# CI and GitLab Pages
+# CI and Pages
+
+The project runs on **GitHub Actions** (primary) and also ships a **GitLab CI** pipeline for a GitLab
+mirror.
+
+## GitHub Actions
+
+| Workflow | When | Does |
+|---|---|---|
+| `ci.yml` | every push to `main` and every PR | Tests + coverage, lint, debug APKs (artifacts), strict docs build; PR titles must be Conventional Commits. |
+| `release.yml` | push to `main` | Tests, then semantic-release: version, `CHANGELOG.md`, signed APKs, GitHub Release. See [Releasing](releasing.md). |
+| `pages.yml` | push to `main` | Docs + latest test and coverage reports to **GitHub Pages** (`/reports/`). |
+
+Shared setup (JDK 21, Gradle cache, Android SDK `platforms;android-37.2` + `build-tools;37.0.0`) lives
+in `.github/actions/android-setup`. Enable Pages once: **Settings → Pages → Source: GitHub Actions**.
+
+## GitLab CI
 
 `.gitlab-ci.yml` defines the pipeline:
 

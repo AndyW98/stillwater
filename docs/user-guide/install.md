@@ -7,7 +7,16 @@ the same Wi-Fi network.
 
 ## 1. Get the APK
 
-=== "From CI (easiest)"
+=== "From GitHub Releases (recommended)"
+
+    1. Open the project's **Releases** page on GitHub and pick the latest release.
+    2. Under **Assets**, download `stillwater-<version>-arm64-v8a.apk` (see *Which APK?* below).
+    3. Optional: compare its checksum with `SHA256SUMS.txt`.
+
+    Release APKs are signed with the project's release key, so each new release installs over the
+    previous one and keeps your library. The release notes list what changed.
+
+=== "From CI"
 
     Every pipeline on the project's default branch builds a debug APK.
 
@@ -33,9 +42,9 @@ runtime and ffmpeg for each (about 80 MB per APK):
 
 | File | For |
 |---|---|
-| `app-arm64-v8a-debug.apk` | **Almost every phone and tablet from the last ~8 years.** Pick this if unsure. |
-| `app-armeabi-v7a-debug.apk` | Older 32-bit devices. |
-| `app-x86_64-debug.apk` | Emulators and Chromebooks with Intel/AMD chips. |
+| `…-arm64-v8a….apk` | **Almost every phone and tablet from the last ~8 years.** Pick this if unsure. |
+| `…-armeabi-v7a….apk` | Older 32-bit devices. |
+| `…-x86_64….apk` | Emulators and Chromebooks with Intel/AMD chips. |
 
 Installing the wrong one fails with *"App not installed"*, which is harmless; just try the other.
 
@@ -48,8 +57,11 @@ Installing the wrong one fails with *"App not installed"*, which is harmless; ju
 3. Repeat on each device you want in your library network.
 
 !!! note "Updating"
-    Install a newer APK over the old one. Your library is kept. Uninstalling is different:
+    Install a newer release over the old one. Your library is kept. Uninstalling is different:
     see the warning below.
+
+    Release APKs and debug/CI APKs are signed with different keys, so one can't install over the
+    other. When switching, back up first (Settings → Backup & restore), uninstall, install, restore.
 
 !!! warning "Uninstalling deletes the library"
     Videos copied or downloaded into Stillwater live in the app's own storage

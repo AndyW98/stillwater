@@ -59,6 +59,7 @@ nav:
       - Building: developer/building.md
       - Testing: developer/testing.md
       - Peer protocol: developer/peer-protocol.md
-      - CI and GitLab Pages: developer/ci-and-pages.md
+      - Releasing: developer/releasing.md
+      - CI and Pages: developer/ci-and-pages.md
       - Design decisions: developer/decisions.md
   - Test & coverage reports: reports/index.md

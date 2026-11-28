@@ -40,6 +40,12 @@ and backup & restore.
 > Uninstalling the app deletes videos stored in its library. Back up first
 > ([Backup & storage](docs/user-guide/backup-and-storage.md)).
 
+## Releases
+
+Every push to `main` with `feat:`/`fix:` commits publishes a versioned **GitHub Release** with
+signed APKs and a changelog ([Releasing](docs/developer/releasing.md)). Contributors and AI agents:
+see [AGENTS.md](AGENTS.md).
+
 ## Build and test
 
 Requirements: JDK 17+, Android SDK with `platforms;android-37.2` and `build-tools;37.0.0`.
