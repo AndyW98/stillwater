@@ -135,7 +135,8 @@ The PDF last page lives in `pdf_details` (local) and, for peer PDFs, in `playbac
   PDF into the app's **cache directory** (not the library), opens it, and deletes it when the
   reader closes (and on app start for leftovers). Nothing is added to the library; *Download to
   this device* is still the only way to keep it. This is the same rule as streaming a video,
-  which ExoPlayer also buffers locally. *(Owner to confirm.)*
+  which ExoPlayer also buffers locally. *(Approved by the owner; record it in
+  `docs/developer/decisions.md` as a clarification of locked decision 2, not a change to it.)*
 
 ### Backup
 
