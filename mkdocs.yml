@@ -1,5 +1,5 @@
 site_name: Stillwater
-site_description: Private, self-hosted video library for Android, with LAN streaming between your own devices.
+site_description: Private, self-hosted file library (videos, PDFs and more) for Android, with LAN streaming between your own devices.
 # GitLab CI sets SITE_URL to $CI_PAGES_URL; local previews fall back to localhost.
 site_url: !ENV [SITE_URL, "http://127.0.0.1:8000/"]
 repo_url: !ENV [REPO_URL, "https://github.com/AndyW98/stillwater"]
@@ -46,9 +46,10 @@ nav:
   - User guide:
       - Install: user-guide/install.md
       - Tour of the app: user-guide/tour.md
-      - Adding videos: user-guide/adding-videos.md
+      - Adding files: user-guide/adding-videos.md
       - Organizing your library: user-guide/organizing.md
       - Watching videos: user-guide/watching.md
+      - Reading PDFs: user-guide/reading-pdfs.md
       - Downloads & subscriptions: user-guide/downloads.md
       - Your other devices: user-guide/devices.md
       - Backup & storage: user-guide/backup-and-storage.md

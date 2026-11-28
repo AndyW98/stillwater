@@ -10,11 +10,13 @@ in portrait get a compact layout with a drawer.
 1. **Source rail** (far left). The top icon is **This device**: your own library. Below the
    divider are your other devices, each with a dot: **green** = online, **grey** = not on the
    network. The gear at the bottom opens **Settings**.
-2. **Folder sidebar.** *All videos*, *Unsorted* (videos not in a folder), then your folders with
+2. **Folder sidebar.** *All files*, *Unsorted* (files not in a folder), then your folders with
    counts. The **+** next to *Folders* creates one; **⋮** on a folder renames or deletes it.
-3. **Content.** The folder name, a count, the **search** box, and a grid of videos showing a
-   thumbnail, title, duration and size. Videos still being added show a progress bar.
-4. **Add video** (bottom right) appears only for *This device*.
+3. **Content.** The folder name, a count, the **search** box, and a grid of files showing a
+   thumbnail, title, and duration (videos) or page count (PDFs) with size. A badge marks PDFs and
+   other files, and **All / Videos / PDFs / Other** chips appear when the folder holds more than
+   one kind. Files still being added show a progress bar.
+4. **Add files** (bottom right) appears only for *This device*.
 
 On medium-width screens the sidebar is replaced by a row of folder chips above the grid.
 
@@ -28,7 +30,7 @@ On medium-width screens the sidebar is replaced by a row of folder chips above t
 - The title shows which source and folder you're looking at.
 - **🔍** (top right) opens search.
 - Folder chips under the top bar switch folders quickly; the last chip is **New folder**.
-- **Add video** is at the bottom right.
+- **Add files** is at the bottom right.
 
 </div>
 

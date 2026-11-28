@@ -1,19 +1,19 @@
 # AGENTS.md
 
 Guidance for AI coding agents (and humans) working on **Stillwater**: a private, single-user,
-self-hosted video library for Android with LAN streaming between the owner's own devices.
+self-hosted file library for Android (videos, PDFs and other files) with LAN streaming between the owner's own devices.
 Full docs: `docs/` (published to GitHub Pages). Architecture: `docs/developer/architecture.md`.
 
 ## Locked decisions: do not change without the owner's explicit sign-off
 
 1. **Peers come only from an allowlist.** Discovery is automatic (mDNS `_stillwater._tcp`), but only
    install ids added in Settings become sources. No anonymous LAN browsing, no per-session pairing.
-2. **Streaming is the default for anything remote.** Viewing or browsing a peer's video never
+2. **Streaming is the default for anything remote.** Viewing or browsing a peer's file never
    copies it. **Download to this device** is explicit and per item (or an explicit multi-select).
    Never add automatic copying from peers (or a future server). Subscriptions apply to pasted links only.
 3. **Each install serves its own library** read-only over LAN HTTP. No relaying, WebRTC or cloud.
-4. **Local and remote rows never share a list.** Separate tables (`local_videos` vs
-   `remote_videos`), queries scoped per peer; cross-device search is grouped per device.
+4. **Local and remote rows never share a list.** Separate tables (`local_files` vs
+   `remote_files`), queries scoped per peer; cross-device search is grouped per device.
 
 ## Scope boundary
 
@@ -26,15 +26,17 @@ where a future server source would plug in. When unsure whether something is in 
 ```
 app/src/main/java/app/stillwater/
   AppContainer.kt     manual DI graph (no Hilt)       StillwaterApp / MainActivity
-  core/model          Origin, StorageMode, Provenance, IngestStatus, MediaLocation
-  ingest              the ONE ingestion pipeline (link paste, file pick, peer download, restore)
+  core/model          Origin, StorageMode, Provenance, IngestStatus, FileKind (VIDEO|PDF|OTHER), MediaLocation
+  ingest              the ONE ingestion pipeline (link paste, file pick, peer download, restore);
+                      per-kind probers (VideoProber, PdfProber, OtherProber)
   extract             LinkExtractor port + yt-dlp implementation (youtubedl-android)
   storage             on-disk layout (DB is the source of truth; files follow it)
   data/db, data/local Room (schema in app/schemas/), LocalLibrary facade, IngestWorker
-  source              LibrarySource seam: LocalLibrarySource, RemotePeerSource, SourceRegistry
+  source              LibrarySource seam: LocalLibrarySource, RemotePeerSource, SourceRegistry;
+                      open() returns an OpenTarget (Video | Pdf | External | DownloadOnly)
   peer                protocol, Ktor LAN server, NSD discovery, PeerManager, SharingService
   playback downloads subscriptions watch backup lock
-  ui                  Compose: theme (Palettes), shell, library, player, settings, downloads, storage
+  ui                  Compose: theme (Palettes), shell, library, player, reader (PDF), settings, downloads, storage
 app/src/test/         JVM + Robolectric tests (testing/TestLibrary.kt is the shared fixture)
 docs/                 MkDocs Material site        scripts/  release + screenshot scripts
 ```
@@ -82,6 +84,10 @@ compileSdk 37.2 (`release(37) { minorApiLevel = 2 }`), minSdk 26, JDK 17+.
 - Robolectric tests boot `testing/QuietTestApp` (set in `src/test/resources/robolectric.properties`):
   test WorkManager first, no background start-up work. Starting the real app's background jobs in
   tests raced WorkManager's initialisation and failed intermittently on CI runners.
+- Migration 8→9 (`MIGRATION_8_9`) is hand-written, not an `AutoMigration`: it moves video columns
+  into `video_details`. Don't "simplify" it to an auto-migration; `MigrationTest` covers it.
+- Robolectric can't run the real `PdfRenderer`: test PDF code through the `PdfPages` port with a
+  fake; real rendering needs a device.
 - `app/src/debug` assets include the Room schemas (for `MigrationTestHelper`); release builds don't.
 - yt-dlp runs only on Android; test extraction through the `LinkExtractor` port with fixtures in
   `app/src/test/resources/ytdlp/`.

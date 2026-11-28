@@ -1,8 +1,7 @@
 # Your other devices
 
 Every install of Stillwater shares its own library with your other installs on the same Wi-Fi.
-Their libraries appear in the source rail, and their videos **stream** to the device you're
-holding.
+Their libraries appear in the source rail. Their videos **stream** to the device you're holding, and their PDFs open from a temporary copy.
 
 ## What you need
 
@@ -33,9 +32,11 @@ the other device if you also want to browse in the other direction.
 
 ## Browse and stream
 
-Tap the device in the rail. Its folders and videos appear, marked **read-only**. Open a video
-and it plays straight away, streamed over Wi-Fi. **Nothing is copied to this device just by
-browsing or watching.**
+Tap the device in the rail. Its folders and files appear, marked **read-only**. Open a video and it plays straight away, streamed over Wi-Fi. **Nothing is added to your library just by browsing or watching.**
+
+- **Videos** stream.
+- **PDFs** open in the [reader](reading-pdfs.md#viewing-a-pdf-from-another-device) from a temporary copy that's deleted when you close it.
+- **Other files** can't be opened from there. Tapping one says to download it first; then open the copy in another app.
 
 The dot next to a device in the rail and in Settings shows its status:
 
@@ -50,14 +51,13 @@ each under its own name. Tap a result to play it (from another device it streams
 
 ## Keep a copy: Download to this device
 
-On another device's video, tap **Download to this device**. It downloads into your own library
+On another device's video, tap **Download to this device**. For a PDF or other file, long-press it and tap ⬇ in the selection bar (below). It downloads into your own library
 (in *Unsorted*) with progress shown on the button, then the button reads **On this device**.
 The copy belongs to this device: it's playable offline and can be moved, renamed or deleted like
-any of your videos. Its info card says **Downloaded from <device>**.
+any of your files. Its info card says **Downloaded from <device>**.
 
-Downloads only happen when you ask: one video with the button, or several by long-pressing to
-select them and tapping ⬇ in the selection bar. Already-downloaded videos are skipped. Your place in
-a video, its *watched* mark and its subtitles carry over.
+Downloads only happen when you ask: one video with its button, or any files by long-pressing to select them and tapping ⬇ in the selection bar. Already-downloaded files are skipped. Your place in
+a video or PDF, its *watched* mark and its subtitles carry over.
 
 ## Keep sharing in the background
 
@@ -74,11 +74,11 @@ background** on *that* device:
 ## Remove a device
 
 In **Settings → Your devices**, tap **⊖** next to it and confirm. It disappears from the rail and
-its cached video list is forgotten. Videos you downloaded from it stay on this device.
+its cached file list is forgotten. Files you downloaded from it stay on this device.
 
 ## Privacy on your network
 
 Sharing has no password; it relies on your home network being private. While Stillwater is
 sharing (app open, or background sharing on), any device on the same network that finds it can list
-and stream its videos. Don't share on public or shared Wi-Fi. Closing the app stops sharing unless
+and read its files. Don't share on public or shared Wi-Fi. Closing the app stops sharing unless
 background sharing is on.

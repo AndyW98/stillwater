@@ -5,7 +5,7 @@ hand in `AppContainer` (one instance per process, owned by `StillwaterApp`).
 
 ```
 app.stillwater
-├── core/model        Origin (REMOTE_LINK | LOCAL_FILE), StorageMode, Provenance (LOCAL | PEER), MediaLocation
+├── core/model        Origin (REMOTE_LINK | LOCAL_FILE), FileKind (VIDEO | PDF | OTHER), StorageMode, Provenance (LOCAL | PEER), MediaLocation
 ├── ingest            the ingestion pipeline (shared by link paste and file pick)
 ├── extract           LinkExtractor port + yt-dlp implementation, JSON parsing, quality
 ├── storage           LibraryStorage: on-disk layout under the library root
@@ -19,18 +19,39 @@ app.stillwater
 ├── data/local        LocalLibrary facade, RoomIngestIndex, IngestWorker (WorkManager)
 ├── source            LibrarySource seam: LocalLibrarySource, RemotePeerSource, SourceRegistry
 ├── peer              protocol, LAN server, NSD discovery, PeerManager, PeerNetworking
-└── ui                Compose: theme, adaptive shell, grid, add sheet, player, settings
+└── ui                Compose: theme, adaptive shell, grid, add sheet, player, PDF reader, settings
 ```
 
 ## The `LibrarySource` seam
 
 Everything the UI shows comes from a `LibrarySource`: folders, a filtered/searchable list of
-`VideoCard`s, details, and a `Playback` (a URI plus a MIME type). Two implementations exist:
+`FileCard`s (any kind), details, and `open(id)`, which returns an `OpenTarget`. Two
+implementations exist:
 
 | Source | Provenance | Writable | Playback URI |
 |---|---|---|---|
 | `LocalLibrarySource` | `LOCAL` | yes | `file://…` (managed) or `content://…` (linked) |
-| `RemotePeerSource` | `PEER` | no | `http://<peer>/api/v1/videos/<id>/stream` |
+| `RemotePeerSource` | `PEER` | no | `http://<peer>/api/v1/videos/<id>/stream` (videos), `/api/v1/files/<id>/stream` (PDF copy, download) |
+
+### Opening a file: `OpenTarget`
+
+`AppViewModel.openFile` routes by the card's kind, and `LibrarySource.open` answers with what to do:
+
+| Kind | `OpenTarget` | Where it goes |
+|---|---|---|
+| `VIDEO` | `Video` (URI, MIME type, subtitles) | `PlayerScreen` (ExoPlayer); peers stream |
+| `PDF` | `Pdf` (URI, last page, `isRemote`) | `PdfReaderScreen` |
+| `OTHER`, this device | `External` (URI, MIME type) | `ACTION_VIEW` intent from `MainActivity` ("Open with…") |
+| `OTHER`, a peer's | `DownloadOnly` | Nothing opens; tapping says to download it first (multi-select ⬇) |
+
+An item that isn't `READY` yet (or failed) is not opened; a message says so instead.
+
+`PdfReaderViewModel` owns the `PdfRenderer` document (through the `PdfPages` port, with a
+`PageCache` of bitmaps) so rotation keeps the position. For a peer's PDF, `PeerViewCache` first
+streams `/api/v1/files/{id}/stream` into `cacheDir/peer-view/`, because `PdfRenderer` needs a
+seekable file. The copy is deleted when the reader closes and any leftovers when the app starts;
+it never enters the library (locked decision 2). The last page is stored in `pdf_details` for
+local files and under `peer/<installId>/<id>` in `playback_state` for a peer's.
 
 `SourceRegistry` holds "This device" plus one source per allowlisted peer; that list is the
 rail. A future server source would be a third implementation with its own `SourceId` and
@@ -167,7 +188,7 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
        │ id on the allowlist? otherwise ignore                 │
        │ ── GET /api/v1/info ──────────────────────────────▶   │  health check (id must match)
        │ ── GET /api/v1/library ───────────────────────────▶   │  cached in remote_files
-       │ ── GET /api/v1/videos/{id}/stream  Range: bytes=… ─▶  │
+       │ ── GET /api/v1/videos/{id}/stream  Range: bytes=… ─▶  │   (PDFs and downloads: /files/{id}/stream)
        │ ◀──────────────────────────── 206 Partial Content ─── │
 ```
 
@@ -175,8 +196,8 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
   Devices not on the allowlist are dropped unless Settings' *Add a device* screen is open.
 - **`PeerManager`** joins the allowlist, discovery results and a 15-second `/info` health check
   into `PeerState`s, and publishes one source per allowlisted peer to the registry.
-- **`LibraryServer`** (Ktor CIO) serves **only this device's own ready videos**, read-only, with
-  single-range support. It never relays other peers' content.
+- **`LibraryServer`** (Ktor CIO) serves **only this device's own ready files** (all kinds under
+  `/api/v1/files/…`, videos also under `/api/v1/videos/…`), read-only, with single-range support. It never relays other peers' content.
 - **`PeerNetworking`** starts and stops the server and discovery with the app's foreground
   lifecycle (`ProcessLifecycleOwner`).
 - **`RemotePeerSource`** refreshes a peer's catalog every 30 s, but only while some screen
@@ -195,7 +216,8 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
 ## Backup format
 
 `stillwater-backup.json` (`BackupManifest`, `format = 1`; unknown fields ignored, newer formats
-rejected) plus optional `videos/<Folder>/<Title>.<ext>`. `RestorePlanner` decides, per video, copy
+rejected) plus optional `videos/<Folder>/<Title>.<ext>` and `files/<Folder>/<Title>.<ext>` (PDFs and other
+files; the manifest's `files` list, which older backups lack). `RestorePlanner` decides, per file, copy
 from backup / re-download from link / relink a still-readable reference / skip (with reason).
 Restored items go through the normal pipeline with their **original ids** (`RestoreInfo`), so
 playback state, tags and favourites re-attach.
@@ -206,7 +228,7 @@ playback state, tags and favourites re-attach.
     - Expanded: rail + sidebar + content.
     - Medium: rail + folder chips.
     - Compact: drawer + top bar.
-- Navigation is a small back stack in `AppViewModel` (Library, Player, Settings, Downloads, Storage).
+- Navigation is a small back stack in `AppViewModel` (Library, Player, Reader, Settings, Downloads, Storage).
 - Sorting and filtering are a pure `ListOptions.apply(cards)` shared by all sources; multi-select
   state and bulk actions live in `AppViewModel`.
 - Cross-device search combines each source's own `videos(All, query)` flow into

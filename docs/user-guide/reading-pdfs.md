@@ -1,0 +1,45 @@
+# Reading PDFs
+
+Tap a PDF in the library and it opens in Stillwater's own reader. It's meant for things like
+sheet music or manuals that you want to keep next to your videos, on this device or on another one.
+
+## In the reader
+
+- **Scroll** to move through the pages, top to bottom.
+- **Pinch** to zoom, from 1× up to 4×. Once zoomed, drag with one finger to pan; vertical drags
+  still move through the document.
+- The bar at the top shows the title and **Page 3 of 12**. **Back** returns to the library.
+- Pages are drawn as you reach them, so a long document opens quickly.
+- Rotating the device keeps your place.
+
+## It remembers your page
+
+Stillwater remembers the last page you were on and reopens the file there. This works for a PDF on
+this device and for one you read from another device (the place is stored on *this* device).
+
+## Viewing a PDF from another device
+
+Open a PDF on one of [your other devices](devices.md) the same way as a local one. Stillwater first
+brings a **temporary copy** over Wi-Fi (the reader shows a spinner while it arrives), because the
+reader needs the whole file on this device.
+
+- The copy lives in the app's temporary storage, **not in your library**. It's deleted when you
+  close the reader, and any left over are cleared the next time the app starts.
+- Nothing is added to your library by reading. To keep the PDF, long-press it in the list and tap ⬇ (**Download to this device**).
+
+## Other files open in another app
+
+Files that aren't videos or PDFs have no viewer in Stillwater. On **This device**, tap one and
+Android offers the apps that can open it (**Open with…**). If none can, you'll see *No app on this
+device can open this file*.
+
+On another device, an *other* file can only be downloaded (long-press it, tap ⬇); the downloaded copy opens in another app.
+
+## If a PDF won't open
+
+- *Can't open this PDF* when adding: the file is damaged or password-protected. Remove the
+  password and add it again.
+- *Couldn't load this PDF from the other device*: the device went offline or left the network
+  mid-copy. Check it's online, then tap **Try again**.
+- *Couldn't open this PDF* in the reader: tap **Try again**. If it keeps failing, the file may have
+  been moved or deleted (see [Troubleshooting](troubleshooting.md)).

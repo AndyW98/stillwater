@@ -1,12 +1,23 @@
-# Adding videos
+# Adding files
 
-Tap **Add video** while *This device* is selected. One sheet covers both ways of adding.
+Stillwater keeps **files**, and three kinds are treated differently:
+
+| Kind | Examples | In the library |
+|---|---|---|
+| **Videos** | `.mp4`, `.mkv`, `.webm`, `.mov`, … | Thumbnail, duration and size. Plays in Stillwater's [player](watching.md). |
+| **PDFs** | scores, manuals, papers | First page as the thumbnail, the page count and size. Reads in Stillwater's [PDF reader](reading-pdfs.md). |
+| **Other files** | anything else (`.epub`, `.zip`, `.docx`, …) | No thumbnail; a badge with the extension and the size. Opens in another app on your device. |
+
+You can add all three the same ways: by link, by picking files, from watched folders (videos and
+PDFs only) or from another device. Stillwater tells the kind from the file's type, then its name.
+
+Tap **Add files** while *This device* is selected. One sheet covers both ways of adding.
 
 !!! tip "Fastest way: Share"
     In YouTube, your browser or any app, tap **Share → Add to Stillwater**. Stillwater opens with the
     link already pasted and the preview loading.
 
-At the top, **Folder** chooses where the new videos go. It defaults to the folder you're
+At the top, **Folder** chooses where the new files go. It defaults to the folder you're
 currently viewing, or *Unsorted*.
 
 ## From a link
@@ -16,7 +27,7 @@ Stillwater reads links the way [MeTube](https://github.com/alexta69/metube) does
 [most video sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), plus direct
 links to video files. On other pages, it looks for the videos the page itself contains.
 
-1. Paste the address into **Video link**, or tap the clipboard icon to paste what you've copied.
+1. Paste the address into **Link**, or tap the clipboard icon to paste what you've copied.
 2. After a moment, a **preview** appears: thumbnail, title, channel/uploader, length and site.
 3. Pick a **quality** if offered (**Best**, or a cap such as 1080p or 720p). Only sizes the video
    actually has are shown. Lower quality means smaller files. The pre-selected one is your
@@ -71,16 +82,18 @@ shows the reason if that fails too.
    page count; a PDF that can't be opened (damaged or password-protected) fails with
    *Can't open this PDF*.
 
-## While a video is being added
+## While a file is being added
 
 - The card shows **Adding… 42%** with a progress bar (a spinner when the size isn't known yet),
   then **Reading metadata…** while the duration and thumbnail are read.
 - It continues in the background with a notification, even if you leave the app.
-- When it's done, the card shows the thumbnail, duration and size.
+- When it's done, the card shows the thumbnail and the duration (video), page count (PDF) or
+  size.
 - Everything in progress is also on the [Downloads](downloads.md) screen, where you can pause,
   resume, retry or cancel. With **Wi-Fi only** on, link downloads wait for Wi-Fi.
 
 ## If adding fails
 
 The card turns red with **Couldn't add · tap for details**. Tap it to see the reason, then
-**Retry**. Partial downloads are cleaned up automatically. Delete the card if you don't want it.
+**Retry**. Partial downloads are cleaned up automatically. A PDF that can't be read (damaged or
+password-protected) fails with *Can't open this PDF*. Delete the card if you don't want it.

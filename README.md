@@ -1,6 +1,7 @@
 # Stillwater
 
-A private, single-user media library for Android. Add videos by pasting a link or picking files,
+A private, single-user file library for Android: videos, PDFs and other files. Add videos by
+pasting a link, or pick files of any kind,
 organize them into folders, and browse/search them from a local index. Other installs of the app
 on the same home network (an allowlist you configure) show up as sources you can stream from.
 
@@ -14,7 +15,7 @@ Full documentation, including a user guide with screenshots and the developer gu
 published alongside it.
 
 - **Using the app:** [Install](docs/user-guide/install.md) · [Tour](docs/user-guide/tour.md) ·
-  [Adding videos](docs/user-guide/adding-videos.md) · [Your other devices](docs/user-guide/devices.md) ·
+  [Adding files](docs/user-guide/adding-videos.md) · [Reading PDFs](docs/user-guide/reading-pdfs.md) · [Your other devices](docs/user-guide/devices.md) ·
   [Troubleshooting](docs/user-guide/troubleshooting.md)
 - **Working on it:** [Architecture](docs/developer/architecture.md) · [Building](docs/developer/building.md) ·
   [Testing](docs/developer/testing.md) · [Peer protocol](docs/developer/peer-protocol.md) ·
@@ -24,20 +25,21 @@ published alongside it.
 
 1. Install the APK on each device: `app-arm64-v8a-debug.apk` for almost all phones. Get it from
    the `assemble-apk` CI job's artifacts, or build it with `./gradlew :app:assembleDebug`.
-2. Tap **Add video**, then paste a link (YouTube, Vimeo, most sites, playlists: a preview and
+2. Tap **Add files**, then paste a link (YouTube, Vimeo, most sites, playlists: a preview and
    quality picker appear, like MeTube) or choose files.
 3. To stream between your devices: open Stillwater on both (same Wi-Fi), go to
    **Settings → Add a device**, and tap **Add**. The device appears in the left rail; tap it to browse
-   and stream. Use **Download to this device** to keep a copy.
+   and stream (videos) or read (PDFs). Use **Download to this device** to keep a copy.
 
 4. Or skip the copy-paste: **Share → Add to Stillwater** from YouTube or your browser.
 
-Also: resume and *Continue watching*, a Downloads queue (pause/resume, Wi-Fi only), playlist
+Also: an in-app PDF reader that remembers your page, other files that open in the app of your
+choice, resume and *Continue watching*, a Downloads queue (pause/resume, Wi-Fi only), playlist
 subscriptions, subtitles, favourites and tags, sort/filter/list view and multi-select, watched
 folders, cross-device search, picture-in-picture, background sharing, seven colour themes, app lock,
 and backup & restore.
 
-> Uninstalling the app deletes videos stored in its library. Back up first
+> Uninstalling the app deletes files stored in its library. Back up first
 > ([Backup & storage](docs/user-guide/backup-and-storage.md)).
 
 ## Releases
