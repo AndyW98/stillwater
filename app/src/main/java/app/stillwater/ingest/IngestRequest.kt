@@ -26,6 +26,11 @@ sealed interface IngestRequest {
         /** Download quality for sites the extractor handles (a [app.stillwater.extract.Quality] name). */
         val quality: String? = null,
         override val restore: RestoreInfo? = null,
+        /**
+         * The kind the source already knows the file is (a peer's catalog entry). Stored as the
+         * new row's kind and, for a peer download, used when the response's type says nothing.
+         */
+        val expectedKind: FileKind? = null,
     ) : IngestRequest
 
     /** A file picked via the system chooser. */
@@ -54,6 +59,7 @@ data class IngestSpec(
     val sourceUrl: String? = null,
     val quality: String? = null,
     val restore: RestoreInfo? = null,
+    val expectedKind: FileKind? = null,
 )
 
 /** Provenance of a copy downloaded from a peer: `stillwater-peer://<installId>/<videoId>`. */
@@ -61,11 +67,12 @@ object PeerProvenance {
     const val SCHEME = "stillwater-peer://"
 
     /**
-     * The kind a download with this provenance is known to be: a peer serves only videos on its
-     * `/api/v1/videos` routes, so a peer copy is a video whatever type its response claims.
+     * The kind a download with this provenance is known to be, whatever type its response
+     * claims: the kind the peer's catalog gave, stored on the row when it was queued. A row
+     * queued before kinds were recorded is a video (peers served nothing else then).
      */
-    fun expectedKind(sourceUrl: String?): FileKind? =
-        if (sourceUrl?.startsWith(SCHEME) == true) FileKind.VIDEO else null
+    fun expectedKind(sourceUrl: String?, storedKind: FileKind?): FileKind? =
+        if (sourceUrl?.startsWith(SCHEME) == true) storedKind ?: FileKind.VIDEO else null
 }
 
 class InvalidIngestRequestException(message: String) : IllegalArgumentException(message)
@@ -91,6 +98,7 @@ object IngestNormalizer {
                 sourceUrl = request.provenanceUrl ?: url,
                 quality = request.quality,
                 restore = request.restore,
+                expectedKind = request.expectedKind,
             ).withRestore()
         }
         is IngestRequest.File -> {

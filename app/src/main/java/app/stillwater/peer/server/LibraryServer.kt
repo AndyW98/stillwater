@@ -3,6 +3,7 @@ package app.stillwater.peer.server
 import app.stillwater.core.model.FileKinds
 import app.stillwater.peer.protocol.PeerInfoDto
 import app.stillwater.peer.protocol.PeerProtocol
+import io.ktor.http.ContentDisposition
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -42,16 +43,35 @@ fun Application.stillwaterPeerApi(library: ServedLibrary, identity: () -> PeerIn
         }
         get("/api/v1/videos/{id}/stream") {
             val media = call.parameters["id"]?.let { library.openMedia(it) }
-            if (media == null) call.respond(HttpStatusCode.NotFound) else streamRange(call, media)
+            // Only videos are served here, so a generic type (some providers report octet-stream) says video.
+            if (media == null) call.respond(HttpStatusCode.NotFound) else streamRange(call, media, ContentType.Video.Any)
+        }
+        get("/api/v1/files/{id}/thumbnail") {
+            val f = call.parameters["id"]?.let { library.fileThumbnail(it) }
+            if (f == null || !f.exists()) call.respond(HttpStatusCode.NotFound) else call.respondFile(f)
+        }
+        get("/api/v1/files/{id}/stream") {
+            val media = call.parameters["id"]?.let { library.openFile(it) }
+            if (media == null) {
+                call.respond(HttpStatusCode.NotFound)
+            } else {
+                media.fileName?.let {
+                    call.response.header(
+                        HttpHeaders.ContentDisposition,
+                        ContentDisposition.Inline.withParameter(ContentDisposition.Parameters.FileName, it, encodeValue = true).toString(),
+                    )
+                }
+                streamRange(call, media, ContentType.Application.OctetStream)
+            }
         }
     }
 }
 
-private suspend fun streamRange(call: ApplicationCall, media: MediaHandle) {
+/** Streams [media] honouring a Range header; [fallback] is the type sent when its own says nothing. */
+private suspend fun streamRange(call: ApplicationCall, media: MediaHandle, fallback: ContentType) {
     val length = media.length
-    // Only videos are served here, so a generic type (some providers report octet-stream) says video.
     val type = media.mimeType?.takeUnless { FileKinds.isGeneric(it) }
-        ?.let { runCatching { ContentType.parse(it) }.getOrNull() } ?: ContentType.Video.Any
+        ?.let { runCatching { ContentType.parse(it) }.getOrNull() } ?: fallback
     call.response.header(HttpHeaders.AcceptRanges, "bytes")
     when (val range = ByteRange.parse(call.request.headers[HttpHeaders.Range], length)) {
         ByteRange.Full -> call.respondOutputStream(type, HttpStatusCode.OK, length) { copy(media, 0, length) }

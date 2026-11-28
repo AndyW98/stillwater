@@ -139,6 +139,48 @@ class IngestPipelineTest {
         assertEquals(65_000L, index.ready[id]!!.durationMs)
     }
 
+    @Test fun `a peer download records the peer's kind and acquires with it`() = runTest {
+        val p = pipeline()
+        val pdf = p.submit(
+            IngestRequest.Link(
+                "http://10.0.0.2:8765/api/v1/files/p1/stream", title = "Score",
+                provenanceUrl = "stillwater-peer://tablet/p1", expectedKind = FileKind.PDF,
+            ),
+        )
+        val other = p.submit(
+            IngestRequest.Link("http://10.0.0.2:8765/api/v1/files/o1/stream", provenanceUrl = "stillwater-peer://tablet/o1", expectedKind = FileKind.OTHER),
+        )
+        assertEquals(FileKind.PDF, index.pending[pdf]!!.kind)
+        assertEquals(FileKind.OTHER, index.pending[other]!!.kind)
+        p.process(pdf); p.process(other)
+        assertEquals(FileKind.PDF, seen.single { it.second.videoId == pdf }.second.expectedKind)
+        assertEquals(FileKind.OTHER, seen.single { it.second.videoId == other }.second.expectedKind)
+    }
+
+    @Test fun `a pasted link's kind hint is not used as a peer hint`() = runTest {
+        val p = pipeline()
+        val id = p.submit(IngestRequest.Link("https://h/download", expectedKind = FileKind.PDF))
+        p.process(id)
+        assertNull(seen.single { it.second.videoId == id }.second.expectedKind)
+    }
+
+    @Test fun `a peer PDF downloaded with a generic type ends up a probed PDF`() = runTest {
+        val generic = object : MediaAcquirer {
+            override suspend fun acquire(job: AcquireJob, onProgress: suspend (Float?) -> Unit): Acquired {
+                storage.tempFile(job.videoId).writeBytes(ByteArray(10))
+                val ext = MediaTypes.extensionFor("application/octet-stream", job.input, job.expectedKind)
+                return Acquired(MediaLocation.Managed(storage.commitTemp(job.videoId, null, ext)), 10, null, null)
+            }
+        }
+        val p = pipeline(link = generic)
+        val id = p.submit(
+            IngestRequest.Link("http://10.0.0.2:8765/api/v1/files/p1/stream", provenanceUrl = "stillwater-peer://tablet/p1", expectedKind = FileKind.PDF),
+        )
+        p.process(id)
+        assertEquals(FileKind.PDF, index.ready[id]!!.kind)
+        assertEquals(12, index.ready[id]!!.pageCount)
+    }
+
     @Test fun `any other file type is stored as OTHER without a thumbnail`() = runTest {
         val p = pipeline(link = typedAcquirer("text/plain", "txt"))
         val id = p.submit(IngestRequest.Link("https://h/notes.txt"))

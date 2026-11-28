@@ -259,6 +259,38 @@ class AppViewModelTest {
         assertEquals("Download it to this device to open it", await { vm.messages.first() })
     }
 
+    @Test fun `bulk download from a peer takes every kind it offers`() {
+        val kinds = mapOf(
+            "v" to app.stillwater.core.model.FileKind.VIDEO,
+            "p" to app.stillwater.core.model.FileKind.PDF,
+            "o" to app.stillwater.core.model.FileKind.OTHER,
+        )
+        val peer = object : app.stillwater.source.LibrarySource by c.sources.source(SourceId.ThisDevice)!! {
+            override suspend fun downloadRequest(id: String) = kinds[id]?.let {
+                IngestRequest.Link(
+                    "http://10.0.0.9:1/api/v1/files/$id/stream", title = "File $id",
+                    provenanceUrl = app.stillwater.source.PeerLinks.provenance("dl", id), expectedKind = it,
+                )
+            }
+        }
+        c.sources.setRemote(listOf(SourceEntry(SourceId.Peer("dl"), "Tablet", true) to peer))
+        vm.selectSource(SourceId.Peer("dl"))
+        await { vm.selected.first { it == SourceId.Peer("dl") } }
+        listOf("v", "p", "o", "gone").forEach(vm::toggleSelect)
+        vm.downloadSelected()
+        assertEquals("Downloading 3 files to this device…", await { vm.messages.first() })
+        runBlocking {
+            for ((id, kind) in kinds) {
+                val copy = c.localLibrary.copyOf(app.stillwater.source.PeerLinks.provenance("dl", id)).first()!!
+                assertEquals(kind, copy.kind)
+            }
+        }
+        // Already downloaded, or not downloadable: nothing new.
+        listOf("v", "gone").forEach(vm::toggleSelect)
+        vm.downloadSelected()
+        assertEquals("Nothing new to download", await { vm.messages.first() })
+    }
+
     @Test fun `a PDF whose ingest failed points to Downloads instead of opening`() {
         vm.openFile(card(app.stillwater.core.model.FileKind.PDF).copy(status = app.stillwater.core.model.IngestStatus.FAILED))
         assertEquals("Couldn't add this file. Retry it from Downloads.", await { vm.messages.first() })

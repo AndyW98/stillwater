@@ -2,6 +2,7 @@ package app.stillwater
 
 import android.app.Application
 import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 open class StillwaterApp : Application() {
@@ -11,6 +12,8 @@ open class StillwaterApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Copies of peers' PDFs left by a reader that never closed (the process was killed).
+        container.appScope.launch(Dispatchers.IO) { runCatching { container.peerViewCache.sweep() } }
         startBackgroundWork()
     }
 

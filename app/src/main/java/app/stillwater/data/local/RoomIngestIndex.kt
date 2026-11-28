@@ -26,17 +26,17 @@ class RoomIngestIndex(private val db: StillwaterDatabase) : IngestIndex {
                 sourceUrl = video.sourceUrl, location = null, folderId = video.folderId,
                 sizeBytes = null, mimeType = null, thumbnailPath = null, addedAt = video.addedAt,
                 status = IngestStatus.PENDING, progress = null, error = null, downloadQuality = video.quality,
-                kind = FileKind.VIDEO,
+                kind = video.kind ?: FileKind.VIDEO,
             ),
         )
-        details.upsertVideo(VideoDetailsEntity(video.id, durationMs = null, width = null, height = null))
+        details.replaceFor(video.id, video.kind ?: FileKind.VIDEO, durationMs = null, width = null, height = null, pageCount = null)
     }
 
     override suspend fun loadPending(id: String): PendingVideo? = files.get(id)?.file?.let {
         PendingVideo(
             id = it.id, title = it.title, titleIsExplicit = it.titleIsExplicit, origin = it.origin,
             storageMode = it.storageMode, input = it.input, sourceUrl = it.sourceUrl,
-            folderId = it.folderId, addedAt = it.addedAt, quality = it.downloadQuality,
+            folderId = it.folderId, addedAt = it.addedAt, quality = it.downloadQuality, kind = it.kind,
         )
     }
 

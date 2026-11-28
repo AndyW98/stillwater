@@ -94,6 +94,12 @@ interface LibrarySource {
     fun files(filter: FolderFilter, query: String): Flow<List<FileCard>>
     fun file(id: String): Flow<FileDetail?>
     suspend fun open(id: String): OpenTarget?
+
+    /**
+     * What explicitly downloading [id] to this device submits to the ingest pipeline, or null
+     * when it can't be downloaded from here (this device's own files, an offline peer).
+     */
+    suspend fun downloadRequest(id: String): app.stillwater.ingest.IngestRequest.Link? = null
 }
 
 /** Lower-case extension of the last path segment (no dot), or null when it has none. */

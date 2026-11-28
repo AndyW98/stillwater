@@ -51,6 +51,7 @@ class IngestPipeline(
                 folderId = spec.folderId,
                 addedAt = spec.restore?.addedAt ?: clock(),
                 quality = spec.quality,
+                kind = spec.expectedKind,
             ),
         )
         return id
@@ -65,7 +66,7 @@ class IngestPipeline(
             acquired = acquirers.getValue(pending.origin).acquire(
                 AcquireJob(
                     id, pending.input, pending.storageMode, pending.folderId, pending.quality, subtitleLangs(),
-                    expectedKind = PeerProvenance.expectedKind(pending.sourceUrl),
+                    expectedKind = PeerProvenance.expectedKind(pending.sourceUrl, pending.kind),
                 ),
             ) { p -> index.setStatus(id, IngestStatus.ACQUIRING, p) }
 

@@ -95,14 +95,10 @@ class PlayerViewModel(
         val peer = sourceId as? SourceId.Peer ?: return
         viewModelScope.launch {
             try {
-                val p = source?.open(videoId) as? OpenTarget.Video ?: throw IllegalStateException("The device is offline")
-                c.localLibrary.ingest(
-                    app.stillwater.ingest.IngestRequest.Link(
-                        url = p.uri,
-                        title = p.title,
-                        provenanceUrl = app.stillwater.source.PeerLinks.provenance(peer.peerId, videoId),
-                    ),
+                val request = source?.downloadRequest(videoId) ?: throw IllegalStateException(
+                    if (c.sources.entries.value.any { it.id == peer && it.online == true }) "This file isn't on that device any more" else "The device is offline",
                 )
+                c.localLibrary.ingest(request)
                 _messages.send("Downloading to this device…")
             } catch (e: Exception) {
                 _messages.send(e.message ?: "Download failed")

@@ -20,6 +20,8 @@ data class PendingVideo(
     val folderId: Long?,
     val addedAt: Long,
     val quality: String? = null,
+    /** The kind the row starts out as (a peer download's known kind); null = VIDEO. */
+    val kind: FileKind? = null,
 )
 
 data class IngestResult(

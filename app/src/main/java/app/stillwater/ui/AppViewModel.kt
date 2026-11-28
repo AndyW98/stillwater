@@ -219,8 +219,8 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         for (id in ids) {
             val provenance = app.stillwater.source.PeerLinks.provenance(peer.peerId, id)
             if (c.localLibrary.copyOf(provenance).first() != null) continue // already downloaded
-            val p = source.open(id) as? app.stillwater.source.OpenTarget.Video ?: continue
-            c.localLibrary.ingest(IngestRequest.Link(p.uri, title = p.title, provenanceUrl = provenance))
+            val request = source.downloadRequest(id) ?: continue // offline, or gone from the peer
+            c.localLibrary.ingest(request)
             queued++
         }
         if (queued == 0) "Nothing new to download" else "Downloading ${files(queued)} to this device…"

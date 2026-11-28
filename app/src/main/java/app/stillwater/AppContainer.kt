@@ -60,6 +60,9 @@ class AppContainer(context: Context) {
         .followRedirects(true)
         .build()
 
+    /** Temporary copies of peers' PDFs for the reader (cache, never the library). */
+    val peerViewCache = app.stillwater.source.PeerViewCache(File(appContext.cacheDir, "peer-view"), http)
+
     /** One prober per file kind; the pipeline picks by the acquired file's kind. */
     private val probers: Map<FileKind, app.stillwater.ingest.FileProber> = mapOf(
         FileKind.VIDEO to app.stillwater.ingest.VideoProber(appContext, storage),

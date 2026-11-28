@@ -41,7 +41,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -56,6 +55,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stillwater.ingest.AndroidPdfPages
+import app.stillwater.playback.PlaybackKeys
 import app.stillwater.source.OpenTarget
 import app.stillwater.source.SourceId
 import app.stillwater.ui.appContainer
@@ -96,22 +96,28 @@ fun PdfReaderScreen(source: SourceId, fileId: String, onBack: () -> Unit) {
 private fun Reader(source: SourceId, fileId: String, target: OpenTarget.Pdf, onBack: () -> Unit) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
-    // One ViewModel per opening: it survives activity recreation, and closing the reader releases it.
-    val session = rememberSaveable { java.util.UUID.randomUUID().toString() }
-    val vm: PdfReaderViewModel = viewModel(key = "reader-$source-$fileId-$session") {
+    // One ViewModel per file: it survives activity recreation; closing the reader releases its
+    // document (and a peer PDF's temporary copy), and coming back to the file reopens it.
+    val vm: PdfReaderViewModel = viewModel(key = "reader-$source-$fileId") {
         PdfReaderViewModel(
             target = target,
             pages = AndroidPdfPages(),
             onPage = { page ->
-                // Peer PDFs keep their page elsewhere (they can't be opened here yet).
-                if (source == SourceId.ThisDevice) container.localLibrary.setLastPage(fileId, page)
+                when (source) {
+                    SourceId.ThisDevice -> container.localLibrary.setLastPage(fileId, page)
+                    // A peer's PDF keeps its page here, under the peer's key, like a video's position.
+                    is SourceId.Peer -> container.playback.save(PlaybackKeys.peer(source.peerId, fileId), page.toLong(), null)
+                }
             },
             openFd = { uri -> openForReading(context, uri) },
             saveScope = container.appScope,
+            fetchCopy = container.peerViewCache::fetch,
+            releaseCopy = container.peerViewCache::release,
         )
     }
     val activity = androidx.activity.compose.LocalActivity.current
     DisposableEffect(vm) {
+        vm.reopen(target)
         onDispose { if (activity?.isChangingConfigurations != true) vm.close() }
     }
 
@@ -123,7 +129,7 @@ private fun Reader(source: SourceId, fileId: String, target: OpenTarget.Pdf, onB
         onBack = onBack,
     ) {
         when (val s = state) {
-            ReaderState.Loading -> Centered { Spinner() }
+            is ReaderState.Loading -> Centered { Spinner(s.progress) }
             is ReaderState.Error -> ReaderError(s, onRetry = vm::retry)
             is ReaderState.Ready -> Pages(vm, s)
         }
@@ -235,8 +241,15 @@ private fun ReaderError(error: ReaderState.Error, onRetry: () -> Unit) = Centere
 private fun Centered(content: @Composable () -> Unit) =
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 
+/** Indeterminate, or filling up while a peer's PDF is copied over. */
 @Composable
-private fun Spinner() = CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+private fun Spinner(progress: Float? = null) {
+    if (progress == null) {
+        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+    } else {
+        CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+    }
+}
 
 /** file:// paths directly; content:// (a linked file) through the resolver. */
 private fun openForReading(context: Context, uri: String): ParcelFileDescriptor {

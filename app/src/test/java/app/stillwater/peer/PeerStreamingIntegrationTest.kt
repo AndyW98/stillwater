@@ -16,6 +16,7 @@ import app.stillwater.ingest.IngestPipeline
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.ingest.FileProber
 import app.stillwater.ingest.ProbeResult
+import app.stillwater.peer.protocol.FileDto
 import app.stillwater.peer.protocol.FolderDto
 import app.stillwater.peer.protocol.LibraryDto
 import app.stillwater.peer.protocol.PeerInfoDto
@@ -26,6 +27,7 @@ import app.stillwater.peer.server.MediaHandle
 import app.stillwater.peer.server.ServedLibrary
 import app.stillwater.source.OpenTarget
 import app.stillwater.source.PeerLinks
+import app.stillwater.source.PeerViewCache
 import app.stillwater.source.RemotePeerSource
 import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.CoroutineScope
@@ -68,21 +70,39 @@ class PeerStreamingIntegrationTest {
     private lateinit var peer: MutableStateFlow<PeerState?>
     private lateinit var source: RemotePeerSource
     private val http = OkHttpClient()
+    private lateinit var playback: app.stillwater.playback.PlaybackStore
+    /** False: device B is an older Stillwater that only lists `videos`. */
+    @Volatile private var typed = true
+    private val pdfBytes = "%PDF-1.4 three pages".toByteArray() + ByteArray(20_000) { it.toByte() }
 
     @Before fun setUp() = runBlocking {
         val mediaFile = tmp.newFile("b-clip.mp4").apply { writeBytes(bytes) }
+        val pdfFile = tmp.newFile("b-score.pdf").apply { writeBytes(pdfBytes) }
+        val notesFile = tmp.newFile("b-notes.txt").apply { writeText("shopping list") }
         val served = object : ServedLibrary {
-            override suspend fun snapshot() = LibraryDto(
-                "device-b",
-                listOf(FolderDto(1, "Trips")),
-                listOf(
+            override suspend fun snapshot(): LibraryDto {
+                val videos = listOf(
                     VideoDto("clip", "Beach", folderId = 1, sizeBytes = bytes.size.toLong(), mimeType = "video/mp4", hasThumbnail = true),
                     VideoDto("other", "Garden", sizeBytes = 10, mimeType = "video/mp4"),
-                ),
-            )
+                )
+                val files = videos.map {
+                    FileDto(it.id, it.title, "VIDEO", it.folderId, it.sizeBytes, it.mimeType, hasThumbnail = it.hasThumbnail)
+                } + listOf(
+                    FileDto("score", "Score", "PDF", sizeBytes = pdfBytes.size.toLong(), mimeType = "application/pdf", hasThumbnail = true, pageCount = 3),
+                    FileDto("notes", "Notes", "OTHER", sizeBytes = 13, mimeType = "text/plain"),
+                )
+                return LibraryDto("device-b", listOf(FolderDto(1, "Trips")), videos, if (typed) files else emptyList())
+            }
             override suspend fun openMedia(videoId: String): MediaHandle? =
                 if (videoId == "clip") FileMediaHandle(mediaFile, "video/mp4") else null
             override suspend fun thumbnail(videoId: String): File? = null
+            // Generic types on purpose: the download must still keep each file's kind.
+            override suspend fun openFile(id: String): MediaHandle? = when (id) {
+                "clip" -> FileMediaHandle(mediaFile, "application/octet-stream")
+                "score" -> FileMediaHandle(pdfFile, "application/octet-stream")
+                "notes" -> FileMediaHandle(notesFile, null)
+                else -> null
+            }
         }
         server = LibraryServer(served) { PeerInfoDto(1, "device-b", "Tablet") }
         val port = server.start()
@@ -104,7 +124,8 @@ class PeerStreamingIntegrationTest {
         library = LocalLibrary(db, storage, pipeline, scheduler, FileKind.entries.associateWith { prober })
 
         peer = MutableStateFlow(PeerState("device-b", "Tablet", online = true, baseUrl = "http://127.0.0.1:$port"))
-        source = RemotePeerSource("device-b", peer, db.remote(), http, scope)
+        playback = app.stillwater.playback.PlaybackStore(db.playback())
+        source = RemotePeerSource("device-b", peer, db.remote(), http, scope, playback = playback)
     }
 
     @After fun tearDown() = runBlocking {
@@ -116,7 +137,12 @@ class PeerStreamingIntegrationTest {
     private fun <T> await(flow: Flow<T>, predicate: (T) -> Boolean): T =
         runBlocking { withTimeout(10_000) { flow.first(predicate) } }
 
+    private suspend fun localRows(): Int = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        db.query("SELECT COUNT(*) FROM local_files", null).use { it.moveToFirst(); it.getInt(0) }
+    }
+
     @Test fun `browse and stream a peer without copying anything locally`() = runBlocking {
+        typed = false
         val cards = await(source.files(FolderFilter.All, "")) { it.size == 2 }
         val beach = cards.first { it.id == "clip" }
         assertEquals("http://127.0.0.1:${server.start()}/api/v1/videos/clip/thumbnail", beach.thumbnail)
@@ -139,6 +165,7 @@ class PeerStreamingIntegrationTest {
     }
 
     @Test fun `explicit download goes through the shared pipeline and records stable provenance`() = runBlocking {
+        typed = false
         await(source.files(FolderFilter.All, "")) { it.isNotEmpty() }
         val p = source.open("clip") as OpenTarget.Video
         val provenance = PeerLinks.provenance("device-b", "clip")
@@ -155,6 +182,73 @@ class PeerStreamingIntegrationTest {
         // Local and remote rows stay in separate lists.
         assertEquals(listOf("Beach"), library.videos(FolderFilter.All).first().map { it.title })
         assertEquals(2, source.files(FolderFilter.All, "").first().size)
+    }
+
+    @Test fun `an older peer's videos download from the videos route`() = runBlocking {
+        typed = false
+        await(source.files(FolderFilter.All, "")) { it.size == 2 }
+        val req = source.downloadRequest("clip")!!
+        assertTrue(req.url.endsWith("/api/v1/videos/clip/stream"))
+        assertEquals(FileKind.VIDEO, req.expectedKind)
+    }
+
+    @Test fun `a typed peer lists every kind and opens a PDF from the files route`() = runBlocking {
+        val cards = await(source.files(FolderFilter.All, "")) { it.size == 4 }
+        val score = cards.first { it.id == "score" }
+        assertEquals(FileKind.PDF, score.kind)
+        assertEquals(3, score.pageCount)
+        assertTrue((score.thumbnail as String).endsWith("/api/v1/files/score/thumbnail"))
+        assertEquals(FileKind.OTHER, cards.first { it.id == "notes" }.kind)
+        // Videos keep the routes every Stillwater version serves.
+        assertTrue((cards.first { it.id == "clip" }.thumbnail as String).endsWith("/api/v1/videos/clip/thumbnail"))
+
+        val pdf = source.open("score") as OpenTarget.Pdf
+        assertTrue(pdf.uri.endsWith("/api/v1/files/score/stream"))
+        assertTrue(pdf.isRemote)
+        assertEquals(0, pdf.lastPage)
+        assertEquals(OpenTarget.DownloadOnly, source.open("notes"))
+    }
+
+    @Test fun `a peer PDF reopens at the page it was left on`() = runBlocking {
+        await(source.files(FolderFilter.All, "")) { it.size == 4 }
+        playback.save(app.stillwater.playback.PlaybackKeys.peer("device-b", "score"), 2, null)
+        assertEquals(2, (source.open("score") as OpenTarget.Pdf).lastPage)
+    }
+
+    @Test fun `viewing a peer PDF never adds it to this device's library`() = runBlocking {
+        await(source.files(FolderFilter.All, "")) { it.size == 4 }
+        val pdf = source.open("score") as OpenTarget.Pdf
+        val cache = PeerViewCache(tmp.newFolder("peer-view"), http)
+        val copy = cache.fetch(pdf.uri, "view-1") {}
+        assertArrayEquals(pdfBytes, copy.readBytes())
+        cache.release("view-1")
+        assertEquals(false, copy.exists())
+        assertEquals(0, localRows())
+    }
+
+    @Test fun `downloading a peer PDF or other file keeps its kind despite a generic type`() = runBlocking {
+        await(source.files(FolderFilter.All, "")) { it.size == 4 }
+        for ((id, kind) in listOf("score" to FileKind.PDF, "notes" to FileKind.OTHER, "clip" to FileKind.VIDEO)) {
+            val req = source.downloadRequest(id)!!
+            assertTrue(req.url.endsWith("/api/v1/files/$id/stream"))
+            assertEquals(PeerLinks.provenance("device-b", id), req.provenanceUrl)
+            val localId = library.ingest(req)
+            assertEquals(kind, library.get(localId)!!.kind) // pending rows show their kind already
+            pipeline.process(localId)
+            val copy = library.copyOf(PeerLinks.provenance("device-b", id)).first()!!
+            assertEquals(IngestStatus.READY, copy.status)
+            assertEquals(kind, copy.kind)
+        }
+        val score = library.copyOf(PeerLinks.provenance("device-b", "score")).first()!!
+        assertTrue((score.location as MediaLocation.Managed).relativePath.endsWith(".pdf"))
+        assertEquals("application/pdf", score.mimeType)
+        assertEquals("Score", score.title)
+    }
+
+    @Test fun `nothing is downloadable from an offline peer`() = runBlocking {
+        await(source.files(FolderFilter.All, "")) { it.isNotEmpty() }
+        peer.value = peer.value!!.copy(online = false)
+        assertEquals(null, source.downloadRequest("score"))
     }
 
     @Test fun `offline peer lists nothing and cannot be played`() = runBlocking {
