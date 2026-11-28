@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import kotlinx.coroutines.flow.Flow
 
@@ -107,13 +108,14 @@ interface LocalFileDao {
         """
         UPDATE local_files SET status = 'READY', progress = NULL, error = NULL,
             title = :title, location = :location, sourceUrl = :sourceUrl,
-            sizeBytes = :sizeBytes, mimeType = :mimeType, thumbnailPath = :thumbnailPath, pageUrl = :pageUrl
+            sizeBytes = :sizeBytes, mimeType = :mimeType, thumbnailPath = :thumbnailPath, pageUrl = :pageUrl,
+            kind = :kind
         WHERE id = :id
         """,
     )
     suspend fun markReady(
         id: String, title: String, location: String, sourceUrl: String?,
-        sizeBytes: Long?, mimeType: String?, thumbnailPath: String?, pageUrl: String?,
+        sizeBytes: Long?, mimeType: String?, thumbnailPath: String?, pageUrl: String?, kind: FileKind,
     ): Int
 
     @Query("UPDATE local_files SET status = 'FAILED', progress = NULL, error = :message WHERE id = :id")

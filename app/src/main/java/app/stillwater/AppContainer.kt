@@ -3,12 +3,12 @@ package app.stillwater
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.Origin
 import app.stillwater.data.db.StillwaterDatabase
 import app.stillwater.data.local.LocalLibrary
 import app.stillwater.data.local.RoomIngestIndex
 import app.stillwater.data.local.WorkManagerIngestScheduler
-import app.stillwater.ingest.AndroidMediaProber
 import app.stillwater.ingest.ContentUriAcquirer
 import app.stillwater.ingest.HttpLinkAcquirer
 import app.stillwater.ingest.IngestPipeline
@@ -60,7 +60,12 @@ class AppContainer(context: Context) {
         .followRedirects(true)
         .build()
 
-    private val prober = AndroidMediaProber(appContext, storage)
+    /** One prober per file kind; the pipeline picks by the acquired file's kind. */
+    private val probers: Map<FileKind, app.stillwater.ingest.FileProber> = mapOf(
+        FileKind.VIDEO to app.stillwater.ingest.VideoProber(appContext, storage),
+        FileKind.PDF to app.stillwater.ingest.PdfProber(appContext, storage, app.stillwater.ingest.AndroidPdfPages()),
+        FileKind.OTHER to app.stillwater.ingest.OtherProber(),
+    )
 
     /** yt-dlp, for pasted links to video sites (MeTube-style). */
     val ytDlp = app.stillwater.extract.YtDlpLinkExtractor(appContext)
@@ -83,7 +88,7 @@ class AppContainer(context: Context) {
                 if (db.localFiles().countWithLocation(uri) == 0) releaseGrant(uri)
             },
         ),
-        prober = prober,
+        probers = probers,
         subtitleLangs = {
             if (downloadSettings.value.value.subtitles) app.stillwater.extract.SubtitleFiles.preferredLanguages() else emptyList()
         },
@@ -94,7 +99,7 @@ class AppContainer(context: Context) {
         storage = storage,
         pipeline = pipeline,
         scheduler = WorkManagerIngestScheduler(appContext) { downloadSettings.value.value.wifiOnly },
-        prober = prober,
+        probers = probers,
         releaseReference = ::releaseGrant,
         onVideoDeleted = { playback.forget(app.stillwater.playback.PlaybackKeys.local(it)) },
     )

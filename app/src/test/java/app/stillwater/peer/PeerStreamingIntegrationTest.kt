@@ -2,6 +2,7 @@ package app.stillwater.peer
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.MediaLocation
 import app.stillwater.core.model.Origin
@@ -13,7 +14,7 @@ import app.stillwater.data.local.RoomIngestIndex
 import app.stillwater.ingest.HttpLinkAcquirer
 import app.stillwater.ingest.IngestPipeline
 import app.stillwater.ingest.IngestRequest
-import app.stillwater.ingest.MediaProber
+import app.stillwater.ingest.FileProber
 import app.stillwater.ingest.ProbeResult
 import app.stillwater.peer.protocol.FolderDto
 import app.stillwater.peer.protocol.LibraryDto
@@ -88,19 +89,19 @@ class PeerStreamingIntegrationTest {
 
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), StillwaterDatabase::class.java).build()
         storage = LibraryStorage(tmp.newFolder("a-lib"))
-        val prober = object : MediaProber {
-            override suspend fun probe(location: MediaLocation, thumbnailOut: File) = ProbeResult(42_000, 1, 1, null, null, false)
+        val prober = object : FileProber {
+            override suspend fun probe(location: MediaLocation, thumbnailOut: File) = ProbeResult(42_000, 1, 1, null, null, false, kind = FileKind.VIDEO)
         }
         pipeline = IngestPipeline(
             RoomIngestIndex(db), storage,
             mapOf(Origin.REMOTE_LINK to HttpLinkAcquirer(http, storage), Origin.LOCAL_FILE to HttpLinkAcquirer(http, storage)),
-            prober,
+            FileKind.entries.associateWith { prober },
         )
         val scheduler = object : IngestScheduler {
             override fun enqueue(videoId: String, needsNetwork: Boolean) {}
             override fun cancel(videoId: String) {}
         }
-        library = LocalLibrary(db, storage, pipeline, scheduler, prober)
+        library = LocalLibrary(db, storage, pipeline, scheduler, FileKind.entries.associateWith { prober })
 
         peer = MutableStateFlow(PeerState("device-b", "Tablet", online = true, baseUrl = "http://127.0.0.1:$port"))
         source = RemotePeerSource("device-b", peer, db.remote(), http, scope)

@@ -60,4 +60,22 @@ class WatchFoldersTest {
         w.remove(t.db.watchedFolders().all().single().id)
         assertEquals(0, t.db.watchedFolders().all().size)
     }
+
+    @Test fun `only videos and PDFs in a watched folder are picked up`() {
+        val dir = tmp.newFolder("tree")
+        listOf("a.mp4", "b.pdf", "c.srt", ".hidden.mp4").forEach { java.io.File(dir, it).writeBytes(ByteArray(8)) }
+        java.io.File(dir, "sub").mkdir()
+        java.io.File(dir, "sub/d.MKV").writeBytes(ByteArray(8))
+        val lister = DocumentTreeLister(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        val found = lister.listUnder(androidx.documentfile.provider.DocumentFile.fromFile(dir)).map { it.name }.toSet()
+        assertEquals(setOf("a.mp4", "b.pdf", "d.MKV"), found)
+    }
+
+    @Test fun `watchable kinds are decided by MIME type or extension`() {
+        assertEquals(true, DocumentTreeLister.isWatchable("video/mp4", "x"))
+        assertEquals(true, DocumentTreeLister.isWatchable(null, "Score.pdf"))
+        assertEquals(true, DocumentTreeLister.isWatchable("application/octet-stream", "clip.webm"))
+        assertEquals(false, DocumentTreeLister.isWatchable("application/x-subrip", "c.srt"))
+        assertEquals(false, DocumentTreeLister.isWatchable(null, "cover.jpg"))
+    }
 }

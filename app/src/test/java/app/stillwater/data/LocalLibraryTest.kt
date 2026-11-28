@@ -2,6 +2,7 @@ package app.stillwater.data
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.MediaLocation
 import app.stillwater.core.model.Origin
@@ -17,7 +18,7 @@ import app.stillwater.ingest.AcquireJob
 import app.stillwater.ingest.IngestPipeline
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.ingest.MediaAcquirer
-import app.stillwater.ingest.MediaProber
+import app.stillwater.ingest.FileProber
 import app.stillwater.ingest.ProbeResult
 import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.flow.first
@@ -56,8 +57,8 @@ class LocalLibraryTest {
             return Acquired(MediaLocation.Managed(storage.commitTemp(job.videoId, job.folderId, "mp4")), 5, "video/mp4", null)
         }
     }
-    private val prober = object : MediaProber {
-        override suspend fun probe(location: MediaLocation, thumbnailOut: File) = ProbeResult(1000, 1, 1, null, null, false)
+    private val prober = object : FileProber {
+        override suspend fun probe(location: MediaLocation, thumbnailOut: File) = ProbeResult(1000, 1, 1, null, null, false, kind = FileKind.VIDEO)
     }
 
     @Before fun setUp() {
@@ -66,13 +67,13 @@ class LocalLibraryTest {
         storage = LibraryStorage(tmp.root)
         pipeline = IngestPipeline(
             RoomIngestIndex(db), storage,
-            mapOf(Origin.REMOTE_LINK to acquirer, Origin.LOCAL_FILE to acquirer), prober,
+            mapOf(Origin.REMOTE_LINK to acquirer, Origin.LOCAL_FILE to acquirer), FileKind.entries.associateWith { prober },
         )
         val scheduler = object : IngestScheduler {
             override fun enqueue(videoId: String, needsNetwork: Boolean) { enqueued += videoId; networkNeeded[videoId] = needsNetwork }
             override fun cancel(videoId: String) {}
         }
-        library = LocalLibrary(db, storage, pipeline, scheduler, prober, releaseReference = { released += it })
+        library = LocalLibrary(db, storage, pipeline, scheduler, FileKind.entries.associateWith { prober }, releaseReference = { released += it })
     }
 
     @After fun tearDown() = db.close()

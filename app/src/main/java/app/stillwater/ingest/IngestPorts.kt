@@ -1,10 +1,12 @@
 package app.stillwater.ingest
 
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.MediaLocation
 import app.stillwater.core.model.Origin
 import app.stillwater.core.model.StorageMode
 import java.io.File
+import java.io.IOException
 
 /** A row as first written by the pipeline, before any bytes are acquired. */
 data class PendingVideo(
@@ -31,6 +33,10 @@ data class IngestResult(
     val height: Int?,
     val thumbnailPath: String?,
     val pageUrl: String? = null,
+    /** What the file turned out to be; decides which details row is written. */
+    val kind: FileKind,
+    /** PDFs only. */
+    val pageCount: Int?,
 )
 
 /** The persistence port the pipeline writes through (implemented by the Room index). */
@@ -65,6 +71,8 @@ data class Acquired(
     val wroteThumbnail: Boolean = false,
     /** Canonical page URL, for duplicate detection. */
     val pageUrl: String? = null,
+    /** The file's own name with its extension (picker display name, Content-Disposition), if known. */
+    val fileName: String? = null,
 )
 
 /** Turns an ingest input into bytes the library can play. One implementation per [Origin]. */
@@ -80,9 +88,21 @@ data class ProbeResult(
     val mimeType: String?,
     /** True if a thumbnail was written to the requested file. */
     val wroteThumbnail: Boolean,
+    val kind: FileKind,
+    /** PDFs only. */
+    val pageCount: Int? = null,
 )
 
-/** Cheap metadata extraction: container headers plus a single frame; no transcoding. */
-interface MediaProber {
+/**
+ * Cheap metadata extraction for one [FileKind] (headers, a page count, one frame or page for the
+ * thumbnail; never a transcode). The pipeline picks the prober by the acquired file's kind.
+ *
+ * Probing is best-effort: other errors still leave a READY row. Throw [UnreadableFileException]
+ * when the file can't be used at all, so the item fails instead.
+ */
+interface FileProber {
     suspend fun probe(location: MediaLocation, thumbnailOut: File): ProbeResult
 }
+
+/** A prober's verdict that the file is unusable (e.g. a corrupt or encrypted PDF): the ingest fails. */
+class UnreadableFileException(message: String, cause: Throwable? = null) : IOException(message, cause)

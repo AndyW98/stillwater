@@ -3,7 +3,9 @@ package app.stillwater.peer.server
 import android.content.ContentResolver
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
+import app.stillwater.data.local.LocalFile
 import app.stillwater.data.local.LocalLibrary
 import app.stillwater.peer.protocol.FolderDto
 import app.stillwater.peer.protocol.LibraryDto
@@ -21,7 +23,8 @@ class LocalServedLibrary(
 
     override suspend fun snapshot(): LibraryDto {
         val folders = library.folderOverview().first().folders.map { FolderDto(it.id, it.name) }
-        val videos = library.allReady().map { v ->
+        // Until the typed catalog, peers see videos only (an older peer would try to play anything listed).
+        val videos = library.allReady().filter { it.kind == FileKind.VIDEO }.map { v ->
             VideoDto(
                 id = v.id, title = v.title, folderId = v.folderId, durationMs = v.video?.durationMs,
                 sizeBytes = v.sizeBytes, mimeType = v.mimeType, width = v.video?.width, height = v.video?.height,
@@ -32,8 +35,11 @@ class LocalServedLibrary(
         return LibraryDto(installId, folders, videos)
     }
 
+    /** A file this install serves on the `/videos` routes: a video, present in the library. */
+    private suspend fun servedVideo(id: String): LocalFile? = library.get(id)?.takeIf { it.kind == FileKind.VIDEO }
+
     override suspend fun openMedia(videoId: String): MediaHandle? {
-        val v = library.get(videoId)?.takeIf { it.status == IngestStatus.READY } ?: return null
+        val v = servedVideo(videoId)?.takeIf { it.status == IngestStatus.READY } ?: return null
         val (file, uri) = library.mediaFileOrUri(v)
         return when {
             file != null && file.exists() -> FileMediaHandle(file, v.mimeType)
@@ -42,10 +48,11 @@ class LocalServedLibrary(
         }
     }
 
-    override suspend fun subtitle(videoId: String, lang: String): File? = library.subtitles(videoId)[lang]
+    override suspend fun subtitle(videoId: String, lang: String): File? =
+        servedVideo(videoId)?.let { library.subtitles(it.id)[lang] }
 
     override suspend fun thumbnail(videoId: String): File? =
-        library.get(videoId)?.let { library.thumbnailFile(it) }
+        servedVideo(videoId)?.let { library.thumbnailFile(it) }
 }
 
 /** Range-capable access to a user file the library only references. */

@@ -142,7 +142,7 @@ fun AddVideoSheet(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Add to this device", style = MaterialTheme.typography.titleLarge)
+            Text("Add files", style = MaterialTheme.typography.titleLarge)
 
             FolderPicker(folders, folderId) { folderId = it }
 
@@ -228,7 +228,7 @@ fun AddVideoSheet(
                 Switch(checked = keepInPlace, onCheckedChange = { keepInPlace = it })
             }
             FilledTonalButton(
-                onClick = { picker.launch(arrayOf("video/*")) },
+                onClick = { picker.launch(arrayOf("*/*")) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.medium,
             ) {

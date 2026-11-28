@@ -31,7 +31,7 @@ class ContentUriAcquirer(
                 StorageMode.REFERENCE -> {
                     resolver.openFileDescriptor(uri, "r")?.close()
                         ?: throw FileNotFoundException("Can't read the selected file.")
-                    Acquired(MediaLocation.Reference(job.input), size, mime, name?.let(TitleHeuristics::fromFileName))
+                    Acquired(MediaLocation.Reference(job.input), size, mime, name?.let(TitleHeuristics::fromFileName), fileName = name)
                 }
                 StorageMode.MANAGED -> {
                     val tmp = storage.tempFile(job.videoId)
@@ -39,7 +39,7 @@ class ContentUriAcquirer(
                     val written = input.use { StreamCopy.copy(it, tmp, size, onProgress) }
                     val rel = storage.commitTemp(job.videoId, job.folderId, MediaTypes.extensionFor(mime, name))
                     runCatching { afterCopy(job.input) }
-                    Acquired(MediaLocation.Managed(rel), written, mime, name?.let(TitleHeuristics::fromFileName))
+                    Acquired(MediaLocation.Managed(rel), written, mime, name?.let(TitleHeuristics::fromFileName), fileName = name)
                 }
             }
         }

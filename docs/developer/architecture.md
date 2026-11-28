@@ -49,19 +49,33 @@ Pick files ─┘                                          │
                      REMOTE_LINK ─▶ HttpLinkAcquirer ──┤
                      LOCAL_FILE  ─▶ ContentUriAcquirer ┤
                                                        ▼
-                                AndroidMediaProber ─▶ READY / FAILED
+                              FileKinds.detect ─▶ kind
+                                                       │
+                     VIDEO ─▶ VideoProber ─────────────┤
+                     PDF   ─▶ PdfProber (PdfPages) ────┤
+                     OTHER ─▶ OtherProber ─────────────┤
+                                                       ▼
+                                                READY / FAILED
 ```
 
 - `submit()` validates the request and writes a `PENDING` row straight away, so the grid shows it.
-- `IngestWorker` (WorkManager, `dataSync` foreground) calls `process()`: acquire bytes, then probe
-  duration, size, dimensions and one thumbnail frame, then mark the row `READY`. On failure it marks
-  it `FAILED` and deletes partial files.
-- **The only branch on origin is which `MediaAcquirer` runs.** Downstream code doesn't know
-  whether a video came from a link or a file.
+- `IngestWorker` (WorkManager, `dataSync` foreground) calls `process()`: acquire bytes, decide the
+  file's kind (`FileKinds.detect` on the MIME type, else the stored file's extension), run that
+  kind's `FileProber`, then mark the row `READY` with its kind and details row (`video_details` or
+  `pdf_details`). On failure it marks it `FAILED` and deletes partial files.
+    - `VideoProber`: duration, dimensions and one thumbnail frame. Best-effort: a video it can't
+      parse is still `READY`.
+    - `PdfProber`: page count and page 1 as the thumbnail (640 px long edge, on white), through the
+      `PdfPages` port (`AndroidPdfPages` wraps `PdfRenderer`). A PDF it can't open throws
+      `UnreadableFileException`, so the item ends `FAILED` with *Can't open this PDF*.
+    - `OtherProber`: nothing beyond the size and MIME type the acquirer found; no thumbnail.
+- **The only branches are which `MediaAcquirer` runs (by origin) and which `FileProber` runs (by
+  kind).** Downstream code doesn't know whether a file came from a link or a file pick.
+- Watched folders only pick up videos and PDFs.
 - For links, `SmartLinkAcquirer` routes as follows:
-    - Direct media URLs and peer downloads (checked with HEAD, or a 1-byte ranged GET) go to
-      `HttpLinkAcquirer`.
-    - HLS/DASH manifests (`.m3u8`, `.mpd`, `audio/mpegurl`…) are never direct media.
+    - Direct file URLs of any type (anything that isn't an HTML page, e.g. a video or a PDF) and
+      peer downloads (checked with HEAD, or a 1-byte ranged GET) go to `HttpLinkAcquirer`.
+    - HLS/DASH manifests (`.m3u8`, `.mpd`, `audio/mpegurl`…) are never direct files.
     - Everything else goes to the `LinkExtractor` at the quality stored on the row. That is
       `PageScanningExtractor` around yt-dlp (see below).
     - If that reports *Unsupported URL*, `HttpLinkAcquirer` downloads the page's first direct file.

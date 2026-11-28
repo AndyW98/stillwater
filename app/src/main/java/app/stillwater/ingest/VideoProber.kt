@@ -5,18 +5,19 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.MediaLocation
 import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Reads container headers and grabs one frame; never decodes or transcodes the whole file. */
-class AndroidMediaProber(
+/** Videos (and audio): reads container headers and grabs one frame; never decodes or transcodes the whole file. */
+class VideoProber(
     private val context: Context,
     private val storage: LibraryStorage,
     private val maxThumbEdge: Int = 640,
-) : MediaProber {
+) : FileProber {
 
     override suspend fun probe(location: MediaLocation, thumbnailOut: File): ProbeResult = withContext(Dispatchers.IO) {
         val mmr = MediaMetadataRetriever()
@@ -39,7 +40,7 @@ class AndroidMediaProber(
                 }.isSuccess.also { bmp.recycle() }
             } ?: false
 
-            ProbeResult(duration, width, height, title, mime, wrote)
+            ProbeResult(duration, width, height, title, mime, wrote, kind = FileKind.VIDEO)
         } finally {
             mmr.release()
         }

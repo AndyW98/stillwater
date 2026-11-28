@@ -48,7 +48,7 @@ shows the reason if that fails too.
 | Works | Doesn't work |
 |---|---|
 | Video pages on sites yt-dlp supports, including playlists | Videos behind DRM (most paid streaming services) |
-| Direct links to video files (`.mp4`, `.webm`, `.mkv`, `.mov`, …) | Private videos or ones that need you to be signed in |
+| Direct links to files: videos (`.mp4`, `.webm`, `.mkv`, `.mov`, …), PDFs and other files | Private videos or ones that need you to be signed in |
 | Other pages that contain their video: video tags, HLS/DASH streams, player links, embeds | Pages that only build their player with scripts after loading |
 
 !!! tip "When a site stops working"
@@ -66,7 +66,10 @@ shows the reason if that fails too.
       untouched, and you can delete it later if you like.
     - **On: link.** Nothing is copied. Stillwater indexes the file where it is and plays it from
       there. This saves space, but if you move or delete the original, the video stops playing.
-2. Tap **Choose files** and pick one or more videos in the system file picker.
+2. Tap **Choose files** and pick one or more files in the system file picker. Videos, PDFs and
+   any other file type can be added. A PDF gets its first page as the thumbnail and shows its
+   page count; a PDF that can't be opened (damaged or password-protected) fails with
+   *Can't open this PDF*.
 
 ## While a video is being added
 

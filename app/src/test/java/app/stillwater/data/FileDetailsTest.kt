@@ -50,10 +50,41 @@ class FileDetailsTest {
         val id = t.library.ingest(IngestRequest.Link("https://h/a.mp4"))
         t.db.localFiles().delete(id)
         RoomIngestIndex(t.db).markReady(
-            id, IngestResult("T", MediaLocation.Managed("library/unsorted/$id.mp4"), null, 1, 1, null, 1, 1, null),
+            id, IngestResult(
+                "T", MediaLocation.Managed("library/unsorted/$id.mp4"), null, 1, 1, null, 1, 1, null,
+                kind = FileKind.VIDEO, pageCount = null,
+            ),
         )
         assertNull(t.db.localFiles().get(id))
         assertNull(t.db.details().video(id))
+    }
+
+    @Test fun `an ingested PDF is stored as a PDF with its page count and no video details`() = runTest {
+        val id = t.add(IngestRequest.Link("https://h/papers/score.pdf"))
+        val row = t.db.localFiles().get(id)!!
+        assertEquals(FileKind.PDF, row.file.kind)
+        assertEquals("application/pdf", row.file.mimeType)
+        assertEquals(PdfDetailsEntity(id, 12, 0), row.pdf)
+        assertNull(row.video)
+        assertEquals("thumbnails/$id.jpg", row.file.thumbnailPath)
+    }
+
+    @Test fun `reindexing a PDF re-reads its pages and keeps the last page read`() = runTest {
+        val id = t.add(IngestRequest.Link("https://h/papers/score.pdf"))
+        t.db.details().setLastPage(id, 5)
+        t.pdfPageCount = 14
+        t.library.reindex(id)
+        assertEquals(PdfDetailsEntity(id, 14, 5), t.db.details().pdf(id))
+        assertNull(t.db.details().video(id))
+    }
+
+    @Test fun `any other file is stored as OTHER with no details rows`() = runTest {
+        val id = t.add(IngestRequest.Link("https://h/notes.txt"))
+        val row = t.db.localFiles().get(id)!!
+        assertEquals(FileKind.OTHER, row.file.kind)
+        assertNull(row.video)
+        assertNull(row.pdf)
+        assertNull(row.file.thumbnailPath)
     }
 
     @Test fun `pdf details keep the last page`() = runTest {

@@ -3,6 +3,7 @@ package app.stillwater.backup
 import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.MediaLocation
 import app.stillwater.core.model.Origin
@@ -18,7 +19,7 @@ import app.stillwater.ingest.ContentUriAcquirer
 import app.stillwater.ingest.IngestPipeline
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.ingest.MediaAcquirer
-import app.stillwater.ingest.MediaProber
+import app.stillwater.ingest.FileProber
 import app.stillwater.ingest.ProbeResult
 import app.stillwater.playback.PlaybackKeys
 import app.stillwater.playback.PlaybackStore
@@ -55,8 +56,8 @@ class BackupRoundTripTest {
                 return Acquired(MediaLocation.Managed(storage.commitTemp(job.videoId, job.folderId, "mp4")), 1, "video/mp4", null)
             }
         }
-        private val prober = object : MediaProber {
-            override suspend fun probe(location: MediaLocation, thumbnailOut: File) = ProbeResult(10_000, 1, 1, null, null, false)
+        private val prober = object : FileProber {
+            override suspend fun probe(location: MediaLocation, thumbnailOut: File) = ProbeResult(10_000, 1, 1, null, null, false, kind = FileKind.VIDEO)
         }
         val pipeline = IngestPipeline(
             RoomIngestIndex(db), storage,
@@ -64,12 +65,12 @@ class BackupRoundTripTest {
                 Origin.REMOTE_LINK to fakeLink,
                 Origin.LOCAL_FILE to ContentUriAcquirer(ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver, storage),
             ),
-            prober,
+            FileKind.entries.associateWith { prober },
         )
         val library = LocalLibrary(db, storage, pipeline, object : IngestScheduler {
             override fun enqueue(videoId: String, needsNetwork: Boolean) { enqueued += videoId }
             override fun cancel(videoId: String) {}
-        }, prober)
+        }, FileKind.entries.associateWith { prober })
         val playback = PlaybackStore(db.playback())
         suspend fun drain() { enqueued.toList().also { enqueued.clear() }.forEach { pipeline.process(it) } }
     }

@@ -59,4 +59,18 @@ class LocalServedLibraryTest {
         assertNull(served.openMedia("nope"))
         assertNotNull(served.thumbnail(id))
     }
+
+    @Test fun `until the typed catalog, peers are served videos only`() = runTest {
+        val video = t.add(IngestRequest.Link("https://h/a.mp4"))
+        val pdf = t.add(IngestRequest.Link("https://h/score.pdf"))
+        val other = t.add(IngestRequest.Link("https://h/notes.txt"))
+
+        assertEquals(listOf(video), served.snapshot().videos.map { it.id })
+        assertNotNull(served.openMedia(video))
+        for (id in listOf(pdf, other)) {
+            assertNull(served.openMedia(id))
+            assertNull(served.thumbnail(id))
+            assertNull(served.subtitle(id, "en"))
+        }
+    }
 }

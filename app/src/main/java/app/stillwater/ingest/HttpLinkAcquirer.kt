@@ -12,9 +12,10 @@ import java.io.IOException
 class UnsupportedLinkException(message: String) : IOException(message)
 
 /**
- * Acquirer for [app.stillwater.core.model.Origin.REMOTE_LINK]: downloads the media bytes
- * into managed storage. Accepts either a direct media URL or an HTML page that openly
- * publishes one (see [LinkResolver]). Also used for explicit "download from peer".
+ * Acquirer for [app.stillwater.core.model.Origin.REMOTE_LINK]: downloads the bytes into managed
+ * storage. Accepts a direct file URL of any type (video, PDF, anything that isn't a web page) or
+ * an HTML page that openly publishes a video (see [LinkResolver]). Also used for explicit
+ * "download from peer".
  */
 class HttpLinkAcquirer(
     private val client: OkHttpClient,
@@ -27,13 +28,13 @@ class HttpLinkAcquirer(
             var titleHint: String? = null
             var response = get(job.input)
             try {
-                if (!MediaTypes.looksLikeMedia(response.header("Content-Type"), response.request.url.toString())) {
+                if (!MediaTypes.looksLikeFile(response.header("Content-Type"), response.request.url.toString())) {
                     val ct = response.header("Content-Type")?.lowercase().orEmpty()
                     if (LinkResolver.isManifestType(ct) || LinkResolver.isManifest(response.request.url.toString())) {
                         throw UnsupportedLinkException("That's a streaming playlist; the link downloader (yt-dlp) is needed to save it.")
                     }
                     if (!ct.contains("html")) {
-                        throw UnsupportedLinkException("That link isn't a video (content type: ${ct.ifBlank { "unknown" }}).")
+                        throw UnsupportedLinkException("That link isn't a file (content type: ${ct.ifBlank { "unknown" }}).")
                     }
                     val html = response.peekBody(maxHtmlBytes).string()
                     val page = LinkResolver.parse(response.request.url.toString(), html)
@@ -48,7 +49,7 @@ class HttpLinkAcquirer(
                         )
                     response.close()
                     response = get(mediaUrl)
-                    if (!MediaTypes.looksLikeMedia(response.header("Content-Type"), response.request.url.toString())) {
+                    if (!MediaTypes.looksLikeVideo(response.header("Content-Type"), response.request.url.toString())) {
                         throw UnsupportedLinkException("The page's video link didn't return a video file.")
                     }
                 }
@@ -68,9 +69,12 @@ class HttpLinkAcquirer(
                 Acquired(
                     location = MediaLocation.Managed(rel),
                     sizeBytes = written,
-                    mimeType = mime?.takeIf { it.startsWith("video/") || it.startsWith("audio/") },
+                    // A generic type says nothing; the stored extension knows better.
+                    mimeType = mime?.lowercase()?.takeUnless { it.isEmpty() || it.endsWith("/octet-stream") }
+                        ?: MediaTypes.mimeForExtension(ext),
                     titleHint = titleHint ?: fileNameHint?.let(TitleHeuristics::fromFileName),
                     resolvedUrl = finalUrl.takeIf { it != job.input },
+                    fileName = fileNameHint,
                 )
             } finally {
                 response.close()

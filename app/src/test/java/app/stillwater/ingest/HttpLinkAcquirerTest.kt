@@ -89,6 +89,24 @@ class HttpLinkAcquirerTest {
         assertTrue(e!!.message!!.contains("streamed or embedded"))
     }
 
+    @Test fun `downloads a direct PDF link as a pdf file`() = runTest {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/pdf").body(Buffer().write(bytes)).build())
+        val a = acquirer.acquire(AcquireJob("p1", server.url("/download?id=9").toString(), StorageMode.MANAGED, null)) {}
+        val rel = (a.location as MediaLocation.Managed).relativePath
+        assertEquals("library/unsorted/p1.pdf", rel)
+        assertEquals("application/pdf", a.mimeType)
+        assertArrayEquals(bytes, storage.resolve(rel).readBytes())
+    }
+
+    @Test fun `an html page is never saved as a file`() = runTest {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/html").body("<title>Notes</title><p>hi</p>").build())
+        val e = runCatching {
+            acquirer.acquire(AcquireJob("p2", server.url("/notes.pdf").toString(), StorageMode.MANAGED, null)) {}
+        }.exceptionOrNull()
+        assertTrue(e is UnsupportedLinkException)
+        assertTrue(tmp.root.walk().none { it.isFile && it.name.startsWith("p2") })
+    }
+
     @Test fun `http errors surface the status code`() = runTest {
         server.enqueue(MockResponse.Builder().code(404).build())
         val e = runCatching {

@@ -11,11 +11,10 @@ import app.stillwater.data.db.FileTagEntity
 import app.stillwater.data.db.LocalFileEntity
 import app.stillwater.data.db.LocalFileWithDetails
 import app.stillwater.data.db.TagEntity
-import app.stillwater.data.db.VideoDetailsEntity
 import app.stillwater.data.db.StillwaterDatabase
 import app.stillwater.ingest.IngestPipeline
 import app.stillwater.ingest.IngestRequest
-import app.stillwater.ingest.MediaProber
+import app.stillwater.ingest.FileProber
 import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -94,7 +93,7 @@ class LocalLibrary(
     private val storage: LibraryStorage,
     private val pipeline: IngestPipeline,
     private val scheduler: IngestScheduler,
-    private val prober: MediaProber,
+    private val probers: Map<FileKind, FileProber>,
     /** Called when the last row referencing a user-owned content URI is deleted. */
     private val releaseReference: (String) -> Unit = {},
     /** Extra cleanup when a video is deleted (e.g. its saved playback position). */
@@ -315,16 +314,18 @@ class LocalLibrary(
         }
     }
 
-    /** Re-reads duration/dimensions and regenerates the thumbnail from the stored media. */
+    /** Re-reads the file's facts (duration/dimensions, page count) and regenerates its thumbnail. */
     suspend fun reindex(id: String) {
         val v = videos.get(id)?.toDomain() ?: return
         val loc = v.location ?: return
         val thumb = storage.thumbnailFile(id)
-        val probe = prober.probe(loc, thumb)
+        val probe = probers.getValue(v.kind).probe(loc, thumb)
         val size = (loc as? MediaLocation.Managed)?.let { storage.resolve(it.relativePath).length() }
         db.withTransaction {
             val updated = videos.updateProbe(id, if (probe.wroteThumbnail) storage.relativize(thumb) else v.thumbnailPath, size)
-            if (updated > 0) db.details().upsertVideo(VideoDetailsEntity(id, probe.durationMs?.takeIf { it > 0 }, probe.width, probe.height))
+            if (updated > 0) {
+                db.details().replaceFor(id, v.kind, probe.durationMs?.takeIf { it > 0 }, probe.width, probe.height, probe.pageCount)
+            }
         }
     }
 

@@ -13,6 +13,12 @@ interface DetailsDao {
     @Upsert
     suspend fun upsertPdf(details: PdfDetailsEntity)
 
+    @Query("DELETE FROM video_details WHERE fileId = :fileId")
+    suspend fun deleteVideo(fileId: String)
+
+    @Query("DELETE FROM pdf_details WHERE fileId = :fileId")
+    suspend fun deletePdf(fileId: String)
+
     @Query("SELECT * FROM video_details WHERE fileId = :fileId")
     suspend fun video(fileId: String): VideoDetailsEntity?
 

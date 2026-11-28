@@ -1,5 +1,6 @@
 package app.stillwater.ingest
 
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.MediaLocation
 import app.stillwater.core.model.Origin
@@ -40,23 +41,112 @@ class IngestPipelineTest {
             }
         }
 
-    private val prober = object : MediaProber {
+    private val prober = object : FileProber {
         override suspend fun probe(location: MediaLocation, thumbnailOut: File): ProbeResult {
             thumbnailOut.writeBytes(byteArrayOf(1))
-            return ProbeResult(65_000, 1920, 1080, "Lavf58.76.100", "video/mp4", wroteThumbnail = true)
+            return ProbeResult(65_000, 1920, 1080, "Lavf58.76.100", "video/mp4", wroteThumbnail = true, kind = FileKind.VIDEO)
+        }
+    }
+
+    private val pdfProbes = mutableListOf<MediaLocation>()
+    private val pdfProber = object : FileProber {
+        override suspend fun probe(location: MediaLocation, thumbnailOut: File): ProbeResult {
+            pdfProbes += location
+            thumbnailOut.writeBytes(byteArrayOf(2))
+            return ProbeResult(null, null, null, null, "application/pdf", wroteThumbnail = true, kind = FileKind.PDF, pageCount = 12)
         }
     }
 
     private fun pipeline(
         link: MediaAcquirer = fakeAcquirer(Origin.REMOTE_LINK),
         file: MediaAcquirer = fakeAcquirer(Origin.LOCAL_FILE),
-        probe: MediaProber = prober,
+        probe: FileProber = prober,
+        pdf: FileProber = pdfProber,
     ): IngestPipeline {
         var n = 0
         return IngestPipeline(
-            index, storage, mapOf(Origin.REMOTE_LINK to link, Origin.LOCAL_FILE to file), probe,
+            index, storage, mapOf(Origin.REMOTE_LINK to link, Origin.LOCAL_FILE to file),
+            mapOf(FileKind.VIDEO to probe, FileKind.PDF to pdf, FileKind.OTHER to OtherProber()),
             clock = { 1234L }, newId = { "id${++n}" },
         )
+    }
+
+    /** Acquirer that writes a managed file of the given type, like the real ones. */
+    private fun typedAcquirer(mime: String?, ext: String) = object : MediaAcquirer {
+        override suspend fun acquire(job: AcquireJob, onProgress: suspend (Float?) -> Unit): Acquired {
+            storage.tempFile(job.videoId).writeBytes(ByteArray(10))
+            return Acquired(MediaLocation.Managed(storage.commitTemp(job.videoId, job.folderId, ext)), 10, mime, null)
+        }
+    }
+
+    @Test fun `an acquired PDF runs the PDF prober and is stored with its kind and page count`() = runTest {
+        val p = pipeline(link = typedAcquirer("application/pdf", "pdf"))
+        val id = p.submit(IngestRequest.Link("https://h/papers/score.pdf"))
+        p.process(id)
+        assertEquals(IngestStatus.READY, index.status[id])
+        val r = index.ready[id]!!
+        assertEquals(FileKind.PDF, r.kind)
+        assertEquals(12, r.pageCount)
+        assertEquals("thumbnails/$id.jpg", r.thumbnailPath)
+        assertEquals("application/pdf", r.mimeType)
+        assertNull(r.durationMs)
+        assertEquals(listOf(r.location), pdfProbes)
+    }
+
+    @Test fun `a generic MIME type falls back to the file name to pick the kind`() = runTest {
+        val p = pipeline(link = typedAcquirer("application/octet-stream", "pdf"))
+        val id = p.submit(IngestRequest.Link("https://h/download?id=3"))
+        p.process(id)
+        assertEquals(FileKind.PDF, index.ready[id]!!.kind)
+    }
+
+    @Test fun `a linked file with a generic type is recognised by its own name`() = runTest {
+        val picked = object : MediaAcquirer {
+            override suspend fun acquire(job: AcquireJob, onProgress: suspend (Float?) -> Unit) =
+                Acquired(MediaLocation.Reference(job.input), 10, "application/octet-stream", "Score", fileName = "Score.pdf")
+        }
+        val p = pipeline(file = picked)
+        val id = p.submit(IngestRequest.File("content://docs/document%3A42", keepInPlace = true))
+        p.process(id)
+        assertEquals(FileKind.PDF, index.ready[id]!!.kind)
+        assertEquals("Score", index.ready[id]!!.title)
+    }
+
+    @Test fun `any other file type is stored as OTHER without a thumbnail`() = runTest {
+        val p = pipeline(link = typedAcquirer("text/plain", "txt"))
+        val id = p.submit(IngestRequest.Link("https://h/notes.txt"))
+        p.process(id)
+        assertEquals(IngestStatus.READY, index.status[id])
+        val r = index.ready[id]!!
+        assertEquals(FileKind.OTHER, r.kind)
+        assertNull(r.thumbnailPath)
+        assertNull(r.pageCount)
+        assertEquals("text/plain", r.mimeType)
+        assertTrue(pdfProbes.isEmpty())
+    }
+
+    @Test fun `a PDF that can't be opened fails the item and removes its file`() = runTest {
+        val unreadable = object : FileProber {
+            override suspend fun probe(location: MediaLocation, thumbnailOut: File): ProbeResult =
+                throw UnreadableFileException("Can't open this PDF")
+        }
+        val p = pipeline(link = typedAcquirer("application/pdf", "pdf"), pdf = unreadable)
+        val id = p.submit(IngestRequest.Link("https://h/locked.pdf"))
+        p.process(id)
+        assertEquals(IngestStatus.FAILED, index.status[id])
+        assertEquals("Can't open this PDF", index.failed[id])
+        assertFalse(File(tmp.root, "library/unsorted/$id.pdf").exists())
+        assertFalse(storage.thumbnailFile(id).exists())
+    }
+
+    @Test fun `every file kind needs a prober`() {
+        val thrown = runCatching {
+            IngestPipeline(
+                index, storage, mapOf(Origin.REMOTE_LINK to fakeAcquirer(Origin.REMOTE_LINK), Origin.LOCAL_FILE to fakeAcquirer(Origin.LOCAL_FILE)),
+                mapOf(FileKind.VIDEO to prober),
+            )
+        }.exceptionOrNull()
+        assertTrue(thrown is IllegalArgumentException)
     }
 
     @Test fun `link and file requests go through the same pipeline and both end READY`() = runTest {
@@ -74,6 +164,7 @@ class IngestPipelineTest {
         assertEquals(IngestStatus.READY, index.status[b])
         assertEquals(listOf(Origin.REMOTE_LINK, Origin.LOCAL_FILE), seen.map { it.first })
         val ra = index.ready[a]!!
+        assertEquals(FileKind.VIDEO, ra.kind)
         assertEquals("library/f7/id1.mp4", (ra.location as MediaLocation.Managed).relativePath)
         assertEquals(65_000L, ra.durationMs)
         assertEquals("thumbnails/id1.jpg", ra.thumbnailPath)
@@ -112,7 +203,7 @@ class IngestPipelineTest {
     }
 
     @Test fun `probe failure still yields a playable READY row`() = runTest {
-        val broken = object : MediaProber {
+        val broken = object : FileProber {
             override suspend fun probe(location: MediaLocation, thumbnailOut: File): ProbeResult = throw RuntimeException("bad header")
         }
         val p = pipeline(probe = broken)

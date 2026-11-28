@@ -1,5 +1,7 @@
 package app.stillwater.ingest
 
+import app.stillwater.core.model.FileKind
+import app.stillwater.core.model.FileKinds
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -41,16 +43,32 @@ internal object MediaTypes {
         "video/mp4" to "mp4", "video/webm" to "webm", "video/x-matroska" to "mkv",
         "video/quicktime" to "mov", "video/3gpp" to "3gp", "video/mp2t" to "ts",
         "video/x-msvideo" to "avi", "video/mpeg" to "mpg", "audio/mp4" to "m4a",
+        "application/pdf" to "pdf",
     )
-    private val videoExts = setOf("mp4", "m4v", "webm", "mkv", "mov", "3gp", "ts", "avi", "mpg", "mpeg")
 
+    /** Pages, not files: a link answering with these is scanned for a video instead. */
+    private val pageMimes = setOf("text/html", "application/xhtml+xml")
+
+    /** A plausible file extension (keeps odd URL tails like `.php/123` or `.com` out). */
+    private val sane = Regex("[a-z0-9]{1,8}")
+
+    private fun extensionOf(nameOrUrl: String?): String? =
+        nameOrUrl?.substringBefore('?')?.substringBefore('#')?.substringAfterLast('/')
+            ?.substringAfterLast('.', "")?.lowercase()?.takeIf { sane.matches(it) }
+
+    /**
+     * The extension to store a file under: a known one from the name, else the MIME type's,
+     * else whatever the name has, else `mp4` for unknown video/audio types and `bin` for the rest.
+     */
     fun extensionFor(mime: String?, nameOrUrl: String?): String {
-        val fromName = nameOrUrl?.substringBefore('?')?.substringAfterLast('/')
-            ?.substringAfterLast('.', "")?.lowercase()
+        val fromName = extensionOf(nameOrUrl)
+        val m = mime?.lowercase()?.substringBefore(';')?.trim()
         return when {
-            !fromName.isNullOrBlank() && fromName in videoExts -> fromName
-            mime != null && extByMime.containsKey(mime.lowercase()) -> extByMime.getValue(mime.lowercase())
-            else -> "mp4"
+            fromName != null && FileKinds.detect(null, "x.$fromName") != FileKind.OTHER -> fromName
+            m != null && extByMime.containsKey(m) -> extByMime.getValue(m)
+            fromName != null -> fromName
+            m != null && (m.startsWith("video/") || m.startsWith("audio/")) -> "mp4"
+            else -> "bin"
         }
     }
 
@@ -61,14 +79,19 @@ internal object MediaTypes {
         }
 
     /**
-     * A single downloadable media file. HLS/DASH manifests (`.m3u8`, `.mpd`, `audio/mpegurl`…)
-     * are not: they list segments, so they go to the extractor, which merges them.
+     * A single downloadable file: any response that isn't a web page. HLS/DASH manifests
+     * (`.m3u8`, `.mpd`, `audio/mpegurl`…) are not: they list segments, so they go to the
+     * extractor, which merges them. Without a type, a video or PDF extension decides.
      */
-    fun looksLikeMedia(mime: String?, url: String): Boolean {
+    fun looksLikeFile(mime: String?, url: String): Boolean {
         if (LinkResolver.isManifestType(mime) || LinkResolver.isManifest(url)) return false
         val m = mime?.lowercase()?.substringBefore(';')?.trim()
-        if (m != null && (m.startsWith("video/") || m.startsWith("audio/"))) return true
-        val ext = url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase()
-        return (m == null || m == "application/octet-stream" || m == "binary/octet-stream") && ext in videoExts
+        if (!m.isNullOrEmpty()) return m !in pageMimes
+        val ext = extensionOf(url) ?: return false
+        return FileKinds.detect(null, "x.$ext") != FileKind.OTHER
     }
+
+    /** A [looksLikeFile] response that is a video (or audio): what a page's video link must return. */
+    fun looksLikeVideo(mime: String?, url: String): Boolean =
+        looksLikeFile(mime, url) && FileKinds.detect(mime, "x." + (extensionOf(url) ?: "")) == FileKind.VIDEO
 }
