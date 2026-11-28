@@ -40,6 +40,8 @@ class RoomIngestIndex(private val dao: LocalVideoDao) : IngestIndex {
     )
 
     override suspend fun markFailed(id: String, message: String) = dao.markFailed(id, message)
+
+    override suspend fun status(id: String): IngestStatus? = dao.get(id)?.status
 }
 
 fun MediaLocation.encode(): String = when (this) {

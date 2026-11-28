@@ -22,7 +22,9 @@ class IngestWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val id = inputData.getString(KEY_ID) ?: return Result.failure()
         // Downloads can exceed WorkManager's 10-minute limit for background work, so run in foreground.
         runCatching { setForeground(getForegroundInfo()) }
-        (applicationContext as StillwaterApp).container.pipeline.process(id)
+        val c = (applicationContext as StillwaterApp).container
+        // Waits here (shown as "Queued") while the concurrent-download limit is reached.
+        c.downloadGate.withPermit { c.pipeline.process(id) }
         return Result.success()
     }
 

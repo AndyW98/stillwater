@@ -18,7 +18,11 @@ enum class StorageMode { MANAGED, REFERENCE }
  */
 enum class Provenance { LOCAL, PEER }
 
-enum class IngestStatus { PENDING, ACQUIRING, PROBING, READY, FAILED }
+enum class IngestStatus {
+    PENDING, ACQUIRING, PROBING, READY, FAILED,
+    /** Stopped by the user from the Downloads screen; resumes on request. */
+    PAUSED,
+}
 
 /** Where the media bytes for a local video live. */
 sealed interface MediaLocation {

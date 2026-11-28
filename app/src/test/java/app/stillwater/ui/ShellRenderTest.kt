@@ -43,6 +43,11 @@ import java.io.File
 /** Gives the rendered "This device" a realistic name instead of Robolectric's model string. */
 class RenderTestApp : StillwaterApp() {
     override fun onCreate() {
+        // Initialise Robolectric's native runtime (SQLite + graphics) on the main thread first. If a
+        // background coroutine (e.g. a Room query started by the app) gets there first, native init
+        // fails with "JniConstants: Class not found: java/nio/FloatBuffer" and the JVM aborts.
+        android.database.sqlite.SQLiteDatabase.create(null).close()
+        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).recycle()
         Settings.Global.putString(contentResolver, Settings.Global.DEVICE_NAME, "Pixel Tablet")
         super.onCreate()
     }
@@ -51,10 +56,13 @@ class RenderTestApp : StillwaterApp() {
 /**
  * Renders the real app shell with seeded sample data to PNGs in app/build/shell-renders/, used
  * as documentation screenshots. Opt-in (see app/build.gradle.kts):
- *   ./gradlew --no-daemon :app:testDebugUnitTest --tests '*ShellRenderTest' -Pstillwater.render=true
+ *   ./scripts/render-screens.sh
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+// Legacy SQLite keeps Room's background threads off Robolectric's native runtime, which may
+// only be initialised once and from the main thread (see RenderTestApp).
+@org.robolectric.annotation.SQLiteMode(org.robolectric.annotation.SQLiteMode.Mode.LEGACY)
 @Config(sdk = [35], application = RenderTestApp::class)
 class ShellRenderTest {
     @get:Rule val compose = createComposeRule()
@@ -147,6 +155,23 @@ class ShellRenderTest {
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletSettings() = render("tablet-settings", WindowWidthSizeClass.Expanded, onlinePeer = false) { it.open(Screen.Settings) }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletDownloads() = render("tablet-downloads", WindowWidthSizeClass.Expanded) {
+        runBlocking {
+            val dao = c.db.localVideos()
+            fun row(id: String, title: String, status: IngestStatus, progress: Float?, error: String?) = LocalVideoEntity(
+                id = id, title = title, titleIsExplicit = true, origin = Origin.REMOTE_LINK, storageMode = StorageMode.MANAGED,
+                input = "https://example.com/$id", sourceUrl = "https://example.com/$id", location = null, folderId = null,
+                durationMs = null, sizeBytes = null, mimeType = null, width = null, height = null, thumbnailPath = null,
+                addedAt = 2000L, status = status, progress = progress, error = error,
+            )
+            dao.insert(row("q1", "Mountain timelapse", IngestStatus.PENDING, null, null))
+            dao.insert(row("p1", "Cooking: fresh pasta", IngestStatus.PAUSED, 0.18f, null))
+            dao.insert(row("f1", "Old concert upload", IngestStatus.FAILED, null, "Video unavailable. This video is private"))
+        }
+        it.open(Screen.Downloads)
+    }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletDaylight() = render("tablet-daylight", WindowWidthSizeClass.Expanded, palette = Palettes.Daylight)

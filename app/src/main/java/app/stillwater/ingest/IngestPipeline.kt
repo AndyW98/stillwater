@@ -5,6 +5,8 @@ import app.stillwater.core.model.MediaLocation
 import app.stillwater.core.model.Origin
 import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
@@ -49,6 +51,7 @@ class IngestPipeline(
 
     suspend fun process(id: String) {
         val pending = index.loadPending(id) ?: return
+        if (index.status(id) == IngestStatus.PAUSED) return
         var acquired: Acquired? = null
         try {
             index.setStatus(id, IngestStatus.ACQUIRING, progress = null)
@@ -86,8 +89,14 @@ class IngestPipeline(
                 ),
             )
         } catch (e: CancellationException) {
-            cleanup(pending, acquired)
-            index.markFailed(id, "Cancelled")
+            // The coroutine is cancelled, so DB writes must run in NonCancellable.
+            withContext(NonCancellable) {
+                // Paused by the user: keep partial downloads so resuming can continue them.
+                if (index.status(id) != IngestStatus.PAUSED) {
+                    cleanup(pending, acquired)
+                    index.markFailed(id, "Cancelled")
+                }
+            }
             throw e
         } catch (e: Exception) {
             cleanup(pending, acquired)

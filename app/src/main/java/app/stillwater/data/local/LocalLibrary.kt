@@ -86,6 +86,27 @@ class LocalLibrary(
         }
     }
 
+    /** The download queue: everything not yet ready, oldest first. */
+    fun downloads(): Flow<List<LocalVideo>> = videos.observeNotReady().map { l -> l.map { it.toDomain() } }
+
+    /** Stops an in-progress or queued item, keeping any partial download. */
+    suspend fun pause(id: String) {
+        val v = videos.get(id) ?: return
+        if (v.status == IngestStatus.READY || v.status == IngestStatus.FAILED) return
+        videos.setStatus(id, IngestStatus.PAUSED, v.progress)
+        scheduler.cancel(id)
+    }
+
+    suspend fun resume(id: String) {
+        val v = videos.get(id) ?: return
+        if (v.status != IngestStatus.PAUSED) return
+        videos.setStatus(id, IngestStatus.PENDING, v.progress)
+        scheduler.enqueue(id)
+    }
+
+    suspend fun retryAllFailed() = videos.failedIds().forEach { retry(it) }
+    suspend fun clearFailed() = videos.failedIds().forEach { deleteVideo(it) }
+
     /** Re-queues rows left unfinished by process death (WorkManager normally resumes them itself). */
     suspend fun resumeUnfinished() = videos.unfinished().forEach { scheduler.enqueue(it.id) }
 

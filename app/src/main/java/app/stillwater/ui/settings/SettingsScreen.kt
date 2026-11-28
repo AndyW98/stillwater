@@ -47,6 +47,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppearanceSection()
                 PeersSection()
+                DownloadsSection()
                 LinkDownloaderSection()
 
                 SectionLabel("Library storage", Modifier.padding(top = 12.dp))

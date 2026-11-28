@@ -39,6 +39,7 @@ interface IngestIndex {
     suspend fun setStatus(id: String, status: IngestStatus, progress: Float? = null)
     suspend fun markReady(id: String, result: IngestResult)
     suspend fun markFailed(id: String, message: String)
+    suspend fun status(id: String): IngestStatus?
 }
 
 data class AcquireJob(

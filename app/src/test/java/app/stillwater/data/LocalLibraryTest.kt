@@ -142,6 +142,30 @@ class LocalLibraryTest {
         assertEquals(listOf("content://docs/1"), released)
     }
 
+    @Test fun `download queue - pause, resume, retry all, clear failed`() = runTest {
+        val queued = library.ingest(IngestRequest.Link("https://h/queued.mp4"))
+        val done = ingestReady(IngestRequest.Link("https://h/done.mp4"))
+        val failed = library.ingest(IngestRequest.Link("https://h/bad.mp4"))
+        db.localVideos().markFailed(failed, "404")
+
+        assertEquals(setOf(queued, failed), library.downloads().first().map { it.id }.toSet())
+
+        library.pause(queued)
+        assertEquals(IngestStatus.PAUSED, library.get(queued)!!.status)
+        library.pause(done) // ready items can't be paused
+        assertEquals(IngestStatus.READY, library.get(done)!!.status)
+        enqueued.clear()
+        library.resume(queued)
+        assertEquals(IngestStatus.PENDING, library.get(queued)!!.status)
+        assertEquals(listOf(queued), enqueued)
+
+        library.retryAllFailed()
+        assertEquals(IngestStatus.PENDING, library.get(failed)!!.status)
+        db.localVideos().markFailed(failed, "404")
+        library.clearFailed()
+        assertEquals(null, library.get(failed))
+    }
+
     @Test fun `folder names are trimmed and unique case-insensitively`() = runTest {
         library.createFolder("  Home   Videos ")
         assertEquals("Home Videos", library.folderOverview().first().folders.single().name)

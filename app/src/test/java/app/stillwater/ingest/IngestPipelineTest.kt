@@ -5,6 +5,7 @@ import app.stillwater.core.model.MediaLocation
 import app.stillwater.core.model.Origin
 import app.stillwater.core.model.StorageMode
 import app.stillwater.storage.LibraryStorage
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -147,6 +148,39 @@ class IngestPipelineTest {
         assertEquals("site-art", storage.thumbnailFile(id).readText())
         assertFalse(File(storage.thumbnailFile(id).parentFile, "$id.frame.jpg").exists())
         assertEquals(65_000L, index.ready[id]!!.durationMs) // still probed
+    }
+
+    /** Acquirer that writes a partial file and then hangs until cancelled. */
+    private val hanging = object : MediaAcquirer {
+        override suspend fun acquire(job: AcquireJob, onProgress: suspend (Float?) -> Unit): Acquired {
+            storage.tempFile(job.videoId).writeText("partial")
+            kotlinx.coroutines.awaitCancellation()
+        }
+    }
+
+    @Test fun `cancelling marks the item failed and removes partial data`() = runTest {
+        val p = pipeline(link = hanging)
+        val id = p.submit(IngestRequest.Link("https://h/v.mp4"))
+        val job = launch { p.process(id) }
+        testScheduler.advanceUntilIdle()
+        job.cancel(); job.join()
+        assertEquals(IngestStatus.FAILED, index.status[id])
+        assertEquals("Cancelled", index.failed[id])
+        assertFalse(storage.tempFile(id).exists())
+    }
+
+    @Test fun `pausing keeps partial data and does not mark failed`() = runTest {
+        val p = pipeline(link = hanging)
+        val id = p.submit(IngestRequest.Link("https://h/v.mp4"))
+        val job = launch { p.process(id) }
+        testScheduler.advanceUntilIdle()
+        index.setStatus(id, IngestStatus.PAUSED, 0.4f)
+        job.cancel(); job.join()
+        assertEquals(IngestStatus.PAUSED, index.status[id])
+        assertTrue(storage.tempFile(id).exists())
+        // A paused item isn't processed until resumed.
+        p.process(id)
+        assertEquals(IngestStatus.PAUSED, index.status[id])
     }
 
     @Test fun `title heuristics never throw on odd urls`() {

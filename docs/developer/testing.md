@@ -54,12 +54,12 @@ native graphics can't share a JVM with the other tests or run under the coverage
 test is opt-in:
 
 ```sh
-./gradlew --no-daemon :app:testDebugUnitTest --tests '*ShellRenderTest' -Pstillwater.render=true
-cp app/build/shell-renders/*.png docs/assets/screens/
+./scripts/render-screens.sh   # renders every screen and copies them into docs/assets/screens/
 ```
 
-Use `--no-daemon`: in a long-lived Gradle daemon the renders can abort with
-`JniConstants: Class not found: java/nio/FloatBuffer`.
+Robolectric's native graphics sometimes abort the test JVM during start-up
+(`JniConstants: Class not found: java/nio/…Buffer`), which looks like a race inside its native
+runtime. The script runs each render in its own Gradle invocation and retries up to four times.
 
 ## Not covered by automated tests
 

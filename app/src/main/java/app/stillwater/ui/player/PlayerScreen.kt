@@ -201,6 +201,9 @@ private fun IngestStatusBox(d: VideoDetail, canRetry: Boolean, onRetry: () -> Un
             Text("Couldn't add this video", style = MaterialTheme.typography.titleMedium, color = Sw.Text, modifier = Modifier.padding(top = 8.dp))
             Text(d.card.error ?: "", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
             if (canRetry) Button(onClick = onRetry) { Text("Retry") }
+        } else if (d.card.status == IngestStatus.PAUSED) {
+            Text("Download paused", style = MaterialTheme.typography.titleMedium, color = Sw.Text)
+            Text("Resume it from the Downloads screen.", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
         } else {
             CircularProgressIndicator()
             Text(

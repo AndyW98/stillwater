@@ -102,7 +102,7 @@ kover {
 
 // ShellRenderTest renders screenshots for the docs. Robolectric's native graphics can't share a
 // JVM with the other Robolectric tests (or a long-lived Gradle daemon), so it only runs on request:
-//   ./gradlew --no-daemon :app:testDebugUnitTest --tests '*ShellRenderTest' -Pstillwater.render=true
+//   ./scripts/render-screens.sh
 tasks.withType<Test>().configureEach {
     systemProperty("stillwater.render", providers.gradleProperty("stillwater.render").getOrElse("false"))
     if (providers.gradleProperty("stillwater.render").isPresent) {

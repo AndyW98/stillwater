@@ -27,6 +27,9 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Menu
@@ -120,6 +123,7 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
                         onBack = { vm.back() }, onFullscreenChange = { fullscreen = it },
                     )
                     Screen.Settings -> SettingsScreen(onBack = { vm.back() })
+                    Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() })
                 }
             }
         }
@@ -150,6 +154,13 @@ private fun SourceRail(vm: AppViewModel) {
                 }
             }
         }
+        val queued by vm.queueCount.collectAsStateWithLifecycle()
+        BadgedBox(badge = { if (queued > 0) Badge(containerColor = Sw.Accent, contentColor = Sw.OnAccent) { Text("$queued") } }) {
+            RailButton(Icons.Rounded.Download, "Downloads", active = screen == Screen.Downloads) {
+                if (screen != Screen.Downloads) vm.open(Screen.Downloads)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         RailButton(Icons.Rounded.Settings, "Settings", active = screen == Screen.Settings) {
             if (screen != Screen.Settings) vm.open(Screen.Settings)
         }
@@ -562,6 +573,14 @@ private fun CompactLibrary(vm: AppViewModel) {
                     }
                 },
                 actions = {
+                    val queued by vm.queueCount.collectAsStateWithLifecycle()
+                    if (!searching) {
+                        IconButton(onClick = { vm.open(Screen.Downloads) }) {
+                            BadgedBox(badge = { if (queued > 0) Badge(containerColor = Sw.Accent, contentColor = Sw.OnAccent) { Text("$queued") } }) {
+                                Icon(Icons.Rounded.Download, "Downloads")
+                            }
+                        }
+                    }
                     IconButton(onClick = { if (searching) vm.setQuery(""); searching = !searching }) {
                         Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, "Search")
                     }

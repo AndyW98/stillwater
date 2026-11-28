@@ -42,6 +42,9 @@ class AppContainer(context: Context) {
 
     val playback = app.stillwater.playback.PlaybackStore(db.playback())
 
+    val downloadSettings = app.stillwater.downloads.DownloadSettings(appContext)
+    val downloadGate = app.stillwater.downloads.DownloadGate { downloadSettings.value.value.maxConcurrent }
+
     val themeStore = app.stillwater.ui.theme.ThemeStore(appContext)
 
     /** App-specific external storage (no permission needed); falls back to internal. */

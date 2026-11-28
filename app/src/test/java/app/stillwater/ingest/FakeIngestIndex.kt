@@ -22,6 +22,8 @@ class FakeIngestIndex : IngestIndex {
         status[id] = IngestStatus.READY
         ready[id] = result
     }
+    override suspend fun status(id: String): IngestStatus? = status[id]
+
     override suspend fun markFailed(id: String, message: String) {
         status[id] = IngestStatus.FAILED
         failed[id] = message

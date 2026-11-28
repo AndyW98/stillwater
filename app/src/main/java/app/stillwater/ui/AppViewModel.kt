@@ -28,6 +28,7 @@ sealed interface Screen {
     data object Library : Screen
     data class Player(val source: SourceId, val videoId: String) : Screen
     data object Settings : Screen
+    data object Downloads : Screen
 }
 
 data class PickedFile(val uri: String, val displayName: String?)
@@ -85,6 +86,10 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         .flatMapLatest { s -> c.sources.source(s)?.videos(FolderFilter.All, "") ?: flowOf(emptyList()) }
         .map { list -> list.filter { it.resumable }.sortedByDescending { it.lastPlayedAt ?: 0 }.take(12) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Items still on their way (queued, downloading, paused or failed), for the badge. */
+    val queueCount: StateFlow<Int> = c.localLibrary.downloads().map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages: Flow<String> = _messages.receiveAsFlow()

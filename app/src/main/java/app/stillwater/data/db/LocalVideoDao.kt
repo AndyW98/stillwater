@@ -42,6 +42,13 @@ interface LocalVideoDao {
     @Query("SELECT * FROM local_videos WHERE status = 'READY' ORDER BY addedAt DESC")
     suspend fun allReady(): List<LocalVideoEntity>
 
+    /** Everything not yet in the library: queued, in progress, paused or failed. */
+    @Query("SELECT * FROM local_videos WHERE status != 'READY' ORDER BY addedAt ASC")
+    fun observeNotReady(): Flow<List<LocalVideoEntity>>
+
+    @Query("SELECT id FROM local_videos WHERE status = 'FAILED'")
+    suspend fun failedIds(): List<String>
+
     @Query("SELECT * FROM local_videos WHERE status IN ('PENDING','ACQUIRING','PROBING')")
     suspend fun unfinished(): List<LocalVideoEntity>
 

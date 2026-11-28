@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -118,6 +119,7 @@ fun VideoCardView(video: VideoCard, onClick: () -> Unit) {
                     IngestStatus.READY -> formatBytes(video.sizeBytes)
                     IngestStatus.FAILED -> "Couldn't add · tap for details"
                     IngestStatus.PROBING -> "Reading metadata…"
+                    IngestStatus.PAUSED -> "Paused · see Downloads"
                     else -> video.progress?.let { "Adding… ${(it * 100).toInt()}%" } ?: "Adding…"
                 }
                 if (sub != null) {
@@ -175,6 +177,9 @@ private fun ThumbPlaceholder() {
 private fun StatusOverlay(video: VideoCard) {
     when (video.status) {
         IngestStatus.READY -> Unit
+        IngestStatus.PAUSED -> Box(Modifier.fillMaxSize().background(Color(0x99000000)), Alignment.Center) {
+            Icon(Icons.Rounded.Pause, null, tint = Sw.TextDim, modifier = Modifier.size(32.dp))
+        }
         IngestStatus.FAILED -> Box(Modifier.fillMaxSize().background(Color(0x99000000)), Alignment.Center) {
             Icon(Icons.Rounded.ErrorOutline, null, tint = Sw.Danger, modifier = Modifier.size(32.dp))
         }
