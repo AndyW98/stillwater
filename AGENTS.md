@@ -79,6 +79,9 @@ compileSdk 37.2 (`release(37) { minorApiLevel = 2 }`), minSdk 26, JDK 17+.
 - Robolectric native graphics (`ShellRenderTest`) can't share a JVM with other tests or run under the
   Kover agent; it's opt-in (`-Pstillwater.render=true`) and occasionally aborts on start-up, so
   use `scripts/render-screens.sh`.
+- Robolectric tests boot `testing/QuietTestApp` (set in `src/test/resources/robolectric.properties`):
+  test WorkManager first, no background start-up work. Starting the real app's background jobs in
+  tests raced WorkManager's initialisation and failed intermittently on CI runners.
 - `app/src/debug` assets include the Room schemas (for `MigrationTestHelper`); release builds don't.
 - yt-dlp runs only on Android; test extraction through the `LinkExtractor` port with fixtures in
   `app/src/test/resources/ytdlp/`.

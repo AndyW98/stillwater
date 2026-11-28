@@ -11,6 +11,14 @@ open class StillwaterApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        startBackgroundWork()
+    }
+
+    /**
+     * Everything that runs on its own after start-up. Tests override this (see QuietTestApp) so
+     * nothing touches the databases or WorkManager concurrently with the test.
+     */
+    protected open fun startBackgroundWork() {
         container.peerManager.start()
         // LAN serving + discovery follow the app's foreground lifecycle.
         ProcessLifecycleOwner.get().lifecycle.addObserver(container.peerNetworking)
@@ -20,8 +28,6 @@ open class StillwaterApp : Application() {
         runCatching { app.stillwater.watch.WatchFolderWorker.schedule(this) }
         container.appScope.launch { runCatching { container.watchFolders.scanAll() } }
         // Unpack the yt-dlp runtime early so the first pasted link previews quickly.
-        if (android.os.Build.FINGERPRINT != "robolectric") {
-            (container.linkExtractor as? app.stillwater.extract.YtDlpLinkExtractor)?.warmUp(container.appScope)
-        }
+        (container.linkExtractor as? app.stillwater.extract.YtDlpLinkExtractor)?.warmUp(container.appScope)
     }
 }

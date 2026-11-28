@@ -41,7 +41,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** Gives the rendered "This device" a realistic name instead of Robolectric's model string. */
-class RenderTestApp : StillwaterApp() {
+class RenderTestApp : app.stillwater.testing.QuietTestApp() {
     override fun onCreate() {
         // Initialise Robolectric's native runtime (SQLite + graphics) on the main thread first. If a
         // background coroutine (e.g. a Room query started by the app) gets there first, native init
@@ -49,8 +49,6 @@ class RenderTestApp : StillwaterApp() {
         android.database.sqlite.SQLiteDatabase.create(null).close()
         Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).recycle()
         Settings.Global.putString(contentResolver, Settings.Global.DEVICE_NAME, "Pixel Tablet")
-        // Settings reads backup job status from WorkManager, which isn't auto-initialised in tests.
-        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(this)
         super.onCreate()
     }
 }
