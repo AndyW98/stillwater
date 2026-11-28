@@ -116,7 +116,7 @@ fun AddVideoSheet(
     fun submitLink() {
         askNotificationsOnce()
         when (val info = ready?.info) {
-            is LinkInfo.Playlist -> if (subscribe) onSubscribe(info, folderId, quality, addExisting) else onAddPlaylist(info, folderId, quality)
+            is LinkInfo.Playlist -> if (subscribe && !info.foundOnPage) onSubscribe(info, folderId, quality, addExisting) else onAddPlaylist(info, folderId, quality)
             else -> onAddLink(url.trim(), folderId, quality)
         }
         onDismiss()
@@ -172,7 +172,7 @@ fun AddVideoSheet(
                     style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                 )
             }
-            val playlist = ready?.info as? LinkInfo.Playlist
+            val playlist = (ready?.info as? LinkInfo.Playlist)?.takeUnless { it.foundOnPage }
             if (playlist != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -199,6 +199,7 @@ fun AddVideoSheet(
                         is LinkInfo.Playlist -> {
                             val n = info.entries.size - (ready?.alreadyHave?.size ?: 0)
                             when {
+                                info.foundOnPage -> "Add $n videos"
                                 subscribe && addExisting -> "Subscribe & add $n videos"
                                 subscribe -> "Subscribe"
                                 else -> "Add $n videos"
@@ -286,9 +287,11 @@ private fun LinkPreviewPanel(preview: LinkPreview?, quality: Quality, onQuality:
                         )
                         val meta = when (info) {
                             is LinkInfo.Single -> listOfNotNull(
-                                info.uploader, formatDuration(info.durationSec?.let { (it * 1000).toLong() }), info.site?.takeIf { it != "Generic" },
+                                info.uploader, formatDuration(info.durationSec?.let { (it * 1000).toLong() }), info.site?.let { if (it == app.stillwater.ingest.PageScanningExtractor.SITE) "Found on page" else it.takeIf { s -> s != "Generic" } },
                             )
-                            is LinkInfo.Playlist -> listOfNotNull("Playlist · ${info.entries.size} videos", info.uploader)
+                            is LinkInfo.Playlist ->
+                                if (info.foundOnPage) listOf("Found ${info.entries.size} videos on this page")
+                                else listOfNotNull("Playlist · ${info.entries.size} videos", info.uploader)
                         }
                         if (meta.isNotEmpty()) {
                             Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)

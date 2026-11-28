@@ -63,7 +63,10 @@ class AppContainer(context: Context) {
     private val prober = AndroidMediaProber(appContext, storage)
 
     /** yt-dlp, for pasted links to video sites (MeTube-style). */
-    val linkExtractor: app.stillwater.extract.LinkExtractor = app.stillwater.extract.YtDlpLinkExtractor(appContext)
+    val ytDlp = app.stillwater.extract.YtDlpLinkExtractor(appContext)
+
+    /** yt-dlp first; pages it finds nothing on are scanned for videos, streams and embeds. */
+    val linkExtractor: app.stillwater.extract.LinkExtractor = app.stillwater.ingest.PageScanningExtractor(ytDlp, http)
 
     val pipeline = IngestPipeline(
         index = RoomIngestIndex(db.localVideos()),

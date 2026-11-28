@@ -14,7 +14,7 @@ currently viewing, or *Unsorted*.
 Stillwater reads links the way [MeTube](https://github.com/alexta69/metube) does, using
 [yt-dlp](https://github.com/yt-dlp/yt-dlp), so it works with YouTube, Vimeo and
 [most video sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), plus direct
-links to video files.
+links to video files. On other pages, it looks for the videos the page itself contains.
 
 1. Paste the address into **Video link**, or tap the clipboard icon to paste what you've copied.
 2. After a moment, a **preview** appears: thumbnail, title, channel/uploader, length and site.
@@ -36,18 +36,25 @@ even from a different link, e.g. `youtu.be/…` vs `youtube.com/watch?v=…`) an
 **Add again**. For playlists, videos you already have are skipped. Picked files with the same name
 and size as a video in your library are skipped too.
 
-**If the preview says it couldn't read the link,** you can still tap **Add link**. Stillwater
-then also tries the page's own video tags, and the card shows the reason if that fails too.
+**Other video sites and pages.** When yt-dlp doesn't know a site, Stillwater scans the page for
+videos: video tags, streaming playlists (HLS/DASH), video links inside the page's player, and
+embedded players from video hosts. One video shows a normal preview labelled **Found on page**.
+Several show as **Found N videos on this page**, and **Add N videos** adds each one. Streamed
+videos are downloaded piece by piece and saved as a single MP4.
+
+**If the preview says it couldn't read the link,** you can still tap **Add link**, and the card
+shows the reason if that fails too.
 
 | Works | Doesn't work |
 |---|---|
 | Video pages on sites yt-dlp supports, including playlists | Videos behind DRM (most paid streaming services) |
 | Direct links to video files (`.mp4`, `.webm`, `.mkv`, `.mov`, …) | Private videos or ones that need you to be signed in |
-| Other pages that publish their video openly (`og:video`, `<video>`) | |
+| Other pages that contain their video: video tags, HLS/DASH streams, player links, embeds | Pages that only build their player with scripts after loading |
 
 !!! tip "When a site stops working"
-    Video sites change often, which breaks downloaders until they're updated. Go to
-    **Settings → Link downloader → Update yt-dlp**, then retry the failed video.
+    Video sites change often, which breaks downloaders until they're updated. yt-dlp updates
+    itself once a day on Wi-Fi; to update now, go to **Settings → Link downloader → Update yt-dlp**,
+    then retry the failed video.
 
 !!! note
     Only download videos you have the right to keep. Some sites' terms don't allow downloading.

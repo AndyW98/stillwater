@@ -117,4 +117,12 @@ class SmartLinkAcquirerTest {
         val a = acquirer(null).acquire(AcquireJob("v5", server.url("/a.mp4").toString(), StorageMode.MANAGED, null)) {}
         assertTrue(a.location is MediaLocation.Managed)
     }
+
+    @Test fun `streaming playlists go to the extractor, not a plain download`() = runTest {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/vnd.apple.mpegurl").build()) // HEAD
+        val ex = FakeExtractor(LinkInfo.Single("Live", "u", null, null, null, "Generic", emptyList()))
+        val a = acquirer(ex).acquire(AcquireJob("v6", server.url("/hls/master.m3u8").toString(), StorageMode.MANAGED, null)) {}
+        assertEquals(server.url("/hls/master.m3u8").toString(), ex.downloads.single().first)
+        assertTrue(a.location is MediaLocation.Managed)
+    }
 }

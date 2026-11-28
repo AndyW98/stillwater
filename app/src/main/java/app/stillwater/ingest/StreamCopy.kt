@@ -60,7 +60,12 @@ internal object MediaTypes {
             else -> null
         }
 
+    /**
+     * A single downloadable media file. HLS/DASH manifests (`.m3u8`, `.mpd`, `audio/mpegurl`…)
+     * are not: they list segments, so they go to the extractor, which merges them.
+     */
     fun looksLikeMedia(mime: String?, url: String): Boolean {
+        if (LinkResolver.isManifestType(mime) || LinkResolver.isManifest(url)) return false
         val m = mime?.lowercase()?.substringBefore(';')?.trim()
         if (m != null && (m.startsWith("video/") || m.startsWith("audio/"))) return true
         val ext = url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase()

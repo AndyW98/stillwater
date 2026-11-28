@@ -25,6 +25,8 @@ sealed interface LinkInfo {
         override val webpageUrl: String,
         val uploader: String?,
         val entries: List<Entry>,
+        /** Videos found by scanning an ordinary page, not a real playlist (nothing to subscribe to). */
+        val foundOnPage: Boolean = false,
     ) : LinkInfo
 
     data class Entry(val url: String, val title: String?, val durationSec: Double?)

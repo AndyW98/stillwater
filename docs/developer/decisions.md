@@ -31,7 +31,8 @@ These need explicit sign-off from the owner before they change.
 | Subscriptions apply to pasted links only | Locked decision 2 unchanged: nothing from peers (or a future server) is ever copied automatically. Approved by the owner. |
 | Cross-device search is grouped per device | Keeps "never mix local and remote rows into one unified list". Approved by the owner. |
 | App lock uses the system credential | No PIN of our own to store or forget; requires a device screen lock. |
-| Built-in `og:video` parser kept as a fallback | Covers simple pages if yt-dlp doesn't recognise them or can't start. |
+| Built-in page scanner as a fallback | Finds files, HLS/DASH streams and embeds on pages yt-dlp doesn't recognise, in the preview and on download. No headless browser: pages that build their player only in scripts stay unsupported, as in MeTube. |
+| yt-dlp updates itself daily (unmetered networks) | The bundled copy ages quickly and sites change often; MeTube always runs a current yt-dlp. |
 
 ## Non-goals (for now)
 

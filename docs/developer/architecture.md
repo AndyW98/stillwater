@@ -61,8 +61,10 @@ Pick files ─┘                                          │
 - For links, `SmartLinkAcquirer` routes as follows:
     - Direct media URLs and peer downloads (checked with HEAD, or a 1-byte ranged GET) go to
       `HttpLinkAcquirer`.
-    - Everything else goes to the `LinkExtractor` (yt-dlp), at the quality stored on the row.
-    - If yt-dlp reports *Unsupported URL*, it falls back to the built-in `og:video` / `<video>` parser.
+    - HLS/DASH manifests (`.m3u8`, `.mpd`, `audio/mpegurl`…) are never direct media.
+    - Everything else goes to the `LinkExtractor` at the quality stored on the row. That is
+      `PageScanningExtractor` around yt-dlp (see below).
+    - If that reports *Unsupported URL*, `HttpLinkAcquirer` downloads the page's first direct file.
     - A site thumbnail fetched by the acquirer takes precedence over the grabbed frame.
 - Downloading a peer's video is a `Link` request with an explicit title and a stable
   `stillwater-peer://<installId>/<videoId>` provenance URL.
@@ -82,8 +84,25 @@ Pick files ─┘                                          │
 
   Cancelling the coroutine kills the process.
 - Playlists are expanded in `AppViewModel.addPlaylist`, one `IngestRequest.Link` per entry.
-- The runtime is unpacked once, in the background at app start (`warmUp`).
-- **Update yt-dlp** in Settings calls `updateYoutubeDL(STABLE)`.
+- The runtime is unpacked once, in the background at app start (`warmUp`). `warmUp` then updates
+  yt-dlp (`updateYoutubeDL(STABLE)`) when `YtDlpUpdatePolicy` says a day has passed, unless the
+  network is metered. **Update yt-dlp** in Settings does the same on demand.
+
+### Scanning pages yt-dlp doesn't know
+
+`PageScanningExtractor` (the app's `LinkExtractor`) asks yt-dlp first. When yt-dlp finds nothing,
+it fetches the page and `LinkResolver` lists:
+
+| Kind | Where it's found | Downloaded by |
+|---|---|---|
+| Direct files | `og:video`, `twitter:player:stream`, `<video>`, `<source type="video/…">`, `.mp4`/`.webm`/… URLs in the page source (JSON-escaped too) | `HttpLinkAcquirer` |
+| Streams | `<source>` with an HLS/DASH type, `.m3u8`/`.mpd` URLs | yt-dlp (segments merged by ffmpeg) |
+| Embeds | `<iframe src/data-src>`, minus ads, analytics and social widgets | yt-dlp |
+
+- `inspect`: one result becomes `LinkInfo.Single` with site `Page`, or yt-dlp's own description of
+  a lone stream or embed. Several results become `LinkInfo.Playlist(foundOnPage = true)`, which
+  the add sheet labels *Found N videos on this page* (no subscribing).
+- `download` of a page yt-dlp rejects retries its first stream or embed through yt-dlp.
 - Because of the native payload, the app builds one APK per ABI (`splits.abi`) with
   `jniLibs.useLegacyPackaging = true`. The library executes those binaries from the extracted
   native library directory.

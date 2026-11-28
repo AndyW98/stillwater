@@ -29,6 +29,9 @@ class HttpLinkAcquirer(
             try {
                 if (!MediaTypes.looksLikeMedia(response.header("Content-Type"), response.request.url.toString())) {
                     val ct = response.header("Content-Type")?.lowercase().orEmpty()
+                    if (LinkResolver.isManifestType(ct) || LinkResolver.isManifest(response.request.url.toString())) {
+                        throw UnsupportedLinkException("That's a streaming playlist; the link downloader (yt-dlp) is needed to save it.")
+                    }
                     if (!ct.contains("html")) {
                         throw UnsupportedLinkException("That link isn't a video (content type: ${ct.ifBlank { "unknown" }}).")
                     }
@@ -37,7 +40,11 @@ class HttpLinkAcquirer(
                     titleHint = page.title
                     val mediaUrl = page.mediaUrls.firstOrNull()
                         ?: throw UnsupportedLinkException(
-                            "No downloadable video found on that page. Paste a direct link to a video file instead.",
+                            if (page.streamUrls.isNotEmpty() || page.embedUrls.isNotEmpty()) {
+                                "That page's video is streamed or embedded, and the link downloader couldn't read it."
+                            } else {
+                                "No downloadable video found on that page. Paste a direct link to a video file instead."
+                            },
                         )
                     response.close()
                     response = get(mediaUrl)

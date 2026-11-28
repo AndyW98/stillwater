@@ -11,7 +11,7 @@ Open with the gear at the bottom of the rail (tablet) or in the drawer (phone).
 | **Add a device** | Stillwater installs found on your network, with **Add**. |
 | **Playback** | Play next automatically · Picture-in-picture · Double-tap skip (5/10/15/30 s). |
 | **Downloads** | Simultaneous downloads · Wi-Fi only · Download subtitles · Default quality. See [Downloads](downloads.md). |
-| **Link downloader** | yt-dlp version and **Update yt-dlp**: update when a site stops working. |
+| **Link downloader** | yt-dlp version and when it last checked for updates (it updates itself once a day on Wi-Fi). **Update yt-dlp** updates now. |
 | **Watched folders** | Folders whose new videos are added automatically (below). |
 | **Backup & restore** | See [Backup & storage](backup-and-storage.md). |
 | **Privacy** | App lock and Hide in recent apps (below). |

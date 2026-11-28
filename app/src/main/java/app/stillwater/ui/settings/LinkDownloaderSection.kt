@@ -31,11 +31,13 @@ import kotlinx.coroutines.launch
 /** Version and self-update for the yt-dlp link downloader. */
 @Composable
 fun ColumnScope.LinkDownloaderSection() {
-    val extractor = appContainer().linkExtractor
+    val container = appContainer()
+    val extractor = container.linkExtractor
     val scope = rememberCoroutineScope()
     var version by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var lastCheck by remember { mutableStateOf(container.ytDlp.lastUpdateCheck()) }
 
     LaunchedEffect(extractor) { version = extractor.version() }
 
@@ -47,8 +49,9 @@ fun ColumnScope.LinkDownloaderSection() {
             style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim,
         )
         Text(
-            "Reads pasted links from video sites. Sites change often; if links stop working, update it. " +
-                "Updating downloads the latest release from the yt-dlp project on GitHub.",
+            "Reads pasted links from video sites. Sites change often, so it updates itself once a day " +
+                "on Wi-Fi from the yt-dlp project on GitHub. " +
+                (lastCheck?.let { "Last checked " + android.text.format.DateUtils.getRelativeTimeSpanString(it) + "." } ?: "Not checked yet."),
             style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
         )
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
@@ -65,6 +68,7 @@ fun ColumnScope.LinkDownloaderSection() {
                             "Update failed: ${e.message ?: "unknown error"}"
                         }
                         version = extractor.version()
+                        lastCheck = container.ytDlp.lastUpdateCheck()
                         busy = false
                     }
                 },

@@ -27,10 +27,29 @@ class YtDlpLinkExtractor(context: Context) : LinkExtractor {
     private val initLock = Mutex()
     @Volatile private var ready = false
 
-    /** Unpacks the runtime in the background so the first paste is quick. */
-    fun warmUp(scope: CoroutineScope) {
-        scope.launch(Dispatchers.IO) { runCatching { ensureInit() } }
+    private val prefs = appContext.getSharedPreferences("ytdlp", Context.MODE_PRIVATE)
+
+    /** When yt-dlp last checked for a newer release (automatically or by hand), or null. */
+    fun lastUpdateCheck(): Long? = prefs.getLong(KEY_LAST_CHECK, 0L).takeIf { it > 0 }
+
+    /**
+     * Unpacks the runtime in the background so the first paste is quick, then keeps yt-dlp
+     * current (at most once a day, and not on metered networks): sites change often, and the
+     * copy bundled with the app ages quickly.
+     */
+    fun warmUp(scope: CoroutineScope, clock: () -> Long = System::currentTimeMillis) {
+        scope.launch(Dispatchers.IO) {
+            runCatching { ensureInit() }.onFailure { return@launch }
+            if (YtDlpUpdatePolicy.isDue(lastUpdateCheck(), clock()) && !isMetered()) {
+                runCatching { update() }
+            }
+        }
     }
+
+    private fun isMetered(): Boolean = runCatching {
+        val cm = appContext.getSystemService(android.net.ConnectivityManager::class.java)
+        cm == null || cm.activeNetwork == null || cm.isActiveNetworkMetered
+    }.getOrDefault(true)
 
     private suspend fun ensureInit() {
         if (ready) return
@@ -95,7 +114,9 @@ class YtDlpLinkExtractor(context: Context) : LinkExtractor {
     override suspend fun update(): Boolean {
         ensureInit()
         return withContext(Dispatchers.IO) {
-            ytdl.updateYoutubeDL(appContext, YoutubeDL.UpdateChannel.STABLE) == YoutubeDL.UpdateStatus.DONE
+            val status = ytdl.updateYoutubeDL(appContext, YoutubeDL.UpdateChannel.STABLE)
+            prefs.edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
+            status == YoutubeDL.UpdateStatus.DONE
         }
     }
 
@@ -126,4 +147,17 @@ class YtDlpLinkExtractor(context: Context) : LinkExtractor {
             IOException(line ?: msg.ifBlank { "The video couldn't be downloaded" }, e)
         }
     }
+
+    private companion object {
+        const val KEY_LAST_CHECK = "lastUpdateCheck"
+    }
+}
+
+/** When to check for a newer yt-dlp automatically. Pure, so it can be unit-tested. */
+object YtDlpUpdatePolicy {
+    const val INTERVAL_MS = 24L * 60 * 60 * 1000
+
+    /** Due if never checked, a day has passed, or the clock went backwards. */
+    fun isDue(lastCheck: Long?, now: Long): Boolean =
+        lastCheck == null || now - lastCheck >= INTERVAL_MS || now < lastCheck
 }

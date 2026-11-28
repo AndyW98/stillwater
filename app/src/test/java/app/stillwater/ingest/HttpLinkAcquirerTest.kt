@@ -69,6 +69,26 @@ class HttpLinkAcquirerTest {
         assertTrue(e!!.message!!.contains("No downloadable video"))
     }
 
+    @Test fun `a streaming playlist is never saved as if it were the video`() = runTest {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/vnd.apple.mpegurl").body("#EXTM3U\n").build())
+        val e = runCatching {
+            acquirer.acquire(AcquireJob("v7", server.url("/live/master.m3u8").toString(), StorageMode.MANAGED, null)) {}
+        }.exceptionOrNull()
+        assertTrue(e is UnsupportedLinkException)
+        assertTrue(e!!.message!!.contains("streaming playlist"))
+    }
+
+    @Test fun `a page with only a streamed video says so`() = runTest {
+        server.enqueue(
+            MockResponse.Builder().addHeader("Content-Type", "text/html")
+                .body("""<source src="/s.m3u8" type="application/x-mpegURL">""").build(),
+        )
+        val e = runCatching {
+            acquirer.acquire(AcquireJob("v8", server.url("/p").toString(), StorageMode.MANAGED, null)) {}
+        }.exceptionOrNull()
+        assertTrue(e!!.message!!.contains("streamed or embedded"))
+    }
+
     @Test fun `http errors surface the status code`() = runTest {
         server.enqueue(MockResponse.Builder().code(404).build())
         val e = runCatching {

@@ -27,7 +27,7 @@ open class StillwaterApp : Application() {
         runCatching { app.stillwater.subscriptions.SubscriptionWorker.schedule(this, container.downloadSettings.value.value.wifiOnly) }
         runCatching { app.stillwater.watch.WatchFolderWorker.schedule(this) }
         container.appScope.launch { runCatching { container.watchFolders.scanAll() } }
-        // Unpack the yt-dlp runtime early so the first pasted link previews quickly.
-        (container.linkExtractor as? app.stillwater.extract.YtDlpLinkExtractor)?.warmUp(container.appScope)
+        // Unpack the yt-dlp runtime early so the first pasted link previews quickly, and keep it current.
+        container.ytDlp.warmUp(container.appScope)
     }
 }

@@ -54,5 +54,10 @@ class NormalizerAndMediaTypesTest {
         assertTrue(MediaTypes.looksLikeMedia("application/octet-stream", "https://h/x.mov"))
         assertFalse(MediaTypes.looksLikeMedia("application/octet-stream", "https://h/x.zip"))
         assertFalse(MediaTypes.looksLikeMedia("text/html", "https://h/x.mp4"))
+        // Streaming playlists list segments; they must go to the extractor, never a plain GET.
+        assertFalse(MediaTypes.looksLikeMedia("audio/mpegurl", "https://h/x"))
+        assertFalse(MediaTypes.looksLikeMedia("application/vnd.apple.mpegurl", "https://h/x"))
+        assertFalse(MediaTypes.looksLikeMedia(null, "https://h/live/master.m3u8"))
+        assertFalse(MediaTypes.looksLikeMedia("application/octet-stream", "https://h/d/manifest.mpd"))
     }
 }
