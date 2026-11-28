@@ -302,6 +302,20 @@ class PdfReaderViewModelTest {
         vm.releasePage(0, 300); vm.releasePage(0, 300); vm.releasePage(1, 300)
     }
 
+    @Test fun `renders a JPEG attachment through the open PDF port once`() = runTest(dispatcher) {
+        val pages = FakePages(5)
+        val vm = vm(pages)
+        advanceUntilIdle()
+        val image = vm.renderForAi(2)
+        assertTrue(image != null && image.isNotEmpty())
+        assertEquals(listOf(2 to 1024), pages.rendered)
+        assertEquals(1, pages.opened)
+        assertTrue(pages.bitmaps.single().isRecycled)
+        assertEquals(null, vm.renderForAi(20))
+        vm.close()
+        advanceUntilIdle()
+    }
+
     @Test fun `the saved page is clamped to the document`() = runTest(dispatcher) {
         val vm = vm(FakePages(3), target = target(lastPage = 9))
         advanceUntilIdle()

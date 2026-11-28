@@ -73,7 +73,9 @@ class AppContainer(context: Context) {
         .build()
 
     val aiClient = AiClient(aiSettings, http, aiKeyStore)
-    val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient)
+    val aiExportAuthority = "${appContext.packageName}.chat-exports"
+    val aiExportDirectory = File(appContext.cacheDir, "ai-exports")
+    val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient) { aiExportDirectory.deleteRecursively() }
 
     /** Temporary copies of peers' PDFs for the reader (cache, never the library). */
     val peerViewCache = app.stillwater.source.PeerViewCache(File(appContext.cacheDir, "peer-view"), http)

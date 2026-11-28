@@ -62,6 +62,8 @@ import app.stillwater.playback.PlaybackKeys
 import app.stillwater.source.PeerLinks
 import app.stillwater.source.OpenTarget
 import app.stillwater.source.SourceId
+import app.stillwater.ui.ai.ChatAction
+import app.stillwater.ui.ai.PdfAttachment
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.CancellationException
@@ -86,10 +88,15 @@ fun PdfReaderScreen(
     onBack: () -> Unit,
     /** A peer's PDF only: the explicit per-item "Download to this device". */
     onDownload: (() -> Unit)? = null,
+    onChat: ((PdfAttachment?) -> Unit)? = null,
 ) {
     val container = appContainer()
     val actions: @Composable () -> Unit = {
         if (source is SourceId.Peer && onDownload != null) DownloadAction(source, fileId, onDownload)
+    }
+    val beforeOpen: @Composable () -> Unit = {
+        actions()
+        onChat?.let { openChat -> ChatAction { openChat(null) } }
     }
     val opening by produceState<Opening>(Opening.Pending, source, fileId) {
         value = when (val t = container.sources.source(source)?.open(fileId)) {
@@ -98,11 +105,11 @@ fun PdfReaderScreen(
         }
     }
     when (val o = opening) {
-        Opening.Pending -> ReaderFrame(title = "", pageLabel = null, onBack = onBack, actions = actions) { Centered { Spinner() } }
-        Opening.Unavailable -> ReaderFrame(title = "", pageLabel = null, onBack = onBack, actions = actions) {
+        Opening.Pending -> ReaderFrame(title = "", pageLabel = null, onBack = onBack, actions = beforeOpen) { Centered { Spinner() } }
+        Opening.Unavailable -> ReaderFrame(title = "", pageLabel = null, onBack = onBack, actions = beforeOpen) {
             ReaderError(ReaderState.Error("This file is not available", canRetry = false), onRetry = {})
         }
-        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions)
+        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions, onChat)
     }
 }
 
@@ -133,7 +140,10 @@ private fun DownloadAction(peer: SourceId.Peer, fileId: String, onDownload: () -
 }
 
 @Composable
-private fun Reader(source: SourceId, fileId: String, target: OpenTarget.Pdf, onBack: () -> Unit, actions: @Composable () -> Unit) {
+private fun Reader(
+    source: SourceId, fileId: String, target: OpenTarget.Pdf, onBack: () -> Unit,
+    actions: @Composable () -> Unit, onChat: ((PdfAttachment?) -> Unit)?,
+) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
     // One ViewModel per file: it survives activity recreation; closing the reader releases its
@@ -167,7 +177,15 @@ private fun Reader(source: SourceId, fileId: String, target: OpenTarget.Pdf, onB
         title = target.title,
         pageLabel = ready?.let { "Page ${it.currentPage + 1} of ${it.pageCount}" },
         onBack = onBack,
-        actions = actions,
+        actions = {
+            actions()
+            onChat?.let { openChat ->
+                ChatAction {
+                    val page = ready?.currentPage
+                    openChat(page?.let { index -> PdfAttachment(index + 1) { vm.renderForAi(index) } })
+                }
+            }
+        },
     ) {
         when (val s = state) {
             is ReaderState.Loading -> Centered { Spinner(s.progress) }

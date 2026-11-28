@@ -52,6 +52,16 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <provider
+            android:name=".ai.ChatExportProvider"
+            android:authorities="${applicationId}.chat-exports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/chat_export_paths" />
+        </provider>
+
         <!-- Opt-in "keep sharing in the background" (Settings > Your devices). -->
         <service
             android:name=".peer.SharingService"

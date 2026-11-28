@@ -72,6 +72,9 @@ interface AiDao {
     @Query("UPDATE ai_chats SET systemPrompt = :prompt WHERE id = :chatId")
     suspend fun setSystemPrompt(chatId: String, prompt: String?)
 
+    @Query("UPDATE ai_chats SET connectionId = :connectionId WHERE id = :chatId")
+    suspend fun setChatConnection(chatId: String, connectionId: String)
+
     @Query("DELETE FROM ai_chats WHERE id = :id")
     suspend fun deleteChat(id: String)
 
@@ -93,7 +96,7 @@ interface AiDao {
 
     @Query(
         """UPDATE ai_messages SET content = CASE WHEN content = '' THEN '(Stopped)'
-           ELSE content || char(10) || char(10) || '(Stopped)' END, toolCallJson = NULL
+           ELSE content || char(10) || char(10) || '(Stopped)' END, toolCallJson = 'stopped'
            WHERE chatId = :chatId AND role = 'ASSISTANT' AND toolCallJson = :marker""",
     )
     suspend fun stopDrafts(chatId: String, marker: String)

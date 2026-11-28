@@ -92,6 +92,9 @@ import app.stillwater.source.FileCard
 import app.stillwater.ui.AppViewModel
 import app.stillwater.ui.Screen
 import app.stillwater.ui.appContainer
+import app.stillwater.ui.ai.ChatAction
+import app.stillwater.ui.ai.ChatPanel
+import app.stillwater.ui.ai.ChatTarget
 import app.stillwater.ui.components.EmptyState
 import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.components.SourceAvatar
@@ -106,6 +109,16 @@ import kotlinx.coroutines.launch
 @Composable
 fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
     val screen by vm.screen.collectAsStateWithLifecycle()
+    val aiEnabled by vm.aiEnabled.collectAsStateWithLifecycle()
+    var chatOpen by rememberSaveable { mutableStateOf(false) }
+    var chatTarget by remember { mutableStateOf<ChatTarget?>(null) }
+    LaunchedEffect(aiEnabled, screen) {
+        if (!aiEnabled) chatOpen = false
+        if (!aiEnabled || screen == Screen.Library) chatTarget = null
+    }
+    val openLibraryChat: (() -> Unit)? = if (aiEnabled) {
+        { chatTarget = null; chatOpen = true }
+    } else null
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
     BackHandler(enabled = screen != Screen.Library) { vm.back() }
@@ -122,8 +135,8 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 when (val s = screen) {
                     Screen.Library ->
-                        if (wide) WideLibrary(vm, showSidebar = widthClass == WindowWidthSizeClass.Expanded)
-                        else CompactLibrary(vm)
+                        if (wide) WideLibrary(vm, showSidebar = widthClass == WindowWidthSizeClass.Expanded, onChat = openLibraryChat)
+                        else CompactLibrary(vm, onChat = openLibraryChat)
                     is Screen.Player -> androidx.compose.runtime.key(s.videoId) {
                         PlayerScreen(
                             source = s.source, videoId = s.videoId, wide = wide,
@@ -132,12 +145,14 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
                                 { vm.replaceTop(s.copy(videoId = next)) }
                             },
                             onItemChanged = vm::onPlayerItemChanged,
+                            onChat = if (aiEnabled) { { chatTarget = ChatTarget(s.source, s.videoId); chatOpen = true } } else null,
                         )
                     }
                     is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {
                         app.stillwater.ui.reader.PdfReaderScreen(
                             source = s.source, fileId = s.fileId, onBack = { vm.back() },
                             onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
+                            onChat = if (aiEnabled) { { page -> chatTarget = ChatTarget(s.source, s.fileId, page); chatOpen = true } } else null,
                         )
                     }
                     Screen.Settings -> SettingsScreen(onBack = { vm.back() }, onOpenStorage = { vm.open(Screen.Storage) })
@@ -151,6 +166,17 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp))
     } }
     DownloadPrompt(vm)
+    if (aiEnabled && chatOpen) {
+        val target = chatTarget ?: when (val current = screen) {
+            is Screen.Player -> ChatTarget(current.source, current.videoId)
+            is Screen.Reader -> ChatTarget(current.source, current.fileId)
+            else -> null
+        }
+        ChatPanel(target, expanded = widthClass == WindowWidthSizeClass.Expanded) {
+            chatOpen = false
+            chatTarget = null
+        }
+    }
 }
 
 /** "Download ‹title› to this device?" for a peer's file that can't be opened from there. */
@@ -228,7 +254,7 @@ private fun RailButton(icon: ImageVector, label: String, active: Boolean, onClic
 // ---------------------------------------------------------------- wide library
 
 @Composable
-private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean) {
+private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean, onChat: (() -> Unit)?) {
     val folders by vm.folders.collectAsStateWithLifecycle()
     val tags by vm.tags.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
@@ -263,7 +289,7 @@ private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean) {
             Modifier.weight(1f).fillMaxHeight()
                 .clip(RoundedCornerShape(topStart = if (showSidebar) 0.dp else 16.dp)).background(Sw.Content),
         ) {
-            LibraryPane(vm, entry, readOnly, showFolderChips = !showSidebar, onNewFolder = { dialog = FolderDialog.Create })
+            LibraryPane(vm, entry, readOnly, showFolderChips = !showSidebar, onNewFolder = { dialog = FolderDialog.Create }, onChat = onChat)
         }
     }
     FolderDialogs(dialog, onDismiss = { dialog = null }, vm = vm)
@@ -403,6 +429,7 @@ private fun LibraryPane(
     showFolderChips: Boolean,
     onNewFolder: () -> Unit,
     showHeader: Boolean = true,
+    onChat: (() -> Unit)? = null,
 ) {
     val folders by vm.folders.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
@@ -454,6 +481,7 @@ private fun LibraryPane(
                         )
                     }
                     SearchField(query, vm::setQuery, Modifier.width(260.dp))
+                    onChat?.let { ChatAction(it) }
                 }
             }
             if (showFolderChips) FolderChips(folders, tags, filter, readOnly, vm::selectFolder, onNewFolder)
@@ -655,7 +683,7 @@ private fun FolderChips(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CompactLibrary(vm: AppViewModel) {
+private fun CompactLibrary(vm: AppViewModel, onChat: (() -> Unit)?) {
     val tags by vm.tags.collectAsStateWithLifecycle()
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -732,6 +760,7 @@ private fun CompactLibrary(vm: AppViewModel) {
                 },
                 actions = {
                     val queued by vm.queueCount.collectAsStateWithLifecycle()
+                    onChat?.let { ChatAction(it) }
                     if (!searching) {
                         IconButton(onClick = { vm.open(Screen.Downloads) }) {
                             BadgedBox(badge = { if (queued > 0) Badge(containerColor = Sw.Accent, contentColor = Sw.OnAccent) { Text("$queued") } }) {

@@ -85,6 +85,8 @@ sealed interface LinkPreview {
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModel(private val c: AppContainer) : ViewModel() {
 
+    val aiEnabled = c.aiSettings.enabled
+
     private val _stack = MutableStateFlow<List<Screen>>(listOf(Screen.Library))
     val screen: StateFlow<Screen> = _stack.map { it.last() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Screen.Library)

@@ -10,6 +10,7 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.AppContainer
@@ -180,7 +181,16 @@ class ShellRenderTest {
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    @Test fun tabletLibrary() = render("tablet-library", WindowWidthSizeClass.Expanded)
+    @Test fun tabletLibrary() {
+        render("tablet-library", WindowWidthSizeClass.Expanded)
+        compose.onNodeWithContentDescription("AI assistant").assertDoesNotExist()
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletAiLibrary() {
+        render("tablet-library-ai", WindowWidthSizeClass.Expanded) { c.aiSettings.setEnabled(true) }
+        compose.onNodeWithContentDescription("AI assistant").assertExists()
+    }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletPeer() = render("tablet-peer", WindowWidthSizeClass.Expanded) { it.selectSource(SourceId.Peer("a")) }

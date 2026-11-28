@@ -184,6 +184,21 @@ class PdfReaderViewModel(
 
     fun releasePage(index: Int, widthPx: Int) = cache.unpin(PageCache.Key(index, widthPx))
 
+    /** Renders an attachment from the reader's current document, using its existing PDF port. */
+    suspend fun renderForAi(page: Int, maxEdge: Int = 1024): ByteArray? = renderLock.withLock {
+        val document = doc ?: return@withLock null
+        if (closed || page !in 0 until document.pageCount) return@withLock null
+        withContext(io) {
+            val bitmap = document.renderPage(page, maxEdge.coerceIn(4, MAX_EDGE_PX))
+            try {
+                val bytes = java.io.ByteArrayOutputStream()
+                if (bitmap.compress(Bitmap.CompressFormat.JPEG, 85, bytes)) bytes.toByteArray() else null
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+
     private suspend fun render(index: Int, widthPx: Int): Bitmap = renderLock.withLock {
         val d = doc ?: throw IllegalStateException("The PDF isn't open")
         var out: Bitmap? = null

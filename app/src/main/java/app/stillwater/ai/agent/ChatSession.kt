@@ -44,7 +44,7 @@ internal data class MessageDetails(
 
 /** One active reply per chat. Its scope outlives the panel and owns Stop and approval decisions. */
 class ChatSession(
-    private val chatId: String,
+    internal val chatId: String,
     private val dao: AiDao,
     private val agent: AiAgent,
     private val client: AiClient,
@@ -59,6 +59,12 @@ class ChatSession(
     val error = _error.asStateFlow()
     private val editing = Mutex()
     private var response: Job? = null
+    private var retryTurn: Turn? = null
+
+    private class Turn(val text: String, val images: List<ByteArray>, val page: Int?, val system: String) {
+        var userId: String? = null
+    }
+
     private var decision: CompletableDeferred<Decision>? = null
 
     suspend fun restore() {
@@ -70,11 +76,22 @@ class ChatSession(
         images: List<ByteArray> = emptyList(),
         attachedPage: Int? = null,
         systemMessage: String = "",
-    ): Job? {
-        if (!client.enabled || response?.isCompleted == false || (text.isBlank() && images.isEmpty())) return null
+    ): Job? = start(Turn(text, images, attachedPage, systemMessage))
+
+    val canRetry: Boolean get() = retryTurn != null
+    fun retry(): Job? = retryTurn?.let(::start)
+
+    internal fun showError(message: String) {
+        retryTurn = null
+        _error.value = message
+    }
+
+    private fun start(turn: Turn): Job? {
+        if (!client.enabled || response?.isCompleted == false || (turn.text.isBlank() && turn.images.isEmpty())) return null
         _error.value = null
+        retryTurn = turn
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            client.request { editing.withLock { reply(text, images, attachedPage, systemMessage) } }
+            client.request { editing.withLock { reply(turn) } }
         }
         response = job
         _busy.value = true
@@ -83,11 +100,23 @@ class ChatSession(
         return job
     }
 
-    fun stop() { response?.cancel() }
+    fun stop() {
+        retryTurn = null
+        response?.cancel()
+    }
+
+    internal suspend fun stopAndWait() {
+        stop()
+        response?.join()
+    }
 
     fun resolve(value: Decision) { decision?.complete(value) }
 
-    private suspend fun reply(text: String, images: List<ByteArray>, page: Int?, system: String) {
+    private suspend fun reply(turn: Turn) {
+        val text = turn.text
+        val images = turn.images
+        val page = turn.page
+        val system = turn.system
         var draft: AiMessageEntity? = null
         var completed = false
         try {
@@ -103,18 +132,27 @@ class ChatSession(
                 return
             }
             dao.stopDrafts(chatId, STREAMING)
-            val previous = messages.first()
-            val at = maxOf(System.currentTimeMillis(), previous.lastOrNull()?.createdAt ?: 0L)
-            val title = if (previous.isEmpty()) text.trim().lineSequence().first().take(60).ifBlank { "PDF page" } else chat.title
-            val user = message(AiRole.USER, text, page?.let { MessageDetails(attachedPage = it).encode() }, at)
+            val stored = messages.first()
+            val retrying = stored.any { it.id == turn.userId }
+            val at = maxOf(System.currentTimeMillis(), stored.lastOrNull()?.createdAt ?: 0L)
+            val title = if (stored.isEmpty()) text.trim().lineSequence().first().take(60).ifBlank { "PDF page" } else chat.title
             val initialDraft = message(AiRole.ASSISTANT, "", STREAMING, at)
             draft = initialDraft
-            dao.insertMessages(listOf(user, initialDraft))
+            if (retrying) {
+                stored.lastOrNull()?.takeIf { it.toolCallJson == STOPPED }?.let { dao.deleteMessage(it.id) }
+                dao.insertMessage(initialDraft)
+            } else {
+                val user = message(AiRole.USER, text, page?.let { MessageDetails(attachedPage = it).encode() }, at)
+                dao.insertMessages(listOf(user, initialDraft))
+                turn.userId = user.id
+            }
             dao.renameChat(chatId, title, at)
             val history = buildList {
                 if (system.isNotBlank()) add(AiMessage(AiRole.SYSTEM, system))
-                previous.mapTo(this) { it.toProviderMessage() }
-                add(AiMessage(AiRole.USER, text, images))
+                stored.filter { it.toolCallJson != STOPPED }.forEach {
+                    add(if (it.id == turn.userId) AiMessage(AiRole.USER, text, images) else it.toProviderMessage())
+                }
+                if (!retrying) add(AiMessage(AiRole.USER, text, images))
             }
             agent.run(provider, connection.model, history, connection.canUseTools, ::ask).collect { event ->
                 val current = checkNotNull(draft)
@@ -139,6 +177,7 @@ class ChatSession(
                 }
             }
         } catch (e: CancellationException) {
+            retryTurn = null
             throw e
         } catch (e: AiKeyException) {
             _error.value = e.message
@@ -147,6 +186,7 @@ class ChatSession(
         } catch (_: IllegalArgumentException) {
             _error.value = "Check the server URL and API key in Settings."
         } finally {
+            if (completed) retryTurn = null
             draft?.let { last ->
                 withContext(NonCancellable) {
                     when {
@@ -183,5 +223,6 @@ class ChatSession(
 
     companion object {
         internal const val STREAMING = "streaming"
+        private const val STOPPED = "stopped"
     }
 }

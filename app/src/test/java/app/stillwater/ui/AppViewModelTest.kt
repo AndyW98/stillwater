@@ -40,6 +40,14 @@ class AppViewModelTest {
 
     private fun <T> await(block: suspend () -> T) = runBlocking { withTimeout(5_000) { block() } }
 
+    @Test fun `AI chat action follows the master switch and defaults off`() {
+        assertFalse(vm.aiEnabled.value)
+        c.aiSettings.setEnabled(true)
+        assertTrue(vm.aiEnabled.value)
+        c.aiSettings.setEnabled(false)
+        assertFalse(vm.aiEnabled.value)
+    }
+
     @Test fun `navigation is a stack and the root cannot be popped`() {
         assertEquals(Screen.Library, vm.screen.value)
         vm.open(Screen.Settings)
@@ -299,6 +307,17 @@ class AppViewModelTest {
         assertTrue(roots.isNotEmpty())
         // Library files only; nothing under the cache, where peer copies live.
         assertEquals(emptyList<String>(), roots.filter { it == "cache-path" || it == "external-cache-path" || it == "root-path" })
+    }
+
+    @Test fun `the chat export provider grants only files in the export directory`() {
+        val context = ApplicationProvider.getApplicationContext<StillwaterApp>()
+        val export = java.io.File(c.aiExportDirectory, "test.md")
+        val peerPdf = java.io.File(context.cacheDir, "peer-view/temp.pdf")
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, c.aiExportAuthority, export)
+        assertEquals(c.aiExportAuthority, uri.authority)
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            androidx.core.content.FileProvider.getUriForFile(context, c.aiExportAuthority, peerPdf)
+        }
     }
 
     @Test fun `a peer's other file already on this device is not downloaded again`() {

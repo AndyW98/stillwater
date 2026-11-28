@@ -76,6 +76,7 @@ import androidx.media3.ui.PlayerView
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.source.SourceId
 import app.stillwater.source.FileDetail
+import app.stillwater.ui.ai.ChatAction
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.formatBytes
 import app.stillwater.ui.components.formatDuration
@@ -97,6 +98,7 @@ fun PlayerScreen(
     onPlayNext: (() -> Unit)? = null,
     /** Told about the item as it changes, so one that turns out not to be a video can move on. */
     onItemChanged: (app.stillwater.source.FileCard) -> Unit = {},
+    onChat: (() -> Unit)? = null,
 ) {
     val container = appContainer()
     val context = LocalContext.current
@@ -231,6 +233,7 @@ fun PlayerScreen(
                 detail?.card?.title ?: "", style = MaterialTheme.typography.titleMedium, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
+            onChat?.let { ChatAction(it) }
         }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 24.dp else 0.dp),
