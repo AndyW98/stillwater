@@ -1,0 +1,58 @@
+package app.stillwater.ingest
+
+import app.stillwater.core.model.Origin
+import app.stillwater.core.model.StorageMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NormalizerAndMediaTypesTest {
+    @Test fun `links normalize to REMOTE_LINK managed with provenance`() {
+        val spec = IngestNormalizer.normalize(IngestRequest.Link("  https://h/a/My_Video.mp4  ", folderId = 3))
+        assertEquals(Origin.REMOTE_LINK, spec.origin)
+        assertEquals(StorageMode.MANAGED, spec.storageMode)
+        assertEquals("https://h/a/My_Video.mp4", spec.input)
+        assertEquals("https://h/a/My_Video.mp4", spec.sourceUrl)
+        assertEquals("My Video", spec.provisionalTitle)
+        assertNull(spec.explicitTitle)
+        assertEquals(3L, spec.folderId)
+    }
+
+    @Test fun `peer downloads keep the stable provenance url and explicit title`() {
+        val spec = IngestNormalizer.normalize(
+            IngestRequest.Link("http://10.0.0.2:4000/api/v1/videos/x/stream", title = "Beach", provenanceUrl = "stillwater-peer://b/x"),
+        )
+        assertEquals("stillwater-peer://b/x", spec.sourceUrl)
+        assertEquals("Beach", spec.explicitTitle)
+    }
+
+    @Test fun `files normalize to LOCAL_FILE, copy or reference`() {
+        val copy = IngestNormalizer.normalize(IngestRequest.File("content://d/1", keepInPlace = false, displayName = "trip.mkv"))
+        val ref = IngestNormalizer.normalize(IngestRequest.File("content://d/1", keepInPlace = true))
+        assertEquals(Origin.LOCAL_FILE, copy.origin)
+        assertEquals(StorageMode.MANAGED, copy.storageMode)
+        assertEquals(StorageMode.REFERENCE, ref.storageMode)
+        assertEquals("trip", copy.provisionalTitle)
+        assertNull(copy.sourceUrl)
+        assertTrue(runCatching { IngestNormalizer.normalize(IngestRequest.File(" ", false)) }.exceptionOrNull() is InvalidIngestRequestException)
+    }
+
+    @Test fun `embedded title filter rejects encoder junk`() {
+        assertFalse(TitleHeuristics.isUsableEmbeddedTitle("Lavf60.3.100"))
+        assertFalse(TitleHeuristics.isUsableEmbeddedTitle("ISO Media file produced by Google Inc."))
+        assertFalse(TitleHeuristics.isUsableEmbeddedTitle("  "))
+        assertTrue(TitleHeuristics.isUsableEmbeddedTitle("Summer 2024"))
+    }
+
+    @Test fun `media types`() {
+        assertEquals("mkv", MediaTypes.extensionFor("video/mp4", "/x/clip.MKV?sig=1"))
+        assertEquals("webm", MediaTypes.extensionFor("video/webm", "/stream"))
+        assertEquals("mp4", MediaTypes.extensionFor(null, null))
+        assertTrue(MediaTypes.looksLikeMedia("video/mp4; codecs=avc1", "https://h/x"))
+        assertTrue(MediaTypes.looksLikeMedia("application/octet-stream", "https://h/x.mov"))
+        assertFalse(MediaTypes.looksLikeMedia("application/octet-stream", "https://h/x.zip"))
+        assertFalse(MediaTypes.looksLikeMedia("text/html", "https://h/x.mp4"))
+    }
+}

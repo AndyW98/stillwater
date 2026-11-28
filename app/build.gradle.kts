@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.kover)
 }
 
 android {
@@ -49,6 +50,12 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+
+    // Robolectric unit tests read assets from the tested (debug) variant, so the exported Room
+    // schemas are added there for MigrationTestHelper. Release builds don't include them.
+    sourceSets {
+        getByName("debug").assets.srcDir("$projectDir/schemas")
+    }
 }
 
 kotlin {
@@ -59,6 +66,36 @@ kotlin {
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+kover {
+    // The coverage agent breaks Robolectric native graphics, so render runs are uninstrumented.
+    currentProject {
+        instrumentation {
+            disabledForAll.set(providers.gradleProperty("stillwater.render").isPresent)
+        }
+    }
+    reports {
+        filters {
+            excludes {
+                // Generated code: Room DAO/database implementations and Compose lambdas holders.
+                classes("*_Impl", "*_Impl\$*", "*ComposableSingletons*", "*.BuildConfig")
+            }
+        }
+    }
+}
+
+// ShellRenderTest renders screenshots for the docs. Robolectric's native graphics can't share a
+// JVM with the other Robolectric tests, so it only runs on request:
+//   ./gradlew :app:testDebugUnitTest --tests '*ShellRenderTest' -Pstillwater.render=true
+tasks.withType<Test>().configureEach {
+    systemProperty("stillwater.render", providers.gradleProperty("stillwater.render").getOrElse("false"))
+    if (providers.gradleProperty("stillwater.render").isPresent) {
+        // Native graphics can be initialised only once per JVM: one fresh JVM per render.
+        forkEvery = 1
+    } else {
+        filter.excludeTestsMatching("*ShellRenderTest")
+    }
 }
 
 dependencies {

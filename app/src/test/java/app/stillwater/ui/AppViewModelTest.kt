@@ -1,0 +1,86 @@
+package app.stillwater.ui
+
+import androidx.test.core.app.ApplicationProvider
+import app.stillwater.StillwaterApp
+import app.stillwater.data.local.FolderFilter
+import app.stillwater.source.SourceEntry
+import app.stillwater.source.SourceId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class AppViewModelTest {
+    private val c get() = ApplicationProvider.getApplicationContext<StillwaterApp>().container
+    private lateinit var vm: AppViewModel
+
+    @Before fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        vm = AppViewModel(c)
+    }
+
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    private fun <T> await(block: suspend () -> T) = runBlocking { withTimeout(5_000) { block() } }
+
+    @Test fun `navigation is a stack and the root cannot be popped`() {
+        assertEquals(Screen.Library, vm.screen.value)
+        vm.open(Screen.Settings)
+        vm.open(Screen.Player(SourceId.ThisDevice, "v"))
+        assertTrue(vm.back())
+        assertEquals(Screen.Settings, vm.screen.value)
+        assertTrue(vm.back())
+        assertFalse(vm.back())
+        assertEquals(Screen.Library, vm.screen.value)
+    }
+
+    @Test fun `selecting a source resets folder and search and returns to the library`() {
+        val local = c.sources.source(SourceId.ThisDevice)!!
+        c.sources.setRemote(listOf(SourceEntry(SourceId.Peer("p"), "Tablet", true) to local))
+        vm.selectFolder(FolderFilter.Unsorted)
+        vm.setQuery("beach")
+        vm.open(Screen.Settings)
+
+        vm.selectSource(SourceId.Peer("p"))
+        await { vm.selected.first { it == SourceId.Peer("p") } }
+        assertEquals(FolderFilter.All, vm.filter.value)
+        assertEquals("", vm.query.value)
+        assertEquals(Screen.Library, vm.screen.value)
+    }
+
+    @Test fun `selection falls back to this device when the peer is removed from the allowlist`() {
+        val local = c.sources.source(SourceId.ThisDevice)!!
+        c.sources.setRemote(listOf(SourceEntry(SourceId.Peer("p"), "Tablet", true) to local))
+        vm.selectSource(SourceId.Peer("p"))
+        await { vm.selected.first { it == SourceId.Peer("p") } }
+        c.sources.setRemote(emptyList())
+        await { vm.selected.first { it == SourceId.ThisDevice } }
+    }
+
+    @Test fun `invalid links surface a message instead of crashing`() {
+        vm.addLink("ftp://nope", null)
+        assertEquals("Only http(s) links can be added.", await { vm.messages.first() })
+    }
+
+    @Test fun `creating a folder selects it`() {
+        vm.createFolder("Trips")
+        await { vm.filter.first { it is FolderFilter.InFolder } }
+        assertEquals(listOf("Trips"), await { c.localLibrary.folderOverview().first { it.folders.isNotEmpty() } }.folders.map { it.name })
+    }
+}

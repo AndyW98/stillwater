@@ -4,7 +4,7 @@ import android.app.Application
 import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.launch
 
-class StillwaterApp : Application() {
+open class StillwaterApp : Application() {
     lateinit var container: AppContainer
         private set
 
