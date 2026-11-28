@@ -9,6 +9,10 @@ interface BrowserPage {
     /** Asked before the page leaves for another host; false blocks the navigation. Fails closed until set. */
     var navigationGate: suspend (host: String) -> Boolean
 
+    /** Called (on the main thread) when the page can't be used any more, e.g. its renderer died. */
+    var onStopped: () -> Unit
+
+    /** @throws IllegalArgumentException for anything but http(s). */
     suspend fun open(url: String): PageState
     /** back | forward | reload */
     suspend fun navigate(direction: String): PageState

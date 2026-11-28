@@ -5,12 +5,15 @@ import android.content.Context
 import android.content.MutableContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Handler
+import android.os.Looper
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -33,6 +36,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
 
@@ -43,9 +47,11 @@ import kotlin.coroutines.resume
 class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
     val view: WebView = WebView(MutableContextWrapper(context))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainThread = Handler(Looper.getMainLooper())
     private val _state = MutableStateFlow<PageState?>(null)
     override val state: StateFlow<PageState?> = _state.asStateFlow()
     override var navigationGate: suspend (host: String) -> Boolean = { false }
+    override var onStopped: () -> Unit = {}
 
     private val assets = context.applicationContext.assets
     private val pageScript by lazy { assets.open("assistant-browser/page.js").use { it.readBytes().decodeToString() } }
@@ -53,9 +59,12 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     private val started = MutableStateFlow(0)
     private val finished = MutableStateFlow(0)
-    /** The host this page has been allowed onto; leaving it asks [navigationGate]. */
-    private var allowedHost: String? = null
+    /** The host this page has been allowed onto; leaving it asks [navigationGate]. Read off the main thread too. */
+    @Volatile private var allowedHost: String? = null
+    /** The URL a gate check is running for, so the hooks below don't ask twice. */
+    @Volatile private var gating: String? = null
     private var download: String? = null
+    private var stopped = false
 
     init {
         // Never fall back to the shared cookie store. setProfile must come before anything else touches the view.
@@ -97,22 +106,29 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
-                val scheme = request.url.scheme?.lowercase()
-                if (scheme != "http" && scheme != "https") return true
+                return when (val next = PageModel.navigation(request.url.toString(), allowedHost)) {
+                    Navigation.Allow -> false
+                    Navigation.Block -> true
+                    is Navigation.Gate -> { gateThenLoad(next.host, request.url.toString()); true }
+                }
+            }
+
+            // Runs off the main thread, before anything is sent: catches the main-frame loads the hook
+            // above never sees (form posts) so a post to another host never leaves the phone unchecked.
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (!request.isForMainFrame) return null
                 val url = request.url.toString()
-                val host = SiteRules.normalizeHost(url) ?: return true
-                if (host == allowedHost) return false
-                gateThenLoad(host, url)
-                return true
+                val next = PageModel.navigation(url, allowedHost) as? Navigation.Gate ?: return null
+                mainThread.post { gateThenLoad(next.host, url) }
+                return WebResourceResponse("text/plain", "UTF-8", 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0)))
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 started.value++
-                // Backstop for loads the check above never sees (form posts, history).
-                val host = SiteRules.normalizeHost(url) ?: return
-                if (host == allowedHost) return
+                // Last backstop (e.g. history the owner navigates): stop and ask.
+                val next = PageModel.navigation(url, allowedHost) as? Navigation.Gate ?: return
                 view.stopLoading()
-                gateThenLoad(host, url)
+                gateThenLoad(next.host, url)
             }
 
             override fun onPageFinished(view: WebView, url: String) {
@@ -121,26 +137,38 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
             }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                stopped = true
                 _state.value = null
                 finished.value++
+                // The view must be destroyed; the session does that when it ends.
+                mainThread.post { onStopped() }
                 return true
             }
         }
     }
 
+    /** Asks the gate, then loads [url] as a plain GET: a form post's body is never re-sent. */
     private fun gateThenLoad(host: String, url: String) {
+        if (gating == url) return
+        gating = url
         scope.launch {
-            if (runCatching { navigationGate(host) }.getOrDefault(false)) {
-                allowedHost = host
-                view.loadUrl(url)
-            } else {
-                finished.value++  // wake whoever waits for this load
+            try {
+                if (runCatching { navigationGate(host) }.getOrDefault(false)) {
+                    allowedHost = host
+                    view.loadUrl(url)
+                } else {
+                    finished.value++  // wake whoever waits for this load
+                }
+            } finally {
+                gating = null
             }
         }
     }
 
     override suspend fun open(url: String): PageState = onMain {
-        allowedHost = SiteRules.normalizeHost(url)
+        val host = (PageModel.navigation(url, null) as? Navigation.Gate)?.host
+            ?: throw IllegalArgumentException("Only http and https pages can be opened")
+        allowedHost = host
         load(expectNavigation = true) { view.loadUrl(url) }
     }
 
@@ -164,7 +192,8 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     override suspend fun readText(find: String?): String = onMain {
         val raw = view.evaluate(
-            readabilityScript + "\n;(function () { try { var a = new Readability(document.cloneNode(true)).parse();" +
+            // Readability's declaration stays inside this closure, out of the page's reach.
+            "(function () {\n" + readabilityScript + "\n;try { var a = new Readability(document.cloneNode(true)).parse();" +
                 " if (a && a.textContent && a.textContent.trim()) return (a.title ? a.title + '\\n\\n' : '') + a.textContent; } catch (e) {}" +
                 " return document.body ? document.body.innerText : ''; })()",
         )
@@ -173,13 +202,12 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         PageModel.excerpt(text, find)
     }
 
-    override suspend fun click(id: Int): PageState = act(id, "click($id)")
+    override suspend fun click(id: Int): PageState = act(id, "click", id)
 
-    override suspend fun type(id: Int, text: String, submit: Boolean): PageState =
-        act(id, "type($id, ${Json.encodeToString(text)}, $submit)")
+    override suspend fun type(id: Int, text: String, submit: Boolean): PageState = act(id, "type", id, text, submit)
 
     override suspend fun scroll(up: Boolean): PageState = onMain {
-        view.evaluate("$pageScript\n;window.__stillwater.scroll($up)")
+        view.evaluate(script("scroll", if (up) -1 else 1))
         delay(SETTLE_MS)
         snapshot()
     }
@@ -211,11 +239,15 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         view.destroy()
     }
 
-    private suspend fun act(id: Int, call: String): PageState = onMain {
+    /** `page.js` called with its arguments, in one script: a fresh closure each time. */
+    private fun script(op: String, id: Int = 0, text: String = "", submit: Boolean = false) =
+        "$pageScript\n(${Json.encodeToString(op)}, $id, ${Json.encodeToString(text)}, $submit)"
+
+    private suspend fun act(id: Int, op: String, target: Int, text: String = "", submit: Boolean = false): PageState = onMain {
         if (_state.value?.elements?.none { it.id == id } != false) throw StaleElementException()
         lateinit var outcome: String
         val page = load(expectNavigation = false) {
-            outcome = runCatching { Json.decodeFromString<String>(view.evaluate("$pageScript\n;window.__stillwater.$call")) }.getOrDefault("stale")
+            outcome = runCatching { Json.decodeFromString<String>(view.evaluate(script(op, target, text, submit))) }.getOrDefault("stale")
         }
         when (outcome) {
             "stale" -> throw StaleElementException()
@@ -238,13 +270,15 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
     }
 
     private suspend fun snapshot(): PageState {
-        val raw = view.evaluate("$pageScript\n;window.__stillwater.snapshot()")
-        val s = runCatching { json.decodeFromString<Snapshot>(raw) }.getOrNull() ?: Snapshot(view.url.orEmpty(), view.title.orEmpty())
-        return PageState(s.url, s.title, s.elements, PageModel.isChallenge(s.title, s.frames + s.url), download)
+        val s = runCatching { json.decodeFromString<Snapshot>(view.evaluate(script("snapshot"))) }.getOrNull() ?: Snapshot()
+        return PageModel.pageState(view.url.orEmpty(), view.title.orEmpty(), s.frames, s.elements, download)
             .also { _state.value = it }
     }
 
-    private suspend fun <T> onMain(block: suspend () -> T): T = withContext(Dispatchers.Main.immediate) { block() }
+    private suspend fun <T> onMain(block: suspend () -> T): T = withContext(Dispatchers.Main.immediate) {
+        check(!stopped) { STOPPED }
+        block()
+    }
 
     private suspend fun WebView.evaluate(source: String): String = suspendCancellableCoroutine { result ->
         evaluateJavascript(source) { if (result.isActive) result.resume(it ?: "null") }
@@ -252,8 +286,6 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     @Serializable
     private data class Snapshot(
-        val url: String = "",
-        val title: String = "",
         val frames: List<String> = emptyList(),
         val elements: List<PageElement> = emptyList(),
     )
@@ -263,6 +295,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         const val LOAD_TIMEOUT_MS = 20_000L
         const val MAX_SHOT_PX = 1280
         const val NEEDS_OWNER = "This needs you — tap Take over."
+        const val STOPPED = "The browser stopped — start a new browser session"
         val json = Json { ignoreUnknownKeys = true }
     }
 }

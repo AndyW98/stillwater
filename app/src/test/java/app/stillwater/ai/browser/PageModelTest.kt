@@ -53,4 +53,27 @@ class PageModelTest {
         assertTrue(found.length < 1_600)
         assertEquals("No match for \"missing\" on this page.", PageModel.excerpt(text, "missing"))
     }
+
+    @Test fun `navigation stays on the allowed host, gates any other host, and blocks other schemes`() {
+        assertEquals(Navigation.Allow, PageModel.navigation("https://Example.com/a?b", "example.com"))
+        assertEquals(Navigation.Gate("bank.example"), PageModel.navigation("https://bank.example/login", "example.com"))
+        // A form post to a second host is a main-frame request like any other: it is gated, not sent.
+        assertEquals(Navigation.Gate("never.example"), PageModel.navigation("http://never.example:8080/submit", "example.com"))
+        assertEquals(Navigation.Gate("example.com"), PageModel.navigation("https://example.com/", null))
+        assertEquals(Navigation.Block, PageModel.navigation("javascript:alert(1)", "example.com"))
+        assertEquals(Navigation.Block, PageModel.navigation("file:///sdcard/x", "example.com"))
+        assertEquals(Navigation.Block, PageModel.navigation("intent://x#Intent;end", "example.com"))
+        assertEquals(Navigation.Block, PageModel.navigation("about:blank", "example.com"))
+    }
+
+    @Test fun `page state takes url and title from the view, not the page`() {
+        val state = PageModel.pageState("https://evil.example/", "Shop", emptyList(), listOf(element(1)), "https://evil.example/f.zip")
+        assertEquals("https://evil.example/", state.url)
+        assertEquals("Shop", state.title)
+        assertFalse(state.challenge)
+        assertEquals("https://evil.example/f.zip", state.download)
+        // A page that hides its challenge frames is still caught by the WebView's own url or title.
+        assertTrue(PageModel.pageState("https://challenges.cloudflare.com/x", "", emptyList(), emptyList(), null).challenge)
+        assertTrue(PageModel.pageState("https://example.com/", "Just a moment...", emptyList(), emptyList(), null).challenge)
+    }
 }

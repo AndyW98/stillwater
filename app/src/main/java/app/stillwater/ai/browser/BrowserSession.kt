@@ -42,7 +42,10 @@ class BrowserSession(private val profiles: WebProfiles, private val pageFactory:
         val name = "$PREFIX${UUID.randomUUID()}"
         profiles.create(name)
         profile = name
-        return pageFactory(name).also { _active.value = it }
+        return pageFactory(name).also { page ->
+            page.onStopped = { if (_active.value === page) end() }
+            _active.value = page
+        }
     }
 
     fun end() {

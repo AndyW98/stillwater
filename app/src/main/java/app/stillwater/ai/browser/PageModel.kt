@@ -13,7 +13,11 @@ data class PageElement(
     val autocomplete: String? = null,
 )
 
-/** What the assistant knows about the page. [download] is a link the browser refused to download. */
+/**
+ * What the assistant knows about the page. [url] and [title] come from the WebView; [elements] are
+ * reported by script running in the page, so a hostile page controls them. [download] is a link the
+ * browser refused to download.
+ */
 data class PageState(
     val url: String,
     val title: String,
@@ -21,6 +25,14 @@ data class PageState(
     val challenge: Boolean,
     val download: String? = null,
 )
+
+/** What to do with a main-frame navigation. */
+sealed interface Navigation {
+    data object Allow : Navigation
+    data object Block : Navigation
+    /** Leaving for another host: ask the navigation gate first. */
+    data class Gate(val host: String) : Navigation
+}
 
 class StaleElementException : IllegalStateException("That element is gone — call browser_elements again")
 
@@ -35,6 +47,18 @@ object PageModel {
         val more = e.size - MAX_ELEMENTS
         return (if (more > 0) lines + "… and $more more (scroll to see them)" else lines).joinToString("\n")
     }
+
+    /** Only http(s) pages; staying on [allowedHost] needs no check, any other host goes through the gate. */
+    fun navigation(url: String, allowedHost: String?): Navigation {
+        val scheme = url.substringBefore(':', "").lowercase()
+        if (scheme != "http" && scheme != "https") return Navigation.Block
+        val host = SiteRules.normalizeHost(url) ?: return Navigation.Block
+        return if (host == allowedHost) Navigation.Allow else Navigation.Gate(host)
+    }
+
+    /** The page's state with [url] and [title] taken from the WebView, never from page script. */
+    fun pageState(url: String, title: String, frames: List<String>, elements: List<PageElement>, download: String?) =
+        PageState(url, title, elements, isChallenge(title, frames + url), download)
 
     /** Typing into or picking files for these is the owner's job, never the assistant's. */
     fun needsOwner(e: PageElement): Boolean =

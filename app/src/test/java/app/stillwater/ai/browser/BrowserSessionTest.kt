@@ -22,6 +22,7 @@ class BrowserSessionTest {
         var destroyed = false
         override val state: StateFlow<PageState?> = MutableStateFlow(null)
         override var navigationGate: suspend (String) -> Boolean = { false }
+        override var onStopped: () -> Unit = {}
         override suspend fun open(url: String) = error("unused")
         override suspend fun navigate(direction: String) = error("unused")
         override suspend fun readText(find: String?) = error("unused")
@@ -91,5 +92,15 @@ class BrowserSessionTest {
 
     @Test fun `a stale element says how to recover`() {
         assertEquals("That element is gone — call browser_elements again", StaleElementException().message)
+    }
+
+    @Test fun `a page that stops ends its session`() {
+        val profiles = FakeProfiles()
+        val session = session(profiles)
+        session.start()
+        pages.single().onStopped()
+        assertNull(session.active.value)
+        assertTrue(pages.single().destroyed)
+        assertTrue(profiles.profiles.isEmpty())
     }
 }
