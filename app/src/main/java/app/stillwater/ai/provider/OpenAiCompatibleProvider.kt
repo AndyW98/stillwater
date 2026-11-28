@@ -1,7 +1,9 @@
 package app.stillwater.ai.provider
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
@@ -92,7 +94,7 @@ class OpenAiCompatibleProvider(
             }
         })
         awaitClose { source.cancel() }
-    }
+    }.buffer(Channel.UNLIMITED) // never drop deltas or the terminal event for a slow collector
 
     private fun errorText(code: Int, modelCall: Boolean) = when {
         code == 401 || code == 403 -> "The server rejected the API key"

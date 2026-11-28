@@ -1,6 +1,8 @@
 package app.stillwater.ai.provider
 
 import app.stillwater.ai.data.AiRole
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
@@ -85,6 +87,18 @@ class OpenAiCompatibleProviderTest {
         assertTrue(sent, sent.contains("\"type\":\"image_url\""))
         assertTrue(sent, sent.contains("\"stream\":true"))
         assertTrue(sent, sent.contains("\"type\":\"function\"") && sent.contains("\"name\":\"t\""))
+    }
+
+    @Test fun `a slow collector still receives every delta in order and one Done`() {
+        val n = 500
+        val body = (0 until n).joinToString("") { """data: {"choices":[{"delta":{"content":"$it,"}}]}""" + "\n\n" } + "data: [DONE]\n\n"
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/event-stream").body(body).build())
+        val events = runBlocking {
+            provider.chat(AiRequest("m", listOf(AiMessage(AiRole.USER, "hi")))).onEach { delay(2) }.toList()
+        }
+        assertEquals((0 until n).joinToString("") { "$it," }, events.filterIsInstance<AiEvent.Text>().joinToString("") { it.delta })
+        assertEquals(AiEvent.Done, events.last())
+        assertEquals(1, events.count { it == AiEvent.Done })
     }
 
     @Test fun `the Authorization header is sent only when a key is set`() {
