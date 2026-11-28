@@ -49,6 +49,8 @@ class RenderTestApp : StillwaterApp() {
         android.database.sqlite.SQLiteDatabase.create(null).close()
         Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).recycle()
         Settings.Global.putString(contentResolver, Settings.Global.DEVICE_NAME, "Pixel Tablet")
+        // Settings reads backup job status from WorkManager, which isn't auto-initialised in tests.
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(this)
         super.onCreate()
     }
 }
