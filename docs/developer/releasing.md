@@ -96,3 +96,15 @@ npx semantic-release                     # do it
 ```
 
 `./scripts/build-release.sh 1.2.3` builds signed APKs for a given version without releasing.
+
+## When a tag exists but its GitHub Release doesn't
+
+semantic-release pushes the tag and the `chore(release)` commit before it creates the GitHub Release.
+If GitHub rejects a later push or upload, the run fails with the tag in place, and a re-run won't
+help: the tag exists, so there is nothing new to release. Publish the missing release instead:
+
+1. **Actions → Release → Run workflow** on `main`.
+2. Set **repair_tag** to the tag (for example `v1.0.1`) and run it.
+
+That run checks out the tag, rebuilds its signed APKs, and publishes them with the tag's section of
+`CHANGELOG.md` as the notes. If the release already exists it does nothing.
