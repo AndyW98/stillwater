@@ -5,6 +5,5 @@
     <external-files-path name="library" path="library/" />
     <!-- Same layout when external storage is unavailable and the library falls back to filesDir. -->
     <files-path name="library-internal" path="library/" />
-    <!-- Temporary copies of peer PDFs being read. -->
-    <cache-path name="peer-view" path="peer-view/" />
+    <!-- Nothing under the cache: peers' PDFs copied there for reading are never handed to other apps. -->
 </paths>

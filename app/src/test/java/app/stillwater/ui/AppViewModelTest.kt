@@ -288,6 +288,19 @@ class AppViewModelTest {
         runBlocking { assertEquals(0, c.db.localFiles().all().size) }
     }
 
+    @Test fun `a peer PDF's temporary copy can never be handed to another app`() {
+        // Read the provider's paths directly: FileProvider caches them per authority across tests.
+        val context = ApplicationProvider.getApplicationContext<StillwaterApp>()
+        val parser = context.resources.getXml(app.stillwater.R.xml.file_paths)
+        val roots = mutableListOf<String>()
+        while (parser.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name != "paths") roots += parser.name
+        }
+        assertTrue(roots.isNotEmpty())
+        // Library files only; nothing under the cache, where peer copies live.
+        assertEquals(emptyList<String>(), roots.filter { it == "cache-path" || it == "external-cache-path" || it == "root-path" })
+    }
+
     @Test fun `a peer's other file already on this device is not downloaded again`() {
         downloadOnlyPeer()
         vm.downloadFromPeer(SourceId.Peer("p"), "f1")
