@@ -19,17 +19,17 @@ object FileKinds {
     }
 
     /**
-     * The MIME type wins unless it is missing or generic (`application/octet-stream`);
-     * then the file name's extension decides. Audio counts as [FileKind.VIDEO] (same player).
+     * A MIME type naming a video or PDF wins. Otherwise (missing, generic, or some other type, as
+     * `application/x-matroska` often is) the file name's extension decides, so a known video or
+     * PDF extension isn't lost to a vague or wrong MIME type. Audio counts as [FileKind.VIDEO]
+     * (same player).
      */
     fun detect(mimeType: String?, name: String?): FileKind {
         val mime = mimeType?.substringBefore(';')?.trim()?.lowercase()
-        if (!isGeneric(mime)) {
-            return when {
-                mime == "application/pdf" -> FileKind.PDF
-                mime!!.startsWith("video/") || mime.startsWith("audio/") || mime in VIDEO_APPLICATION_MIMES -> FileKind.VIDEO
-                else -> FileKind.OTHER
-            }
+        when {
+            isGeneric(mime) -> Unit
+            mime == "application/pdf" -> return FileKind.PDF
+            mime!!.startsWith("video/") || mime.startsWith("audio/") || mime in VIDEO_APPLICATION_MIMES -> return FileKind.VIDEO
         }
         val ext = name?.substringAfterLast('.', "")?.lowercase().orEmpty()
         return when {

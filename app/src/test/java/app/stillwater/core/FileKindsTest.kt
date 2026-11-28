@@ -32,7 +32,18 @@ class FileKindsTest {
         assertEquals(FileKind.OTHER, FileKinds.detect(null, null))
     }
 
-    @Test fun specificMimeWinsOverExtension() {
-        assertEquals(FileKind.OTHER, FileKinds.detect("text/plain", "weird.mp4"))
+    @Test fun mimeNamingVideoOrPdfWinsOverExtension() {
+        assertEquals(FileKind.PDF, FileKinds.detect("application/pdf", "clip.mp4"))
+        assertEquals(FileKind.VIDEO, FileKinds.detect("video/mp4", "notes.pdf"))
+        assertEquals(FileKind.VIDEO, FileKinds.detect("video/mp4", "notes.txt"))
+    }
+
+    @Test fun extensionNamingVideoOrPdfWinsOverAnOtherMime() {
+        // Matroska isn't always reported as video/…; a mislabelled download keeps its real kind.
+        assertEquals(FileKind.VIDEO, FileKinds.detect("application/x-matroska", "film.mkv"))
+        assertEquals(FileKind.VIDEO, FileKinds.detect("text/plain", "a.mp4"))
+        assertEquals(FileKind.PDF, FileKinds.detect("text/html", "manual.pdf"))
+        assertEquals(FileKind.OTHER, FileKinds.detect("text/plain", "a.txt"))
+        assertEquals(FileKind.OTHER, FileKinds.detect("application/x-subrip", "c.srt"))
     }
 }

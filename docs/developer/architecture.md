@@ -81,7 +81,8 @@ Pick files ─┘                                          │
 
 - `submit()` validates the request and writes a `PENDING` row straight away, so the grid shows it.
 - `IngestWorker` (WorkManager, `dataSync` foreground) calls `process()`: acquire bytes, decide the
-  file's kind (`FileKinds.detect` on the MIME type, else the stored file's extension), run that
+  file's kind (`FileKinds.detect`: a MIME type naming a video or PDF wins, else the stored file's
+  extension, so `application/x-matroska` + `.mkv` is a video), run that
   kind's `FileProber`, then mark the row `READY` with its kind and details row (`video_details` or
   `pdf_details`). On failure it marks it `FAILED` and deletes partial files.
     - `VideoProber`: duration, dimensions and one thumbnail frame. Best-effort: a video it can't
