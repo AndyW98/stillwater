@@ -2,6 +2,10 @@
 
 Tap **Add video** while *This device* is selected. One sheet covers both ways of adding.
 
+!!! tip "Fastest way: Share"
+    In YouTube, your browser or any app, tap **Share → Add to Stillwater**. Stillwater opens with the
+    link already pasted and the preview loading.
+
 At the top, **Folder** chooses where the new videos go. It defaults to the folder you're
 currently viewing, or *Unsorted*.
 
@@ -15,7 +19,8 @@ links to video files.
 1. Paste the address into **Video link**, or tap the clipboard icon to paste what you've copied.
 2. After a moment, a **preview** appears: thumbnail, title, channel/uploader, length and site.
 3. Pick a **quality** if offered (**Best**, or a cap such as 1080p or 720p). Only sizes the video
-   actually has are shown. Lower quality means smaller files.
+   actually has are shown. Lower quality means smaller files. The pre-selected one is your
+   **Default quality** from Settings → Downloads.
 4. Tap **Add video** (or the keyboard's done key).
 
 The video appears in the grid immediately with a progress bar. It's downloaded into the library
@@ -23,7 +28,13 @@ with the site's title and thumbnail.
 
 **Playlists and channels.** If the link is a playlist, the preview says **Playlist · N videos**
 with the first few titles. **Add N videos** adds each one as a separate item, all at the quality
-you chose, into the selected folder.
+you chose, into the selected folder. Or switch on **Keep checking for new videos** to
+[subscribe](downloads.md#subscriptions-new-uploads-automatically).
+
+**Already have it?** The preview warns *Already in your library: "…"* (it recognises the same video
+even from a different link, e.g. `youtu.be/…` vs `youtube.com/watch?v=…`) and the button becomes
+**Add again**. For playlists, videos you already have are skipped. Picked files with the same name
+and size as a video in your library are skipped too.
 
 **If the preview says it couldn't read the link,** you can still tap **Add link**. Stillwater
 then also tries the page's own video tags, and the card shows the reason if that fails too.
@@ -56,6 +67,8 @@ then also tries the page's own video tags, and the card shows the reason if that
   then **Reading metadata…** while the duration and thumbnail are read.
 - It continues in the background with a notification, even if you leave the app.
 - When it's done, the card shows the thumbnail, duration and size.
+- Everything in progress is also on the [Downloads](downloads.md) screen, where you can pause,
+  resume, retry or cancel. With **Wi-Fi only** on, link downloads wait for Wi-Fi.
 
 ## If adding fails
 

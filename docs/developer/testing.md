@@ -25,7 +25,13 @@ Run a single class or test:
 | Database & library | `LocalLibraryTest`, `MigrationTest` | Folder filters and search (wildcards matched literally). Moving files with rows. Deleting never touches referenced files. Unique folder names. Migration v1 → latest keeps data. |
 | Sources | `LocalLibrarySourceTest`, `PeerStreamingIntegrationTest` | Playback URIs. A real server on a socket, with browse, range-request stream and explicit download. **Viewing never creates a local copy.** Offline peers list nothing. |
 | Peers | `PeerManagerTest`, `LibraryServerTest`, `ByteRangeTest`, `LocalServedLibraryTest` | **Only allowlisted devices become sources.** Health check rejects a different install id at the same address. 206/416 range handling. Only ready videos are served. |
-| UI state | `AppViewModelTest` | Back stack. Source switching resets folder and search. Falls back to *This device* when a peer is removed. Invalid links show a message. |
+| Playback | `ResumePolicyTest`, `PlaybackStoreTest`, `PlayerPrefsTest` | Resume rules, watched at the end, peer keys, card progress, play-next order, prefs. |
+| Downloads | `DownloadGateTest`, `QueueStatusTextTest`, `LocalLibraryTest` (queue) | Concurrency limit (incl. a dip-and-rebound wake-up bug the test found), pause keeps partial data, cancel records "Cancelled", network constraints for links vs files. |
+| Subtitles & subscriptions | `SubtitleFilesTest`, `SmartLinkAcquirerTest`, `SubscriptionManagerTest`, `LibraryServerTest` | Subtitle files stored per video and served to peers; subscribe without backfill, only new entries, errors recorded. |
+| Library extras | `LibraryExtrasTest`, `WatchFoldersTest`, `ListOptionsTest` | Tags (cascade), favourites, duplicates by pasted or canonical URL and by name+size, storage report and "delete watched" never touching linked files, watched-folder scanning, sort/filter (incl. a Long/Int comparator crash the test found). |
+| Backup | `BackupPlanningTest`, `BackupRoundTripTest` | Naming, every restore decision, manifest compatibility, full export → fresh-library restore with real file copies, ids, tags and progress. |
+| Lock & sharing | `AppLockTest`, `SharingPrefsTest`, `SharedTextTest` | Lock timing, share-intent link extraction, background-sharing default off. |
+| UI state | `AppViewModelTest` | Back stack; source switching; fallback when a peer is removed; invalid links; playlists and duplicates; bulk actions; shared links; grouped cross-device search (offline devices skipped). |
 
 `app/src/test/.../testing/TestLibrary.kt` is a shared fixture: an in-memory Room database, a real
 `LocalLibrary` and pipeline, and a fake acquirer and prober.
@@ -66,7 +72,9 @@ runtime. The script runs each render in its own Gradle invocation and retries up
 These need real devices on a real network:
 
 - yt-dlp itself (it runs only on Android, via the bundled Python): downloading from real sites,
-  merging with ffmpeg, and self-update;
+  merging with ffmpeg, subtitles, and self-update;
+- picture-in-picture, double-tap gestures, the biometric prompt, and the background sharing
+  service under real battery management;
 - mDNS discovery between two phones;
 - `MediaMetadataRetriever` on real files;
 - ExoPlayer rendering video.
@@ -76,3 +84,6 @@ Before a release, check by hand:
 - Add a YouTube link at 720p, a small playlist, a direct `.mp4` link, a copied file and a linked file.
 - Add a second device, stream from it, seek, and download from it.
 - Switch themes, including Daylight.
+- Share a YouTube link into the app; pause/resume a download; subscribe to a small playlist.
+- Back up with files to a folder, uninstall, reinstall, restore.
+- Turn on app lock; check picture-in-picture and background sharing with the screen off.

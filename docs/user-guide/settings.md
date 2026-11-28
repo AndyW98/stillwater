@@ -2,17 +2,22 @@
 
 Open with the gear at the bottom of the rail (tablet) or in the drawer (phone).
 
-| Section | What it does |
+![Settings](../assets/screens/tablet-settings.png){ .screen }
+
+| Section | What's there |
 |---|---|
-| **Appearance** | Pick a colour theme. It applies instantly and is remembered on this device. |
-| **Your devices** | The devices you've added, with online status, and **⊖** to remove one. See [Your other devices](devices.md). |
-| **Add a device** | Lists Stillwater installs found on your network that you haven't added yet, with **Add**. Also shows the name *this* device is visible as. |
-| **Link downloader** | The installed yt-dlp version, and **Update yt-dlp** to fetch the latest release (from the yt-dlp project on GitHub). Update when links from a site stop working. |
-| **Library storage** | Where the library's files are kept on this device, and how many videos and folders you have. |
+| **Appearance** | Colour theme (below). Applies instantly. |
+| **Your devices** | Devices you've added (online status, ⊖ to remove) and **Keep sharing in the background**. See [Your other devices](devices.md). |
+| **Add a device** | Stillwater installs found on your network, with **Add**. |
+| **Playback** | Play next automatically · Picture-in-picture · Double-tap skip (5/10/15/30 s). |
+| **Downloads** | Simultaneous downloads · Wi-Fi only · Download subtitles · Default quality. See [Downloads](downloads.md). |
+| **Link downloader** | yt-dlp version and **Update yt-dlp**: update when a site stops working. |
+| **Watched folders** | Folders whose new videos are added automatically (below). |
+| **Backup & restore** | See [Backup & storage](backup-and-storage.md). |
+| **Privacy** | App lock and Hide in recent apps (below). |
+| **Library storage** | Where files are kept, counts, and **Manage storage**. |
 
 ## Colour themes
-
-![Theme picker](../assets/screens/tablet-settings.png){ .screen }
 
 | Theme | Look |
 |---|---|
@@ -21,7 +26,7 @@ Open with the gear at the bottom of the rail (tablet) or in the drawer (phone).
 | **Plum** | Dark purple with pink |
 | **Forest** | Dark green with fresh green |
 | **Ember** | Warm charcoal with orange |
-| **AMOLED Black** | True black surfaces (saves power on OLED screens) with soft blue |
+| **AMOLED Black** | True black (saves power on OLED screens) with soft blue |
 | **Daylight** | Light theme with deep teal |
 
 <div class="grid-2" markdown>
@@ -30,14 +35,34 @@ Open with the gear at the bottom of the rail (tablet) or in the drawer (phone).
 ![Plum on a phone](../assets/screens/phone-plum.png){ .screen }
 </div>
 
-The library folder is the app's own storage, typically
-`/storage/emulated/0/Android/data/app.stillwater/files`. It contains:
+## Watched folders
+
+**Watch a folder…** → pick a folder (e.g. `DCIM/Camera`) → choose:
+
+- the **library folder** its videos go into;
+- **Copy into the library** (off = videos stay where they are and are only linked);
+- **Add videos already there** (off = only videos that appear from now on).
+
+Stillwater checks when the app starts and every few hours; ↻ scans now. Each file is added once:
+if you delete one from the library, it isn't added again. ⊖ stops watching (videos stay).
+
+## Privacy
+
+- **App lock**: Stillwater asks for your fingerprint, face or screen lock when opened, either
+  **immediately**, **after 1 minute** or **after 5 minutes** away. It uses Android's own lock (no
+  separate PIN), so your device needs a screen lock. You confirm once when turning it on, so you can't
+  lock yourself out by accident.
+- **Hide in recent apps**: the app switcher shows a blank card instead of your library. This
+  also blocks screenshots in Stillwater.
+
+## Library storage
+
+The library folder is the app's own storage (typically
+`/storage/emulated/0/Android/data/app.stillwater/files`):
 
 ```
-library/unsorted/…   videos not in a folder
-library/f<number>/…  videos in a folder (one directory per folder)
-thumbnails/…         generated thumbnails
+library/unsorted/…    library/f<number>/…   (videos, one directory per folder)
+thumbnails/…          subtitles/<video>/…
 ```
 
-Folders are kept in the app's database, so the directory names are numbers rather than folder
-names. Manage your videos from inside the app rather than by editing these files.
+Folders live in the app's database, so directory names are numbers. Manage videos from inside the app.

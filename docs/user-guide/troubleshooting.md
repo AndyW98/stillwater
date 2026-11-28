@@ -39,6 +39,37 @@ Open the failed card to see the reason.
 
 Tap **Retry** after fixing a temporary problem such as a lost connection.
 
+## Downloads sit at "Queued"
+
+- **Queued · waits for Wi-Fi**: *Wi-Fi only* is on (Settings → Downloads) and you're on mobile data.
+- Otherwise the simultaneous-downloads limit is reached; they start as others finish. Raise it in
+  Settings → Downloads.
+- **Paused** items only continue when you tap ▶ on the Downloads screen.
+
+## A subscription isn't adding new videos
+
+Open **Downloads**: the subscription shows when it was last checked and the error, if any. Tap ↻ to
+check now. If the error mentions the site, **Update yt-dlp** (Settings → Link downloader). Checks run
+every few hours and only add videos published after you subscribed (unless you chose to add
+existing ones).
+
+## No subtitles
+
+Turn on **Download subtitles** (Settings → Downloads) *before* adding the video; it only applies to
+videos added from sites that offer captions in your language or English. Re-add a video to get its
+subtitles.
+
+## Background sharing stops after a while
+
+Some phones stop background work aggressively. In **Settings → Your devices**, tap **Battery
+optimisation settings…** and set Stillwater to *Unrestricted* / *Not optimised*. The notification
+must stay visible; dismissing the app from recents doesn't stop it, **Stop sharing** does.
+
+## I can't open the app (app lock)
+
+Unlock with your device's screen lock (PIN, pattern or password) if your fingerprint or face isn't
+recognised. That always works, because app lock uses Android's own lock.
+
 ## The preview takes a long time the first time
 
 On first launch Stillwater unpacks the link downloader (Python and yt-dlp) in the background.
@@ -58,6 +89,10 @@ or add it with *Keep files where they are* so it stays in your own folders.
 ## Does watching another device's video use storage on mine?
 
 No. It streams. Only **Download to this device** stores a copy.
+
+## Where do I see what's downloading?
+
+The **Downloads** screen: the ⬇ button in the rail or top bar. See [Downloads](downloads.md).
 
 ## Can I use it away from home?
 

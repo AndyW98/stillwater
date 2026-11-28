@@ -9,7 +9,13 @@ app.stillwater
 ├── ingest            the ingestion pipeline (shared by link paste and file pick)
 ├── extract           LinkExtractor port + yt-dlp implementation, JSON parsing, quality
 ├── storage           LibraryStorage: on-disk layout under the library root
-├── data/db           Room: folders, local_videos, peers, remote_videos, remote_folders
+├── data/db           Room entities/DAOs (schema v8, auto-migrations)
+├── playback          resume positions (PlaybackStore, ResumePolicy), player prefs
+├── downloads         download prefs and the DownloadGate concurrency limit
+├── subscriptions     playlist/channel subscriptions + periodic worker
+├── watch             watched device folders + periodic worker
+├── backup            manifest, exporter, restore planner/restorer, BackupWorker
+├── lock              app lock policy and biometric prompt
 ├── data/local        LocalLibrary facade, RoomIngestIndex, IngestWorker (WorkManager)
 ├── source            LibrarySource seam: LocalLibrarySource, RemotePeerSource, SourceRegistry
 ├── peer              protocol, LAN server, NSD discovery, PeerManager, PeerNetworking
@@ -102,9 +108,13 @@ The Room database is the source of truth; files follow it.
 | Table | Holds |
 |---|---|
 | `folders` | This device's folders. |
-| `local_videos` | This device's library (provenance `LOCAL`), including downloads from peers. |
+| `local_videos` | This device's library (provenance `LOCAL`), including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection). |
+| `tags`, `video_tags` | Tags and their videos (cascade on delete). Local only. |
+| `playback_state` | Resume position / watched per key `local/<id>` or `peer/<installId>/<id>`. Kept apart from catalogs so peer refreshes don't wipe it. |
 | `peers` | The allowlist: install id, last-seen device name. |
 | `remote_videos`, `remote_folders` | Per-peer cached catalogs (provenance `PEER`). Every query is scoped to one peer. |
+| `subscriptions`, `subscription_seen` | Followed playlists/channels and entries already added. |
+| `watched_folders`, `watched_folder_seen` | Watched device folders and files already added. |
 
 Local and remote rows live in different tables and are never combined into one list. Schema
 changes use Room auto-migrations; schemas are exported to `app/schemas/` and checked by
@@ -134,13 +144,38 @@ changes use Room auto-migrations; schemas are exported to `app/schemas/` and che
 - **`RemotePeerSource`** refreshes a peer's catalog every 30 s, but only while some screen
   observes it and the peer is online.
 
+## Queue, downloads and background work
+
+| Job | Runs | Notes |
+|---|---|---|
+| `IngestWorker` (one per item) | On demand | Passes through `DownloadGate` (simultaneous limit). Link downloads require a network (unmetered with *Wi-Fi only*); local copies don't. `PAUSED` items are skipped; pausing keeps partial data. |
+| `SubscriptionWorker` | Every 6 h | `SubscriptionManager.checkAll()` queues unseen entries. |
+| `WatchFolderWorker` | Every 6 h (+ app start) | `WatchFolders.scanAll()` queues unseen files (link or copy). |
+| `BackupWorker` | On demand | Export to / plan+restore from a SAF folder; foreground with progress. |
+| `SharingService` | Opt-in | Foreground `specialUse` service; keeps `PeerNetworking` running after the app leaves the foreground, with Wi-Fi + partial wake locks. |
+
+## Backup format
+
+`stillwater-backup.json` (`BackupManifest`, `format = 1`; unknown fields ignored, newer formats
+rejected) plus optional `videos/<Folder>/<Title>.<ext>`. `RestorePlanner` decides, per video, copy
+from backup / re-download from link / relink a still-readable reference / skip (with reason).
+Restored items go through the normal pipeline with their **original ids** (`RestoreInfo`), so
+playback state, tags and favourites re-attach.
+
 ## UI
 
 - **`StillwaterRoot`** picks a layout from the window width class:
     - Expanded: rail + sidebar + content.
     - Medium: rail + folder chips.
     - Compact: drawer + top bar.
-- Navigation is a small back stack in `AppViewModel` (Library, Player, Settings).
+- Navigation is a small back stack in `AppViewModel` (Library, Player, Settings, Downloads, Storage).
+- Sorting and filtering are a pure `ListOptions.apply(cards)` shared by all sources; multi-select
+  state and bulk actions live in `AppViewModel`.
+- Cross-device search combines each source's own `videos(All, query)` flow into
+  `SearchGroup`s, one per device, never merged.
+- Picture-in-picture: `PipController` (CompositionLocal) connects the player screen and `MainActivity`.
+- App lock: `AppLock` (pure timing policy) + `LockScreen` overlay using `BiometricPrompt` with
+  `BIOMETRIC_WEAK | DEVICE_CREDENTIAL`; `MainActivity` is a `FragmentActivity` for the prompt.
 - Colours come from the selected `SwPalette` (`ui/theme/Palettes.kt`), provided through a
   CompositionLocal. `Sw.*` tokens read it, and `ThemeStore` persists the choice.
 - `PlayerViewModel` owns the `ExoPlayer`, so playback survives rotation.

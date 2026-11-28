@@ -9,8 +9,8 @@ holding.
 - Stillwater installed on each device.
 - All devices on the **same Wi-Fi network**. Guest networks and some mesh or "AP isolation"
   settings stop devices from seeing each other.
-- Stillwater **open** on the device you want to stream from. A device shares its library only
-  while the app is in the foreground.
+- Stillwater **open** on the device you want to stream from, **or** *Keep sharing in the
+  background* turned on there (see below).
 - On Android 17+, the **local network** permission allowed on each device.
 
 ## Add a device (once)
@@ -43,6 +43,11 @@ The dot next to a device in the rail and in Settings shows its status:
 - **Grey, "Not on the network right now"**: Stillwater isn't open there, it's on another network,
   or it's off. Its library is hidden until it comes back, which happens automatically.
 
+## Search all your devices
+
+While searching, tap **All devices** to see matches from this device and every online device,
+each under its own name. Tap a result to play it (from another device it streams).
+
 ## Keep a copy: Download to this device
 
 On another device's video, tap **Download to this device**. It downloads into your own library
@@ -50,7 +55,21 @@ On another device's video, tap **Download to this device**. It downloads into yo
 The copy belongs to this device: it's playable offline and can be moved, renamed or deleted like
 any of your videos. Its info card says **Downloaded from <device>**.
 
-Downloads only happen when you tap the button, one video at a time.
+Downloads only happen when you ask: one video with the button, or several by long-pressing to
+select them and tapping ⬇ in the selection bar. Already-downloaded videos are skipped. Your place in
+a video, its *watched* mark and its subtitles carry over.
+
+## Keep sharing in the background
+
+Normally a device shares its library only while Stillwater is open on it. To keep, say, an old
+tablet available as a library, turn on **Settings → Your devices → Keep sharing in the
+background** on *that* device:
+
+- a **"Sharing your library"** notification shows while it's on, with **Stop sharing**;
+- Wi-Fi and the processor are kept awake so other devices can stream with the screen off, which
+  uses more battery. It's best on a device that stays plugged in;
+- if sharing stops after a while, use **Battery optimisation settings…** there and set Stillwater
+  to *Unrestricted* / *Not optimised*.
 
 ## Remove a device
 
@@ -59,6 +78,7 @@ its cached video list is forgotten. Videos you downloaded from it stay on this d
 
 ## Privacy on your network
 
-Sharing has no password; it relies on your home network being private. While Stillwater is open,
-any device on the same network that finds it can list and stream its videos. Don't use the app's
-sharing on public or shared Wi-Fi. Closing the app stops sharing.
+Sharing has no password; it relies on your home network being private. While Stillwater is
+sharing (app open, or background sharing on), any device on the same network that finds it can list
+and stream its videos. Don't share on public or shared Wi-Fi. Closing the app stops sharing unless
+background sharing is on.

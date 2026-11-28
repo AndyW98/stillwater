@@ -27,6 +27,10 @@ These need explicit sign-off from the owner before they change.
 | Manual DI (`AppContainer`) instead of Hilt | Small graph, less build machinery. |
 | Current toolchain (AGP 9, compileSdk 37) | Current AndroidX releases require it. |
 | yt-dlp (via youtubedl-android) for pasted links | The same engine MeTube uses, covering thousands of sites. The cost is about 50 MB of native runtime per ABI, so APKs are split per ABI. Users can update yt-dlp in Settings. |
+| Background sharing is opt-in | Locked decision 3 unchanged (each install serves its own library); this only keeps serving when the app isn't open. Off by default because of battery cost; visible notification. Approved by the owner. |
+| Subscriptions apply to pasted links only | Locked decision 2 unchanged: nothing from peers (or a future server) is ever copied automatically. Approved by the owner. |
+| Cross-device search is grouped per device | Keeps "never mix local and remote rows into one unified list". Approved by the owner. |
+| App lock uses the system credential | No PIN of our own to store or forget; requires a device screen lock. |
 | Built-in `og:video` parser kept as a fallback | Covers simple pages if yt-dlp doesn't recognise them or can't start. |
 
 ## Non-goals (for now)

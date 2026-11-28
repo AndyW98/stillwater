@@ -30,7 +30,15 @@ published alongside it.
    **Settings → Add a device**, and tap **Add**. The device appears in the left rail; tap it to browse
    and stream. Use **Download to this device** to keep a copy.
 
-> Uninstalling the app deletes videos stored in its library. See [Install](docs/user-guide/install.md).
+4. Or skip the copy-paste: **Share → Add to Stillwater** from YouTube or your browser.
+
+Also: resume and *Continue watching*, a Downloads queue (pause/resume, Wi-Fi only), playlist
+subscriptions, subtitles, favourites and tags, sort/filter/list view and multi-select, watched
+folders, cross-device search, picture-in-picture, background sharing, seven colour themes, app lock,
+and backup & restore.
+
+> Uninstalling the app deletes videos stored in its library. Back up first
+> ([Backup & storage](docs/user-guide/backup-and-storage.md)).
 
 ## Build and test
 

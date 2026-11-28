@@ -1,31 +1,61 @@
 # Organizing your library
 
+![List view with two videos selected](../assets/screens/tablet-list-select.png){ .screen }
+
 ## Folders
+
+A video is in one folder (or *Unsorted*). Folders are listed in the sidebar (tablet) or as chips
+under the top bar (phone).
 
 | To… | Tablet / landscape | Phone |
 |---|---|---|
-| Create a folder | **+** next to *Folders* in the sidebar | **New folder** chip, or **+** in the drawer |
-| Open a folder | Tap it in the sidebar | Tap its chip, or pick it in the drawer |
-| Rename or delete | **⋮** on the folder → **Rename** / **Delete** | Same, in the drawer |
+| Create a folder | **+** next to *Folders* | **New folder** chip, or **+** in the drawer |
+| Rename / delete | **⋮** on the folder | Same, in the drawer (☰) |
 
-- Folder names must be unique (ignoring upper/lower case) and up to 64 characters.
-- **Deleting a folder never deletes videos.** Its videos move to *Unsorted*.
-- *All videos* shows everything on this device; *Unsorted* shows videos that aren't in any folder.
+Folder names are unique (ignoring case), up to 64 characters. **Deleting a folder never deletes
+videos**: they move to *Unsorted*.
 
-## Moving, renaming, deleting a video
+## Favourites and tags
 
-Open the video, then use the buttons under the player:
+- **Favourite**: the ☆ on the video screen (or in a multi-selection). Favourites have their own
+  entry in the sidebar / chips and a ★ on the card.
+- **Tags**: a video can have any number, e.g. *#travel* and *#kids*. Use **Tags** on the video
+  screen to tick existing tags or type new ones. Each tag appears in the sidebar / chips with a count;
+  **⋮** renames or deletes it (deleting a tag never deletes videos).
 
-- **Move**: pick a folder (or *Unsorted*). For copied/downloaded videos, the file on storage moves too.
-- **Rename**: changes the title shown in the library.
-- **Re-index**: re-reads the duration and resolution and makes a new thumbnail. Useful if a
-  thumbnail is missing.
-- **Delete**: asks for confirmation first.
-    - Copied or downloaded videos: the file is removed from the device.
-    - Linked videos (*Keep files where they are*): only removed from the library. **Your original
-      file is never touched.**
+## Sort, filter and view
+
+Above the videos:
+
+- **Sort**: Newest, Oldest, Title A–Z, Longest, Shortest, Largest, Recently watched. Remembered.
+- **Filter**: Unwatched, In progress, Watched, Favourites, Under 5 min, Over 20 min. Videos still
+  being added always stay visible.
+- **Grid / list**: the icon on the right switches to a compact list with dates. Remembered.
 
 ## Search
 
-Type in the **Search** box (tablet) or tap **🔍** (phone). Results match titles in the current
-source and folder as you type. Clear the box to see everything again.
+Type in **Search** (tablet) or tap **🔍** (phone). Results match titles in the current source and
+folder. To search **all your devices at once**, tap the **All devices** chip that appears while
+searching: results are shown under each device's name.
+
+## Select several videos
+
+**Long-press** a video to start selecting, then tap others to add them. The bar at the top offers:
+
+| Your videos | Another device's videos |
+|---|---|
+| **Move**, **Delete** (with confirmation) | **Download to this device** |
+| ⋮: Select all, Mark watched / unwatched, Add to / remove from favourites, **Add tag…** | ⋮: Select all, Mark watched / unwatched |
+
+**Back**, ✕, or switching folder/source clears the selection.
+
+## One video at a time
+
+On the video screen: **Move**, **Rename**, **Tags**, **Favourite**, **Re-index** (re-reads length
+and resolution and makes a new thumbnail), and **Delete**. Deleting a copied/downloaded video removes
+the file; deleting a *linked* video only removes it from the library, never your original file.
+
+## Watched folders
+
+Want everything from your camera folder in Stillwater automatically? See
+[Settings → Watched folders](settings.md#watched-folders).

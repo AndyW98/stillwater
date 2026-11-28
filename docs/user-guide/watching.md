@@ -1,21 +1,40 @@
 # Watching videos
 
-Tap any video to open it. Playback starts automatically.
+Tap any video to open it. Playback starts automatically and **resumes where you left off**:
+Stillwater remembers your place in every video, on this device and on your other devices.
 
-- **Seek** by dragging the timeline; tap the screen to show or hide the controls.
-- **Fullscreen**: the fullscreen button in the player controls. The system bars hide; swipe from
-  the edge to show them briefly. Press **Back** to leave fullscreen.
-- **Rotating** the device keeps your place in the video.
-- **Leaving the app** pauses playback.
+## Player controls
 
-Below the player:
+| Do this | To |
+|---|---|
+| Tap the video | Show or hide the controls |
+| **Double-tap** the left / right half | Skip back / forward (10 s by default; change it in **Settings → Playback**) |
+| Drag the timeline | Seek |
+| Gear ⚙ in the controls | **Playback speed** (remembered for the next video) and audio track |
+| **CC** in the controls | Subtitles, when the video has them (see [Downloads](downloads.md#subtitles)) |
+| Fullscreen button | Fullscreen; **Back** leaves it |
+| Leave the app mid-video | Keeps playing in a small **picture-in-picture** window |
 
-- the title and a summary: duration · resolution · size · folder (and *Linked file* for videos
-  kept in place);
-- the actions: **Move**, **Rename**, **Re-index**, **Delete** on your own videos, or
-  **Download to this device** on another device's videos (see [Your other devices](devices.md));
-- an info card: where the video came from (link, file, or *Downloaded from <device>*), the
-  original link, when it was added, and its format.
+The screen stays on while a video plays. Rotating keeps your place; leaving the app pauses it
+(unless picture-in-picture is on).
 
-If a video can't be played, the player shows the error with **Try again**. For another device's
-video, the usual cause is that the device went offline.
+**Play next:** when a video ends, the next one from the list you opened it from starts
+automatically. Turn this off in **Settings → Playback**.
+
+## Progress and "watched"
+
+- Cards show a thin **progress bar** for videos you're part-way through, and a **✓** for ones
+  you've finished (watched to the end, or past 95%).
+- **Continue watching** at the top of *All videos* lists what you're in the middle of, most recent first.
+- On the video screen, **Mark watched / Mark unwatched** sets it by hand (also clears the resume point).
+
+## Below the player
+
+- the title, length · resolution · size · folder, and its **#tags**;
+- actions: **Mark watched**, then for your own videos **Favourite**, **Tags**, **Move**,
+  **Rename**, **Re-index**, **Delete**; for another device's videos **Download to this device**;
+- an info card: where it came from (link, file, *Downloaded from <device>*), the link, when it was
+  added, and its format.
+
+If a video can't be played, the player shows the error and **Try again**. For another device's
+video this usually means that device went offline.
