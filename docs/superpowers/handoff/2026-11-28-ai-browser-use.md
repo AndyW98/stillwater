@@ -7,15 +7,21 @@ The branch also carries, ahead of this plan: the folders-sidebar toggle/panel-co
 ## Status
 
 - Task 1 (site rules, capability tiers, DuckDuckGo removed): done, reviewed after 3 fix rounds.
-- Task 2 (clean-session browser, page port): implemented through fix round 3 (5cbff30, ce9ceae):
-  page state is cleared on every navigation (`PageTracker`), `BrowserPage.currentHost()` gives the
-  committed page's host (use it in Task 3's per-action check), `BrowserPage.elements()` re-reads
-  the page (use it in `browser_elements`); read/scroll/screenshot refuse until that read happened;
-  timeouts/stopped surface their own messages; an owner-started navigation survives hand-back;
-  element ids stay stable. **Round 3 was not yet re-reviewed when work stopped — review
-  `git diff 093851b..ce9ceae` first.** Known residual (implementer): a commit landing between the
-  element check and the click inside the page could still hit the new document; if the assistant
-  acts while an owner navigation is still loading, that navigation is gated again.
+- Task 2 (clean-session browser, page port): implemented through fix round 3 (5cbff30, ce9ceae).
+  Round-3 re-review: host tracking fixed; **still open (fix before Task 3):**
+  1. `onPageFinished` runs `snapshot()` in the background and `PageTracker.accept` publishes it as
+     `ready=true`, so after the owner navigates and hands back, an old element number (ids restart
+     at 1 on a new document) passes `actionTarget` on a page the assistant never read. Fix: the
+     background read must keep `ready=false` (or not publish elements); only `elements()` or the
+     read returned by `act`/`open`/`navigate` marks the page seen. Add a PageTracker test for a
+     read after `onPageFinished`.
+  2. `ownerNavigation` can stick at true (set in `ownerDriving(true)` before the gate decision;
+     blocked schemes, downloads, 204/aborted loads never reach `onPageFinished`), letting later
+     page-initiated redirects through ungated. Fix: set it only when the decision is Allow and a
+     load actually starts, or clear it at hand-back unless a load is in flight.
+  3. `elements()` should call `assistantActing()` like the other assistant calls.
+  Follow-up (non-blocking): a per-document random token stored by page.js during snapshot and
+  checked by the act script, so a new document can't be clicked with old ids.
 - Tasks 3–5: not started.
 
 ## Owner decisions
@@ -97,3 +103,6 @@ The branch also carries, ahead of this plan: the folders-sidebar toggle/panel-co
     Task 2: minor (open, for Codex): timeout/stopped errors swallowed into "stale"/empty snapshot; hand-back during an in-flight owner POST reloads it as GET; planted id 1000000 forces id churn.
     Task 2: fix round 3 dispatched (stale state after hand-back + 3 minors); currentHost() for Task 3
     Task 2: fix round 3 implemented (5cbff30, ce9ceae; 385 tests); PageTracker, currentHost(), elements(); re-review dispatched
+    Task 2: fix round 3/5 (host half + 3 minors addressed; open: onPageFinished background snapshot marks the page "seen" so old ids match a new page; ownerNavigation flag can stick true (set before decision); elements() does not call assistantActing(); commits 093851b..ce9ceae)
+    Task 2: minor (follow-up): per-document random token in page.js to refuse act on a new document.
+    Task 2: fix round 4 dispatched to a fresh implementer (opus).
