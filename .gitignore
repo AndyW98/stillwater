@@ -13,3 +13,6 @@ captures/
 /.android-sdk/
 /.gradle-home/
 /.pip-cache/
+
+# Built APKs (distribute via CI artifacts, not git)
+*.apk
