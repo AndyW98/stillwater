@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** The AI master switch (off by default) and the owner's custom instructions, persisted per device. */
 class AiSettings(context: Context) {
@@ -15,9 +16,14 @@ class AiSettings(context: Context) {
     private val _customInstructions = MutableStateFlow(prefs.getString("custom_instructions", "").orEmpty())
     val customInstructions: StateFlow<String> = _customInstructions.asStateFlow()
 
+    private val disabledCallbacks = CopyOnWriteArrayList<() -> Unit>()
+
+    internal fun onDisabled(callback: () -> Unit) { disabledCallbacks += callback }
+
     fun setEnabled(on: Boolean) {
         prefs.edit().putBoolean("enabled", on).apply()
         _enabled.value = on
+        if (!on) disabledCallbacks.forEach { it() }
     }
 
     fun setCustomInstructions(text: String) {

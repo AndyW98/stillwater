@@ -2,6 +2,7 @@ package app.stillwater.ai.provider
 
 import app.stillwater.ai.data.AiRole
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
 import java.io.IOException
 
 class AiMessage(
@@ -13,6 +14,7 @@ class AiMessage(
     val toolCallId: String? = null,
 )
 
+@Serializable
 data class AiToolCall(val id: String, val name: String, val argumentsJson: String)
 
 data class AiToolSpec(val name: String, val description: String, val parametersJsonSchema: String)

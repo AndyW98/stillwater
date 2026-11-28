@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -15,6 +16,9 @@ interface AiDao {
 
     @Query("SELECT * FROM ai_connections WHERE id = :id")
     suspend fun getConnection(id: String): AiConnectionEntity?
+
+    @Query("SELECT * FROM ai_connections WHERE isDefault = 1 LIMIT 1")
+    suspend fun getDefaultConnection(): AiConnectionEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertConnection(c: AiConnectionEntity)
@@ -45,6 +49,9 @@ interface AiDao {
     @Query("SELECT * FROM ai_chats ORDER BY updatedAt DESC")
     fun observeChats(): Flow<List<AiChatEntity>>
 
+    @Query("SELECT * FROM ai_chats WHERE id = :id")
+    suspend fun getChat(id: String): AiChatEntity?
+
     @Insert
     suspend fun createChat(chat: AiChatEntity)
 
@@ -66,6 +73,29 @@ interface AiDao {
 
     @Query("UPDATE ai_messages SET content = :content WHERE id = :id")
     suspend fun updateMessageContent(id: String, content: String)
+
+    @Update
+    suspend fun updateMessage(message: AiMessageEntity)
+
+    @Insert
+    suspend fun insertMessages(messages: List<AiMessageEntity>)
+
+    @Query(
+        """UPDATE ai_messages SET content = CASE WHEN content = '' THEN '(Stopped)'
+           ELSE content || char(10) || char(10) || '(Stopped)' END, toolCallJson = NULL
+           WHERE chatId = :chatId AND role = 'ASSISTANT' AND toolCallJson = :marker""",
+    )
+    suspend fun stopDrafts(chatId: String, marker: String)
+
+    @Query("DELETE FROM ai_messages WHERE id = :id")
+    suspend fun deleteMessage(id: String)
+
+    @Transaction
+    suspend fun recordToolRound(assistant: AiMessageEntity, results: List<AiMessageEntity>, next: AiMessageEntity) {
+        updateMessage(assistant)
+        insertMessages(results)
+        insertMessage(next)
+    }
 
     // Approvals
     @Query("SELECT * FROM ai_approvals WHERE actionId = :actionId")

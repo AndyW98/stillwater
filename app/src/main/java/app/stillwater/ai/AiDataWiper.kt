@@ -3,15 +3,23 @@ package app.stillwater.ai
 import app.stillwater.ai.data.AiDao
 import app.stillwater.ai.keys.AiKeyStore
 
-/** "Delete all AI data": stops in-flight work, empties the AI tables, then destroys the key material. */
-class AiDataWiper(
+/** Stops AI requests before deleting local conversations, approvals, connections and key material. */
+class AiDataWiper private constructor(
     private val dao: AiDao,
     private val keyStore: AiKeyStore,
-    private val cancelActive: () -> Unit,
+    private val afterCancellation: suspend (suspend () -> Unit) -> Unit,
 ) {
-    suspend fun wipe() {
+    constructor(dao: AiDao, keys: AiKeyStore, cancelActive: () -> Unit) : this(dao, keys, { wipe ->
         cancelActive()
+        wipe()
+    })
+
+    constructor(dao: AiDao, keys: AiKeyStore, client: AiClient) : this(dao, keys, { wipe ->
+        client.withoutRequests(wipe)
+    })
+
+    suspend fun wipe() = afterCancellation {
         dao.wipeAll()
-        keyStore.destroy()
+        useAiKey { keyStore.destroy() }
     }
 }

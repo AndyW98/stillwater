@@ -1,0 +1,120 @@
+package app.stillwater.ai.agent
+
+import app.stillwater.ai.actions.AiAction
+import app.stillwater.ai.actions.AiActionRegistry
+import app.stillwater.ai.actions.toolSpec
+import app.stillwater.ai.data.AiRole
+import app.stillwater.ai.data.AiTier
+import app.stillwater.ai.provider.AiEvent
+import app.stillwater.ai.provider.AiMessage
+import app.stillwater.ai.provider.AiProvider
+import app.stillwater.ai.provider.AiRequest
+import app.stillwater.ai.provider.AiToolCall
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+
+enum class Decision { ALLOW_ONCE, ALWAYS_ALLOW, DENY }
+
+sealed interface AgentEvent {
+    data class Text(val delta: String) : AgentEvent
+    data class ActionStarted(val id: String) : AgentEvent
+    data class ActionResult(val id: String, val text: String) : AgentEvent
+    data class NeedsApproval(val action: AiAction, val argsJson: String) : AgentEvent
+    data class ToolRound(val calls: List<AiToolCall>, val results: List<AiMessage>) : AgentEvent
+    data object Done : AgentEvent
+    data class Failed(val message: String) : AgentEvent
+}
+
+class AiAgent(
+    private val registry: AiActionRegistry,
+    private val approvals: AiApprovals,
+    private val maxRounds: Int = 8,
+) {
+    fun run(
+        provider: AiProvider,
+        model: String,
+        history: List<AiMessage>,
+        toolsEnabled: Boolean,
+        decide: suspend (AiAction, String) -> Decision,
+    ): Flow<AgentEvent> = flow {
+        val messages = history.toMutableList()
+        repeat(maxRounds + 1) { round ->
+            val tools = if (toolsEnabled) {
+                registry.actions.filter { approvals.tierFor(it) != AiTier.NEVER }.map { it.toolSpec() }
+            } else emptyList()
+
+            val text = StringBuilder()
+            var calls = emptyList<AiToolCall>()
+            var failure: String? = null
+            provider.chat(AiRequest(model, messages.toList(), tools)).collect { event ->
+                when (event) {
+                    is AiEvent.Text -> {
+                        text.append(event.delta)
+                        emit(AgentEvent.Text(event.delta))
+                    }
+                    is AiEvent.ToolCalls -> calls = event.calls
+                    is AiEvent.Failed -> failure = event.message
+                    AiEvent.Done -> Unit
+                }
+            }
+            failure?.let { emit(AgentEvent.Failed(it)); return@flow }
+            if (calls.isEmpty()) {
+                emit(AgentEvent.Done)
+                return@flow
+            }
+            if (round == maxRounds) {
+                emit(AgentEvent.Failed("Stopped after $maxRounds steps"))
+                return@flow
+            }
+
+            messages += AiMessage(AiRole.ASSISTANT, text.toString(), toolCalls = calls)
+            val results = calls.map { call ->
+                val action = registry[call.name]?.takeIf { toolsEnabled }
+                val result = runAction(action, call.argumentsJson, decide)
+                AiMessage(AiRole.TOOL, result, toolCallId = call.id)
+            }
+            messages += results
+            emit(AgentEvent.ToolRound(calls, results))
+        }
+    }
+
+    private suspend fun FlowCollector<AgentEvent>.runAction(
+        action: AiAction?,
+        arguments: String,
+        decide: suspend (AiAction, String) -> Decision,
+    ): String {
+        val objectArgs = runCatching { Json.parseToJsonElement(arguments) }.getOrNull() as? JsonObject
+        if (action == null || objectArgs == null) return INVALID
+        when (approvals.tierFor(action)) {
+            AiTier.NEVER -> return DENIED
+            AiTier.ALLOW -> Unit
+            AiTier.ASK -> {
+                emit(AgentEvent.NeedsApproval(action, arguments))
+                when (decide(action, arguments)) {
+                    Decision.DENY -> return DENIED
+                    Decision.ALLOW_ONCE -> Unit
+                    Decision.ALWAYS_ALLOW -> approvals.alwaysAllow(action.id)
+                }
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        emit(AgentEvent.ActionStarted(action.id))
+        val result = try {
+            action.run(arguments)
+        } catch (_: IllegalArgumentException) {
+            INVALID
+        }
+        emit(AgentEvent.ActionResult(action.id, result))
+        return result
+    }
+
+    private companion object {
+        const val INVALID = "The model sent an invalid action"
+        const val DENIED = "The action was denied"
+    }
+}

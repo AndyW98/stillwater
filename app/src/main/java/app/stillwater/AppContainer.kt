@@ -3,6 +3,15 @@ package app.stillwater
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import app.stillwater.ai.AiClient
+import app.stillwater.ai.AiDataWiper
+import app.stillwater.ai.AiSettings
+import app.stillwater.ai.actions.AiActionRegistry
+import app.stillwater.ai.actions.SearchLibraryAction
+import app.stillwater.ai.agent.AiAgent
+import app.stillwater.ai.agent.AiApprovals
+import app.stillwater.ai.keys.AiKeyStore
+import app.stillwater.ai.keys.TinkAiKeyStore
 import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.Origin
 import app.stillwater.data.db.StillwaterDatabase
@@ -42,10 +51,8 @@ class AppContainer(context: Context) {
 
     val playback = app.stillwater.playback.PlaybackStore(db.playback())
 
-    val aiKeyStore: app.stillwater.ai.keys.AiKeyStore = app.stillwater.ai.keys.TinkAiKeyStore(appContext)
-    /** In-flight AI work registers its cancellation here (wired by the chat engine); the wiper calls it first. */
-    var cancelActiveAi: () -> Unit = {}
-    val aiDataWiper = app.stillwater.ai.AiDataWiper(db.ai(), aiKeyStore) { cancelActiveAi() }
+    val aiSettings = AiSettings(appContext)
+    val aiKeyStore: AiKeyStore = TinkAiKeyStore(appContext)
 
     val downloadSettings = app.stillwater.downloads.DownloadSettings(appContext)
     val downloadGate = app.stillwater.downloads.DownloadGate { downloadSettings.value.value.maxConcurrent }
@@ -64,6 +71,9 @@ class AppContainer(context: Context) {
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
+
+    val aiClient = AiClient(aiSettings, http, aiKeyStore)
+    val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient)
 
     /** Temporary copies of peers' PDFs for the reader (cache, never the library). */
     val peerViewCache = app.stillwater.source.PeerViewCache(File(appContext.cacheDir, "peer-view"), http)
@@ -111,6 +121,9 @@ class AppContainer(context: Context) {
         releaseReference = ::releaseGrant,
         onVideoDeleted = { playback.forget(app.stillwater.playback.PlaybackKeys.local(it)) },
     )
+
+    val aiActions = AiActionRegistry(listOf(SearchLibraryAction(localLibrary)))
+    val aiAgent = AiAgent(aiActions, AiApprovals(db.ai()))
 
     /** Name this install advertises to peers and shows for "This device". */
     val deviceName: String =
