@@ -12,6 +12,10 @@ import app.stillwater.ai.data.AiDao
 import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.data.AiTier
+import app.stillwater.ai.data.AiSiteRuleEntity
+import app.stillwater.ai.browser.BrowserAction
+import app.stillwater.ai.browser.BrowserCapability
+import app.stillwater.ai.browser.SiteRules
 import app.stillwater.ai.keys.AiKeyStore
 import app.stillwater.ai.provider.AiEvent
 import app.stillwater.ai.provider.AiMessage
@@ -59,8 +63,9 @@ internal class AiSettingsViewModel(
     val speech = settings.speech
     fun setSpeech(value: app.stillwater.ai.speech.SpeechSettings) = settings.setSpeech(value)
     val connections = dao.observeConnections()
-    val actions: List<app.stillwater.ai.actions.AiAction> get() = registry.actions
+    val actions: List<app.stillwater.ai.actions.AiAction> get() = registry.actions.filterNot { it is BrowserAction }
     val approvals = dao.observeApprovals()
+    val siteRules = dao.observeSiteRules()
 
     fun turnOn() = settings.setEnabled(true)
     fun setInstructions(text: String) = settings.setCustomInstructions(text)
@@ -92,6 +97,15 @@ internal class AiSettingsViewModel(
 
     suspend fun setTier(actionId: String, tier: AiTier) = enabledOperation {
         dao.setApproval(AiApprovalEntity(actionId, tier))
+    }
+
+    suspend fun saveSiteRule(input: String, capability: BrowserCapability, tier: AiTier) = enabledOperation {
+        val host = SiteRules.normalizeHost(input) ?: throw AiProviderException("Enter a valid site address.")
+        dao.setSiteRule(AiSiteRuleEntity(host, capability.id, tier))
+    }
+
+    suspend fun deleteSiteRule(rule: AiSiteRuleEntity) = enabledOperation {
+        dao.deleteSiteRule(rule.host, rule.capability)
     }
 
     suspend fun deleteConnection(id: String) = enabledOperation { dao.deleteAndRepairDefault(id) }

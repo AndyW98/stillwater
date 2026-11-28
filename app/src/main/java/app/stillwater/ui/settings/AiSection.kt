@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stillwater.ai.agent.AiApprovals
-import app.stillwater.ai.data.AiTier
+import app.stillwater.ai.browser.BrowserCapability
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.theme.Sw
@@ -135,21 +135,17 @@ private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boo
         )
         TextButton(enabled = !working, onClick = { showApprovals = !showApprovals }) { Text("Approvals") }
         if (showApprovals) {
+            BrowserCapability.entries.forEach { capability ->
+                val tier = approvals.find { it.actionId == capability.id }?.tier ?: capability.defaultTier
+                ApprovalTiers(capability.label(), tier, working) {
+                    scope.launch { status = vm.setTier(capability.id, it) as? AiSettingsResult.Error }
+                }
+            }
+            AiSiteRules(vm, working) { status = it }
             availableActions.forEach { action ->
-                Text(action.description, style = MaterialTheme.typography.titleSmall)
-                val selected = approvals.find { it.actionId == action.id }?.tier ?: AiApprovals.defaultTier(action)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AiTier.entries.forEach { tier ->
-                        androidx.compose.material3.FilterChip(
-                            selected = selected == tier, enabled = !working,
-                            onClick = { scope.launch { status = vm.setTier(action.id, tier) as? AiSettingsResult.Error } },
-                            label = { Text(when (tier) {
-                                AiTier.ASK -> "Ask every time"
-                                AiTier.ALLOW -> "Allow"
-                                AiTier.NEVER -> "Never"
-                            }) },
-                        )
-                    }
+                val tier = approvals.find { it.actionId == action.id }?.tier ?: AiApprovals.defaultTier(action)
+                ApprovalTiers(action.description, tier, working) {
+                    scope.launch { status = vm.setTier(action.id, it) as? AiSettingsResult.Error }
                 }
             }
         }

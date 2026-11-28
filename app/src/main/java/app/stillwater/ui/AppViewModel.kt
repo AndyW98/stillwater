@@ -86,6 +86,12 @@ sealed interface LinkPreview {
 class AppViewModel(private val c: AppContainer) : ViewModel() {
 
     val aiEnabled = c.aiSettings.enabled
+    internal val browserSession get() = c.browserSession
+
+    override fun onCleared() {
+        browserSession.end()
+        super.onCleared()
+    }
 
     private val _stack = MutableStateFlow<List<Screen>>(listOf(Screen.Library))
     val screen: StateFlow<Screen> = _stack.map { it.last() }

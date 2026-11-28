@@ -1,12 +1,16 @@
 package app.stillwater.ai.browser
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.MutableContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.ViewGroup
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -62,7 +66,10 @@ internal suspend fun awaitScript(timeoutMs: Long = 10_000, stopped: () -> Boolea
 }
 
 class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
-    val view: WebView = WebView(MutableContextWrapper(context))
+    private val appContext = context.applicationContext
+    private val viewContext = MutableContextWrapper(appContext)
+    val view: WebView = WebView(viewContext)
+    var chooseFile: ((Intent, ValueCallback<Array<Uri>>) -> Unit)? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainThread = Handler(Looper.getMainLooper())
     private val tracker = PageTracker()
@@ -98,7 +105,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         configure()
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     private fun configure() {
         view.settings.apply {
             javaScriptEnabled = true
@@ -110,6 +117,8 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
             // window.open loads in this view.
             setSupportMultipleWindows(false)
         }
+        view.setOnTouchListener { _, _ -> !ownerInControl() }
+        view.setOnKeyListener { _, _, _ -> !ownerInControl() }
         view.setDownloadListener { url, _, _, _, _ ->
             download = url
             tracker.navigationFinished()
@@ -119,8 +128,10 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
             override fun onPermissionRequest(request: PermissionRequest) = request.deny()
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) =
                 callback.invoke(origin, false, false)
-            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<android.net.Uri>>, params: FileChooserParams): Boolean {
-                callback.onReceiveValue(null)
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                val chooser = chooseFile
+                val intent = if (ownerInControl() && chooser != null) runCatching { params.createIntent() }.getOrNull() else null
+                if (intent == null || chooser == null) callback.onReceiveValue(null) else chooser(intent, callback)
                 return true
             }
         }
@@ -231,6 +242,39 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         }
     }
 
+    fun attachActivity(activity: Activity) { viewContext.baseContext = activity }
+
+    fun detachActivity() { viewContext.baseContext = appContext }
+
+    override fun ownerTookOver() {
+        tracker.invalidateElements()
+        if (!stopped) view.requestFocus()
+    }
+
+    fun ownerOpen(url: String) {
+        if (!stopped && ownerInControl() && PageModel.navigation(url, null, ownerInControl = true) == Navigation.Allow) {
+            download = null
+            view.loadUrl(url)
+        }
+    }
+
+    fun ownerNavigate(direction: String) {
+        if (stopped || !ownerInControl()) return
+        download = null
+        when (direction) {
+            "back" -> view.goBack()
+            "forward" -> view.goForward()
+            "reload" -> view.reload()
+        }
+    }
+
+    fun ownerStop() {
+        if (stopped) return
+        view.stopLoading()
+        tracker.navigationFinished()
+        finished.value++
+    }
+
     override suspend fun open(url: String): PageState = onMain {
         val host = (PageModel.navigation(url, null) as? Navigation.Gate)?.host
             ?: throw IllegalArgumentException("Only http and https pages can be opened")
@@ -319,7 +363,9 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         scope.cancel()
         tracker.stop()
         view.stopLoading()
+        (view.parent as? ViewGroup)?.removeView(view)
         view.destroy()
+        detachActivity()
     }
 
     /** `page.js` called with its arguments, in one script: a fresh closure each time. */
@@ -368,6 +414,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     private suspend fun <T> onMain(block: suspend () -> T): T = withContext(Dispatchers.Main.immediate) {
         check(!stopped) { STOPPED }
+        check(assistantVisible() && !ownerInControl()) { PageModel.PAGE_CHANGED }
         block()
     }
 

@@ -40,6 +40,8 @@ internal class PageTracker {
     /** Taken before a read; pass it to [accept]. */
     fun token() = generation
 
+    fun invalidateElements() { committedUrl?.let(::changed) }
+
     /** [read] if nothing navigated since [token], else the pending state; null once stopped. */
     fun accept(token: Int, read: PageState, seenByAssistant: Boolean = true): PageState? {
         if (stopped) return null

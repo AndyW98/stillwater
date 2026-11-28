@@ -42,6 +42,8 @@ import app.stillwater.ai.agent.Decision
 import app.stillwater.ai.agent.MessageDetails
 import app.stillwater.ai.agent.PendingApproval
 import app.stillwater.ai.agent.estimateContextTokens
+import app.stillwater.ai.browser.BrowserAction
+import app.stillwater.ai.browser.BrowserActions
 import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiMessageEntity
@@ -72,7 +74,14 @@ internal fun ChatAction(onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ChatPanel(target: ChatTarget?, expanded: Boolean, docked: Boolean = false, onDismiss: () -> Unit) {
+internal fun ChatPanel(
+    target: ChatTarget?,
+    expanded: Boolean,
+    docked: Boolean = false,
+    onDismiss: () -> Unit,
+    browserSupported: Boolean,
+    onOpenBrowser: () -> Unit,
+) {
     val container = appContainer()
     val vm: ChatViewModel = viewModel {
         ChatViewModel(container.db.ai(), container.aiSettings, container.aiClient, container.aiAgent) { open ->
@@ -88,9 +97,10 @@ internal fun ChatPanel(target: ChatTarget?, expanded: Boolean, docked: Boolean =
     }
     LaunchedEffect(vm) { vm.selectRecent() }
 
+    val openBrowser: (() -> Unit)? = onOpenBrowser.takeIf { browserSupported }
     if (docked) {
         Surface(color = Sw.Card, contentColor = Sw.Text, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(topStart = app.stillwater.ui.shell.PanelCorner)) {
-            ChatContents(vm, target, onDismiss, Modifier.fillMaxSize(), docked = true)
+            ChatContents(vm, target, onDismiss, Modifier.fillMaxSize(), openBrowser, docked = true)
         }
     } else if (expanded) {
         Dialog(
@@ -104,7 +114,7 @@ internal fun ChatPanel(target: ChatTarget?, expanded: Boolean, docked: Boolean =
                 Surface(
                     modifier = Modifier.align(Alignment.CenterEnd).widthIn(max = 460.dp).fillMaxWidth().fillMaxHeight(),
                     color = Sw.Card, contentColor = Sw.Text,
-                ) { ChatContents(vm, target, onDismiss, Modifier.fillMaxSize()) }
+                ) { ChatContents(vm, target, onDismiss, Modifier.fillMaxSize(), openBrowser) }
             }
         }
     } else {
@@ -114,17 +124,21 @@ internal fun ChatPanel(target: ChatTarget?, expanded: Boolean, docked: Boolean =
             containerColor = Sw.Card,
             contentColor = Sw.Text,
         ) {
-            ChatContents(vm, target, onDismiss, Modifier.fillMaxWidth().fillMaxHeight(.92f))
+            ChatContents(vm, target, onDismiss, Modifier.fillMaxWidth().fillMaxHeight(.92f), openBrowser)
         }
     }
 }
 
 @Composable
-private fun ChatContents(vm: ChatViewModel, target: ChatTarget?, onDismiss: () -> Unit, modifier: Modifier, docked: Boolean = false) {
+private fun ChatContents(
+    vm: ChatViewModel, target: ChatTarget?, onDismiss: () -> Unit, modifier: Modifier,
+    onOpenBrowser: (() -> Unit)?, docked: Boolean = false,
+) {
     val chats by vm.chats.collectAsStateWithLifecycle(emptyList())
     val session by vm.selected.collectAsStateWithLifecycle()
     val connections by vm.connections.collectAsStateWithLifecycle(emptyList())
     var history by remember { mutableStateOf(false) }
+    var options by remember { mutableStateOf(false) }
     val selected = session
     val chat = chats.firstOrNull { it.id == selected?.chatId }
     val connection = connections.firstOrNull { it.id == chat?.connectionId } ?: connections.firstOrNull { it.isDefault }
@@ -142,6 +156,25 @@ private fun ChatContents(vm: ChatViewModel, target: ChatTarget?, onDismiss: () -
                             onClick = { history = false; vm.select(entry.id) },
                         )
                     }
+                }
+            }
+            Box {
+                IconButton(onClick = { options = true }) {
+                    Icon(Icons.Rounded.MoreVert, "Assistant options", tint = Sw.TextDim)
+                }
+                DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text("Open browser")
+                                if (onOpenBrowser == null) Text(
+                                    BrowserActions.UNSUPPORTED, style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        },
+                        enabled = onOpenBrowser != null,
+                        onClick = { options = false; onOpenBrowser?.invoke() },
+                    )
                 }
             }
             IconButton(onClick = onDismiss) {
@@ -372,21 +405,31 @@ private fun ChatMessage(message: AiMessageEntity) {
 }
 
 @Composable
-private fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> Unit) {
+internal fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> Unit) {
     Surface(color = Sw.Card, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Text(approval.action.description, style = MaterialTheme.typography.titleSmall)
+            approval.host?.let { Text("On $it", color = Sw.TextDim) }
             val args = remember(approval.argumentsJson) {
                 runCatching { Json.parseToJsonElement(approval.argumentsJson) as JsonObject }.getOrNull()
             }
             Column(Modifier.heightIn(max = 128.dp).verticalScroll(rememberScrollState())) {
                 args?.forEach { (name, value) ->
-                    Text("${name.replace('_', ' ')} · ${(value as? JsonPrimitive)?.content ?: value}", color = Sw.TextDim)
+                    val content = (value as? JsonPrimitive)?.content ?: value.toString()
+                    val label = approval.elementLabel?.takeIf { name == "element" }
+                    Text(
+                        if (label == null) "${name.replace('_', ' ')} · $content" else "#$content · $label",
+                        color = Sw.TextDim,
+                    )
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 TextButton(onClick = { onDecision(Decision.ALLOW_ONCE) }) { Text("Allow once") }
-                TextButton(onClick = { onDecision(Decision.ALWAYS_ALLOW) }) { Text("Always allow") }
+                if (approval.action !is BrowserAction || approval.host != null) {
+                    TextButton(onClick = { onDecision(Decision.ALWAYS_ALLOW) }) {
+                        Text(if (approval.action is BrowserAction) "Always allow on this site" else "Always allow")
+                    }
+                }
                 TextButton(onClick = { onDecision(Decision.DENY) }) { Text("Deny") }
             }
         }

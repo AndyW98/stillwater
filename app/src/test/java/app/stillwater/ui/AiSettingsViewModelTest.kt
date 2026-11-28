@@ -6,6 +6,8 @@ import app.stillwater.ai.AiClient
 import app.stillwater.ai.AiDataWiper
 import app.stillwater.ai.AiSettings
 import app.stillwater.ai.actions.AiActionRegistry
+import app.stillwater.ai.browser.BrowserAction
+import app.stillwater.ai.browser.BrowserCapability
 import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiDao
 import app.stillwater.ai.keys.AiKeyStore
@@ -18,6 +20,8 @@ import app.stillwater.data.db.StillwaterDatabase
 import app.stillwater.ui.settings.AiConnectionDraft
 import app.stillwater.ui.settings.AiSettingsResult
 import app.stillwater.ui.settings.AiSettingsViewModel
+import app.stillwater.ui.settings.overriddenByNever
+import app.stillwater.ai.data.AiTier
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -53,12 +57,39 @@ class AiSettingsViewModelTest {
                 override fun chat(request: AiRequest) = flowOf(reply, AiEvent.Done)
             }
         }
-        vm = AiSettingsViewModel(settings, dao, keys, client, AiDataWiper(dao, keys, client), AiActionRegistry(emptyList()))
+        vm = AiSettingsViewModel(settings, dao, keys, client, AiDataWiper(dao, keys, client), AiActionRegistry(listOf(object : BrowserAction {
+            override val id = "browser_read"
+            override val description = "Read web page"
+            override val parametersJsonSchema = """{"type":"object"}"""
+            override val capability = BrowserCapability.BROWSE
+            override val readOnly = true
+            override fun hostFor(argumentsJson: String, currentHost: String?) = currentHost
+            override suspend fun run(argumentsJson: String) = ""
+        })))
     }
 
     @After fun tearDown() {
         settings.setEnabled(false)
         db.close()
+    }
+
+    @Test fun `individual browser actions are excluded from the approval rows`() {
+        assertTrue(vm.actions.none { it is BrowserAction })
+    }
+
+    @Test fun `save capability tiers and add or remove a site exception`() = runBlocking {
+        assertTrue(vm.setTier(BrowserCapability.BROWSE.id, AiTier.ASK) is AiSettingsResult.Success)
+        assertTrue(vm.setTier(BrowserCapability.INTERACT.id, AiTier.NEVER) is AiSettingsResult.Success)
+        assertEquals(AiTier.ASK, dao.getApproval(BrowserCapability.BROWSE.id)?.tier)
+        assertEquals(AiTier.NEVER, dao.getApproval(BrowserCapability.INTERACT.id)?.tier)
+        assertTrue(vm.saveSiteRule("https://example.com/path", BrowserCapability.BROWSE, AiTier.NEVER) is AiSettingsResult.Success)
+        assertTrue(vm.saveSiteRule("sub.example.com", BrowserCapability.BROWSE, AiTier.ALLOW) is AiSettingsResult.Success)
+        assertTrue(vm.saveSiteRule("bad host", BrowserCapability.BROWSE, AiTier.ALLOW) is AiSettingsResult.Error)
+        val rules = vm.siteRules.first()
+        assertEquals(listOf("example.com", "sub.example.com"), rules.map { it.host })
+        assertEquals("example.com", overriddenByNever(rules.last(), rules))
+        assertTrue(vm.deleteSiteRule(rules.first()) is AiSettingsResult.Success)
+        assertNull(overriddenByNever(rules.last(), vm.siteRules.first()))
     }
 
     @Test fun `save encrypts the key and makes the first connection default`() = runBlocking {

@@ -47,6 +47,15 @@ class BrowserSession(private val profiles: WebProfiles, private val pageFactory:
 
     fun hide() { visible.value = null }
 
+    fun takeOver() {
+        if (!ownerInControl.value && _active.value != null) {
+            ownerInControl.value = true
+            _active.value?.ownerTookOver()
+        }
+    }
+
+    fun handBack() { ownerInControl.value = false }
+
     /** Wait for a visible viewport before an assistant action can touch the WebView. */
     suspend fun reveal(page: BrowserPage): Boolean {
         val request = requests.value + 1
@@ -68,8 +77,14 @@ class BrowserSession(private val profiles: WebProfiles, private val pageFactory:
         if (!supported()) return null
         val name = "$PREFIX${UUID.randomUUID()}"
         profiles.create(name)
+        val page = try {
+            pageFactory(name)
+        } catch (e: RuntimeException) {
+            runCatching { profiles.delete(name) }
+            throw e
+        }
         profile = name
-        return pageFactory(name).also { page ->
+        return page.also {
             page.onStopped = { if (_active.value === page) end() }
             page.ownerInControl = { ownerInControl.value }
             page.assistantVisible = { visible.value != null && _active.value === page }

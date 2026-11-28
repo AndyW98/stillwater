@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -156,11 +157,12 @@ class ShellRenderTest {
         width: WindowWidthSizeClass,
         onlinePeer: Boolean = true,
         palette: SwPalette = Palettes.default,
+        browser: app.stillwater.ai.browser.BrowserSession = c.browserSession,
         setup: (AppViewModel) -> Unit = {},
     ) {
         seed()
         val vm = AppViewModel(c)
-        compose.setContent { StillwaterTheme(palette) { StillwaterRoot(vm, width) } }
+        compose.setContent { StillwaterTheme(palette) { StillwaterRoot(vm, width, browser) } }
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
         if (onlinePeer) {
@@ -229,6 +231,23 @@ class ShellRenderTest {
             compose.waitUntil(timeoutMillis = 5_000) {
                 compose.onAllNodesWithText("Can you find my trip itinerary?").fetchSemanticsNodes().isNotEmpty()
             }
+        }
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletBrowser() {
+        val fixture = BrowserFixture()
+        render("tablet-browser", WindowWidthSizeClass.Expanded, browser = fixture.session) {
+            c.aiSettings.setEnabled(true)
+            compose.onNodeWithContentDescription("AI assistant").performClick()
+            compose.onNodeWithContentDescription("Assistant options").performClick()
+            compose.onNodeWithText("Open browser").performClick()
+            compose.runOnIdle {
+                runBlocking { fixture.page.open("https://example.com/stillwater-guide") }
+                fixture.session.handBack()
+            }
+            compose.onNodeWithText("Hand back").assertDoesNotExist()
+            compose.onNodeWithText("Take over").assertExists()
         }
     }
 

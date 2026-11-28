@@ -21,6 +21,8 @@ interface BrowserPage {
         get() = { true }
         set(_) = Unit
 
+    fun ownerTookOver() = Unit
+
     /** Host of the committed document, from the WebView (any thread); null before the first page. */
     fun currentHost(): String?
 
