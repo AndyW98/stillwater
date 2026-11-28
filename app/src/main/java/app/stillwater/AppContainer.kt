@@ -44,6 +44,7 @@ import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -164,6 +165,11 @@ class AppContainer(context: Context) {
         aiWorkspace.actions.takeIf { sandbox }.orEmpty() + assistantPlugins.enabledActions(sandbox)
     }
     val aiAgent = AiAgent(aiActions, AiApprovals(db.ai()))
+
+    /** The assistant's browser; one clean profile per session. Main thread only. */
+    val browserSession = app.stillwater.ai.browser.BrowserSession(app.stillwater.ai.browser.AndroidWebProfiles()) { profile ->
+        app.stillwater.ai.browser.WebViewBrowserPage(appContext, profile)
+    }.also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
 
 
     val subscriptions = app.stillwater.subscriptions.SubscriptionManager(db.subscriptions(), linkExtractor, localLibrary)
