@@ -115,6 +115,34 @@ class MigrationTest {
         db.query("SELECT COUNT(*) FROM file_tags").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
 
+    @Test fun `v8 rows with dangling folder and tag references still migrate`() {
+        helper.createDatabase(DB, 8).apply {
+            execSQL("PRAGMA foreign_keys = OFF")
+            execSQL("INSERT INTO tags (id, name) VALUES (7, 'sea')")
+            execSQL(
+                """INSERT INTO local_videos (id, title, titleIsExplicit, origin, storageMode, input, sourceUrl, location,
+                   folderId, durationMs, sizeBytes, mimeType, width, height, thumbnailPath, addedAt, status, progress, error,
+                   provenance, downloadQuality, favorite, pageUrl)
+                   VALUES ('v1', 'Lost', 0, 'LOCAL_FILE', 'MANAGED', 'content://x/1', NULL, 'library/f99/v1.mp4',
+                   99, 1000, 10, 'video/mp4', 1280, 720, NULL, 5, 'READY', NULL, NULL, 'LOCAL', NULL, 0, NULL)""",
+            )
+            execSQL("INSERT INTO video_tags (videoId, tagId) VALUES ('v1', 7)") // valid
+            execSQL("INSERT INTO video_tags (videoId, tagId) VALUES ('v1', 42)") // missing tag
+            execSQL("INSERT INTO video_tags (videoId, tagId) VALUES ('gone', 7)") // missing video
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(DB, 9, true, MIGRATION_8_9)
+
+        db.query("SELECT folderId FROM local_files WHERE id = 'v1'").use { c -> assertTrue(c.moveToFirst()); assertTrue(c.isNull(0)) }
+        db.query("SELECT durationMs, width, height FROM video_details WHERE fileId = 'v1'").use { c ->
+            assertTrue(c.moveToFirst()); assertEquals(1000L, c.getLong(0)); assertEquals(1280, c.getInt(1)); assertEquals(720, c.getInt(2))
+        }
+        db.query("SELECT fileId, tagId FROM file_tags").use { c ->
+            assertEquals(1, c.count); c.moveToFirst(); assertEquals("v1", c.getString(0)); assertEquals(7L, c.getLong(1))
+        }
+        db.query("PRAGMA foreign_key_check").use { c -> assertEquals(0, c.count) }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
         const val LATEST = 9 }
