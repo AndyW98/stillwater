@@ -34,17 +34,31 @@ jobs:
       - name: Tests must pass before releasing
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug
 
+      # The signing values go into a private file instead of semantic-release's environment:
+      # semantic-release masks the value of every variable whose name contains "key", "password",
+      # "secret" etc. as [secure] in the release notes, so an alias like "stillwater" would erase
+      # the repository name from every changelog link.
       - name: Signing key
         id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.STILLWATER_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.STILLWATER_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.STILLWATER_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.STILLWATER_KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "present=false" >> "$GITHUB_OUTPUT"
             echo "::warning title=Release skipped::Add the STILLWATER_KEYSTORE_BASE64, STILLWATER_KEYSTORE_PASSWORD, STILLWATER_KEY_ALIAS and STILLWATER_KEY_PASSWORD secrets to publish releases (docs/developer/releasing.md). Showing what would be released instead."
             exit 0
           fi
+          umask 077
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            printf 'export STILLWATER_KEYSTORE_FILE=%q\n' "$RUNNER_TEMP/release.jks"
+            printf 'export STILLWATER_KEYSTORE_PASSWORD=%q\n' "$KEYSTORE_PASSWORD"
+            printf 'export STILLWATER_KEY_ALIAS=%q\n' "$KEY_ALIAS"
+            printf 'export STILLWATER_KEY_PASSWORD=%q\n' "$KEY_PASSWORD"
+          } > "$RUNNER_TEMP/signing.env"
           echo "present=true" >> "$GITHUB_OUTPUT"
 
       - name: Publish release
@@ -52,10 +66,7 @@ jobs:
         run: npx semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          STILLWATER_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
-          STILLWATER_KEYSTORE_PASSWORD: ${{ secrets.STILLWATER_KEYSTORE_PASSWORD }}
-          STILLWATER_KEY_ALIAS: ${{ secrets.STILLWATER_KEY_ALIAS }}
-          STILLWATER_KEY_PASSWORD: ${{ secrets.STILLWATER_KEY_PASSWORD }}
+          STILLWATER_SIGNING_ENV: ${{ runner.temp }}/signing.env
 
       - name: Preview next release (no signing key)
         if: steps.signing.outputs.present != 'true'
@@ -65,4 +76,4 @@ jobs:
 
       - name: Remove signing key
         if: always()
-        run: rm -f "$RUNNER_TEMP/release.jks"
+        run: rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/signing.env"
