@@ -143,7 +143,21 @@ class MigrationTest {
         db.query("PRAGMA foreign_key_check").use { c -> assertEquals(0, c.count) }
     }
 
+    @Test fun `v9 library survives migration to v10 and gains empty ai tables`() {
+        helper.createDatabase(DB, 9).apply {
+            execSQL("INSERT INTO folders (id, name, createdAt) VALUES (1, 'Trips', 0)")
+            execSQL("INSERT INTO peers (installId, name, addedAt) VALUES ('p1', 'Tablet', 0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(DB, 10, true, MIGRATION_8_9)
+        db.query("SELECT name FROM folders").use { c -> assertTrue(c.moveToFirst()); assertEquals("Trips", c.getString(0)) }
+        db.query("SELECT name FROM peers").use { c -> assertTrue(c.moveToFirst()); assertEquals("Tablet", c.getString(0)) }
+        for (t in listOf("ai_connections", "ai_chats", "ai_messages", "ai_approvals")) {
+            db.query("SELECT COUNT(*) FROM $t").use { c -> c.moveToFirst(); assertEquals(t, 0, c.getInt(0)) }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 9 }
+        const val LATEST = 10 }
 }

@@ -160,6 +160,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    implementation(libs.okhttp.sse)
+    implementation(libs.tink.android)
+    implementation(libs.markdown.renderer)
+    implementation(libs.markdown.renderer.m3)
 
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
