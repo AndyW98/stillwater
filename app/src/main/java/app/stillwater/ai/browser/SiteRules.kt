@@ -22,26 +22,26 @@ interface BrowserAction : AiAction {
 }
 
 object SiteRules {
-    /** Lower-case host from a URL or bare host name; null when there is none. */
+    /** Canonical host (lower case, no trailing dot) from a URL or bare host name; null when there is none. */
     fun normalizeHost(input: String): String? {
         val text = input.trim()
         if (text.isEmpty()) return null
         val url = (if ("://" in text) text else "https://$text").toHttpUrlOrNull() ?: return null
-        return url.host.takeIf { it.isNotEmpty() }
+        return url.host.lowercase().trimEnd('.').takeIf { it.isNotEmpty() }
     }
 
     /** A rule for `example.com` covers it and its subdomains, never `notexample.com`. */
     fun matches(ruleHost: String, host: String): Boolean {
-        val rule = ruleHost.lowercase()
-        val target = host.lowercase()
+        val rule = normalizeHost(ruleHost) ?: return false
+        val target = normalizeHost(host) ?: return false
         return target == rule || target.endsWith(".$rule")
     }
 
-    /** The tier of the most specific (longest) matching rule, or null when none applies. */
+    /** Never from any matching rule wins; otherwise the most specific (longest) matching rule. */
     fun resolve(rules: List<AiSiteRuleEntity>, capability: BrowserCapability, host: String?): AiTier? {
-        if (host == null) return null
-        return rules
-            .filter { it.capability == capability.id && matches(it.host, host) }
-            .maxByOrNull { it.host.length }?.tier
+        val target = host?.let(::normalizeHost) ?: return null
+        val matching = rules.filter { it.capability == capability.id && matches(it.host, target) }
+        if (matching.any { it.tier == AiTier.NEVER }) return AiTier.NEVER
+        return matching.maxByOrNull { normalizeHost(it.host)?.length ?: 0 }?.tier
     }
 }

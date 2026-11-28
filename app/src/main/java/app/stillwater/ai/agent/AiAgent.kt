@@ -51,7 +51,7 @@ class AiAgent(
         val messages = history.toMutableList()
         repeat(maxRounds + 1) { round ->
             val tools = if (toolsEnabled) {
-                registry.actions.filter { isOffered(it) && approvals.tierFor(it) != AiTier.NEVER }.map { it.toolSpec() }
+                registry.actions.filter { isOffered(it) && offeredByTier(it) }.map { it.toolSpec() }
             } else emptyList()
 
             val text = StringBuilder()
@@ -89,6 +89,12 @@ class AiAgent(
         }
     }
 
+    /** Browser tools are hidden only when the whole capability is Never; site rules apply at call time. */
+    private suspend fun offeredByTier(action: AiAction): Boolean = when (action) {
+        is BrowserAction -> approvals.capabilityTier(action.capability)
+        else -> approvals.tierFor(action)
+    } != AiTier.NEVER
+
     private suspend fun FlowCollector<AgentEvent>.runAction(
         action: AiAction?,
         arguments: String,
@@ -98,7 +104,7 @@ class AiAgent(
         if (action == null || objectArgs == null) return INVALID
         val host = currentHost()
         when (approvals.tierFor(action, arguments, host)) {
-            AiTier.NEVER -> return DENIED
+            AiTier.NEVER -> return approvals.forbiddenHost(action, arguments, host)?.let { "Not allowed on $it" } ?: DENIED
             AiTier.ALLOW -> Unit
             AiTier.ASK -> {
                 emit(AgentEvent.NeedsApproval(action, arguments))
@@ -107,7 +113,7 @@ class AiAgent(
                     Decision.ALLOW_ONCE -> Unit
                     Decision.ALWAYS_ALLOW -> if (action is BrowserAction) {
                         // Always-allow applies to the site, never to the whole capability.
-                        action.hostFor(arguments, host)?.let { approvals.allowOnSite(action.capability, it) }
+                        approvals.hostOf(action, arguments, host)?.let { approvals.allowOnSite(action.capability, it) }
                     } else approvals.alwaysAllow(action.id)
                 }
             }
@@ -136,7 +142,7 @@ class AiAgent(
         for ((id, args) in this@joinResults) {
             val result = run(id, args)
             appendLine("$id: $result")
-            if (result == DENIED || result == INVALID || result in REMOVED_ACTIONS.values) break
+            if (result == DENIED || result == INVALID || result.startsWith("Not allowed on ") || result in REMOVED_ACTIONS.values) break
         }
     }.trimEnd()
 

@@ -167,7 +167,41 @@ class AiAgentTest {
         browserAgent(browse).run(provider, "model", emptyList(), true) { _, _ -> error("No prompt") }.toList()
         assertEquals(listOf(browse.id), provider.requests.first().tools.map { it.name })
         assertEquals(0, browse.runs)
-        assertTrue(provider.requests.last().messages.last().text.contains("denied"))
+        assertEquals("Not allowed on bad.com", provider.requests.last().messages.last().text)
+    }
+
+    @Test fun `a never rule applies to trailing-dot and mixed-case hosts`() = runBlocking {
+        val browse = FakeBrowserAction(BrowserCapability.BROWSE)
+        db.ai().setSiteRule(AiSiteRuleEntity("Example.com.", BrowserCapability.BROWSE.id, AiTier.NEVER))
+        assertEquals("example.com", db.ai().siteRules().single().host)
+        assertEquals(AiTier.NEVER, AiApprovals(db.ai()).tierFor(browse, "{}", "Sub.EXAMPLE.com."))
+    }
+
+    @Test fun `allowOnSite stores the canonical host and ignores an unusable one`() = runBlocking {
+        val approvals = AiApprovals(db.ai())
+        approvals.allowOnSite(BrowserCapability.INTERACT, "Example.com.")
+        approvals.allowOnSite(BrowserCapability.INTERACT, "not a host")
+        assertEquals(listOf("example.com"), db.ai().siteRules().map { it.host })
+    }
+
+    @Test fun `an unknown or throwing host falls back to the capability tier`() = runBlocking {
+        val approvals = AiApprovals(db.ai())
+        db.ai().setSiteRule(AiSiteRuleEntity("example.com", BrowserCapability.INTERACT.id, AiTier.ALLOW))
+        val throwing = object : BrowserAction by FakeBrowserAction(BrowserCapability.INTERACT) {
+            override fun hostFor(argumentsJson: String, currentHost: String?): String? = error("boom")
+        }
+        assertEquals(AiTier.ASK, approvals.tierFor(throwing, "{}", "example.com"))
+        assertEquals(AiTier.ASK, approvals.tierFor(FakeBrowserAction(BrowserCapability.INTERACT), "{}", "not a host"))
+    }
+
+    @Test fun `always allow with an unknown host writes nothing and runs once`() = runBlocking {
+        val interact = FakeBrowserAction(BrowserCapability.INTERACT)
+        val provider = ScriptedProvider(listOf(call.copy(name = interact.id)))
+        browserAgent(interact, host = null).run(provider, "model", emptyList(), true) { _, _ -> Decision.ALWAYS_ALLOW }.toList()
+        assertEquals(1, interact.runs)
+        assertTrue(db.ai().siteRules().isEmpty())
+        assertNull(db.ai().getApproval(BrowserCapability.INTERACT.id))
+        assertNull(db.ai().getApproval(interact.id))
     }
 
     @Test fun `always allow on a browser action writes a site rule not a capability row`() = runBlocking {

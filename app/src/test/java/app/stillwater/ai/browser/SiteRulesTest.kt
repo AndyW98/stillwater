@@ -41,4 +41,22 @@ class SiteRulesTest {
         assertNull(SiteRules.resolve(rules, BrowserCapability.INTERACT, null))
         assertNull(SiteRules.resolve(rules, BrowserCapability.INTERACT, "other.org"))
     }
+
+    @Test fun `trailing dots and userinfo cannot dodge a rule`() {
+        assertEquals("example.com", SiteRules.normalizeHost("https://example.com./"))
+        assertEquals("evil.com", SiteRules.normalizeHost("https://example.com@evil.com/"))
+        assertTrue(SiteRules.matches("example.com", "example.com."))
+        assertTrue(SiteRules.matches("example.com", "Sub.Example.com."))
+        assertTrue(SiteRules.matches("example.com.", "a.example.com"))
+        val rules = listOf(rule("example.com", AiTier.NEVER))
+        assertEquals(AiTier.NEVER, SiteRules.resolve(rules, BrowserCapability.BROWSE, "sub.example.com."))
+    }
+
+    @Test fun `any matching never wins over a more specific allow`() {
+        val parentNever = listOf(rule("example.com", AiTier.NEVER), rule("shop.example.com", AiTier.ALLOW))
+        assertEquals(AiTier.NEVER, SiteRules.resolve(parentNever, BrowserCapability.BROWSE, "shop.example.com"))
+        val childNever = listOf(rule("example.com", AiTier.ALLOW), rule("shop.example.com", AiTier.NEVER))
+        assertEquals(AiTier.NEVER, SiteRules.resolve(childNever, BrowserCapability.BROWSE, "shop.example.com"))
+        assertEquals(AiTier.ALLOW, SiteRules.resolve(childNever, BrowserCapability.BROWSE, "other.example.com"))
+    }
 }

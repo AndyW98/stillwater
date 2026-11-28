@@ -129,7 +129,13 @@ interface AiDao {
     fun observeSiteRules(): Flow<List<AiSiteRuleEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun setSiteRule(rule: AiSiteRuleEntity)
+    suspend fun insertSiteRule(rule: AiSiteRuleEntity)
+
+    /** Stores the rule under its canonical host; a host that can't be normalised is ignored. */
+    suspend fun setSiteRule(rule: AiSiteRuleEntity) {
+        val host = app.stillwater.ai.browser.SiteRules.normalizeHost(rule.host) ?: return
+        insertSiteRule(rule.copy(host = host))
+    }
 
     @Query("DELETE FROM ai_site_rules WHERE host = :host AND capability = :capability")
     suspend fun deleteSiteRule(host: String, capability: String)

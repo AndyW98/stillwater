@@ -13,9 +13,20 @@ class AiApprovals(private val dao: AiDao) {
     /** For a [BrowserAction]: the site's rule, else the capability's tier, else its default. */
     suspend fun tierFor(action: AiAction, argumentsJson: String = "{}", currentHost: String? = null): AiTier {
         if (action !is BrowserAction) return dao.getApproval(action.id)?.tier ?: defaultTier(action)
-        val host = action.hostFor(argumentsJson, currentHost)
-        return SiteRules.resolve(dao.siteRules(), action.capability, host) ?: capabilityTier(action.capability)
+        return siteTier(action, argumentsJson, currentHost) ?: capabilityTier(action.capability)
     }
+
+    /** The host this call acts on, canonical; null when unknown, unusable or the lookup throws. */
+    fun hostOf(action: BrowserAction, argumentsJson: String, currentHost: String?): String? =
+        runCatching { action.hostFor(argumentsJson, currentHost) }.getOrNull()?.let(SiteRules::normalizeHost)
+
+    private suspend fun siteTier(action: BrowserAction, argumentsJson: String, currentHost: String?): AiTier? =
+        SiteRules.resolve(dao.siteRules(), action.capability, hostOf(action, argumentsJson, currentHost))
+
+    /** The host to name when a site rule forbids this call, else null. */
+    suspend fun forbiddenHost(action: AiAction, argumentsJson: String, currentHost: String?): String? =
+        (action as? BrowserAction)?.takeIf { siteTier(it, argumentsJson, currentHost) == AiTier.NEVER }
+            ?.let { hostOf(it, argumentsJson, currentHost) }
 
     suspend fun capabilityTier(capability: BrowserCapability): AiTier =
         dao.getApproval(capability.id)?.tier ?: capability.defaultTier
@@ -24,7 +35,7 @@ class AiApprovals(private val dao: AiDao) {
         dao.setApproval(AiApprovalEntity(capability.id, tier))
 
     suspend fun allowOnSite(capability: BrowserCapability, host: String) =
-        dao.setSiteRule(AiSiteRuleEntity(host.lowercase(), capability.id, AiTier.ALLOW))
+        dao.setSiteRule(AiSiteRuleEntity(host, capability.id, AiTier.ALLOW))
 
     suspend fun alwaysAllow(actionId: String) = dao.setApproval(AiApprovalEntity(actionId, AiTier.ALLOW))
 
