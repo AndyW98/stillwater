@@ -1,12 +1,20 @@
 package app.stillwater.ai.provider
 
 import app.stillwater.ai.data.AiRole
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -16,6 +24,7 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 
 class OpenAiCompatibleProviderTest {
     private val server = MockWebServer()
@@ -121,6 +130,64 @@ class OpenAiCompatibleProviderTest {
         assertEquals(listOf<AiEvent>(AiEvent.Failed("The server doesn't have this model")), ask())
         server.enqueue(MockResponse.Builder().code(500).build())
         assertEquals(listOf<AiEvent>(AiEvent.Failed("The server returned an error (500)")), ask())
+    }
+
+    @Test fun `stream errors use fixed wording even if the server echoes a key`() {
+        key = "private-key"
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/event-stream")
+            .body("""data: {"error":{"message":"Echoed private-key"}}""" + "\n\n").build())
+        assertEquals(listOf(AiEvent.Failed("The server returned an error while replying")), ask())
+    }
+
+    @Test fun `HTML on a successful status is explained as a format error`() {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/html").body("<html>Model</html>").build())
+        assertEquals(listOf(AiEvent.Failed("The server did not return a chat stream")), ask())
+    }
+
+    @Test fun `a dropped stream explains that the reply was interrupted`() {
+        val partial = """data: {"choices":[{"delta":{"content":"Partial"}}]}""" + "\n\n"
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/event-stream").body(partial)
+            .setHeader("Content-Length", (partial.length + 20).toString()).onResponseEnd(SocketEffect.CloseSocket()).build())
+        assertEquals(listOf(AiEvent.Text("Partial"), AiEvent.Failed("The connection closed during the reply")), ask())
+    }
+
+    @Test fun `redirects do not send model requests to a different endpoint`() {
+        server.enqueue(MockResponse.Builder().code(307).addHeader("Location", server.url("/other")).build())
+        sse("text-stream.sse")
+        assertEquals(listOf(AiEvent.Failed("The server returned an error (307)")), ask())
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun `repeated names and indexless continuations assemble the first tool call`() {
+        val deltas = listOf(
+            """{"index":0,"id":"a","function":{"name":"search_library","arguments":"{\"query\":\""}}""",
+            """{"index":1,"id":"b","function":{"name":"next","arguments":"{}"}}""",
+            """{"function":{"name":"search_library","arguments":"cats\"}"}}""",
+        )
+        val body = deltas.joinToString("") { "data: {\"choices\":[{\"delta\":{\"tool_calls\":[$it]}}]}\n\n" }
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/event-stream").body(body).build())
+        assertEquals(
+            listOf(AiToolCall("a", "search_library", """{"query":"cats"}"""), AiToolCall("b", "next", "{}")),
+            ask().filterIsInstance<AiEvent.ToolCalls>().single().calls,
+        )
+    }
+
+    @Test fun `cancelling a request cancels the underlying chat and model list calls`() = runBlocking {
+        for (listing in listOf(false, true)) {
+            val cancelled = CompletableDeferred<Unit>()
+            val http = OkHttpClient.Builder().eventListener(object : EventListener() {
+                override fun canceled(call: Call) { cancelled.complete(Unit) }
+            }).build()
+            val blockingProvider = OpenAiCompatibleProvider(http, server.url("/v1").toString()) { null }
+            server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.Stall).build())
+            val job = launch {
+                if (listing) blockingProvider.listModels()
+                else blockingProvider.chat(AiRequest("m", emptyList())).toList()
+            }
+            assertTrue(withContext(Dispatchers.IO) { server.takeRequest(5, TimeUnit.SECONDS) != null })
+            job.cancel()
+            withTimeout(5_000) { cancelled.await(); job.join() }
+        }
     }
 
     @Test fun `a closed port gives the unreachable message`() {

@@ -3,6 +3,13 @@ package app.stillwater.backup
 import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.stillwater.ai.data.AiApprovalEntity
+import app.stillwater.ai.data.AiChatEntity
+import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.data.AiMessageEntity
+import app.stillwater.ai.data.AiProviderType
+import app.stillwater.ai.data.AiRole
+import app.stillwater.ai.data.AiTier
 import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.MediaLocation
@@ -28,6 +35,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -134,6 +142,25 @@ class BackupRoundTripTest {
         val again = RestorePlanner.plan(BackupRestorer.readManifest(target), b.db.localFiles().allIds().toSet(), target::exists, { true }, true)
         assertEquals(3, again.skipped.size)
         assertEquals(3, b.library.videos(FolderFilter.All).first().size)
+    }
+
+    @Test fun `the exported manifest excludes every AI table`() = runTest {
+        val library = Lib(tmp.newFolder("library"))
+        try {
+            val dao = library.db.ai()
+            dao.upsertConnection(AiConnectionEntity("ai-private-connection", "AI", AiProviderType.OPENAI_COMPATIBLE,
+                "http://ai-private-endpoint/v1", "ai-private-model", byteArrayOf(19), isDefault = true, createdAt = 1))
+            dao.createChat(AiChatEntity("ai-private-chat", "ai-private-title", "ai-private-connection", 1, 1))
+            dao.insertMessage(AiMessageEntity("m", "ai-private-chat", AiRole.USER, "ai-private-message", null, 1))
+            dao.setApproval(AiApprovalEntity("ai-private-approval", AiTier.ALLOW))
+            val backup = tmp.newFolder("backup")
+            BackupExporter(library.db, library.storage, "1.0", "Phone").export(FileBackupTarget(backup), includeFiles = true)
+            val manifest = File(backup, BackupManifest.FILE_NAME).readText()
+            assertFalse(manifest.contains("ai-private-"))
+            assertFalse(manifest.contains("encryptedKey"))
+        } finally {
+            library.db.close()
+        }
     }
 
     @Test fun `pdf round trip keeps kind and last page and stays out of videos`() = runTest {

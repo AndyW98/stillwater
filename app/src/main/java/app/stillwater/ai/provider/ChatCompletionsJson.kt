@@ -79,7 +79,6 @@ internal class ToolCallAssembler {
     private class Slot(var id: String? = null, var name: String = "", val args: StringBuilder = StringBuilder())
 
     private val slots = linkedMapOf<Int, Slot>()
-    private var last = 0
 
     fun add(delta: JsonObject) {
         val id = delta["id"]?.jsonPrimitive?.contentOrNull
@@ -88,13 +87,14 @@ internal class ToolCallAssembler {
             id != null && slots.entries.any { it.value.id == id } -> slots.entries.first { it.value.id == id }.key
             index != null -> index
             id != null -> (slots.keys.maxOrNull() ?: -1) + 1 // a new call announced without an index
-            else -> if (slots.isEmpty()) 0 else last // a continuation without index or id
+            else -> 0 // a continuation without index or id belongs to the first tool call
         }
-        last = key
         val slot = slots.getOrPut(key) { Slot() }
         if (id != null) slot.id = id
         val fn = delta["function"] as? JsonObject ?: return
-        fn["name"]?.jsonPrimitive?.contentOrNull?.let { slot.name += it }
+        fn["name"]?.jsonPrimitive?.contentOrNull?.let { fragment ->
+            slot.name = if (fragment.startsWith(slot.name)) fragment else slot.name + fragment
+        }
         fn["arguments"]?.jsonPrimitive?.contentOrNull?.let { slot.args.append(it) }
     }
 
@@ -102,18 +102,15 @@ internal class ToolCallAssembler {
         .mapIndexed { i, s -> AiToolCall(s.id ?: "call_$i", s.name, s.args.toString().ifBlank { "{}" }) }
 }
 
-internal class Chunk(val text: String?, val toolDeltas: List<JsonObject>, val error: String?)
+internal class Chunk(val text: String?, val toolDeltas: List<JsonObject>, val hasError: Boolean = false)
 
 internal fun parseChunk(data: String): Chunk {
     val root = chatJson.parseToJsonElement(data).jsonObject
     val err = root["error"]
-    if (err != null && err !is JsonNull) {
-        val msg = (err as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull
-        return Chunk(null, emptyList(), msg ?: "The server returned an error")
-    }
+    if (err != null && err !is JsonNull) return Chunk(null, emptyList(), hasError = true)
     val delta = (root["choices"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("delta") as? JsonObject
-        ?: return Chunk(null, emptyList(), null)
+        ?: return Chunk(null, emptyList())
     val text = (delta["content"] as? JsonPrimitive)?.contentOrNull
     val tools = (delta["tool_calls"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
-    return Chunk(text, tools, null)
+    return Chunk(text, tools)
 }

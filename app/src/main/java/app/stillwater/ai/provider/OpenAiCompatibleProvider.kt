@@ -1,6 +1,7 @@
 package app.stillwater.ai.provider
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.buffer
@@ -32,6 +33,8 @@ class OpenAiCompatibleProvider(
 ) : AiProvider {
     private val base = baseUrl.trimEnd('/')
     private val client = http.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .build()
@@ -76,6 +79,7 @@ class OpenAiCompatibleProvider(
         val req = request("chat/completions").post(body).header("Accept", "text/event-stream").build()
         val tools = ToolCallAssembler()
         var finished = false
+        var opened = false
 
         fun finish(failure: String? = null) {
             if (finished) return
@@ -89,7 +93,10 @@ class OpenAiCompatibleProvider(
             close()
         }
 
+        coroutineContext.ensureActive()
         val source = EventSources.createFactory(client).newEventSource(req, object : EventSourceListener() {
+            override fun onOpen(eventSource: EventSource, response: Response) { opened = true }
+
             override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
                 if (finished) return
                 if (data.trim() == "[DONE]") {
@@ -102,7 +109,11 @@ class OpenAiCompatibleProvider(
                 } catch (_: Exception) {
                     return // ignore keep-alives and other non-JSON lines
                 }
-                chunk.error?.let { finish(it); eventSource.cancel(); return }
+                if (chunk.hasError) {
+                    finish("The server returned an error while replying")
+                    eventSource.cancel()
+                    return
+                }
                 chunk.text?.takeIf { it.isNotEmpty() }?.let { trySend(AiEvent.Text(it)) }
                 chunk.toolDeltas.forEach(tools::add)
             }
@@ -110,7 +121,12 @@ class OpenAiCompatibleProvider(
             override fun onClosed(eventSource: EventSource) = finish()
 
             override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
-                finish(if (response != null && response.code >= 400) errorText(response.code, modelCall = true) else UNREACHABLE)
+                finish(when {
+                    response == null -> UNREACHABLE
+                    !response.isSuccessful -> errorText(response.code, modelCall = true)
+                    opened -> "The connection closed during the reply"
+                    else -> "The server did not return a chat stream"
+                })
             }
         })
         awaitClose { source.cancel() }
