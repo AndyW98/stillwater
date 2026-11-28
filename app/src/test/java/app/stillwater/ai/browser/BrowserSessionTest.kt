@@ -23,6 +23,7 @@ class BrowserSessionTest {
         override val state: StateFlow<PageState?> = MutableStateFlow(null)
         override var navigationGate: suspend (String) -> Boolean = { false }
         override var onStopped: () -> Unit = {}
+        override var ownerInControl: () -> Boolean = { false }
         override suspend fun open(url: String) = error("unused")
         override suspend fun navigate(direction: String) = error("unused")
         override suspend fun readText(find: String?) = error("unused")
@@ -102,5 +103,16 @@ class BrowserSessionTest {
         assertNull(session.active.value)
         assertTrue(pages.single().destroyed)
         assertTrue(profiles.profiles.isEmpty())
+    }
+
+    @Test fun `the page always sees whether the owner has taken over`() {
+        val session = session(FakeProfiles())
+        session.start()
+        val page = pages.single()
+        assertFalse(page.ownerInControl())
+        session.ownerInControl.value = true
+        assertTrue(page.ownerInControl())
+        session.ownerInControl.value = false
+        assertFalse(page.ownerInControl())
     }
 }

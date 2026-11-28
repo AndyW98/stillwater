@@ -12,6 +12,9 @@ interface BrowserPage {
     /** Called (on the main thread) when the page can't be used any more, e.g. its renderer died. */
     var onStopped: () -> Unit
 
+    /** Whether the owner has taken over; read from any thread. While true no navigation is gated. */
+    var ownerInControl: () -> Boolean
+
     /** @throws IllegalArgumentException for anything but http(s). */
     suspend fun open(url: String): PageState
     /** back | forward | reload */

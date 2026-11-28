@@ -44,6 +44,7 @@ class BrowserSession(private val profiles: WebProfiles, private val pageFactory:
         profile = name
         return pageFactory(name).also { page ->
             page.onStopped = { if (_active.value === page) end() }
+            page.ownerInControl = { ownerInControl.value }
             _active.value = page
         }
     }

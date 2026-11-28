@@ -76,4 +76,23 @@ class PageModelTest {
         assertTrue(PageModel.pageState("https://challenges.cloudflare.com/x", "", emptyList(), emptyList(), null).challenge)
         assertTrue(PageModel.pageState("https://example.com/", "Just a moment...", emptyList(), emptyList(), null).challenge)
     }
+
+    @Test fun `while the owner drives, every http page goes through untouched`() {
+        // A login on www.example.com posting to login.example.com, or a bank's 3-D Secure page.
+        assertEquals(Navigation.Allow, PageModel.navigation("https://login.example.com/session", "www.example.com", ownerInControl = true))
+        assertEquals(Navigation.Allow, PageModel.navigation("https://3ds.bank.example/acs", "shop.example", ownerInControl = true))
+        assertEquals(Navigation.Block, PageModel.navigation("javascript:alert(1)", "shop.example", ownerInControl = true))
+        assertEquals(Navigation.Gate("login.example.com"), PageModel.navigation("https://login.example.com/session", "www.example.com", ownerInControl = false))
+    }
+
+    @Test fun `acting needs a current element the assistant may use`() {
+        val elements = listOf(element(1, "link", "Home"), element(2, type = "password"), element(3, autocomplete = "cc-csc"))
+        assertEquals(1, PageModel.actionTarget(elements, 1).id)
+        assertEquals("That element is gone — call browser_elements again",
+            runCatching { PageModel.actionTarget(elements, 9) }.exceptionOrNull()?.message)
+        for (id in listOf(2, 3)) {
+            assertEquals(PageModel.NEEDS_OWNER, runCatching { PageModel.actionTarget(elements, id) }.exceptionOrNull()?.message)
+        }
+        assertEquals("This needs you — tap Take over.", PageModel.NEEDS_OWNER)
+    }
 }

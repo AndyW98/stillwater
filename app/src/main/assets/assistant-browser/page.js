@@ -44,12 +44,18 @@
     return s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0';
   }
 
+  // An id this script could have given; anything else (planted by the page) is replaced.
+  function ownId(el) {
+    var n = Number(el.getAttribute('data-sw-id'));
+    return Number.isSafeInteger(n) && n > 0 && n <= 1000000 ? n : 0;
+  }
+
   function snapshot() {
     var all = document.querySelectorAll(SELECTOR), next = 1, seen = {}, elements = [];
-    all.forEach(function (el) { var n = Number(el.getAttribute('data-sw-id')); if (n >= next) next = n + 1; });
+    all.forEach(function (el) { var n = ownId(el); if (n >= next) next = n + 1; });
     all.forEach(function (el) {
       if (elements.length >= 300 || !visible(el)) return;
-      var n = Number(el.getAttribute('data-sw-id'));
+      var n = ownId(el);
       if (!n || seen[n]) { n = next++; el.setAttribute('data-sw-id', String(n)); }
       seen[n] = true;
       elements.push({
@@ -63,8 +69,9 @@
   }
 
   function target() {
-    var el = document.querySelector('[data-sw-id="' + Number(id) + '"]');
-    if (!el) return 'stale';
+    var found = document.querySelectorAll('[data-sw-id="' + Number(id) + '"]');
+    if (found.length !== 1) return 'stale';  // gone, or the page copied the id onto another element
+    var el = found[0];
     if (needsOwner(el)) return 'owner';
     return el;
   }
