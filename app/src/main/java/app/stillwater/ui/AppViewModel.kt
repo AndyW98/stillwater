@@ -39,6 +39,25 @@ sealed interface Screen {
     data object Storage : Screen
 }
 
+/** Where the player sends an item that turned out not to be a video once it was added. */
+enum class PlayerReroute {
+    /** Replace the player with the PDF reader. */
+    Reader,
+    /** Leave the player and open the item again by its kind. */
+    Reopen,
+}
+
+/**
+ * Items still arriving are shown in the player (they're typed VIDEO until probed). Once [card] is
+ * READY its real kind is known: null keeps it in the player, otherwise where it belongs.
+ */
+fun playerReroute(card: FileCard): PlayerReroute? = when {
+    card.status != IngestStatus.READY -> null
+    card.kind == FileKind.VIDEO -> null
+    card.kind == FileKind.PDF -> PlayerReroute.Reader
+    else -> PlayerReroute.Reopen
+}
+
 /** One-shot requests from the view model to the activity. */
 sealed interface UiEvent {
     /** Hand a file to another app (ACTION_VIEW). */
@@ -140,6 +159,17 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         val request = c.sources.source(peer)?.downloadRequest(id) ?: return PeerDownload.UNAVAILABLE // offline, or gone
         c.localLibrary.ingest(request)
         return PeerDownload.QUEUED
+    }
+
+    /** The player's item changed; moves it to the reader (or reopens it) if it isn't a video after all. */
+    fun onPlayerItemChanged(card: FileCard) {
+        val top = _stack.value.last() as? Screen.Player ?: return
+        if (top.source != card.sourceId || top.videoId != card.id) return
+        when (playerReroute(card)) {
+            null -> Unit
+            PlayerReroute.Reader -> replaceTop(Screen.Reader(card.sourceId, card.id))
+            PlayerReroute.Reopen -> { back(); openFile(card) }
+        }
     }
 
     /** Shows [text] in the shell's snackbar (for messages from outside the view model). */

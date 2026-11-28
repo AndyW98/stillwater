@@ -131,6 +131,7 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
                             onPlayNext = app.stillwater.playback.nextInQueue(s.queue, s.videoId)?.let { next ->
                                 { vm.replaceTop(s.copy(videoId = next)) }
                             },
+                            onItemChanged = vm::onPlayerItemChanged,
                         )
                     }
                     is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {

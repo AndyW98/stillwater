@@ -95,6 +95,8 @@ fun PlayerScreen(
     onFullscreenChange: (Boolean) -> Unit,
     /** Opens the next video in the list; null when this is the last one. */
     onPlayNext: (() -> Unit)? = null,
+    /** Told about the item as it changes, so one that turns out not to be a video can move on. */
+    onItemChanged: (app.stillwater.source.FileCard) -> Unit = {},
 ) {
     val container = appContainer()
     val context = LocalContext.current
@@ -107,6 +109,8 @@ fun PlayerScreen(
     var fullscreen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(closed) { if (closed) onBack() }
+    val card = detail?.card
+    LaunchedEffect(card?.status, card?.kind) { card?.let(onItemChanged) }
 
     // Autoplay the next video from the list this one was opened from.
     val playerPrefs by container.playerPrefs.value.collectAsStateWithLifecycle()

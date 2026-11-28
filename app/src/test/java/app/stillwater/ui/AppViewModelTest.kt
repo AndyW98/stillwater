@@ -300,6 +300,38 @@ class AppViewModelTest {
         runBlocking { assertEquals(1, c.db.localFiles().all().size) }
     }
 
+    @Test fun `a file that turns out not to be a video leaves the player`() {
+        val queued = card(app.stillwater.core.model.FileKind.VIDEO).copy(status = app.stillwater.core.model.IngestStatus.ACQUIRING)
+        vm.openFile(queued)
+        assertEquals(Screen.Player(SourceId.ThisDevice, "f1"), vm.screen.value)
+        // Still arriving, or really a video: stay.
+        vm.onPlayerItemChanged(queued)
+        vm.onPlayerItemChanged(card(app.stillwater.core.model.FileKind.VIDEO))
+        vm.onPlayerItemChanged(card(app.stillwater.core.model.FileKind.PDF).copy(status = app.stillwater.core.model.IngestStatus.ACQUIRING))
+        assertEquals(Screen.Player(SourceId.ThisDevice, "f1"), vm.screen.value)
+        // Ready as a PDF: the reader takes the player's place on the stack.
+        vm.onPlayerItemChanged(card(app.stillwater.core.model.FileKind.PDF))
+        assertEquals(Screen.Reader(SourceId.ThisDevice, "f1"), vm.screen.value)
+        assertTrue(vm.back())
+        assertEquals(Screen.Library, vm.screen.value)
+    }
+
+    @Test fun `a file that turns out to be some other kind leaves the player and opens as that kind`() {
+        downloadOnlyPeer()
+        vm.openFile(card(app.stillwater.core.model.FileKind.VIDEO, source = SourceId.Peer("p")))
+        vm.onPlayerItemChanged(card(app.stillwater.core.model.FileKind.OTHER, source = SourceId.Peer("p")))
+        assertEquals(Screen.Library, vm.screen.value)
+        assertEquals(card(app.stillwater.core.model.FileKind.OTHER, source = SourceId.Peer("p")), await { vm.downloadPrompt.first { it != null } })
+    }
+
+    @Test fun `player rerouting is decided by kind once ready`() {
+        val pdf = card(app.stillwater.core.model.FileKind.PDF)
+        assertEquals(PlayerReroute.Reader, playerReroute(pdf))
+        assertEquals(PlayerReroute.Reopen, playerReroute(card(app.stillwater.core.model.FileKind.OTHER)))
+        assertEquals(null, playerReroute(card(app.stillwater.core.model.FileKind.VIDEO)))
+        assertEquals(null, playerReroute(pdf.copy(status = app.stillwater.core.model.IngestStatus.PROBING)))
+    }
+
     @Test fun `bulk download from a peer takes every kind it offers`() {
         val kinds = mapOf(
             "v" to app.stillwater.core.model.FileKind.VIDEO,

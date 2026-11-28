@@ -137,7 +137,10 @@ class PlayerViewModel(
         viewModelScope.launch {
             // Wait until the item is playable (an ingest may still be running).
             detail.collect { d ->
-                if (!prepared && d != null && d.card.status == app.stillwater.core.model.IngestStatus.READY) prepare()
+                // Something that turned out not to be a video is moved out of the player by the shell.
+                if (!prepared && d != null && d.card.status == app.stillwater.core.model.IngestStatus.READY &&
+                    d.card.kind == app.stillwater.core.model.FileKind.VIDEO
+                ) prepare()
             }
         }
     }
