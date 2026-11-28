@@ -6,7 +6,8 @@ import android.graphics.Bitmap
  * Least-recently-used cache of rendered PDF pages, keyed by page and render width. Keeps at most
  * [maxPages] bitmaps and recycles the ones it evicts, except a page still on screen ([pin]ned):
  * that one is recycled when its last [unpin] comes, so a drawn bitmap is never recycled under it.
- * Main thread only.
+ * Main thread only. Assumes a single holder: one reader owns the cache and its bitmaps are
+ * never handed elsewhere, which is what makes [clear] safe to recycle everything.
  */
 class PageCache(private val maxPages: Int = 3) {
     data class Key(val page: Int, val widthPx: Int)
