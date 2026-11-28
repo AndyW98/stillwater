@@ -1,0 +1,79 @@
+package app.stillwater.ingest
+
+import app.stillwater.core.model.MediaLocation
+import app.stillwater.core.model.StorageMode
+import app.stillwater.storage.LibraryStorage
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class HttpLinkAcquirerTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val server = MockWebServer()
+    private lateinit var acquirer: HttpLinkAcquirer
+    private lateinit var storage: LibraryStorage
+    private val bytes = ByteArray(300_000) { (it % 251).toByte() }
+
+    @Before fun setUp() {
+        server.start()
+        storage = LibraryStorage(tmp.root)
+        acquirer = HttpLinkAcquirer(OkHttpClient(), storage)
+    }
+
+    @After fun tearDown() = server.close()
+
+    private fun video() = MockResponse.Builder()
+        .addHeader("Content-Type", "video/mp4")
+        .body(Buffer().write(bytes))
+        .build()
+
+    @Test fun `downloads a direct video link into the folder`() = runTest {
+        server.enqueue(video())
+        val progress = mutableListOf<Float?>()
+        val a = acquirer.acquire(AcquireJob("v1", server.url("/x/clip.mp4").toString(), StorageMode.MANAGED, 3)) { progress += it }
+        val rel = (a.location as MediaLocation.Managed).relativePath
+        assertEquals("library/f3/v1.mp4", rel)
+        assertArrayEquals(bytes, storage.resolve(rel).readBytes())
+        assertEquals(bytes.size.toLong(), a.sizeBytes)
+        assertEquals(1f, progress.last())
+        assertTrue(!storage.tempFile("v1").exists())
+    }
+
+    @Test fun `follows og video from an html page`() = runTest {
+        val page = """<meta property="og:title" content="Page Clip"><meta property="og:video" content="/media/real.webm">"""
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/html; charset=utf-8").body(page).build())
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "video/webm").body(Buffer().write(bytes)).build())
+        val a = acquirer.acquire(AcquireJob("v2", server.url("/watch?v=1").toString(), StorageMode.MANAGED, null)) {}
+        assertEquals("Page Clip", a.titleHint)
+        assertEquals("library/unsorted/v2.webm", (a.location as MediaLocation.Managed).relativePath)
+        server.takeRequest()
+        assertEquals("/media/real.webm", server.takeRequest().url.encodedPath)
+    }
+
+    @Test fun `html page without a video fails with a clear message`() = runTest {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/html").body("<title>nothing</title>").build())
+        val e = runCatching {
+            acquirer.acquire(AcquireJob("v3", server.url("/").toString(), StorageMode.MANAGED, null)) {}
+        }.exceptionOrNull()
+        assertTrue(e is UnsupportedLinkException)
+        assertTrue(e!!.message!!.contains("No downloadable video"))
+    }
+
+    @Test fun `http errors surface the status code`() = runTest {
+        server.enqueue(MockResponse.Builder().code(404).build())
+        val e = runCatching {
+            acquirer.acquire(AcquireJob("v4", server.url("/gone.mp4").toString(), StorageMode.MANAGED, null)) {}
+        }.exceptionOrNull()
+        assertTrue(e!!.message!!.contains("404"))
+    }
+}

@@ -1,0 +1,96 @@
+package app.stillwater.ingest
+
+import app.stillwater.core.model.Origin
+import app.stillwater.core.model.StorageMode
+
+/** What the user asked for. Both entry points (link paste, file picker) produce one of these. */
+sealed interface IngestRequest {
+    val folderId: Long?
+
+    /** A pasted web link: a direct media URL or a page exposing one (og:video, <video>). */
+    data class Link(
+        val url: String,
+        override val folderId: Long? = null,
+        /** Optional known title (e.g. when downloading an item from a peer). */
+        val title: String? = null,
+    ) : IngestRequest
+
+    /** A file picked via the system chooser. */
+    data class File(
+        val uri: String,
+        /** true = keep the file where it is and only index a reference; false = copy into the library. */
+        val keepInPlace: Boolean,
+        override val folderId: Long? = null,
+        val displayName: String? = null,
+    ) : IngestRequest
+}
+
+/** The single normalized form every request is reduced to before entering the pipeline. */
+data class IngestSpec(
+    val origin: Origin,
+    /** URL for REMOTE_LINK, content/file URI for LOCAL_FILE. */
+    val input: String,
+    val storageMode: StorageMode,
+    val folderId: Long?,
+    /** A title the user/caller explicitly supplied; wins over anything discovered later. */
+    val explicitTitle: String?,
+    /** Best guess shown while the item is still being ingested. */
+    val provisionalTitle: String,
+)
+
+class InvalidIngestRequestException(message: String) : IllegalArgumentException(message)
+
+object IngestNormalizer {
+    fun normalize(request: IngestRequest): IngestSpec = when (request) {
+        is IngestRequest.Link -> {
+            val url = request.url.trim()
+            val scheme = url.substringBefore("://", missingDelimiterValue = "").lowercase()
+            if (scheme != "http" && scheme != "https") {
+                throw InvalidIngestRequestException("Only http(s) links can be added.")
+            }
+            if (url.substringAfter("://").substringBefore('/').isBlank()) {
+                throw InvalidIngestRequestException("That link has no host.")
+            }
+            IngestSpec(
+                origin = Origin.REMOTE_LINK,
+                input = url,
+                storageMode = StorageMode.MANAGED,
+                folderId = request.folderId,
+                explicitTitle = request.title?.takeIf { it.isNotBlank() },
+                provisionalTitle = request.title?.takeIf { it.isNotBlank() } ?: TitleHeuristics.fromUrl(url),
+            )
+        }
+        is IngestRequest.File -> {
+            if (request.uri.isBlank()) throw InvalidIngestRequestException("No file selected.")
+            IngestSpec(
+                origin = Origin.LOCAL_FILE,
+                input = request.uri,
+                storageMode = if (request.keepInPlace) StorageMode.REFERENCE else StorageMode.MANAGED,
+                folderId = request.folderId,
+                explicitTitle = null,
+                provisionalTitle = request.displayName?.let(TitleHeuristics::fromFileName)
+                    ?: TitleHeuristics.fromUrl(request.uri),
+            )
+        }
+    }
+}
+
+object TitleHeuristics {
+    fun fromFileName(name: String): String =
+        name.substringAfterLast('/').substringBeforeLast('.', name.substringAfterLast('/'))
+            .replace('_', ' ').trim().ifBlank { "Untitled video" }
+
+    fun fromUrl(url: String): String {
+        val path = url.substringBefore('?').substringBefore('#').trimEnd('/')
+        val last = java.net.URLDecoder.decode(path.substringAfterLast('/'), "UTF-8")
+        val hostOnly = path.substringAfter("://").substringBefore('/')
+        return if (last.isBlank() || last == hostOnly) hostOnly.ifBlank { "Untitled video" } else fromFileName(last)
+    }
+
+    /** Container metadata titles are often encoder junk; only accept ones that look human. */
+    fun isUsableEmbeddedTitle(title: String?): Boolean {
+        if (title.isNullOrBlank()) return false
+        val t = title.lowercase()
+        return listOf("handler", "produced by", "lavf", "encoded", "iso media").none { it in t }
+    }
+}

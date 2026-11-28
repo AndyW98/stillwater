@@ -1,0 +1,72 @@
+package app.stillwater.storage
+
+import java.io.File
+
+/**
+ * On-disk layout of this device's library. The database is the source of truth; files follow it.
+ *
+ *   <root>/library/unsorted/<videoId>.<ext>   videos with no folder
+ *   <root>/library/f<folderId>/<videoId>.<ext> videos in a folder (dirs keyed by id so renames are free)
+ *   <root>/thumbnails/<videoId>.jpg
+ *   <root>/tmp/<videoId>.part                  in-flight downloads/copies
+ *
+ * Paths stored in the DB are relative to [root], so the root can later move
+ * (e.g. to a user-chosen SAF tree) without rewriting rows.
+ */
+class LibraryStorage(val root: File) {
+    private val libraryDir get() = File(root, "library")
+    private val thumbsDir get() = File(root, "thumbnails")
+    private val tmpDir get() = File(root, "tmp")
+
+    fun folderDir(folderId: Long?): File =
+        File(libraryDir, folderId?.let { "f$it" } ?: "unsorted").apply { mkdirs() }
+
+    fun tempFile(videoId: String): File = File(tmpDir.apply { mkdirs() }, "$videoId.part")
+
+    fun deleteTemp(videoId: String) {
+        tempFile(videoId).delete()
+    }
+
+    /** Removes any managed media file for [videoId] in [folderId]'s directory (partial-ingest cleanup). */
+    fun deleteManaged(videoId: String, folderId: Long?) {
+        folderDir(folderId).listFiles { f -> f.name.substringBeforeLast('.') == videoId }?.forEach { it.delete() }
+    }
+
+    fun thumbnailFile(videoId: String): File = File(thumbsDir.apply { mkdirs() }, "$videoId.jpg")
+
+    /** Moves a finished temp file into its folder and returns the relative path to store. */
+    fun commitTemp(videoId: String, folderId: Long?, extension: String): String {
+        val dest = File(folderDir(folderId), "$videoId.${sanitizeExt(extension)}")
+        val tmp = tempFile(videoId)
+        if (!tmp.renameTo(dest)) {
+            tmp.copyTo(dest, overwrite = true)
+            tmp.delete()
+        }
+        return relativize(dest)
+    }
+
+    fun moveToFolder(relativePath: String, folderId: Long?): String {
+        val src = resolve(relativePath)
+        val dest = File(folderDir(folderId), src.name)
+        if (src.absolutePath == dest.absolutePath) return relativePath
+        if (!src.renameTo(dest)) {
+            src.copyTo(dest, overwrite = true)
+            src.delete()
+        }
+        return relativize(dest)
+    }
+
+    fun resolve(relativePath: String): File {
+        val f = File(root, relativePath).canonicalFile
+        require(f.path.startsWith(root.canonicalPath + File.separator)) { "Path escapes library root" }
+        return f
+    }
+
+    fun relativize(file: File): String = file.canonicalFile.relativeTo(root.canonicalFile).invariantSeparatorsPath
+
+    fun delete(relativePath: String) {
+        runCatching { resolve(relativePath).delete() }
+    }
+
+    private fun sanitizeExt(ext: String) = ext.lowercase().filter { it.isLetterOrDigit() }.take(8).ifBlank { "bin" }
+}
