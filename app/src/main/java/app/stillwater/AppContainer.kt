@@ -40,6 +40,8 @@ class AppContainer(context: Context) {
 
     val db: StillwaterDatabase = StillwaterDatabase.create(appContext)
 
+    val themeStore = app.stillwater.ui.theme.ThemeStore(appContext)
+
     /** App-specific external storage (no permission needed); falls back to internal. */
     val libraryRoot: File = appContext.getExternalFilesDir(null) ?: appContext.filesDir
     val storage = LibraryStorage(libraryRoot)

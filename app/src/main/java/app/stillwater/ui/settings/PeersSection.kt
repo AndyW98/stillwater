@@ -56,7 +56,7 @@ fun ColumnScope.PeersSection() {
         onDispose { pm.setScanningForNew(false) }
     }
 
-    SectionLabel("Your devices")
+    SectionLabel("Your devices", Modifier.padding(top = 12.dp))
     SettingsCard {
         if (peers.isEmpty()) {
             Text("No devices added yet", style = MaterialTheme.typography.titleSmall)

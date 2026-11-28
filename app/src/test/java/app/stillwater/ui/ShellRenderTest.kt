@@ -26,7 +26,9 @@ import app.stillwater.source.SourceEntry
 import kotlinx.coroutines.flow.map
 import app.stillwater.source.SourceId
 import app.stillwater.ui.shell.StillwaterRoot
+import app.stillwater.ui.theme.Palettes
 import app.stillwater.ui.theme.StillwaterTheme
+import app.stillwater.ui.theme.SwPalette
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -106,11 +108,12 @@ class ShellRenderTest {
         name: String,
         width: WindowWidthSizeClass,
         onlinePeer: Boolean = true,
+        palette: SwPalette = Palettes.default,
         setup: (AppViewModel) -> Unit = {},
     ) {
         seed()
         val vm = AppViewModel(c)
-        compose.setContent { StillwaterTheme { StillwaterRoot(vm, width) } }
+        compose.setContent { StillwaterTheme(palette) { StillwaterRoot(vm, width) } }
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
         if (onlinePeer) {
@@ -140,6 +143,12 @@ class ShellRenderTest {
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletSettings() = render("tablet-settings", WindowWidthSizeClass.Expanded, onlinePeer = false) { it.open(Screen.Settings) }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletDaylight() = render("tablet-daylight", WindowWidthSizeClass.Expanded, palette = Palettes.Daylight)
+
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phonePlum() = render("phone-plum", WindowWidthSizeClass.Compact, palette = Palettes.Plum)
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phoneLibrary() = render("phone-library", WindowWidthSizeClass.Compact)

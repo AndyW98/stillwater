@@ -1,0 +1,107 @@
+package app.stillwater.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+/**
+ * A complete colour theme. Surfaces step from the app's edge inward:
+ * rail < sidebar < content < card < cardHigh < elevated.
+ */
+data class SwPalette(
+    val id: String,
+    val name: String,
+    val isDark: Boolean,
+    val rail: Color,
+    val sidebar: Color,
+    val content: Color,
+    val card: Color,
+    val cardHigh: Color,
+    val elevated: Color,
+    val hairline: Color,
+    val text: Color,
+    val textDim: Color,
+    val textMuted: Color,
+    val accent: Color,
+    val accentDeep: Color,
+    val onAccent: Color,
+    val online: Color = Color(0xFF43C07A),
+    val offline: Color,
+    val danger: Color = Color(0xFFF2716F),
+    val warning: Color = Color(0xFFF0B85A),
+)
+
+object Palettes {
+    val StillWater = SwPalette(
+        id = "still_water", name = "Still Water", isDark = true,
+        rail = Color(0xFF0F1115), sidebar = Color(0xFF16191E), content = Color(0xFF1C1F25),
+        card = Color(0xFF242830), cardHigh = Color(0xFF2C313A), elevated = Color(0xFF333945),
+        hairline = Color(0xFF2A2F37),
+        text = Color(0xFFE9EBEF), textDim = Color(0xFFA6ADB9), textMuted = Color(0xFF6F7785),
+        accent = Color(0xFF52D6C6), accentDeep = Color(0xFF0C3B37), onAccent = Color(0xFF04211E),
+        offline = Color(0xFF5D6472),
+    )
+
+    val MidnightIndigo = SwPalette(
+        id = "midnight_indigo", name = "Midnight Indigo", isDark = true,
+        rail = Color(0xFF0E1020), sidebar = Color(0xFF151832), content = Color(0xFF1B1F3B),
+        card = Color(0xFF232847), cardHigh = Color(0xFF2B3154), elevated = Color(0xFF343B62),
+        hairline = Color(0xFF2A2F4F),
+        text = Color(0xFFE8EAF6), textDim = Color(0xFFA8AED0), textMuted = Color(0xFF6E759C),
+        accent = Color(0xFF8C9BFF), accentDeep = Color(0xFF262E6B), onAccent = Color(0xFF0C1040),
+        offline = Color(0xFF5A6188),
+    )
+
+    val Plum = SwPalette(
+        id = "plum", name = "Plum", isDark = true,
+        rail = Color(0xFF140C17), sidebar = Color(0xFF1D1221), content = Color(0xFF241829),
+        card = Color(0xFF2D1F33), cardHigh = Color(0xFF36273D), elevated = Color(0xFF412F48),
+        hairline = Color(0xFF34253A),
+        text = Color(0xFFF3E9F5), textDim = Color(0xFFC4AECB), textMuted = Color(0xFF8B7592),
+        accent = Color(0xFFF28DC0), accentDeep = Color(0xFF5A1D3D), onAccent = Color(0xFF3A0A24),
+        offline = Color(0xFF6E5A75),
+    )
+
+    val Forest = SwPalette(
+        id = "forest", name = "Forest", isDark = true,
+        rail = Color(0xFF0C120E), sidebar = Color(0xFF121A15), content = Color(0xFF17211B),
+        card = Color(0xFF1F2A23), cardHigh = Color(0xFF26332B), elevated = Color(0xFF2E3D33),
+        hairline = Color(0xFF253029),
+        text = Color(0xFFE6F0E9), textDim = Color(0xFFA5B8AB), textMuted = Color(0xFF6C8072),
+        accent = Color(0xFF7FD98B), accentDeep = Color(0xFF1C4524), onAccent = Color(0xFF07260D),
+        offline = Color(0xFF56695B),
+    )
+
+    val Ember = SwPalette(
+        id = "ember", name = "Ember", isDark = true,
+        rail = Color(0xFF130F0D), sidebar = Color(0xFF1B1613), content = Color(0xFF221C18),
+        card = Color(0xFF2B231E), cardHigh = Color(0xFF342A24), elevated = Color(0xFF3E322B),
+        hairline = Color(0xFF322823),
+        text = Color(0xFFF5ECE6), textDim = Color(0xFFC6B3A7), textMuted = Color(0xFF8C786C),
+        accent = Color(0xFFFF9A62), accentDeep = Color(0xFF5C2A12), onAccent = Color(0xFF3A1505),
+        offline = Color(0xFF6E625A),
+    )
+
+    val Amoled = SwPalette(
+        id = "amoled", name = "AMOLED Black", isDark = true,
+        rail = Color(0xFF000000), sidebar = Color(0xFF000000), content = Color(0xFF000000),
+        card = Color(0xFF111214), cardHigh = Color(0xFF18191C), elevated = Color(0xFF202226),
+        hairline = Color(0xFF1C1D20),
+        text = Color(0xFFEDEEF0), textDim = Color(0xFFA9ADB4), textMuted = Color(0xFF6D727B),
+        accent = Color(0xFF8AB4F8), accentDeep = Color(0xFF1A2F52), onAccent = Color(0xFF071A38),
+        offline = Color(0xFF555A62),
+    )
+
+    val Daylight = SwPalette(
+        id = "daylight", name = "Daylight", isDark = false,
+        rail = Color(0xFFE3E6EA), sidebar = Color(0xFFEEF0F3), content = Color(0xFFF8F9FA),
+        card = Color(0xFFFFFFFF), cardHigh = Color(0xFFF1F3F5), elevated = Color(0xFFE6E9ED),
+        hairline = Color(0xFFDCE0E5),
+        text = Color(0xFF1A1D22), textDim = Color(0xFF4D5562), textMuted = Color(0xFF7D8592),
+        accent = Color(0xFF0E8C7E), accentDeep = Color(0xFFCDEFEA), onAccent = Color(0xFFFFFFFF),
+        online = Color(0xFF2E9E5E), offline = Color(0xFFA3AAB5), danger = Color(0xFFD64545), warning = Color(0xFFB87A10),
+    )
+
+    val all = listOf(StillWater, MidnightIndigo, Plum, Forest, Ember, Amoled, Daylight)
+    val default = StillWater
+
+    fun byId(id: String?): SwPalette = all.firstOrNull { it.id == id } ?: default
+}
