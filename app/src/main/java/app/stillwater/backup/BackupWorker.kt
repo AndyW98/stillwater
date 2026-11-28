@@ -41,7 +41,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     val target = DocumentTreeTarget.open(applicationContext, tree)
                     val plan = c.planRestore(target, inputData.getBoolean(KEY_REDOWNLOAD, true))
                     val r = c.backupRestorer.restore(target, plan)
-                    Result.success(workDataOf(KEY_SUMMARY to "Restoring ${r.queued} videos (see Downloads)" + if (r.skipped > 0) ", ${r.skipped} skipped" else ""))
+                    Result.success(workDataOf(KEY_SUMMARY to "Restoring ${r.queued} files (see Downloads)" + if (r.skipped > 0) ", ${r.skipped} skipped" else ""))
                 }
                 else -> Result.failure()
             }
