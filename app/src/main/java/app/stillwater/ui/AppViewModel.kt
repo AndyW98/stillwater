@@ -44,7 +44,7 @@ sealed interface LinkPreview {
         val url: String,
         val info: app.stillwater.extract.LinkInfo,
         /** Single video already in the library (from this link or its canonical page). */
-        val existing: app.stillwater.data.local.LocalVideo? = null,
+        val existing: app.stillwater.data.local.LocalFile? = null,
         /** Playlist entries already in the library; they're skipped when adding. */
         val alreadyHave: Set<String> = emptySet(),
     ) : LinkPreview

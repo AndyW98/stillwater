@@ -6,7 +6,7 @@ import app.stillwater.core.model.StorageMode
 import app.stillwater.data.local.FolderFilter
 import app.stillwater.data.local.FolderOverview
 import app.stillwater.data.local.LocalLibrary
-import app.stillwater.data.local.LocalVideo
+import app.stillwater.data.local.LocalFile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -35,8 +35,8 @@ class LocalLibrarySource(
                     folderName = folders.folders.firstOrNull { f -> f.id == it.folderId }?.name,
                     sourceUrl = it.sourceUrl,
                     addedAt = it.addedAt,
-                    width = it.width,
-                    height = it.height,
+                    width = it.video?.width,
+                    height = it.video?.height,
                     mimeType = it.mimeType,
                     isReference = it.storageMode == StorageMode.REFERENCE,
                 )
@@ -51,12 +51,12 @@ class LocalLibrarySource(
         return Playback(playUri, v.mimeType, v.title, subs)
     }
 
-    private fun LocalVideo.toCard(st: Map<String, app.stillwater.playback.PlaybackState>) =
+    private fun LocalFile.toCard(st: Map<String, app.stillwater.playback.PlaybackState>) =
         st[app.stillwater.playback.PlaybackKeys.local(id)].let { ps -> VideoCard(
         sourceId = SourceId.ThisDevice,
         id = id,
         title = title,
-        durationMs = durationMs,
+        durationMs = video?.durationMs,
         thumbnail = library.thumbnailFile(this),
         sizeBytes = sizeBytes,
         status = status,

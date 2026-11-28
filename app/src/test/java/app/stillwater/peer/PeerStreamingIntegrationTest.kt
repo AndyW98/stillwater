@@ -91,7 +91,7 @@ class PeerStreamingIntegrationTest {
             override suspend fun probe(location: MediaLocation, thumbnailOut: File) = ProbeResult(42_000, 1, 1, null, null, false)
         }
         pipeline = IngestPipeline(
-            RoomIngestIndex(db.localVideos()), storage,
+            RoomIngestIndex(db), storage,
             mapOf(Origin.REMOTE_LINK to HttpLinkAcquirer(http, storage), Origin.LOCAL_FILE to HttpLinkAcquirer(http, storage)),
             prober,
         )

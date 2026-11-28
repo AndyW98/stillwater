@@ -1,12 +1,17 @@
 package app.stillwater.data.local
 
 import androidx.room.withTransaction
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.MediaLocation
 import app.stillwater.core.model.Origin
 import app.stillwater.core.model.StorageMode
 import app.stillwater.data.db.FolderEntity
-import app.stillwater.data.db.LocalVideoEntity
+import app.stillwater.data.db.FileTagEntity
+import app.stillwater.data.db.LocalFileEntity
+import app.stillwater.data.db.LocalFileWithDetails
+import app.stillwater.data.db.TagEntity
+import app.stillwater.data.db.VideoDetailsEntity
 import app.stillwater.data.db.StillwaterDatabase
 import app.stillwater.ingest.IngestPipeline
 import app.stillwater.ingest.IngestRequest
@@ -17,8 +22,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.io.File
 
-/** A video in THIS device's library. Never used for content that lives on a peer. */
-data class LocalVideo(
+/** A file in THIS device's library. Never used for content that lives on a peer. */
+data class LocalFile(
     val id: String,
     val title: String,
     val origin: Origin,
@@ -26,18 +31,23 @@ data class LocalVideo(
     val sourceUrl: String?,
     val location: MediaLocation?,
     val folderId: Long?,
-    val durationMs: Long?,
     val sizeBytes: Long?,
     val mimeType: String?,
-    val width: Int?,
-    val height: Int?,
     val thumbnailPath: String?,
     val addedAt: Long,
     val status: IngestStatus,
     val progress: Float?,
     val error: String?,
     val favorite: Boolean = false,
+    val kind: FileKind = FileKind.VIDEO,
+    /** Video facts; null for other kinds (and for a video whose details row is missing). */
+    val video: VideoInfo? = null,
+    /** PDF facts; null for other kinds. */
+    val pdf: PdfInfo? = null,
 )
+
+data class VideoInfo(val durationMs: Long?, val width: Int?, val height: Int?)
+data class PdfInfo(val pageCount: Int?, val lastPage: Int)
 
 sealed interface FolderFilter {
     data object All : FolderFilter
@@ -57,7 +67,7 @@ data class StorageReport(
     val freeBytes: Long,
     val totalBytes: Long,
     val byFolder: List<Pair<String, Long>>,
-    val largest: List<LocalVideo>,
+    val largest: List<LocalFile>,
     val watchedBytes: Long,
     val watchedCount: Int,
     val failedCount: Int,
@@ -90,7 +100,7 @@ class LocalLibrary(
     /** Extra cleanup when a video is deleted (e.g. its saved playback position). */
     private val onVideoDeleted: suspend (String) -> Unit = {},
 ) {
-    private val videos = db.localVideos()
+    private val videos = db.localFiles()
     private val folders = db.folders()
 
     // ---- ingest ----
@@ -100,12 +110,12 @@ class LocalLibrary(
         pipeline.submit(request).also { scheduler.enqueue(it, needsNetwork = request is IngestRequest.Link) }
 
     private suspend fun schedule(id: String) {
-        val v = videos.get(id) ?: return
+        val v = videos.get(id)?.file ?: return
         scheduler.enqueue(id, needsNetwork = v.origin == Origin.REMOTE_LINK)
     }
 
     suspend fun retry(id: String) {
-        val v = videos.get(id) ?: return
+        val v = videos.get(id)?.file ?: return
         if (v.status == IngestStatus.FAILED) {
             videos.setStatus(id, IngestStatus.PENDING, null)
             schedule(id)
@@ -113,18 +123,18 @@ class LocalLibrary(
     }
 
     /** The download queue: everything not yet ready, oldest first. */
-    fun downloads(): Flow<List<LocalVideo>> = videos.observeNotReady().map { l -> l.map { it.toDomain() } }
+    fun downloads(): Flow<List<LocalFile>> = videos.observeNotReady().map { l -> l.map { it.toDomain() } }
 
     /** Stops an in-progress or queued item, keeping any partial download. */
     suspend fun pause(id: String) {
-        val v = videos.get(id) ?: return
+        val v = videos.get(id)?.file ?: return
         if (v.status == IngestStatus.READY || v.status == IngestStatus.FAILED) return
         videos.setStatus(id, IngestStatus.PAUSED, v.progress)
         scheduler.cancel(id)
     }
 
     suspend fun resume(id: String) {
-        val v = videos.get(id) ?: return
+        val v = videos.get(id)?.file ?: return
         if (v.status != IngestStatus.PAUSED) return
         videos.setStatus(id, IngestStatus.PENDING, v.progress)
         schedule(id)
@@ -134,11 +144,11 @@ class LocalLibrary(
     suspend fun clearFailed() = videos.failedIds().forEach { deleteVideo(it) }
 
     /** Re-queues rows left unfinished by process death (WorkManager normally resumes them itself). */
-    suspend fun resumeUnfinished() = videos.unfinished().forEach { schedule(it.id) }
+    suspend fun resumeUnfinished() = videos.unfinished().forEach { schedule(it.file.id) }
 
     // ---- browse ----
 
-    fun videos(filter: FolderFilter, query: String = ""): Flow<List<LocalVideo>> {
+    fun videos(filter: FolderFilter, query: String = ""): Flow<List<LocalFile>> {
         val q = escapeLike(query.trim())
         val rows = when (filter) {
             FolderFilter.All -> videos.observeList(true, null, q)
@@ -153,18 +163,18 @@ class LocalLibrary(
     // ---- tags ----
 
     fun tags(): Flow<List<TagSummary>> = db.tags().observeWithCounts().map { l -> l.map { TagSummary(it.id, it.name, it.videoCount) } }
-    fun tagsFor(videoId: String): Flow<List<String>> = db.tags().observeForVideo(videoId).map { l -> l.map { it.name } }
+    fun tagsFor(videoId: String): Flow<List<String>> = db.tags().observeForFile(videoId).map { l -> l.map { it.name } }
 
     /** Ids for [names], creating tags that don't exist yet (names are trimmed, matched ignoring case). */
     private suspend fun tagIds(names: Collection<String>): List<Long> = names
         .map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
-        .map { n -> db.tags().byName(n)?.id ?: db.tags().insert(app.stillwater.data.db.TagEntity(name = n.take(40))) }
+        .map { n -> db.tags().byName(n)?.id ?: db.tags().insert(TagEntity(name = n.take(40))) }
 
-    suspend fun setTags(videoId: String, names: Collection<String>) = db.tags().replaceForVideo(videoId, tagIds(names))
+    suspend fun setTags(videoId: String, names: Collection<String>) = db.tags().replaceForFile(videoId, tagIds(names))
 
     suspend fun addTag(videoIds: Collection<String>, name: String) {
         val id = tagIds(listOf(name)).singleOrNull() ?: return
-        db.tags().link(videoIds.map { app.stillwater.data.db.VideoTagEntity(it, id) })
+        db.tags().link(videoIds.map { FileTagEntity(it, id) })
     }
 
     suspend fun renameTag(id: Long, name: String) { name.trim().takeIf { it.isNotEmpty() }?.let { db.tags().rename(id, it) } }
@@ -173,7 +183,7 @@ class LocalLibrary(
     // ---- duplicates ----
 
     /** A video already in the library from any of these URLs (pasted or canonical page URL). */
-    suspend fun findByUrl(vararg urls: String?): LocalVideo? =
+    suspend fun findByUrl(vararg urls: String?): LocalFile? =
         urls.filterNotNull().filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { videos.findByUrl(it)?.toDomain() }
 
     /** Which of [urls] are already in the library. */
@@ -181,16 +191,18 @@ class LocalLibrary(
         if (urls.isEmpty()) emptySet() else urls.chunked(500).flatMap { videos.matchingUrls(it) }.toSet()
 
     /** Likely duplicate of a picked file: same title and size. */
-    suspend fun findSimilarFile(title: String, size: Long?): LocalVideo? =
+    suspend fun findSimilarFile(title: String, size: Long?): LocalFile? =
         size?.takeIf { it > 0 }?.let { videos.findByTitleAndSize(title, it)?.toDomain() }
 
     // ---- storage ----
 
     suspend fun storageReport(): StorageReport {
-        val all = videos.all()
+        val rows = videos.all()
+        val all = rows.map { it.file }
         val folderNames = db.folders().all().associate { it.id to it.name }
-        val managed = all.filter { it.storageMode == StorageMode.MANAGED && it.status == IngestStatus.READY }
-        fun size(v: LocalVideoEntity) = v.sizeBytes ?: v.location?.let { runCatching { storage.resolve(it).length() }.getOrNull() } ?: 0L
+        val managedRows = rows.filter { it.file.storageMode == StorageMode.MANAGED && it.file.status == IngestStatus.READY }
+        val managed = managedRows.map { it.file }
+        fun size(v: LocalFileEntity) = v.sizeBytes ?: v.location?.let { runCatching { storage.resolve(it).length() }.getOrNull() } ?: 0L
         val watched = db.playback().all().filter { it.watched && it.key.startsWith("local/") }.map { it.key.removePrefix("local/") }.toSet()
         val thumbs = java.io.File(storage.root, "thumbnails").listFiles().orEmpty().sumOf { it.length() }
         val stat = runCatching { android.os.StatFs(storage.root.absolutePath) }.getOrNull()
@@ -201,7 +213,7 @@ class LocalLibrary(
             totalBytes = stat?.totalBytes ?: 0,
             byFolder = managed.groupBy { it.folderId }.map { (f, l) -> (f?.let(folderNames::get) ?: "Unsorted") to l.sumOf(::size) }
                 .sortedByDescending { it.second },
-            largest = managed.sortedByDescending(::size).take(10).map { it.toDomain() },
+            largest = managedRows.sortedByDescending { size(it.file) }.take(10).map { it.toDomain() },
             watchedBytes = managed.filter { it.id in watched }.sumOf(::size),
             watchedCount = managed.count { it.id in watched },
             failedCount = all.count { it.status == IngestStatus.FAILED },
@@ -212,19 +224,19 @@ class LocalLibrary(
     /** Frees space: deletes copied/downloaded videos you've watched. Linked files are never touched. */
     suspend fun deleteWatched(): Int {
         val watched = db.playback().all().filter { it.watched && it.key.startsWith("local/") }.map { it.key.removePrefix("local/") }.toSet()
-        val targets = videos.all().filter { it.id in watched && it.storageMode == StorageMode.MANAGED }
+        val targets = videos.all().map { it.file }.filter { it.id in watched && it.storageMode == StorageMode.MANAGED }
         targets.forEach { deleteVideo(it.id) }
         return targets.size
     }
 
-    fun video(id: String): Flow<LocalVideo?> = videos.observe(id).map { it?.toDomain() }
+    fun video(id: String): Flow<LocalFile?> = videos.observe(id).map { it?.toDomain() }
 
-    suspend fun get(id: String): LocalVideo? = videos.get(id)?.toDomain()
+    suspend fun get(id: String): LocalFile? = videos.get(id)?.toDomain()
 
     /** The local copy (if any) that was ingested from [sourceUrl], e.g. a peer download. */
-    fun copyOf(sourceUrl: String): Flow<LocalVideo?> = videos.observeBySourceUrl(sourceUrl).map { it?.toDomain() }
+    fun copyOf(sourceUrl: String): Flow<LocalFile?> = videos.observeBySourceUrl(sourceUrl).map { it?.toDomain() }
 
-    suspend fun allReady(): List<LocalVideo> = videos.allReady().map { it.toDomain() }
+    suspend fun allReady(): List<LocalFile> = videos.allReady().map { it.toDomain() }
 
     fun folderOverview(): Flow<FolderOverview> = combine(
         folders.observeTotalCount(), folders.observeUnsortedCount(), folders.observeWithCounts(),
@@ -233,7 +245,7 @@ class LocalLibrary(
     }
 
     /** Absolute file or content URI the player / LAN server can open. */
-    fun mediaFileOrUri(video: LocalVideo): Pair<File?, String?> = when (val loc = video.location) {
+    fun mediaFileOrUri(video: LocalFile): Pair<File?, String?> = when (val loc = video.location) {
         is MediaLocation.Managed -> storage.resolve(loc.relativePath) to null
         is MediaLocation.Reference -> null to loc.uri
         null -> null to null
@@ -241,7 +253,7 @@ class LocalLibrary(
 
     fun subtitles(videoId: String): Map<String, File> = storage.subtitles(videoId)
 
-    fun thumbnailFile(video: LocalVideo): File? =
+    fun thumbnailFile(video: LocalFile): File? =
         video.thumbnailPath?.let { runCatching { storage.resolve(it) }.getOrNull() }?.takeIf { it.exists() }
 
     // ---- folders ----
@@ -257,12 +269,12 @@ class LocalLibrary(
 
     /** Deletes the folder; its videos are kept and moved to Unsorted. */
     suspend fun deleteFolder(id: Long) {
-        for (v in videos.inFolder(id)) moveVideo(v.id, null)
+        for (v in videos.inFolder(id)) moveVideo(v.file.id, null)
         folders.delete(id)
     }
 
     suspend fun moveVideo(id: String, folderId: Long?) {
-        val v = videos.get(id) ?: return
+        val v = videos.get(id)?.file ?: return
         if (v.folderId == folderId) return
         if (folderId != null) requireNotNull(folders.get(folderId)) { "Folder no longer exists" }
         val newLocation = if (v.storageMode == StorageMode.MANAGED && v.location != null) {
@@ -286,7 +298,7 @@ class LocalLibrary(
     /** Removes the index row; deletes bytes the library owns but never a referenced user file. */
     suspend fun deleteVideo(id: String) {
         scheduler.cancel(id)
-        val v = videos.get(id) ?: return
+        val v = videos.get(id)?.file ?: return
         videos.delete(id)
         runCatching { onVideoDeleted(id) }
         storage.deleteTemp(id)
@@ -310,10 +322,10 @@ class LocalLibrary(
         val thumb = storage.thumbnailFile(id)
         val probe = prober.probe(loc, thumb)
         val size = (loc as? MediaLocation.Managed)?.let { storage.resolve(it.relativePath).length() }
-        videos.updateProbe(
-            id, probe.durationMs?.takeIf { it > 0 }, probe.width, probe.height,
-            if (probe.wroteThumbnail) storage.relativize(thumb) else v.thumbnailPath, size,
-        )
+        db.withTransaction {
+            val updated = videos.updateProbe(id, if (probe.wroteThumbnail) storage.relativize(thumb) else v.thumbnailPath, size)
+            if (updated > 0) db.details().upsertVideo(VideoDetailsEntity(id, probe.durationMs?.takeIf { it > 0 }, probe.width, probe.height))
+        }
     }
 
     private suspend fun validateName(name: String, exceptId: Long = -1): String {
@@ -327,10 +339,14 @@ class LocalLibrary(
     private fun escapeLike(q: String) = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 }
 
-internal fun LocalVideoEntity.toDomain() = LocalVideo(
+internal fun LocalFileWithDetails.toDomain() = file.toDomain(
+    video?.let { VideoInfo(it.durationMs, it.width, it.height) },
+    pdf?.let { PdfInfo(it.pageCount, it.lastPage) },
+)
+
+private fun LocalFileEntity.toDomain(video: VideoInfo?, pdf: PdfInfo?) = LocalFile(
     id = id, title = title, origin = origin, storageMode = storageMode, sourceUrl = sourceUrl,
     location = location?.let { if (storageMode == StorageMode.MANAGED) MediaLocation.Managed(it) else MediaLocation.Reference(it) },
-    folderId = folderId, durationMs = durationMs, sizeBytes = sizeBytes, mimeType = mimeType,
-    width = width, height = height, thumbnailPath = thumbnailPath, addedAt = addedAt,
-    status = status, progress = progress, error = error, favorite = favorite,
+    folderId = folderId, sizeBytes = sizeBytes, mimeType = mimeType, thumbnailPath = thumbnailPath, addedAt = addedAt,
+    status = status, progress = progress, error = error, favorite = favorite, kind = kind, video = video, pdf = pdf,
 )

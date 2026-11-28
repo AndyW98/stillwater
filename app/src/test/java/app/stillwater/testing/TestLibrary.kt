@@ -45,7 +45,7 @@ class TestLibrary(root: File, private val payload: ByteArray = ByteArray(1024) {
         }
     }
     val pipeline = IngestPipeline(
-        RoomIngestIndex(db.localVideos()), storage,
+        RoomIngestIndex(db), storage,
         mapOf(Origin.REMOTE_LINK to acquirer, Origin.LOCAL_FILE to acquirer), prober,
     )
     val library = LocalLibrary(db, storage, pipeline, object : IngestScheduler {

@@ -30,7 +30,7 @@ class WatchFoldersTest {
     @After fun tearDown() = t.close()
 
     private fun file(n: Int) = FoundFile("content://tree/doc$n", "clip$n.mp4", 100)
-    private suspend fun rows() = t.db.localVideos().all()
+    private suspend fun rows() = t.db.localFiles().all().map { it.file }
 
     @Test fun `only new files are added, once, and deletions stick`() = runTest {
         files += listOf(file(1), file(2))

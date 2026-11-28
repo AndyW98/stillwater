@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Where you left off, per video. Kept apart from the catalogs (local_videos / remote_videos) so
+ * Where you left off, per video. Kept apart from the catalogs (local_files / remote_files) so
  * a peer's catalog refresh never wipes it, and so a key never mixes local and peer items.
  */
 @Entity(tableName = "playback_state")

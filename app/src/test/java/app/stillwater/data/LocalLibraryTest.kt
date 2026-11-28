@@ -65,7 +65,7 @@ class LocalLibraryTest {
             .allowMainThreadQueries().build()
         storage = LibraryStorage(tmp.root)
         pipeline = IngestPipeline(
-            RoomIngestIndex(db.localVideos()), storage,
+            RoomIngestIndex(db), storage,
             mapOf(Origin.REMOTE_LINK to acquirer, Origin.LOCAL_FILE to acquirer), prober,
         )
         val scheduler = object : IngestScheduler {
@@ -87,7 +87,7 @@ class LocalLibraryTest {
         pipeline.process(id)
         val v = library.get(id)!!
         assertEquals(IngestStatus.READY, v.status)
-        assertEquals(1000L, v.durationMs)
+        assertEquals(1000L, v.video?.durationMs)
     }
 
     @Test fun `downloads need the network, file copies don't`() = runTest {
@@ -95,7 +95,7 @@ class LocalLibraryTest {
         val file = library.ingest(IngestRequest.File("content://docs/1", keepInPlace = false))
         assertEquals(true, networkNeeded[link])
         assertEquals(false, networkNeeded[file])
-        db.localVideos().markFailed(file, "x")
+        db.localFiles().markFailed(file, "x")
         library.retry(file)
         assertEquals(false, networkNeeded[file]) // a retry keeps the right constraint
     }
@@ -157,7 +157,7 @@ class LocalLibraryTest {
         val queued = library.ingest(IngestRequest.Link("https://h/queued.mp4"))
         val done = ingestReady(IngestRequest.Link("https://h/done.mp4"))
         val failed = library.ingest(IngestRequest.Link("https://h/bad.mp4"))
-        db.localVideos().markFailed(failed, "404")
+        db.localFiles().markFailed(failed, "404")
 
         assertEquals(setOf(queued, failed), library.downloads().first().map { it.id }.toSet())
 
@@ -172,7 +172,7 @@ class LocalLibraryTest {
 
         library.retryAllFailed()
         assertEquals(IngestStatus.PENDING, library.get(failed)!!.status)
-        db.localVideos().markFailed(failed, "404")
+        db.localFiles().markFailed(failed, "404")
         library.clearFailed()
         assertEquals(null, library.get(failed))
     }

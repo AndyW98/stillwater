@@ -91,7 +91,7 @@ class AppViewModelTest {
         assertEquals("Adding 2 videos…", await { vm.messages.first() })
         val rows = await { c.localLibrary.videos(FolderFilter.All).first { it.size == 2 } }
         assertEquals(setOf("Waves", "Currents"), rows.map { it.title }.toSet())
-        assertEquals(setOf("P720"), runBlocking { rows.map { c.db.localVideos().get(it.id)!!.downloadQuality } }.toSet())
+        assertEquals(setOf("P720"), runBlocking { rows.map { c.db.localFiles().get(it.id)!!.file.downloadQuality } }.toSet())
     }
 
     @Test fun `shared text opens this device's library with the link`() {
@@ -148,7 +148,7 @@ class AppViewModelTest {
         )
         vm.addPlaylist(playlist, null)
         assertEquals("Adding 1 video (1 already in your library)…", await { vm.messages.first() })
-        runBlocking { assertEquals(2, c.db.localVideos().all().size) }
+        runBlocking { assertEquals(2, c.db.localFiles().all().size) }
     }
 
     @Test fun `search across devices groups results per device and skips offline ones`() {

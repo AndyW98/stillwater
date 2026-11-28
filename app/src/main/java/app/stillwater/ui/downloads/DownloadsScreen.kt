@@ -43,7 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.core.model.IngestStatus
-import app.stillwater.data.local.LocalVideo
+import app.stillwater.data.local.LocalFile
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.EmptyState
 import app.stillwater.ui.components.SectionLabel
@@ -53,7 +53,7 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
 /** Human-readable state of one queue item. */
-fun queueStatusText(v: LocalVideo, wifiOnly: Boolean = false): String = when (v.status) {
+fun queueStatusText(v: LocalFile, wifiOnly: Boolean = false): String = when (v.status) {
     IngestStatus.PENDING -> if (wifiOnly && v.sourceUrl != null) "Queued · waits for Wi-Fi" else "Queued"
     IngestStatus.ACQUIRING -> v.progress?.let { "Downloading ${(it * 100).toInt()}%" } ?: "Downloading…"
     IngestStatus.PROBING -> "Reading metadata…"
@@ -110,7 +110,7 @@ fun DownloadsScreen(onBack: () -> Unit, extraContent: @Composable () -> Unit = {
 }
 
 @Composable
-private fun QueueRow(v: LocalVideo, wifiOnly: Boolean) {
+private fun QueueRow(v: LocalFile, wifiOnly: Boolean) {
     val c = appContainer()
     val scope = rememberCoroutineScope()
     Surface(

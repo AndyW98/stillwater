@@ -36,7 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.stillwater.data.local.LocalVideo
+import app.stillwater.data.local.LocalFile
 import app.stillwater.data.local.StorageReport
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
@@ -155,7 +155,7 @@ private fun CleanupRow(title: String, subtitle: String, enabled: Boolean, action
 }
 
 @Composable
-private fun LargeRow(v: LocalVideo, onDelete: () -> Unit) {
+private fun LargeRow(v: LocalFile, onDelete: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(v.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)

@@ -69,7 +69,7 @@ class AppContainer(context: Context) {
     val linkExtractor: app.stillwater.extract.LinkExtractor = app.stillwater.ingest.PageScanningExtractor(ytDlp, http)
 
     val pipeline = IngestPipeline(
-        index = RoomIngestIndex(db.localVideos()),
+        index = RoomIngestIndex(db),
         storage = storage,
         acquirers = mapOf(
             Origin.REMOTE_LINK to app.stillwater.ingest.SmartLinkAcquirer(
@@ -80,7 +80,7 @@ class AppContainer(context: Context) {
             ),
             Origin.LOCAL_FILE to ContentUriAcquirer(appContext.contentResolver, storage) { uri ->
                 // Copy finished: drop the read grant unless another row still references this file.
-                if (db.localVideos().countWithLocation(uri) == 0) releaseGrant(uri)
+                if (db.localFiles().countWithLocation(uri) == 0) releaseGrant(uri)
             },
         ),
         prober = prober,
@@ -165,7 +165,7 @@ class AppContainer(context: Context) {
     /** Plans a restore from [target] against what's already in the library. */
     suspend fun planRestore(target: app.stillwater.backup.BackupTarget, redownload: Boolean): app.stillwater.backup.RestorePlan {
         val manifest = app.stillwater.backup.BackupRestorer.readManifest(target)
-        val existing = db.localVideos().allIds().toSet()
+        val existing = db.localFiles().allIds().toSet()
         return app.stillwater.backup.RestorePlanner.plan(
             manifest, existing, fileExists = target::exists,
             canRead = { uri ->

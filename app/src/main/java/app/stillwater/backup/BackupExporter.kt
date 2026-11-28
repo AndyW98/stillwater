@@ -22,7 +22,7 @@ class BackupExporter(
     private val extend: suspend (BackupManifest) -> BackupManifest = { it },
 ) {
     /** Total size of the video files an export with files would copy. */
-    suspend fun filesSize(): Long = db.localVideos().all()
+    suspend fun filesSize(): Long = db.localFiles().all().map { it.file }
         .filter { it.status == IngestStatus.READY && it.storageMode == StorageMode.MANAGED }
         .sumOf { v -> v.location?.let { runCatching { storage.resolve(it).length() }.getOrDefault(0) } ?: 0 }
 
@@ -33,13 +33,14 @@ class BackupExporter(
     ): ExportResult = withContext(Dispatchers.IO) {
         val folders = db.folders().all()
         val folderNames = folders.associate { it.id to it.name }
-        val rows = db.localVideos().all()
-        val tagLinks = db.tags().allLinks().groupBy({ it.videoId }, { it.tagId })
+        val rows = db.localFiles().all()
+        val tagLinks = db.tags().allLinks().groupBy({ it.fileId }, { it.tagId })
         val taken = mutableSetOf<String>()
         var copied = 0
         var bytes = 0L
 
-        val videos = rows.mapIndexed { i, v ->
+        val videos = rows.mapIndexed { i, row ->
+            val v = row.file
             currentCoroutineContext().ensureActive()
             onProgress(i, rows.size, v.title)
             val file = if (includeFiles && v.status == IngestStatus.READY && v.storageMode == StorageMode.MANAGED) {
@@ -54,7 +55,7 @@ class BackupExporter(
             BackupVideo(
                 id = v.id, title = v.title, folderId = v.folderId, origin = v.origin.name, storageMode = v.storageMode.name,
                 sourceUrl = v.sourceUrl, referenceUri = if (v.storageMode == StorageMode.REFERENCE) v.location else null,
-                durationMs = v.durationMs, sizeBytes = v.sizeBytes, mimeType = v.mimeType, width = v.width, height = v.height,
+                durationMs = row.video?.durationMs, sizeBytes = v.sizeBytes, mimeType = v.mimeType, width = row.video?.width, height = row.video?.height,
                 addedAt = v.addedAt, file = file, favorite = v.favorite, tagIds = tagLinks[v.id].orEmpty(),
             )
         }

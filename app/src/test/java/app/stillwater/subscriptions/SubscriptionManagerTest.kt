@@ -56,7 +56,7 @@ class SubscriptionManagerTest {
         listing = playlist("3", "1", "2")
         assertEquals(1, m.check(t.db.subscriptions().all().single()).added)
         assertEquals(setOf("Video 3"), titles())
-        val row = t.db.localVideos().all().single()
+        val row = t.db.localFiles().all().single().file
         assertEquals(folder, row.folderId)
         assertEquals("P720", row.downloadQuality)
 

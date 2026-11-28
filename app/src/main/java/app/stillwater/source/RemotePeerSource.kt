@@ -3,7 +3,9 @@ package app.stillwater.source
 import app.stillwater.core.model.Provenance
 import app.stillwater.data.db.RemoteDao
 import app.stillwater.data.db.RemoteFolderEntity
-import app.stillwater.data.db.RemoteVideoEntity
+import app.stillwater.data.db.RemoteFileEntity
+import app.stillwater.data.db.RemoteFileWithDetails
+import app.stillwater.data.db.RemoteVideoDetailsEntity
 import app.stillwater.data.local.FolderFilter
 import app.stillwater.data.local.FolderOverview
 import app.stillwater.data.local.FolderSummary
@@ -38,7 +40,7 @@ object PeerLinks {
 }
 
 /**
- * A peer's library, read-only. Its catalog is cached per-peer in remote_videos for fast
+ * A peer's library, read-only. Its catalog is cached per-peer in remote_files for fast
  * browse/search; media is never copied here: playback streams from the peer's HTTP endpoint.
  * The catalog only refreshes while something is observing this source and the peer is online.
  */
@@ -87,23 +89,29 @@ class RemotePeerSource(
         val now = clock()
         dao.replaceCatalog(
             installId,
-            dto.folders.map { RemoteFolderEntity(installId, it.id, it.name) },
-            dto.videos.map {
-                RemoteVideoEntity(
+            folders = dto.folders.map { RemoteFolderEntity(installId, it.id, it.name) },
+            files = dto.videos.map {
+                RemoteFileEntity(
                     peerId = installId, remoteId = it.id, title = it.title, folderId = it.folderId,
-                    durationMs = it.durationMs, sizeBytes = it.sizeBytes, mimeType = it.mimeType,
-                    width = it.width, height = it.height, addedAt = it.addedAt,
-                    hasThumbnail = it.hasThumbnail, syncedAt = now, subtitleLangs = it.subtitles.joinToString(","),
+                    sizeBytes = it.sizeBytes, mimeType = it.mimeType, addedAt = it.addedAt,
+                    hasThumbnail = it.hasThumbnail, syncedAt = now,
                 )
             },
+            videoDetails = dto.videos.map {
+                RemoteVideoDetailsEntity(
+                    peerId = installId, remoteId = it.id, durationMs = it.durationMs, width = it.width, height = it.height,
+                    subtitleLangs = it.subtitles.joinToString(","),
+                )
+            },
+            pdfDetails = emptyList(),
         )
     }
 
     override fun folders(): Flow<FolderOverview> = combine(
-        dao.observeFolders(installId), dao.observeVideos(installId, true, null, ""), onlineBase,
+        dao.observeFolders(installId), dao.observeFiles(installId, true, null, ""), onlineBase,
     ) { folders, videos, base ->
         if (base == null) return@combine FolderOverview(0, 0, emptyList())
-        val counts = videos.groupingBy { it.folderId }.eachCount()
+        val counts = videos.groupingBy { it.file.folderId }.eachCount()
         FolderOverview(
             total = videos.size,
             unsorted = counts[null] ?: 0,
@@ -120,26 +128,26 @@ class RemotePeerSource(
             FolderFilter.Favorites, is FolderFilter.Tagged -> return kotlinx.coroutines.flow.flowOf(emptyList())
         }
         val q = query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        return combine(dao.observeVideos(installId, all, folderId, q), onlineBase, states) { rows, base, st ->
+        return combine(dao.observeFiles(installId, all, folderId, q), onlineBase, states) { rows, base, st ->
             // Offline peers show nothing: their content can't be streamed, and is never copied here.
             if (base == null) emptyList() else rows.map { it.toCard(base, st) }
         }.keepingSynced()
     }
 
     override fun video(videoId: String): Flow<VideoDetail?> = combine(
-        dao.observeVideo(installId, videoId), dao.observeFolders(installId), onlineBase, states,
+        dao.observeFile(installId, videoId), dao.observeFolders(installId), onlineBase, states,
     ) { v, folders, base, st ->
         v?.let {
             VideoDetail(
                 card = it.toCard(base, st),
                 provenance = Provenance.PEER,
-                folderId = it.folderId,
-                folderName = folders.firstOrNull { f -> f.remoteId == it.folderId }?.name,
+                folderId = it.file.folderId,
+                folderName = folders.firstOrNull { f -> f.remoteId == it.file.folderId }?.name,
                 sourceUrl = null,
-                addedAt = it.addedAt,
-                width = it.width,
-                height = it.height,
-                mimeType = it.mimeType,
+                addedAt = it.file.addedAt,
+                width = it.video?.width,
+                height = it.video?.height,
+                mimeType = it.file.mimeType,
             )
         }
     }
@@ -147,21 +155,24 @@ class RemotePeerSource(
     /** A live HTTP stream URL on the peer; ExoPlayer seeks with range requests. */
     override suspend fun playback(videoId: String): Playback? {
         val base = peer.value?.takeIf { it.online }?.baseUrl ?: return null
-        val v = dao.video(installId, videoId) ?: return null
-        val subs = v.subtitleLangs.split(',').filter { it.isNotBlank() }.associateWith { base + PeerProtocol.subtitlePath(videoId, it) }
+        val row = dao.file(installId, videoId) ?: return null
+        val v = row.file
+        val subs = row.video?.subtitleLangs.orEmpty().split(',').filter { it.isNotBlank() }.associateWith { base + PeerProtocol.subtitlePath(videoId, it) }
         return Playback(base + PeerProtocol.streamPath(videoId), v.mimeType, v.title, subs)
     }
 
-    private fun RemoteVideoEntity.toCard(base: String?, st: Map<String, app.stillwater.playback.PlaybackState>): VideoCard {
+    private fun RemoteFileWithDetails.toCard(base: String?, st: Map<String, app.stillwater.playback.PlaybackState>): VideoCard {
+        val f = file
+        val remoteId = f.remoteId
         val ps = st[app.stillwater.playback.PlaybackKeys.peer(installId, remoteId)]
         return VideoCard(
             sourceId = id,
             id = remoteId,
-            title = title,
-            durationMs = durationMs,
-            thumbnail = if (hasThumbnail && base != null) base + PeerProtocol.thumbnailPath(remoteId) else null,
-            sizeBytes = sizeBytes,
-            addedAt = addedAt,
+            title = f.title,
+            durationMs = video?.durationMs,
+            thumbnail = if (f.hasThumbnail && base != null) base + PeerProtocol.thumbnailPath(remoteId) else null,
+            sizeBytes = f.sizeBytes,
+            addedAt = f.addedAt,
             watchFraction = ps?.fraction,
             watched = ps?.watched == true,
             lastPlayedAt = ps?.updatedAt,

@@ -1,28 +1,36 @@
 package app.stillwater.data.local
 
+import androidx.room.withTransaction
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.MediaLocation
-import app.stillwater.data.db.LocalVideoDao
-import app.stillwater.data.db.LocalVideoEntity
+import app.stillwater.data.db.LocalFileEntity
+import app.stillwater.data.db.StillwaterDatabase
+import app.stillwater.data.db.VideoDetailsEntity
 import app.stillwater.ingest.IngestIndex
 import app.stillwater.ingest.IngestResult
 import app.stillwater.ingest.PendingVideo
 
 /** Room-backed implementation of the ingestion pipeline's persistence port. */
-class RoomIngestIndex(private val dao: LocalVideoDao) : IngestIndex {
+class RoomIngestIndex(private val db: StillwaterDatabase) : IngestIndex {
+    private val files = db.localFiles()
+    private val details = db.details()
 
-    override suspend fun insertPending(video: PendingVideo) = dao.insert(
-        LocalVideoEntity(
-            id = video.id, title = video.title, titleIsExplicit = video.titleIsExplicit,
-            origin = video.origin, storageMode = video.storageMode, input = video.input,
-            sourceUrl = video.sourceUrl, location = null, folderId = video.folderId,
-            durationMs = null, sizeBytes = null, mimeType = null, width = null, height = null,
-            thumbnailPath = null, addedAt = video.addedAt, status = IngestStatus.PENDING,
-            progress = null, error = null, downloadQuality = video.quality,
-        ),
-    )
+    override suspend fun insertPending(video: PendingVideo) = db.withTransaction {
+        files.insert(
+            LocalFileEntity(
+                id = video.id, title = video.title, titleIsExplicit = video.titleIsExplicit,
+                origin = video.origin, storageMode = video.storageMode, input = video.input,
+                sourceUrl = video.sourceUrl, location = null, folderId = video.folderId,
+                sizeBytes = null, mimeType = null, thumbnailPath = null, addedAt = video.addedAt,
+                status = IngestStatus.PENDING, progress = null, error = null, downloadQuality = video.quality,
+                kind = FileKind.VIDEO,
+            ),
+        )
+        details.upsertVideo(VideoDetailsEntity(video.id, durationMs = null, width = null, height = null))
+    }
 
-    override suspend fun loadPending(id: String): PendingVideo? = dao.get(id)?.let {
+    override suspend fun loadPending(id: String): PendingVideo? = files.get(id)?.file?.let {
         PendingVideo(
             id = it.id, title = it.title, titleIsExplicit = it.titleIsExplicit, origin = it.origin,
             storageMode = it.storageMode, input = it.input, sourceUrl = it.sourceUrl,
@@ -31,17 +39,20 @@ class RoomIngestIndex(private val dao: LocalVideoDao) : IngestIndex {
     }
 
     override suspend fun setStatus(id: String, status: IngestStatus, progress: Float?) =
-        dao.setStatus(id, status, progress)
+        files.setStatus(id, status, progress)
 
-    override suspend fun markReady(id: String, result: IngestResult) = dao.markReady(
-        id = id, title = result.title, location = result.location.encode(), sourceUrl = result.sourceUrl,
-        durationMs = result.durationMs, sizeBytes = result.sizeBytes, mimeType = result.mimeType,
-        width = result.width, height = result.height, thumbnailPath = result.thumbnailPath, pageUrl = result.pageUrl,
-    )
+    override suspend fun markReady(id: String, result: IngestResult) = db.withTransaction {
+        val updated = files.markReady(
+            id = id, title = result.title, location = result.location.encode(), sourceUrl = result.sourceUrl,
+            sizeBytes = result.sizeBytes, mimeType = result.mimeType, thumbnailPath = result.thumbnailPath, pageUrl = result.pageUrl,
+        )
+        // Deleted while ingesting: nothing to attach details to (the FK would reject them).
+        if (updated > 0) details.upsertVideo(VideoDetailsEntity(id, result.durationMs, result.width, result.height))
+    }
 
-    override suspend fun markFailed(id: String, message: String) = dao.markFailed(id, message)
+    override suspend fun markFailed(id: String, message: String) = files.markFailed(id, message)
 
-    override suspend fun status(id: String): IngestStatus? = dao.get(id)?.status
+    override suspend fun status(id: String): IngestStatus? = files.get(id)?.file?.status
 }
 
 fun MediaLocation.encode(): String = when (this) {

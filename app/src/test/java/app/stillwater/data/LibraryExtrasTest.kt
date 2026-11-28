@@ -59,7 +59,7 @@ class LibraryExtrasTest {
 
     @Test fun `duplicates by pasted url, canonical page url, and file name plus size`() = runTest {
         val a = t.add(IngestRequest.Link("https://youtu.be/abc"))
-        t.db.localVideos().markReady(a, "Clip", "library/unsorted/$a.mp4", "https://youtu.be/abc", 1, 1000, null, null, null, null,
+        t.db.localFiles().markReady(a, "Clip", "library/unsorted/$a.mp4", "https://youtu.be/abc", 1000, null, null,
             pageUrl = "https://www.youtube.com/watch?v=abc")
         assertEquals(a, lib.findByUrl("https://youtu.be/abc")?.id)
         assertEquals(a, lib.findByUrl("https://other/x", "https://www.youtube.com/watch?v=abc")?.id)

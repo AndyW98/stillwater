@@ -82,7 +82,7 @@ class PlayerViewModel(
     }
 
     /** For peer items: the local copy, if the user explicitly downloaded it. */
-    val localCopy: StateFlow<app.stillwater.data.local.LocalVideo?> =
+    val localCopy: StateFlow<app.stillwater.data.local.LocalFile?> =
         (if (sourceId is SourceId.Peer) c.localLibrary.copyOf(app.stillwater.source.PeerLinks.provenance(sourceId.peerId, videoId)) else flowOf(null))
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 

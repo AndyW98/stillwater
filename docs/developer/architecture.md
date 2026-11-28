@@ -9,7 +9,7 @@ app.stillwater
 ├── ingest            the ingestion pipeline (shared by link paste and file pick)
 ├── extract           LinkExtractor port + yt-dlp implementation, JSON parsing, quality
 ├── storage           LibraryStorage: on-disk layout under the library root
-├── data/db           Room entities/DAOs (schema v8, auto-migrations)
+├── data/db           Room entities/DAOs (schema v9)
 ├── playback          resume positions (PlaybackStore, ResumePolicy), player prefs
 ├── downloads         download prefs and the DownloadGate concurrency limit
 ├── subscriptions     playlist/channel subscriptions + periodic worker
@@ -127,16 +127,18 @@ The Room database is the source of truth; files follow it.
 | Table | Holds |
 |---|---|
 | `folders` | This device's folders. |
-| `local_videos` | This device's library (provenance `LOCAL`), including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection). |
-| `tags`, `video_tags` | Tags and their videos (cascade on delete). Local only. |
+| `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection). |
+| `video_details`, `pdf_details` | Per-kind details of a local file, keyed by `fileId` (cascade on delete): duration and dimensions for videos, page count and last page for PDFs. |
+| `tags`, `file_tags` | Tags and their files (cascade on delete). Local only. |
 | `playback_state` | Resume position / watched per key `local/<id>` or `peer/<installId>/<id>`. Kept apart from catalogs so peer refreshes don't wipe it. |
 | `peers` | The allowlist: install id, last-seen device name. |
-| `remote_videos`, `remote_folders` | Per-peer cached catalogs (provenance `PEER`). Every query is scoped to one peer. |
+| `remote_files`, `remote_video_details`, `remote_pdf_details`, `remote_folders` | Per-peer cached catalogs (provenance `PEER`), details keyed by `(peerId, remoteId)`. Every query is scoped to one peer. |
 | `subscriptions`, `subscription_seen` | Followed playlists/channels and entries already added. |
 | `watched_folders`, `watched_folder_seen` | Watched device folders and files already added. |
 
 Local and remote rows live in different tables and are never combined into one list. Schema
-changes use Room auto-migrations; schemas are exported to `app/schemas/` and checked by
+changes use Room auto-migrations, except 8 → 9 (`MIGRATION_8_9`, hand-written because it moves
+columns into the details tables); schemas are exported to `app/schemas/` and checked by
 `MigrationTest`.
 
 ## Peers
@@ -147,7 +149,7 @@ changes use Room auto-migrations; schemas are exported to `app/schemas/` and che
        │ ◀──── mDNS _stillwater._tcp, TXT id=<installId> ─────│
        │ id on the allowlist? otherwise ignore                 │
        │ ── GET /api/v1/info ──────────────────────────────▶   │  health check (id must match)
-       │ ── GET /api/v1/library ───────────────────────────▶   │  cached in remote_videos
+       │ ── GET /api/v1/library ───────────────────────────▶   │  cached in remote_files
        │ ── GET /api/v1/videos/{id}/stream  Range: bytes=… ─▶  │
        │ ◀──────────────────────────── 206 Partial Content ─── │
 ```

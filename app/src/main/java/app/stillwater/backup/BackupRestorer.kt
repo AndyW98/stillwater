@@ -99,7 +99,7 @@ class BackupRestorer(
             queued++
         }
         // Positions: only for videos now in the library, and for peers' videos.
-        val present = db.localVideos().allIds().toSet()
+        val present = db.localFiles().allIds().toSet()
         m.playback.filter { p -> !p.key.startsWith("local/") || p.key.removePrefix("local/") in present }.forEach {
             if (db.playback().get(it.key) == null) {
                 db.playback().upsert(PlaybackStateEntity(it.key, it.positionMs, it.durationMs, it.watched, it.updatedAt))
@@ -109,9 +109,9 @@ class BackupRestorer(
         val tagMap = m.tags.associate { t -> t.id to (db.tags().byName(t.name)?.id ?: db.tags().insert(app.stillwater.data.db.TagEntity(name = t.name))) }
         for (v in m.videos) {
             if (v.id !in present) continue
-            if (v.favorite) db.localVideos().setFavorite(v.id, true)
+            if (v.favorite) db.localFiles().setFavorite(v.id, true)
             val ids = v.tagIds.mapNotNull(tagMap::get)
-            if (ids.isNotEmpty()) db.tags().link(ids.map { app.stillwater.data.db.VideoTagEntity(v.id, it) })
+            if (ids.isNotEmpty()) db.tags().link(ids.map { app.stillwater.data.db.FileTagEntity(v.id, it) })
         }
         extend(m, folderMap)
         return RestoreResult(queued, plan.skipped.size, created)

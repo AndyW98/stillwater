@@ -59,7 +59,7 @@ class BackupRoundTripTest {
             override suspend fun probe(location: MediaLocation, thumbnailOut: File) = ProbeResult(10_000, 1, 1, null, null, false)
         }
         val pipeline = IngestPipeline(
-            RoomIngestIndex(db.localVideos()), storage,
+            RoomIngestIndex(db), storage,
             mapOf(
                 Origin.REMOTE_LINK to fakeLink,
                 Origin.LOCAL_FILE to ContentUriAcquirer(ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver, storage),
@@ -99,7 +99,7 @@ class BackupRoundTripTest {
         val b = Lib(tmp.newFolder("b"))
         val target = FileBackupTarget(backupDir)
         val plan = RestorePlanner.plan(
-            BackupRestorer.readManifest(target), b.db.localVideos().allIds().toSet(), target::exists,
+            BackupRestorer.readManifest(target), b.db.localFiles().allIds().toSet(), target::exists,
             canRead = { File(Uri.parse(it).path!!).exists() }, redownload = true,
         )
         assertEquals(2, plan.copies)
@@ -124,7 +124,7 @@ class BackupRoundTripTest {
         assertEquals(listOf("Beach", "Summer"), b.library.tagsFor(linkVideo).first())
 
         // Restoring again changes nothing.
-        val again = RestorePlanner.plan(BackupRestorer.readManifest(target), b.db.localVideos().allIds().toSet(), target::exists, { true }, true)
+        val again = RestorePlanner.plan(BackupRestorer.readManifest(target), b.db.localFiles().allIds().toSet(), target::exists, { true }, true)
         assertEquals(3, again.skipped.size)
         assertEquals(3, b.library.videos(FolderFilter.All).first().size)
     }

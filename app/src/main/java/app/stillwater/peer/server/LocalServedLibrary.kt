@@ -23,8 +23,8 @@ class LocalServedLibrary(
         val folders = library.folderOverview().first().folders.map { FolderDto(it.id, it.name) }
         val videos = library.allReady().map { v ->
             VideoDto(
-                id = v.id, title = v.title, folderId = v.folderId, durationMs = v.durationMs,
-                sizeBytes = v.sizeBytes, mimeType = v.mimeType, width = v.width, height = v.height,
+                id = v.id, title = v.title, folderId = v.folderId, durationMs = v.video?.durationMs,
+                sizeBytes = v.sizeBytes, mimeType = v.mimeType, width = v.video?.width, height = v.video?.height,
                 addedAt = v.addedAt, hasThumbnail = library.thumbnailFile(v) != null,
                 subtitles = library.subtitles(v.id).keys.sorted(),
             )

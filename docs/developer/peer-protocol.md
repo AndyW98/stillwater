@@ -72,7 +72,7 @@ Added without a version bump: older peers simply don't list subtitles.
 ## Client behaviour
 
 - The catalog is fetched every 30 s while a screen is showing that peer, and stored in
-  `remote_videos` / `remote_folders` (replaced atomically).
+  `remote_files` (with `remote_video_details`) / `remote_folders` (replaced atomically).
 - Playback hands the stream URL to ExoPlayer, which seeks with range requests; subtitle URLs are
   attached as side-loaded SRT tracks.
 - Resume positions for peer videos are stored locally under `peer/<installId>/<videoId>`.
