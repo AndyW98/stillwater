@@ -69,4 +69,29 @@ class SiteRulesTest {
         assertTrue(SiteRules.matches("[::1]", "::1"))
         assertEquals(AiTier.NEVER, SiteRules.resolve(listOf(rule("[::1]", AiTier.NEVER)), BrowserCapability.BROWSE, "::1"))
     }
+
+    @Test fun `host extraction table is correct and idempotent`() {
+        val expected = mapOf(
+            "example.com" to "example.com",
+            "example.com:8080" to "example.com",
+            "sub.example.com." to "sub.example.com",
+            "https://Example.com/a:b:c" to "example.com",
+            "192.168.1.5:8080" to "192.168.1.5",
+            "10.0.0.1" to "10.0.0.1",
+            "evil.com/a:b" to "evil.com",
+            "evil.com?x=a:b" to "evil.com",
+            "user:pw@evil.com:8080" to "evil.com",
+            "evil.com:8080/a:b" to "evil.com",
+            "::1" to "::1",
+            "[::1]" to "::1",
+            "[::1]:8080" to "::1",
+            "0:0:0:0:0:0:0:1" to "::1",
+            "2001:DB8::1" to "2001:db8::1",
+            "::ffff:1.2.3.4" to "1.2.3.4",
+        )
+        for ((input, host) in expected) {
+            assertEquals(input, host, SiteRules.normalizeHost(input))
+            assertEquals("idempotent: $input", host, SiteRules.normalizeHost(host))
+        }
+    }
 }
