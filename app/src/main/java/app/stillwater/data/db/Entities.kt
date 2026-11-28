@@ -76,3 +76,31 @@ data class PeerEntity(
     val name: String,
     val addedAt: Long,
 )
+
+/**
+ * Cached catalog of a peer's library (content that lives ELSEWHERE and is streamed on demand).
+ * Kept in its own table, keyed by peer, so it can never be listed together with local rows.
+ */
+@Entity(tableName = "remote_videos", primaryKeys = ["peerId", "remoteId"], indices = [Index("peerId")])
+data class RemoteVideoEntity(
+    val peerId: String,
+    val remoteId: String,
+    val title: String,
+    val folderId: Long?,
+    val durationMs: Long?,
+    val sizeBytes: Long?,
+    val mimeType: String?,
+    val width: Int?,
+    val height: Int?,
+    val addedAt: Long,
+    val hasThumbnail: Boolean,
+    val syncedAt: Long,
+    @ColumnInfo(defaultValue = "PEER") val provenance: Provenance = Provenance.PEER,
+)
+
+@Entity(tableName = "remote_folders", primaryKeys = ["peerId", "remoteId"])
+data class RemoteFolderEntity(
+    val peerId: String,
+    val remoteId: Long,
+    val name: String,
+)

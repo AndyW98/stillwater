@@ -23,6 +23,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -85,7 +88,6 @@ fun PlayerScreen(
     wide: Boolean,
     onBack: () -> Unit,
     onFullscreenChange: (Boolean) -> Unit,
-    extraActions: @Composable (VideoDetail) -> Unit = {},
 ) {
     val container = appContainer()
     val context = LocalContext.current
@@ -183,7 +185,7 @@ fun PlayerScreen(
                 playerView(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
             }
             detail?.let { d ->
-                DetailsPanel(d, vm, Modifier.widthIn(max = 1100.dp).fillMaxWidth().padding(16.dp), extraActions)
+                DetailsPanel(d, vm, Modifier.widthIn(max = 1100.dp).fillMaxWidth().padding(16.dp))
             }
         }
     }
@@ -209,7 +211,8 @@ private fun IngestStatusBox(d: VideoDetail, canRetry: Boolean, onRetry: () -> Un
 
 @kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailsPanel(d: VideoDetail, vm: PlayerViewModel, modifier: Modifier, extraActions: @Composable (VideoDetail) -> Unit) {
+private fun DetailsPanel(d: VideoDetail, vm: PlayerViewModel, modifier: Modifier) {
+    val folders by vm.folders.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
@@ -227,7 +230,7 @@ private fun DetailsPanel(d: VideoDetail, vm: PlayerViewModel, modifier: Modifier
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (vm.readOnly) {
-                extraActions(d)
+                DownloadAction(vm)
             } else {
                 // Local items: organize / maintain. Never a "download" action.
                 Box {
@@ -235,7 +238,7 @@ private fun DetailsPanel(d: VideoDetail, vm: PlayerViewModel, modifier: Modifier
                     if (moving) {
                         DropdownMenu(expanded = true, onDismissRequest = { moving = false }) {
                             DropdownMenuItem(text = { Text("Unsorted") }, onClick = { vm.moveTo(null); moving = false })
-                            vm.folders.value?.folders?.forEach { f ->
+                            folders?.folders?.forEach { f ->
                                 DropdownMenuItem(text = { Text(f.name) }, onClick = { vm.moveTo(f.id); moving = false })
                             }
                         }
@@ -249,8 +252,17 @@ private fun DetailsPanel(d: VideoDetail, vm: PlayerViewModel, modifier: Modifier
 
         Surface(color = Sw.Card, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                InfoRow("Source", if (vm.readOnly) "Streaming from peer (not stored on this device)" else if (d.sourceUrl != null) "Added from link" else "Added from file")
-                d.sourceUrl?.let { url -> InfoRow("Link", url, selectable = true) }
+                val fromPeer = vm.peerNameFor(d.sourceUrl)
+                InfoRow(
+                    "Source",
+                    when {
+                        vm.readOnly -> "Streaming from peer (not stored on this device)"
+                        fromPeer != null -> "Downloaded from $fromPeer"
+                        d.sourceUrl != null -> "Added from link"
+                        else -> "Added from file"
+                    },
+                )
+                if (fromPeer == null) d.sourceUrl?.let { url -> InfoRow("Link", url, selectable = true) }
                 d.addedAt?.let { InfoRow("Added", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))) }
                 d.mimeType?.let { InfoRow("Format", it) }
             }
@@ -274,6 +286,24 @@ private fun DetailsPanel(d: VideoDetail, vm: PlayerViewModel, modifier: Modifier
         )
     }
     if (renaming) NameDialog("Rename video", d.card.title, "Save", { renaming = false }) { vm.rename(it); renaming = false }
+}
+
+/** Remote items only: an explicit per-video copy. Streaming stays the default. */
+@Composable
+private fun DownloadAction(vm: PlayerViewModel) {
+    val copy by vm.localCopy.collectAsStateWithLifecycle()
+    val c = copy
+    when {
+        c == null || c.status == IngestStatus.FAILED ->
+            ActionButton(Icons.Rounded.Download, if (c == null) "Download to this device" else "Retry download") {
+                if (c == null) vm.download() else vm.retryDownload(c.id)
+            }
+        c.status == IngestStatus.READY -> ActionButton(Icons.Rounded.DownloadDone, "On this device") {}
+        else -> ActionButton(
+            Icons.Rounded.Downloading,
+            c.progress?.let { "Downloading ${(it * 100).toInt()}%" } ?: "Downloading…",
+        ) {}
+    }
 }
 
 @Composable

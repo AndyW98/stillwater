@@ -13,6 +13,11 @@ sealed interface IngestRequest {
         override val folderId: Long? = null,
         /** Optional known title (e.g. when downloading an item from a peer). */
         val title: String? = null,
+        /**
+         * Stable identifier recorded as the row's source instead of [url], e.g.
+         * `stillwater-peer://<installId>/<videoId>` so a peer's changing IP isn't persisted.
+         */
+        val provenanceUrl: String? = null,
     ) : IngestRequest
 
     /** A file picked via the system chooser. */
@@ -36,6 +41,8 @@ data class IngestSpec(
     val explicitTitle: String?,
     /** Best guess shown while the item is still being ingested. */
     val provisionalTitle: String,
+    /** Recorded provenance for REMOTE_LINK rows; null for local files. */
+    val sourceUrl: String? = null,
 )
 
 class InvalidIngestRequestException(message: String) : IllegalArgumentException(message)
@@ -58,6 +65,7 @@ object IngestNormalizer {
                 folderId = request.folderId,
                 explicitTitle = request.title?.takeIf { it.isNotBlank() },
                 provisionalTitle = request.title?.takeIf { it.isNotBlank() } ?: TitleHeuristics.fromUrl(url),
+                sourceUrl = request.provenanceUrl ?: url,
             )
         }
         is IngestRequest.File -> {

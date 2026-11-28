@@ -32,6 +32,10 @@ interface LocalVideoDao {
     )
     fun observeList(allFolders: Boolean, folderId: Long?, query: String): Flow<List<LocalVideoEntity>>
 
+    /** Local copy previously downloaded from a peer item (matched by its provenance URL). */
+    @Query("SELECT * FROM local_videos WHERE sourceUrl = :sourceUrl ORDER BY addedAt DESC LIMIT 1")
+    fun observeBySourceUrl(sourceUrl: String): Flow<LocalVideoEntity?>
+
     @Query("SELECT * FROM local_videos WHERE folderId = :folderId")
     suspend fun inFolder(folderId: Long): List<LocalVideoEntity>
 

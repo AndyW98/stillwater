@@ -46,7 +46,7 @@ class Allowlist {
 
 /** Creates the read-only [LibrarySource] for one allowlisted peer. */
 fun interface PeerSourceFactory {
-    fun create(peer: StateFlow<PeerState?>): LibrarySource
+    fun create(installId: String, peer: StateFlow<PeerState?>): LibrarySource
 }
 
 /**
@@ -63,6 +63,8 @@ class PeerManager(
     private val sourceFactory: PeerSourceFactory,
     private val scope: CoroutineScope,
     private val onAllowlistChanged: () -> Unit = {},
+    /** Cleanup for a removed peer, e.g. forgetting its cached catalog. */
+    private val onPeerRemoved: suspend (installId: String) -> Unit = {},
 ) {
     private val pingClient = http.newBuilder()
         .connectTimeout(3, TimeUnit.SECONDS).readTimeout(3, TimeUnit.SECONDS).build()
@@ -127,6 +129,7 @@ class PeerManager(
     suspend fun remove(installId: String) {
         dao.delete(installId)
         healthy.update { it - installId }
+        onPeerRemoved(installId)
     }
 
     private suspend fun check(d: DiscoveredDevice) {
@@ -149,7 +152,7 @@ class PeerManager(
         val entries = list.map { p ->
             val (state, source) = perPeer.getOrPut(p.installId) {
                 val flow = MutableStateFlow<PeerState?>(p)
-                flow to sourceFactory.create(flow)
+                flow to sourceFactory.create(p.installId, flow)
             }
             state.value = p
             SourceEntry(SourceId.Peer(p.installId), p.name, p.online) to source

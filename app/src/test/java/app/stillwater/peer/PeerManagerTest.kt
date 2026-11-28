@@ -7,7 +7,13 @@ import app.stillwater.peer.discovery.PeerDiscovery
 import app.stillwater.peer.protocol.PeerInfoDto
 import app.stillwater.peer.protocol.PeerProtocol
 import app.stillwater.source.LibrarySource
-import app.stillwater.source.PlaceholderPeerSource
+import app.stillwater.core.model.Provenance
+import app.stillwater.data.local.FolderFilter
+import app.stillwater.data.local.FolderOverview
+import app.stillwater.source.Playback
+import app.stillwater.source.VideoCard
+import app.stillwater.source.VideoDetail
+import kotlinx.coroutines.flow.flowOf
 import app.stillwater.source.SourceId
 import app.stillwater.source.SourceRegistry
 import kotlinx.coroutines.CoroutineScope
@@ -52,17 +58,24 @@ class PeerManagerTest {
         override fun stopAdvertising() {}
     }
 
+    private class NoopSource(override val id: SourceId) : LibrarySource {
+        override val provenance = Provenance.PEER
+        override val readOnly = true
+        override fun folders(): Flow<FolderOverview> = flowOf(FolderOverview(0, 0, emptyList()))
+        override fun videos(filter: FolderFilter, query: String): Flow<List<VideoCard>> = flowOf(emptyList())
+        override fun video(videoId: String): Flow<VideoDetail?> = flowOf(null)
+        override suspend fun playback(videoId: String): Playback? = null
+    }
+
     private val dao = FakeDao()
     private val discovery = FakeDiscovery()
-    private val local = object : LibrarySource by PlaceholderPeerSource(MutableStateFlow(null)) {
-        override val id = SourceId.ThisDevice
-    }
+    private val local = NoopSource(SourceId.ThisDevice)
     private val registry = SourceRegistry(local) { "Me" }
     private lateinit var manager: PeerManager
 
     @Before fun setUp() {
         server.start()
-        manager = PeerManager(dao, Allowlist(), discovery, OkHttpClient(), registry, { PlaceholderPeerSource(it) }, scope)
+        manager = PeerManager(dao, Allowlist(), discovery, OkHttpClient(), registry, { id, _ -> NoopSource(SourceId.Peer(id)) }, scope)
         manager.start()
     }
 

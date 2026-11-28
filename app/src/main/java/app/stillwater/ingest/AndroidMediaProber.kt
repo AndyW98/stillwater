@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import app.stillwater.core.model.MediaLocation
 import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.Dispatchers
@@ -31,11 +32,7 @@ class AndroidMediaProber(
             val mime = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
 
             val frameAtUs = ((duration ?: 0L) * 1000L / 10L).coerceIn(0L, 5_000_000L)
-            val frame = runCatching {
-                mmr.getScaledFrameAtTime(
-                    frameAtUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxThumbEdge, maxThumbEdge,
-                )
-            }.getOrNull()
+            val frame = runCatching { grabFrame(mmr, frameAtUs) }.getOrNull()
             val wrote = frame?.let { bmp ->
                 runCatching {
                     thumbnailOut.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 82, it) }
@@ -46,5 +43,16 @@ class AndroidMediaProber(
         } finally {
             mmr.release()
         }
+    }
+
+    private fun grabFrame(mmr: MediaMetadataRetriever, atUs: Long): Bitmap? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            return mmr.getScaledFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxThumbEdge, maxThumbEdge)
+        }
+        val full = mmr.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return null
+        val scale = maxThumbEdge.toFloat() / maxOf(full.width, full.height)
+        if (scale >= 1f) return full
+        return Bitmap.createScaledBitmap(full, (full.width * scale).toInt(), (full.height * scale).toInt(), true)
+            .also { if (it !== full) full.recycle() }
     }
 }

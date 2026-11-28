@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
  * Owns the ExoPlayer for one video so playback survives rotation. Local files, content URIs and
  * peer HTTP streams all go through the same player; OkHttp handles http(s) with range requests.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerViewModel(
     private val c: AppContainer,
     context: Context,
@@ -66,6 +67,34 @@ class PlayerViewModel(
 
     private var prepared = false
 
+    /** For peer items: the local copy, if the user explicitly downloaded it. */
+    val localCopy: StateFlow<app.stillwater.data.local.LocalVideo?> =
+        (if (sourceId is SourceId.Peer) c.localLibrary.copyOf(app.stillwater.source.PeerLinks.provenance(sourceId.peerId, videoId)) else flowOf(null))
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
+     * Explicit, per-item copy of a peer's video into this device's library, through the same
+     * ingestion pipeline as a pasted link. Never triggered automatically by viewing.
+     */
+    fun download() {
+        val peer = sourceId as? SourceId.Peer ?: return
+        viewModelScope.launch {
+            try {
+                val p = source?.playback(videoId) ?: throw IllegalStateException("The device is offline")
+                c.localLibrary.ingest(
+                    app.stillwater.ingest.IngestRequest.Link(
+                        url = p.uri,
+                        title = p.title,
+                        provenanceUrl = app.stillwater.source.PeerLinks.provenance(peer.peerId, videoId),
+                    ),
+                )
+                _messages.send("Downloading to this device…")
+            } catch (e: Exception) {
+                _messages.send(e.message ?: "Download failed")
+            }
+        }
+    }
+
     init {
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -92,6 +121,17 @@ class PlayerViewModel(
         player.setMediaItem(item)
         player.prepare()
         player.playWhenReady = true
+    }
+
+    /** Retries a failed explicit download (the existing local row), without creating a duplicate. */
+    fun retryDownload(localId: String) {
+        viewModelScope.launch { c.localLibrary.retry(localId) }
+    }
+
+    /** Name of the peer a local copy came from, if it was downloaded from one. */
+    fun peerNameFor(sourceUrl: String?): String? {
+        val id = sourceUrl?.removePrefix("stillwater-peer://")?.takeIf { it != sourceUrl }?.substringBefore('/') ?: return null
+        return c.peerManager.allowed.value.firstOrNull { it.installId == id }?.name ?: "another device"
     }
 
     fun retryPlayback() {

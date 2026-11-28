@@ -38,7 +38,7 @@ class IngestPipeline(
                 origin = spec.origin,
                 storageMode = spec.storageMode,
                 input = spec.input,
-                sourceUrl = if (spec.origin == Origin.REMOTE_LINK) spec.input else null,
+                sourceUrl = spec.sourceUrl,
                 folderId = spec.folderId,
                 addedAt = clock(),
             ),

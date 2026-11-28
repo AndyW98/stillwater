@@ -7,15 +7,19 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [FolderEntity::class, LocalVideoEntity::class, PeerEntity::class],
-    version = 2,
+    entities = [
+        FolderEntity::class, LocalVideoEntity::class, PeerEntity::class,
+        RemoteVideoEntity::class, RemoteFolderEntity::class,
+    ],
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class StillwaterDatabase : RoomDatabase() {
     abstract fun localVideos(): LocalVideoDao
     abstract fun folders(): FolderDao
     abstract fun peers(): PeerDao
+    abstract fun remote(): RemoteDao
 
     companion object {
         fun create(context: Context): StillwaterDatabase =

@@ -1,0 +1,158 @@
+package app.stillwater.source
+
+import app.stillwater.core.model.Provenance
+import app.stillwater.data.db.RemoteDao
+import app.stillwater.data.db.RemoteFolderEntity
+import app.stillwater.data.db.RemoteVideoEntity
+import app.stillwater.data.local.FolderFilter
+import app.stillwater.data.local.FolderOverview
+import app.stillwater.data.local.FolderSummary
+import app.stillwater.peer.PeerState
+import app.stillwater.peer.protocol.LibraryDto
+import app.stillwater.peer.protocol.PeerProtocol
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+
+object PeerLinks {
+    /** Stable provenance for a local copy downloaded from a peer (no IPs persisted). */
+    fun provenance(installId: String, videoId: String) = "stillwater-peer://$installId/$videoId"
+}
+
+/**
+ * A peer's library, read-only. Its catalog is cached per-peer in remote_videos for fast
+ * browse/search; media is never copied here: playback streams from the peer's HTTP endpoint.
+ * The catalog only refreshes while something is observing this source and the peer is online.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class RemotePeerSource(
+    private val installId: String,
+    private val peer: StateFlow<PeerState?>,
+    private val dao: RemoteDao,
+    private val http: OkHttpClient,
+    scope: CoroutineScope,
+    private val refreshIntervalMs: Long = 30_000,
+    private val clock: () -> Long = System::currentTimeMillis,
+) : LibrarySource {
+    override val id: SourceId = SourceId.Peer(installId)
+    override val provenance = Provenance.PEER
+    override val readOnly = true
+
+    private val onlineBase: Flow<String?> = peer.map { it?.takeIf { s -> s.online }?.baseUrl }.distinctUntilChanged()
+
+    private val sync: SharedFlow<Unit> = onlineBase
+        .flatMapLatest { base ->
+            if (base == null) emptyFlow() else flow {
+                while (true) {
+                    runCatching { refresh(base) }
+                    emit(Unit)
+                    delay(refreshIntervalMs)
+                }
+            }
+        }
+        .shareIn(scope, SharingStarted.WhileSubscribed(), replay = 0)
+
+    private fun <T> Flow<T>.keepingSynced(): Flow<T> = channelFlow {
+        launch { sync.collect {} }
+        collect { send(it) }
+    }
+
+    /** Fetches the peer's catalog and atomically replaces the cached rows. */
+    suspend fun refresh(baseUrl: String) = withContext(Dispatchers.IO) {
+        val dto = http.newCall(Request.Builder().url(baseUrl + PeerProtocol.PATH_LIBRARY).build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("Peer responded ${r.code}")
+            PeerProtocol.json.decodeFromString(LibraryDto.serializer(), r.body.string())
+        }
+        if (dto.installId != installId) throw IOException("Unexpected device at $baseUrl")
+        val now = clock()
+        dao.replaceCatalog(
+            installId,
+            dto.folders.map { RemoteFolderEntity(installId, it.id, it.name) },
+            dto.videos.map {
+                RemoteVideoEntity(
+                    peerId = installId, remoteId = it.id, title = it.title, folderId = it.folderId,
+                    durationMs = it.durationMs, sizeBytes = it.sizeBytes, mimeType = it.mimeType,
+                    width = it.width, height = it.height, addedAt = it.addedAt,
+                    hasThumbnail = it.hasThumbnail, syncedAt = now,
+                )
+            },
+        )
+    }
+
+    override fun folders(): Flow<FolderOverview> = combine(
+        dao.observeFolders(installId), dao.observeVideos(installId, true, null, ""), onlineBase,
+    ) { folders, videos, base ->
+        if (base == null) return@combine FolderOverview(0, 0, emptyList())
+        val counts = videos.groupingBy { it.folderId }.eachCount()
+        FolderOverview(
+            total = videos.size,
+            unsorted = counts[null] ?: 0,
+            folders = folders.map { FolderSummary(it.remoteId, it.name, counts[it.remoteId] ?: 0) },
+        )
+    }.keepingSynced()
+
+    override fun videos(filter: FolderFilter, query: String): Flow<List<VideoCard>> {
+        val (all, folderId) = when (filter) {
+            FolderFilter.All -> true to null
+            FolderFilter.Unsorted -> false to null
+            is FolderFilter.InFolder -> false to filter.id
+        }
+        val q = query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return combine(dao.observeVideos(installId, all, folderId, q), onlineBase) { rows, base ->
+            // Offline peers show nothing: their content can't be streamed, and is never copied here.
+            if (base == null) emptyList() else rows.map { it.toCard(base) }
+        }.keepingSynced()
+    }
+
+    override fun video(videoId: String): Flow<VideoDetail?> = combine(
+        dao.observeVideo(installId, videoId), dao.observeFolders(installId), onlineBase,
+    ) { v, folders, base ->
+        v?.let {
+            VideoDetail(
+                card = it.toCard(base),
+                provenance = Provenance.PEER,
+                folderId = it.folderId,
+                folderName = folders.firstOrNull { f -> f.remoteId == it.folderId }?.name,
+                sourceUrl = null,
+                addedAt = it.addedAt,
+                width = it.width,
+                height = it.height,
+                mimeType = it.mimeType,
+            )
+        }
+    }
+
+    /** A live HTTP stream URL on the peer; ExoPlayer seeks with range requests. */
+    override suspend fun playback(videoId: String): Playback? {
+        val base = peer.value?.takeIf { it.online }?.baseUrl ?: return null
+        val v = dao.video(installId, videoId) ?: return null
+        return Playback(base + PeerProtocol.streamPath(videoId), v.mimeType, v.title)
+    }
+
+    private fun RemoteVideoEntity.toCard(base: String?) = VideoCard(
+        sourceId = id,
+        id = remoteId,
+        title = title,
+        durationMs = durationMs,
+        thumbnail = if (hasThumbnail && base != null) base + PeerProtocol.thumbnailPath(remoteId) else null,
+        sizeBytes = sizeBytes,
+    )
+}

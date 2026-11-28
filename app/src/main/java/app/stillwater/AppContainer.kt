@@ -23,7 +23,7 @@ import app.stillwater.peer.protocol.PeerProtocol
 import app.stillwater.peer.server.LibraryServer
 import app.stillwater.peer.server.LocalServedLibrary
 import app.stillwater.source.LocalLibrarySource
-import app.stillwater.source.PlaceholderPeerSource
+import app.stillwater.source.RemotePeerSource
 import app.stillwater.source.SourceRegistry
 import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.CoroutineScope
@@ -96,6 +96,7 @@ class AppContainer(context: Context) {
         sourceFactory = peerSourceFactory(),
         scope = appScope,
         onAllowlistChanged = discovery::refilter,
+        onPeerRemoved = { db.remote().forget(it) },
     )
 
     private val server = LibraryServer(LocalServedLibrary(localLibrary, appContext.contentResolver, identity.installId)) {
@@ -104,7 +105,9 @@ class AppContainer(context: Context) {
 
     val peerNetworking = PeerNetworking(server, discovery, { deviceName }, appScope)
 
-    private fun peerSourceFactory() = PeerSourceFactory { state -> PlaceholderPeerSource(state) }
+    private fun peerSourceFactory() = PeerSourceFactory { installId, state ->
+        RemotePeerSource(installId, state, db.remote(), http, appScope)
+    }
 
     private fun releaseGrant(uri: String) {
         runCatching {

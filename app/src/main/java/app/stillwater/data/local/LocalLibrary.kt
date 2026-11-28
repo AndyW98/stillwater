@@ -102,6 +102,9 @@ class LocalLibrary(
 
     suspend fun get(id: String): LocalVideo? = videos.get(id)?.toDomain()
 
+    /** The local copy (if any) that was ingested from [sourceUrl], e.g. a peer download. */
+    fun copyOf(sourceUrl: String): Flow<LocalVideo?> = videos.observeBySourceUrl(sourceUrl).map { it?.toDomain() }
+
     suspend fun allReady(): List<LocalVideo> = videos.allReady().map { it.toDomain() }
 
     fun folderOverview(): Flow<FolderOverview> = combine(
