@@ -12,10 +12,11 @@ import androidx.room.RoomDatabase
         RemoteVideoEntity::class, RemoteFolderEntity::class,
         app.stillwater.playback.PlaybackStateEntity::class,
         app.stillwater.subscriptions.SubscriptionEntity::class, app.stillwater.subscriptions.SubscriptionSeenEntity::class,
+        TagEntity::class, VideoTagEntity::class, WatchedFolderEntity::class, WatchedSeenEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
 )
 abstract class StillwaterDatabase : RoomDatabase() {
     abstract fun localVideos(): LocalVideoDao
@@ -24,6 +25,8 @@ abstract class StillwaterDatabase : RoomDatabase() {
     abstract fun remote(): RemoteDao
     abstract fun playback(): app.stillwater.playback.PlaybackDao
     abstract fun subscriptions(): app.stillwater.subscriptions.SubscriptionDao
+    abstract fun tags(): TagDao
+    abstract fun watchedFolders(): WatchedFolderDao
 
     companion object {
         fun create(context: Context): StillwaterDatabase =

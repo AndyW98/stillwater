@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -213,6 +214,16 @@ class PlayerViewModel(
 
     fun moveTo(folderId: Long?) = local { c.localLibrary.moveVideo(videoId, folderId); "Moved" }
     fun rename(title: String) = local { c.localLibrary.renameVideo(videoId, title); null }
+    /** This video's tags (local library only). */
+    val tags: StateFlow<List<String>> =
+        (if (sourceId == SourceId.ThisDevice) c.localLibrary.tagsFor(videoId) else flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val allTags: StateFlow<List<String>> =
+        (if (sourceId == SourceId.ThisDevice) c.localLibrary.tags().map { l -> l.map { it.name } } else flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun setTags(names: List<String>) = local { c.localLibrary.setTags(videoId, names); null }
+
     fun toggleFavorite() = local {
         c.localLibrary.setFavorite(videoId, detail.value?.card?.favorite != true); null
     }

@@ -34,6 +34,7 @@ class BackupExporter(
         val folders = db.folders().all()
         val folderNames = folders.associate { it.id to it.name }
         val rows = db.localVideos().all()
+        val tagLinks = db.tags().allLinks().groupBy({ it.videoId }, { it.tagId })
         val taken = mutableSetOf<String>()
         var copied = 0
         var bytes = 0L
@@ -54,7 +55,7 @@ class BackupExporter(
                 id = v.id, title = v.title, folderId = v.folderId, origin = v.origin.name, storageMode = v.storageMode.name,
                 sourceUrl = v.sourceUrl, referenceUri = if (v.storageMode == StorageMode.REFERENCE) v.location else null,
                 durationMs = v.durationMs, sizeBytes = v.sizeBytes, mimeType = v.mimeType, width = v.width, height = v.height,
-                addedAt = v.addedAt, file = file,
+                addedAt = v.addedAt, file = file, favorite = v.favorite, tagIds = tagLinks[v.id].orEmpty(),
             )
         }
         val manifest = extend(
@@ -64,6 +65,7 @@ class BackupExporter(
                 videos = videos,
                 playback = db.playback().all().map { BackupPlayback(it.key, it.positionMs, it.durationMs, it.watched, it.updatedAt) },
                 peers = db.peers().all().map { BackupPeer(it.installId, it.name) },
+                tags = db.tags().all().map { BackupTag(it.id, it.name) },
             ),
         )
         // Written last: a backup with a manifest is a complete backup.

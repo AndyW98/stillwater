@@ -36,7 +36,7 @@ class RoomIngestIndex(private val dao: LocalVideoDao) : IngestIndex {
     override suspend fun markReady(id: String, result: IngestResult) = dao.markReady(
         id = id, title = result.title, location = result.location.encode(), sourceUrl = result.sourceUrl,
         durationMs = result.durationMs, sizeBytes = result.sizeBytes, mimeType = result.mimeType,
-        width = result.width, height = result.height, thumbnailPath = result.thumbnailPath,
+        width = result.width, height = result.height, thumbnailPath = result.thumbnailPath, pageUrl = result.pageUrl,
     )
 
     override suspend fun markFailed(id: String, message: String) = dao.markFailed(id, message)

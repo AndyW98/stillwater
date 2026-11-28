@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -267,6 +268,9 @@ private fun IngestStatusBox(d: VideoDetail, canRetry: Boolean, onRetry: () -> Un
 @Composable
 private fun DetailsPanel(d: VideoDetail, vm: PlayerViewModel, modifier: Modifier) {
     val folders by vm.folders.collectAsStateWithLifecycle()
+    val tags by vm.tags.collectAsStateWithLifecycle()
+    val allTags by vm.allTags.collectAsStateWithLifecycle()
+    var editingTags by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
@@ -281,6 +285,7 @@ private fun DetailsPanel(d: VideoDetail, vm: PlayerViewModel, modifier: Modifier
             if (d.isReference) "Linked file" else null,
         )
         if (meta.isNotEmpty()) Text(meta.joinToString("  ·  "), color = Sw.TextDim, style = MaterialTheme.typography.bodyMedium)
+        if (tags.isNotEmpty()) Text(tags.joinToString("  ") { "#$it" }, color = Sw.Accent, style = MaterialTheme.typography.bodyMedium)
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton(
@@ -306,6 +311,7 @@ private fun DetailsPanel(d: VideoDetail, vm: PlayerViewModel, modifier: Modifier
                     if (d.card.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     if (d.card.favorite) "Favourite" else "Add to favourites",
                 ) { vm.toggleFavorite() }
+                ActionButton(Icons.Rounded.Tag, "Tags") { editingTags = true }
                 ActionButton(Icons.Rounded.Edit, "Rename") { renaming = true }
                 if (d.card.status == IngestStatus.READY) ActionButton(Icons.Rounded.Refresh, "Re-index") { vm.reindex() }
                 ActionButton(Icons.Rounded.Delete, "Delete", danger = true) { confirmDelete = true }
@@ -347,6 +353,7 @@ private fun DetailsPanel(d: VideoDetail, vm: PlayerViewModel, modifier: Modifier
             containerColor = Sw.Sidebar,
         )
     }
+    if (editingTags) TagsDialog(allTags, tags, onDismiss = { editingTags = false }) { vm.setTags(it); editingTags = false }
     if (renaming) NameDialog("Rename video", d.card.title, "Save", { renaming = false }) { vm.rename(it); renaming = false }
 }
 

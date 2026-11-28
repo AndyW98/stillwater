@@ -31,7 +31,7 @@ import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.theme.Sw
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenStorage: () -> Unit = {}) {
     val c = appContainer()
     val overview by c.localLibrary.folderOverview().collectAsStateWithLifecycle(null)
 
@@ -50,6 +50,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 PlaybackSection()
                 DownloadsSection()
                 LinkDownloaderSection()
+                WatchFoldersSection()
                 BackupSection()
 
                 SectionLabel("Library storage", Modifier.padding(top = 12.dp))
@@ -69,6 +70,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                             style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim, modifier = Modifier.padding(top = 4.dp),
                         )
                     }
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = onOpenStorage, shape = MaterialTheme.shapes.medium, modifier = Modifier.padding(top = 4.dp),
+                    ) { Text("Manage storage") }
                 }
             }
         }

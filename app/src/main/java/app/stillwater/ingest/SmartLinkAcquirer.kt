@@ -65,6 +65,7 @@ class SmartLinkAcquirer(
             mimeType = MediaTypes.mimeForExtension(ext),
             titleHint = info?.title,
             wroteThumbnail = wroteThumb,
+            pageUrl = info?.webpageUrl,
         )
     }
 

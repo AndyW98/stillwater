@@ -103,6 +103,7 @@ class AppContainer(context: Context) {
     val sources = SourceRegistry(LocalLibrarySource(localLibrary, playback)) { deviceName }
 
     val subscriptions = app.stillwater.subscriptions.SubscriptionManager(db.subscriptions(), linkExtractor, localLibrary)
+    val watchFolders = app.stillwater.watch.WatchFolders(db.watchedFolders(), app.stillwater.watch.DocumentTreeLister(appContext), localLibrary)
 
     // ---- peers ----
 

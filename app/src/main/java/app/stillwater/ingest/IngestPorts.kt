@@ -30,6 +30,7 @@ data class IngestResult(
     val width: Int?,
     val height: Int?,
     val thumbnailPath: String?,
+    val pageUrl: String? = null,
 )
 
 /** The persistence port the pipeline writes through (implemented by the Room index). */
@@ -62,6 +63,8 @@ data class Acquired(
     val resolvedUrl: String? = null,
     /** True if the acquirer already wrote the thumbnail (e.g. the site's own artwork). */
     val wroteThumbnail: Boolean = false,
+    /** Canonical page URL, for duplicate detection. */
+    val pageUrl: String? = null,
 )
 
 /** Turns an ingest input into bytes the library can play. One implementation per [Origin]. */

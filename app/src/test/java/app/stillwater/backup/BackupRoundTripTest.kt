@@ -85,6 +85,8 @@ class BackupRoundTripTest {
         val fromPeer = a.library.ingest(IngestRequest.Link("http://10.0.0.5:1/s", provenanceUrl = "stillwater-peer://tab/x")); a.drain()
         a.playback.save(PlaybackKeys.local(linkVideo), 4_000_000, 10_000_000)
         a.db.peers().upsert(PeerEntity("tab", "Tablet", 0))
+        a.library.setFavorite(linkVideo, true)
+        a.library.setTags(linkVideo, listOf("Summer", "Beach"))
         val addedAt = a.library.get(linkVideo)!!.addedAt
 
         val backupDir = tmp.newFolder("backup")
@@ -118,6 +120,8 @@ class BackupRoundTripTest {
         assertTrue(b.linkDownloads.isEmpty()) // nothing re-downloaded: files came from the backup
         assertEquals(4_000_000L, b.playback.get(PlaybackKeys.local(linkVideo))!!.positionMs)
         assertEquals(listOf("tab"), b.db.peers().all().map { it.installId })
+        assertEquals(true, b.library.get(linkVideo)!!.favorite)
+        assertEquals(listOf("Beach", "Summer"), b.library.tagsFor(linkVideo).first())
 
         // Restoring again changes nothing.
         val again = RestorePlanner.plan(BackupRestorer.readManifest(target), b.db.localVideos().allIds().toSet(), target::exists, { true }, true)

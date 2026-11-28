@@ -116,6 +116,8 @@ class RemotePeerSource(
             FolderFilter.All -> true to null
             FolderFilter.Unsorted -> false to null
             is FolderFilter.InFolder -> false to filter.id
+            // Favourites and tags belong to this device's library only.
+            FolderFilter.Favorites, is FolderFilter.Tagged -> return kotlinx.coroutines.flow.flowOf(emptyList())
         }
         val q = query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         return combine(dao.observeVideos(installId, all, folderId, q), onlineBase, states) { rows, base, st ->

@@ -88,6 +88,7 @@ class IngestPipeline(
                     width = probe?.width,
                     height = probe?.height,
                     thumbnailPath = if (siteThumb || probe?.wroteThumbnail == true) storage.relativize(thumb) else null,
+                    pageUrl = acquired.pageUrl,
                 ),
             )
         } catch (e: CancellationException) {

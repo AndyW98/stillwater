@@ -42,6 +42,30 @@ interface LocalVideoDao {
     @Query("SELECT * FROM local_videos WHERE sourceUrl = :sourceUrl ORDER BY addedAt DESC LIMIT 1")
     fun observeBySourceUrl(sourceUrl: String): Flow<LocalVideoEntity?>
 
+    @Query(
+        """SELECT * FROM local_videos WHERE favorite = 1
+           AND (:query = '' OR title LIKE '%' || :query || '%' ESCAPE '\') ORDER BY addedAt DESC""",
+    )
+    fun observeFavorites(query: String): Flow<List<LocalVideoEntity>>
+
+    @Query(
+        """SELECT v.* FROM local_videos v JOIN video_tags vt ON vt.videoId = v.id WHERE vt.tagId = :tagId
+           AND (:query = '' OR v.title LIKE '%' || :query || '%' ESCAPE '\') ORDER BY v.addedAt DESC""",
+    )
+    fun observeTagged(tagId: Long, query: String): Flow<List<LocalVideoEntity>>
+
+    @Query("SELECT * FROM local_videos WHERE sourceUrl IN (:urls) OR pageUrl IN (:urls) LIMIT 1")
+    suspend fun findByUrl(urls: List<String>): LocalVideoEntity?
+
+    @Query(
+        """SELECT u FROM (SELECT sourceUrl AS u FROM local_videos WHERE sourceUrl IN (:urls)
+           UNION SELECT pageUrl AS u FROM local_videos WHERE pageUrl IN (:urls))""",
+    )
+    suspend fun matchingUrls(urls: List<String>): List<String>
+
+    @Query("SELECT * FROM local_videos WHERE title = :title COLLATE NOCASE AND sizeBytes = :size LIMIT 1")
+    suspend fun findByTitleAndSize(title: String, size: Long): LocalVideoEntity?
+
     @Query("SELECT * FROM local_videos WHERE folderId = :folderId")
     suspend fun inFolder(folderId: Long): List<LocalVideoEntity>
 
@@ -69,13 +93,13 @@ interface LocalVideoDao {
         UPDATE local_videos SET status = 'READY', progress = NULL, error = NULL,
             title = :title, location = :location, sourceUrl = :sourceUrl, durationMs = :durationMs,
             sizeBytes = :sizeBytes, mimeType = :mimeType, width = :width, height = :height,
-            thumbnailPath = :thumbnailPath
+            thumbnailPath = :thumbnailPath, pageUrl = :pageUrl
         WHERE id = :id
         """,
     )
     suspend fun markReady(
         id: String, title: String, location: String, sourceUrl: String?, durationMs: Long?,
-        sizeBytes: Long?, mimeType: String?, width: Int?, height: Int?, thumbnailPath: String?,
+        sizeBytes: Long?, mimeType: String?, width: Int?, height: Int?, thumbnailPath: String?, pageUrl: String?,
     )
 
     @Query("UPDATE local_videos SET status = 'FAILED', progress = NULL, error = :message WHERE id = :id")

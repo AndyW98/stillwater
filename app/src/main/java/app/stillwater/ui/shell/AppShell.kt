@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
@@ -130,7 +132,8 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
                             },
                         )
                     }
-                    Screen.Settings -> SettingsScreen(onBack = { vm.back() })
+                    Screen.Settings -> SettingsScreen(onBack = { vm.back() }, onOpenStorage = { vm.open(Screen.Storage) })
+                    Screen.Storage -> app.stillwater.ui.storage.StorageScreen(onBack = { vm.back() })
                     Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() }) {
                         app.stillwater.ui.downloads.SubscriptionsList()
                     }
@@ -203,6 +206,7 @@ private fun RailButton(icon: ImageVector, label: String, active: Boolean, onClic
 @Composable
 private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean) {
     val folders by vm.folders.collectAsStateWithLifecycle()
+    val tags by vm.tags.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val sources by vm.sources.collectAsStateWithLifecycle()
@@ -225,6 +229,9 @@ private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean) {
                     onRename = { id, name -> dialog = FolderDialog.Rename(id, name) },
                     onDelete = { id, name -> dialog = FolderDialog.Delete(id, name) },
                     modifier = Modifier.weight(1f),
+                    tags = tags,
+                    onRenameTag = { id, name -> dialog = FolderDialog.RenameTag(id, name) },
+                    onDeleteTag = { id, name -> dialog = FolderDialog.DeleteTag(id, name) },
                 )
             }
         }
@@ -256,6 +263,14 @@ private fun SidebarHeader(entry: SourceEntry?) {
     }
 }
 
+fun filterTitle(f: FolderFilter, folders: FolderOverview?, tags: List<app.stillwater.data.local.TagSummary>): String = when (f) {
+    FolderFilter.All -> "All videos"
+    FolderFilter.Unsorted -> "Unsorted"
+    is FolderFilter.InFolder -> folders?.folders?.firstOrNull { it.id == f.id }?.name ?: "Folder"
+    FolderFilter.Favorites -> "Favourites"
+    is FolderFilter.Tagged -> tags.firstOrNull { it.id == f.tagId }?.name?.let { "#$it" } ?: "Tag"
+}
+
 @Composable
 private fun FolderList(
     folders: FolderOverview?,
@@ -266,10 +281,16 @@ private fun FolderList(
     onRename: (Long, String) -> Unit,
     onDelete: (Long, String) -> Unit,
     modifier: Modifier = Modifier,
+    tags: List<app.stillwater.data.local.TagSummary> = emptyList(),
+    onRenameTag: (Long, String) -> Unit = { _, _ -> },
+    onDeleteTag: (Long, String) -> Unit = { _, _ -> },
 ) {
     LazyColumn(modifier.fillMaxWidth().padding(horizontal = 8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
         item { FolderRow(Icons.Rounded.VideoLibrary, "All videos", folders?.total, filter == FolderFilter.All) { onSelect(FolderFilter.All) } }
         item { FolderRow(Icons.Rounded.Inbox, "Unsorted", folders?.unsorted, filter == FolderFilter.Unsorted) { onSelect(FolderFilter.Unsorted) } }
+        if (!readOnly) {
+            item { FolderRow(Icons.Rounded.Star, "Favourites", null, filter == FolderFilter.Favorites) { onSelect(FolderFilter.Favorites) } }
+        }
         item {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
                 SectionLabel("Folders", Modifier.weight(1f))
@@ -296,6 +317,18 @@ private fun FolderList(
                     style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 )
+            }
+        }
+        if (!readOnly && tags.isNotEmpty()) {
+            item { SectionLabel("Tags", Modifier.padding(top = 12.dp)) }
+            items(tags, key = { "tag-" + it.id }) { t ->
+                FolderRow(
+                    Icons.Rounded.Tag, t.name, t.videoCount, filter == FolderFilter.Tagged(t.id),
+                    menu = { close ->
+                        DropdownMenuItem(text = { Text("Rename") }, onClick = { close(); onRenameTag(t.id, t.name) })
+                        DropdownMenuItem(text = { Text("Delete", color = Sw.Danger) }, onClick = { close(); onDeleteTag(t.id, t.name) })
+                    },
+                ) { onSelect(FolderFilter.Tagged(t.id)) }
             }
         }
     }
@@ -362,11 +395,8 @@ private fun LibraryPane(
         sharedLink?.let { addInitialUrl = it; adding = true; vm.consumeSharedLink() }
     }
 
-    val folderTitle = when (val f = filter) {
-        FolderFilter.All -> "All videos"
-        FolderFilter.Unsorted -> "Unsorted"
-        is FolderFilter.InFolder -> folders?.folders?.firstOrNull { it.id == f.id }?.name ?: "Folder"
-    }
+    val tags by vm.tags.collectAsStateWithLifecycle()
+    val folderTitle = filterTitle(filter, folders, tags)
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -402,13 +432,13 @@ private fun LibraryPane(
                     SearchField(query, vm::setQuery, Modifier.width(260.dp))
                 }
             }
-            if (showFolderChips) FolderChips(folders, filter, readOnly, vm::selectFolder, onNewFolder)
+            if (showFolderChips) FolderChips(folders, tags, filter, readOnly, vm::selectFolder, onNewFolder)
             if (selection.isNotEmpty()) {
                 app.stillwater.ui.library.SelectionBar(
                     count = selection.size, readOnly = readOnly, folders = folders,
                     onClear = vm::clearSelection, onSelectAll = vm::selectAll, onMove = vm::moveSelected,
                     onDelete = vm::deleteSelected, onWatched = vm::markSelectedWatched,
-                    onFavorite = vm::setSelectedFavorite, onDownload = vm::downloadSelected,
+                    onFavorite = vm::setSelectedFavorite, onDownload = vm::downloadSelected, onTag = vm::tagSelected,
                 )
             } else {
                 app.stillwater.ui.library.ListControls(options, showFavorites = !readOnly, onChange = vm::updateListOptions)
@@ -498,6 +528,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Mod
 @Composable
 private fun FolderChips(
     folders: FolderOverview?,
+    tags: List<app.stillwater.data.local.TagSummary>,
     filter: FolderFilter,
     readOnly: Boolean,
     onSelect: (FolderFilter) -> Unit,
@@ -513,6 +544,13 @@ private fun FolderChips(
     ) {
         item { FilterChip(filter == FolderFilter.All, { onSelect(FolderFilter.All) }, { Text("All") }, colors = chipColors, border = null) }
         item { FilterChip(filter == FolderFilter.Unsorted, { onSelect(FolderFilter.Unsorted) }, { Text("Unsorted") }, colors = chipColors, border = null) }
+        if (!readOnly) {
+            item { FilterChip(filter == FolderFilter.Favorites, { onSelect(FolderFilter.Favorites) }, { Text("Favourites") },
+                leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(16.dp)) }, colors = chipColors, border = null) }
+            items(tags, key = { "tag-" + it.id }) { t ->
+                FilterChip(filter == FolderFilter.Tagged(t.id), { onSelect(FolderFilter.Tagged(t.id)) }, { Text("#" + t.name) }, colors = chipColors, border = null)
+            }
+        }
         items(folders?.folders.orEmpty(), key = { it.id }) { f ->
             FilterChip(
                 filter == FolderFilter.InFolder(f.id), { onSelect(FolderFilter.InFolder(f.id)) }, { Text(f.name) },
@@ -535,6 +573,7 @@ private fun FolderChips(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CompactLibrary(vm: AppViewModel) {
+    val tags by vm.tags.collectAsStateWithLifecycle()
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val sources by vm.sources.collectAsStateWithLifecycle()
@@ -578,6 +617,9 @@ private fun CompactLibrary(vm: AppViewModel) {
                             onNew = { dialog = FolderDialog.Create },
                             onRename = { id, name -> dialog = FolderDialog.Rename(id, name) },
                             onDelete = { id, name -> dialog = FolderDialog.Delete(id, name) },
+                            tags = tags,
+                            onRenameTag = { id, name -> dialog = FolderDialog.RenameTag(id, name) },
+                            onDeleteTag = { id, name -> dialog = FolderDialog.DeleteTag(id, name) },
                         )
                     }
                 }
@@ -598,11 +640,7 @@ private fun CompactLibrary(vm: AppViewModel) {
                             Column(Modifier.padding(start = 10.dp)) {
                                 Text(entry?.name ?: "", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    when (val f = filter) {
-                                        FolderFilter.All -> "All videos"
-                                        FolderFilter.Unsorted -> "Unsorted"
-                                        is FolderFilter.InFolder -> folders?.folders?.firstOrNull { it.id == f.id }?.name ?: "Folder"
-                                    } + if (readOnly) " · streamed" else "",
+                                    filterTitle(filter, folders, tags) + if (readOnly) " · streamed" else "",
                                     style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                                 )
                             }
@@ -638,6 +676,8 @@ private sealed interface FolderDialog {
     data object Create : FolderDialog
     data class Rename(val id: Long, val name: String) : FolderDialog
     data class Delete(val id: Long, val name: String) : FolderDialog
+    data class RenameTag(val id: Long, val name: String) : FolderDialog
+    data class DeleteTag(val id: Long, val name: String) : FolderDialog
 }
 
 @Composable
@@ -646,6 +686,15 @@ private fun FolderDialogs(dialog: FolderDialog?, onDismiss: () -> Unit, vm: AppV
         null -> Unit
         FolderDialog.Create -> NameDialog("New folder", "", "Create", onDismiss) { vm.createFolder(it); onDismiss() }
         is FolderDialog.Rename -> NameDialog("Rename folder", dialog.name, "Save", onDismiss) { vm.renameFolder(dialog.id, it); onDismiss() }
+        is FolderDialog.RenameTag -> NameDialog("Rename tag", dialog.name, "Save", onDismiss) { vm.renameTag(dialog.id, it); onDismiss() }
+        is FolderDialog.DeleteTag -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Delete tag \"${dialog.name}\"?") },
+            text = { Text("The tag is removed from all videos. The videos themselves are kept.") },
+            confirmButton = { TextButton(onClick = { vm.deleteTag(dialog.id); onDismiss() }) { Text("Delete", color = Sw.Danger) } },
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+            containerColor = Sw.Sidebar,
+        )
         is FolderDialog.Delete -> AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text("Delete \"${dialog.name}\"?") },

@@ -141,6 +141,17 @@ class AppViewModelTest {
         assertTrue(vm.selection.value.isEmpty()) // changing folder clears the selection
     }
 
+    @Test fun `playlist adds skip videos already in the library`() {
+        runBlocking { c.localLibrary.ingest(IngestRequest.Link("https://site/a")) }
+        val playlist = app.stillwater.extract.LinkInfo.Playlist(
+            "P", "https://site/p", null,
+            listOf(app.stillwater.extract.LinkInfo.Entry("https://site/a", "A", null), app.stillwater.extract.LinkInfo.Entry("https://site/b", "B", null)),
+        )
+        vm.addPlaylist(playlist, null)
+        assertEquals("Adding 1 video (1 already in your library)…", await { vm.messages.first() })
+        runBlocking { assertEquals(2, c.db.localVideos().all().size) }
+    }
+
     @Test fun `non-links don't trigger a preview`() {
         vm.previewLink("hello")
         assertEquals(LinkPreview.Idle, vm.linkPreview.value)

@@ -105,6 +105,14 @@ class BackupRestorer(
                 db.playback().upsert(PlaybackStateEntity(it.key, it.positionMs, it.durationMs, it.watched, it.updatedAt))
             }
         }
+        // Favourites and tags, for videos now in the library (matched by their original ids).
+        val tagMap = m.tags.associate { t -> t.id to (db.tags().byName(t.name)?.id ?: db.tags().insert(app.stillwater.data.db.TagEntity(name = t.name))) }
+        for (v in m.videos) {
+            if (v.id !in present) continue
+            if (v.favorite) db.localVideos().setFavorite(v.id, true)
+            val ids = v.tagIds.mapNotNull(tagMap::get)
+            if (ids.isNotEmpty()) db.tags().link(ids.map { app.stillwater.data.db.VideoTagEntity(v.id, it) })
+        }
         extend(m, folderMap)
         return RestoreResult(queued, plan.skipped.size, created)
     }

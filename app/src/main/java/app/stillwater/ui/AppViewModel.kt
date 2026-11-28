@@ -31,15 +31,23 @@ sealed interface Screen {
     data class Player(val source: SourceId, val videoId: String, val queue: List<String> = emptyList()) : Screen
     data object Settings : Screen
     data object Downloads : Screen
+    data object Storage : Screen
 }
 
-data class PickedFile(val uri: String, val displayName: String?)
+data class PickedFile(val uri: String, val displayName: String?, val size: Long? = null)
 
 /** What a pasted link is, fetched as the user types (MeTube-style preview). */
 sealed interface LinkPreview {
     data object Idle : LinkPreview
     data class Loading(val url: String) : LinkPreview
-    data class Ready(val url: String, val info: app.stillwater.extract.LinkInfo) : LinkPreview
+    data class Ready(
+        val url: String,
+        val info: app.stillwater.extract.LinkInfo,
+        /** Single video already in the library (from this link or its canonical page). */
+        val existing: app.stillwater.data.local.LocalVideo? = null,
+        /** Playlist entries already in the library; they're skipped when adding. */
+        val alreadyHave: Set<String> = emptySet(),
+    ) : LinkPreview
     data class Failed(val url: String, val message: String) : LinkPreview
 }
 
@@ -146,7 +154,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             c.localLibrary.ingest(IngestRequest.Link(p.uri, title = p.title, provenanceUrl = provenance))
             queued++
         }
-        if (queued == 0) "Nothing new to download" else "Downloading $queued to this device…"
+        if (queued == 0) "Nothing new to download" else "Downloading ${videos(queued)} to this device…"
     }
 
     /** In-progress videos of the selected source, most recently played first. */
@@ -195,7 +203,12 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             kotlinx.coroutines.delay(PREVIEW_DEBOUNCE_MS)
             _linkPreview.value = LinkPreview.Loading(url)
             _linkPreview.value = try {
-                LinkPreview.Ready(url, c.linkExtractor.inspect(url))
+                when (val info = c.linkExtractor.inspect(url)) {
+                    is app.stillwater.extract.LinkInfo.Single ->
+                        LinkPreview.Ready(url, info, existing = c.localLibrary.findByUrl(url, info.webpageUrl))
+                    is app.stillwater.extract.LinkInfo.Playlist ->
+                        LinkPreview.Ready(url, info, alreadyHave = c.localLibrary.existingUrls(info.entries.map { it.url }))
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -243,7 +256,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     ) = launchReporting {
         c.subscriptions.subscribe(playlist, folderId, quality.name, addExisting)
         clearPreview()
-        if (addExisting) "Subscribed · adding ${playlist.entries.size} videos…" else "Subscribed · new videos will be added automatically"
+        if (addExisting) "Subscribed · adding ${videos(playlist.entries.size)}…" else "Subscribed · new videos will be added automatically"
     }
 
     /** Each playlist entry becomes its own item through the same pipeline. */
@@ -252,18 +265,31 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         folderId: Long?,
         quality: app.stillwater.extract.Quality = app.stillwater.extract.Quality.BEST,
     ) = launchReporting {
-        playlist.entries.forEach { e ->
+        val have = c.localLibrary.existingUrls(playlist.entries.map { it.url })
+        val fresh = playlist.entries.filter { it.url !in have }
+        fresh.forEach { e ->
             c.localLibrary.ingest(IngestRequest.Link(e.url, folderId, title = e.title, quality = quality.name))
         }
         clearPreview()
-        "Adding ${playlist.entries.size} videos…"
+        when {
+            fresh.isEmpty() -> "All ${videos(playlist.entries.size)} are already in your library"
+            have.isNotEmpty() -> "Adding ${videos(fresh.size)} (${have.size} already in your library)…"
+            else -> "Adding ${videos(fresh.size)}…"
+        }
     }
 
     fun addFiles(files: List<PickedFile>, keepInPlace: Boolean, folderId: Long?) = launchReporting {
-        files.forEach { f ->
-            c.localLibrary.ingest(IngestRequest.File(f.uri, keepInPlace, folderId, f.displayName))
+        // Likely duplicates: same name and size as something already in the library.
+        val (dupes, fresh) = files.partition { f ->
+            f.displayName != null && c.localLibrary.findSimilarFile(app.stillwater.ingest.TitleHeuristics.fromFileName(f.displayName), f.size) != null
         }
-        if (files.size == 1) "Adding video…" else "Adding ${files.size} videos…"
+        fresh.forEach { f -> c.localLibrary.ingest(IngestRequest.File(f.uri, keepInPlace, folderId, f.displayName)) }
+        val adding = if (fresh.size == 1) "Adding video…" else "Adding ${videos(fresh.size)}…"
+        when {
+            fresh.isEmpty() -> if (dupes.size == 1) "Already in your library" else "All ${dupes.size} are already in your library"
+            dupes.isNotEmpty() -> "$adding Skipped ${dupes.size} already in your library."
+            else -> adding
+        }
     }
 
     fun retry(id: String) = launchReporting { c.localLibrary.retry(id); null }
@@ -278,13 +304,33 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
 
     fun renameFolder(id: Long, name: String) = launchReporting { c.localLibrary.renameFolder(id, name); null }
 
+    val tags: StateFlow<List<app.stillwater.data.local.TagSummary>> = c.localLibrary.tags()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun renameTag(id: Long, name: String) = launchReporting { c.localLibrary.renameTag(id, name); null }
+    fun deleteTag(id: Long) = launchReporting {
+        c.localLibrary.deleteTag(id)
+        if (_filter.value == FolderFilter.Tagged(id)) _filter.value = FolderFilter.All
+        null
+    }
+
+    fun tagSelected(name: String) = launchReporting {
+        val ids = selectedIds()
+        c.localLibrary.addTag(ids, name)
+        "Tagged ${ids.size} with #${name.trim()}"
+    }
+
     fun deleteFolder(id: Long) = launchReporting {
         c.localLibrary.deleteFolder(id)
         if (_filter.value == FolderFilter.InFolder(id)) _filter.value = FolderFilter.All
         "Folder deleted; its videos moved to Unsorted"
     }
 
-    private companion object { const val PREVIEW_DEBOUNCE_MS = 500L }
+    private companion object {
+        const val PREVIEW_DEBOUNCE_MS = 500L
+        /** "1 video", "3 videos". */
+        fun videos(n: Int) = if (n == 1) "1 video" else "$n videos"
+    }
 
     private fun launchReporting(block: suspend () -> String?) {
         viewModelScope.launch {

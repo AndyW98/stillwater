@@ -59,6 +59,8 @@ data class LocalVideoEntity(
     /** Requested download quality for extractor-handled links (kept so retries match). */
     val downloadQuality: String? = null,
     @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
+    /** Canonical page URL reported by the extractor (e.g. youtube.com/watch?v=… for a youtu.be link). */
+    val pageUrl: String? = null,
 )
 
 data class FolderWithCount(

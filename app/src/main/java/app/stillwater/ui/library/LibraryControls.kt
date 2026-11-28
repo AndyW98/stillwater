@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -103,7 +104,9 @@ fun SelectionBar(
     onWatched: (Boolean) -> Unit,
     onFavorite: (Boolean) -> Unit,
     onDownload: () -> Unit,
+    onTag: (String) -> Unit = {},
 ) {
+    var tagging by remember { mutableStateOf(false) }
     var moveOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     Surface(color = Sw.AccentDeep, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -133,11 +136,13 @@ fun SelectionBar(
                     if (!readOnly) {
                         DropdownMenuItem(text = { Text("Add to favourites") }, leadingIcon = { Icon(Icons.Rounded.Star, null) }, onClick = { more = false; onFavorite(true) })
                         DropdownMenuItem(text = { Text("Remove from favourites") }, leadingIcon = { Icon(Icons.Rounded.StarBorder, null) }, onClick = { more = false; onFavorite(false) })
+                        DropdownMenuItem(text = { Text("Add tag…") }, leadingIcon = { Icon(Icons.Rounded.Tag, null) }, onClick = { more = false; tagging = true })
                     }
                 }
             }
         }
     }
+    if (tagging) app.stillwater.ui.shell.NameDialog("Add tag to $count videos", "", "Add", { tagging = false }) { onTag(it); tagging = false }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },

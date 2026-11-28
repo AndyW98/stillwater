@@ -129,7 +129,8 @@ fun AddVideoSheet(
             runCatching {
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            PickedFile(uri.toString(), displayName(context, uri))
+            val (name, size) = nameAndSize(context, uri)
+            PickedFile(uri.toString(), name, size)
         }
         askNotificationsOnce()
         onAddFiles(picked, keepInPlace, folderId)
@@ -195,12 +196,15 @@ fun AddVideoSheet(
             ) {
                 Text(
                     when (val info = ready?.info) {
-                        is LinkInfo.Playlist -> when {
-                            subscribe && addExisting -> "Subscribe & add ${info.entries.size} videos"
-                            subscribe -> "Subscribe"
-                            else -> "Add ${info.entries.size} videos"
+                        is LinkInfo.Playlist -> {
+                            val n = info.entries.size - (ready?.alreadyHave?.size ?: 0)
+                            when {
+                                subscribe && addExisting -> "Subscribe & add $n videos"
+                                subscribe -> "Subscribe"
+                                else -> "Add $n videos"
+                            }
                         }
-                        is LinkInfo.Single -> "Add video"
+                        is LinkInfo.Single -> if (ready?.existing != null) "Add again" else "Add video"
                         null -> "Add link"
                     },
                 )
@@ -291,6 +295,18 @@ private fun LinkPreviewPanel(preview: LinkPreview?, quality: Quality, onQuality:
                         }
                     }
                 }
+                if (preview.existing != null) {
+                    Text(
+                        "Already in your library: \u201C${preview.existing.title}\u201D",
+                        style = MaterialTheme.typography.bodySmall, color = Sw.Warning,
+                    )
+                }
+                if (info is LinkInfo.Playlist && preview.alreadyHave.isNotEmpty()) {
+                    Text(
+                        "${preview.alreadyHave.size} of ${info.entries.size} are already in your library and will be skipped.",
+                        style = MaterialTheme.typography.bodySmall, color = Sw.Warning,
+                    )
+                }
                 if (info is LinkInfo.Playlist && info.entries.isNotEmpty()) {
                     Text(
                         info.entries.take(3).joinToString("\n") { "• " + (it.title ?: it.url) } + if (info.entries.size > 3) "\n…" else "",
@@ -345,8 +361,8 @@ private fun clipboardText(context: Context): String? {
     return clip.getItemAt(0).coerceToText(context)?.toString()
 }
 
-private fun displayName(context: Context, uri: Uri): String? = runCatching {
-    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-        if (c.moveToFirst()) c.getString(0) else null
+private fun nameAndSize(context: Context, uri: Uri): Pair<String?, Long?> = runCatching {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) to (if (c.isNull(1)) null else c.getLong(1)) else null
     }
-}.getOrNull()
+}.getOrNull() ?: (null to null)

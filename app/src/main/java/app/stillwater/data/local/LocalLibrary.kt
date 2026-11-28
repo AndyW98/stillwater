@@ -43,7 +43,26 @@ sealed interface FolderFilter {
     data object All : FolderFilter
     data object Unsorted : FolderFilter
     data class InFolder(val id: Long) : FolderFilter
+    /** This device only. */
+    data object Favorites : FolderFilter
+    /** This device only. */
+    data class Tagged(val tagId: Long) : FolderFilter
 }
+
+data class TagSummary(val id: Long, val name: String, val videoCount: Int)
+
+data class StorageReport(
+    val libraryBytes: Long,
+    val thumbnailBytes: Long,
+    val freeBytes: Long,
+    val totalBytes: Long,
+    val byFolder: List<Pair<String, Long>>,
+    val largest: List<LocalVideo>,
+    val watchedBytes: Long,
+    val watchedCount: Int,
+    val failedCount: Int,
+    val linkedCount: Int,
+)
 
 data class FolderSummary(val id: Long, val name: String, val videoCount: Int)
 data class FolderOverview(val total: Int, val unsorted: Int, val folders: List<FolderSummary>)
@@ -120,12 +139,82 @@ class LocalLibrary(
     // ---- browse ----
 
     fun videos(filter: FolderFilter, query: String = ""): Flow<List<LocalVideo>> {
-        val (all, folderId) = when (filter) {
-            FolderFilter.All -> true to null
-            FolderFilter.Unsorted -> false to null
-            is FolderFilter.InFolder -> false to filter.id
+        val q = escapeLike(query.trim())
+        val rows = when (filter) {
+            FolderFilter.All -> videos.observeList(true, null, q)
+            FolderFilter.Unsorted -> videos.observeList(false, null, q)
+            is FolderFilter.InFolder -> videos.observeList(false, filter.id, q)
+            FolderFilter.Favorites -> videos.observeFavorites(q)
+            is FolderFilter.Tagged -> videos.observeTagged(filter.tagId, q)
         }
-        return videos.observeList(all, folderId, escapeLike(query.trim())).map { list -> list.map { it.toDomain() } }
+        return rows.map { list -> list.map { it.toDomain() } }
+    }
+
+    // ---- tags ----
+
+    fun tags(): Flow<List<TagSummary>> = db.tags().observeWithCounts().map { l -> l.map { TagSummary(it.id, it.name, it.videoCount) } }
+    fun tagsFor(videoId: String): Flow<List<String>> = db.tags().observeForVideo(videoId).map { l -> l.map { it.name } }
+
+    /** Ids for [names], creating tags that don't exist yet (names are trimmed, matched ignoring case). */
+    private suspend fun tagIds(names: Collection<String>): List<Long> = names
+        .map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+        .map { n -> db.tags().byName(n)?.id ?: db.tags().insert(app.stillwater.data.db.TagEntity(name = n.take(40))) }
+
+    suspend fun setTags(videoId: String, names: Collection<String>) = db.tags().replaceForVideo(videoId, tagIds(names))
+
+    suspend fun addTag(videoIds: Collection<String>, name: String) {
+        val id = tagIds(listOf(name)).singleOrNull() ?: return
+        db.tags().link(videoIds.map { app.stillwater.data.db.VideoTagEntity(it, id) })
+    }
+
+    suspend fun renameTag(id: Long, name: String) { name.trim().takeIf { it.isNotEmpty() }?.let { db.tags().rename(id, it) } }
+    suspend fun deleteTag(id: Long) = db.tags().delete(id)
+
+    // ---- duplicates ----
+
+    /** A video already in the library from any of these URLs (pasted or canonical page URL). */
+    suspend fun findByUrl(vararg urls: String?): LocalVideo? =
+        urls.filterNotNull().filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { videos.findByUrl(it)?.toDomain() }
+
+    /** Which of [urls] are already in the library. */
+    suspend fun existingUrls(urls: Collection<String>): Set<String> =
+        if (urls.isEmpty()) emptySet() else urls.chunked(500).flatMap { videos.matchingUrls(it) }.toSet()
+
+    /** Likely duplicate of a picked file: same title and size. */
+    suspend fun findSimilarFile(title: String, size: Long?): LocalVideo? =
+        size?.takeIf { it > 0 }?.let { videos.findByTitleAndSize(title, it)?.toDomain() }
+
+    // ---- storage ----
+
+    suspend fun storageReport(): StorageReport {
+        val all = videos.all()
+        val folderNames = db.folders().all().associate { it.id to it.name }
+        val managed = all.filter { it.storageMode == StorageMode.MANAGED && it.status == IngestStatus.READY }
+        fun size(v: LocalVideoEntity) = v.sizeBytes ?: v.location?.let { runCatching { storage.resolve(it).length() }.getOrNull() } ?: 0L
+        val watched = db.playback().all().filter { it.watched && it.key.startsWith("local/") }.map { it.key.removePrefix("local/") }.toSet()
+        val thumbs = java.io.File(storage.root, "thumbnails").listFiles().orEmpty().sumOf { it.length() }
+        val stat = runCatching { android.os.StatFs(storage.root.absolutePath) }.getOrNull()
+        return StorageReport(
+            libraryBytes = managed.sumOf(::size),
+            thumbnailBytes = thumbs,
+            freeBytes = stat?.availableBytes ?: 0,
+            totalBytes = stat?.totalBytes ?: 0,
+            byFolder = managed.groupBy { it.folderId }.map { (f, l) -> (f?.let(folderNames::get) ?: "Unsorted") to l.sumOf(::size) }
+                .sortedByDescending { it.second },
+            largest = managed.sortedByDescending(::size).take(10).map { it.toDomain() },
+            watchedBytes = managed.filter { it.id in watched }.sumOf(::size),
+            watchedCount = managed.count { it.id in watched },
+            failedCount = all.count { it.status == IngestStatus.FAILED },
+            linkedCount = all.count { it.storageMode == StorageMode.REFERENCE },
+        )
+    }
+
+    /** Frees space: deletes copied/downloaded videos you've watched. Linked files are never touched. */
+    suspend fun deleteWatched(): Int {
+        val watched = db.playback().all().filter { it.watched && it.key.startsWith("local/") }.map { it.key.removePrefix("local/") }.toSet()
+        val targets = videos.all().filter { it.id in watched && it.storageMode == StorageMode.MANAGED }
+        targets.forEach { deleteVideo(it.id) }
+        return targets.size
     }
 
     fun video(id: String): Flow<LocalVideo?> = videos.observe(id).map { it?.toDomain() }
