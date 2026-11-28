@@ -1,11 +1,14 @@
 package app.stillwater.ai.keys
 
 import android.content.Context
+import android.content.SharedPreferences
+import android.util.Base64
 import androidx.annotation.VisibleForTesting
 import com.google.crypto.tink.Aead
 import com.google.crypto.tink.KeyTemplates
+import com.google.crypto.tink.KeysetHandle
+import com.google.crypto.tink.TinkProtoKeysetFormat
 import com.google.crypto.tink.aead.AeadConfig
-import com.google.crypto.tink.integration.android.AndroidKeysetManager
 import com.google.crypto.tink.integration.android.AndroidKeystore
 import java.security.GeneralSecurityException
 
@@ -18,19 +21,47 @@ interface AiKeyStore {
     fun destroy()
 }
 
-/** Tink AES-256-GCM keyset, itself wrapped by an Android Keystore master key. */
+/**
+ * Tink AES-256-GCM keyset, stored only in encrypted form (wrapped by an Android Keystore master key).
+ * There is no cleartext fallback: if the Keystore or the stored keyset can't be used, every call throws
+ * [GeneralSecurityException]; [destroy] is the recovery.
+ */
 class TinkAiKeyStore @VisibleForTesting internal constructor(
-    private val aeadFactory: () -> Aead,
-    private val clearKeyMaterial: () -> Unit,
+    private val prefs: SharedPreferences,
+    private val masterAead: () -> Aead,
+    private val deleteMasterKey: () -> Unit,
 ) : AiKeyStore {
     constructor(context: Context) : this(
-        aeadFactory = { keystoreAead(context.applicationContext) },
-        clearKeyMaterial = { clearKeystoreMaterial(context.applicationContext) },
+        prefs = context.applicationContext.getSharedPreferences(KEYSET_PREFS, Context.MODE_PRIVATE),
+        masterAead = ::keystoreMasterAead,
+        deleteMasterKey = { runCatching { AndroidKeystore.deleteKey(MASTER_ALIAS) } }, // absent alias: nothing to delete
     )
 
     private var aead: Aead? = null
 
-    @Synchronized private fun aead(): Aead = aead ?: aeadFactory().also { aead = it }
+    @Synchronized private fun aead(): Aead = aead ?: loadOrCreate().also { aead = it }
+
+    private fun loadOrCreate(): Aead {
+        AeadConfig.register()
+        val master = masterAead()
+        val stored = prefs.getString(KEYSET_NAME, null)
+        val handle = if (stored == null) {
+            KeysetHandle.generateNew(KeyTemplates.get("AES256_GCM")).also {
+                val blob = TinkProtoKeysetFormat.serializeEncryptedKeyset(it, master, KEYSET_AD)
+                check(prefs.edit().putString(KEYSET_NAME, Base64.encodeToString(blob, Base64.NO_WRAP)).commit()) {
+                    "could not persist key set"
+                }
+            }
+        } else {
+            val blob = try {
+                Base64.decode(stored, Base64.NO_WRAP)
+            } catch (e: IllegalArgumentException) {
+                throw GeneralSecurityException("stored key set is unreadable", e)
+            }
+            TinkProtoKeysetFormat.parseEncryptedKeyset(blob, master, KEYSET_AD)
+        }
+        return handle.getPrimitive(Aead::class.java)
+    }
 
     override fun encrypt(plain: String, connectionId: String): ByteArray =
         aead().encrypt(plain.toByteArray(Charsets.UTF_8), connectionId.toByteArray(Charsets.UTF_8))
@@ -41,39 +72,22 @@ class TinkAiKeyStore @VisibleForTesting internal constructor(
     /** The next use creates a fresh keyset (and master key), so the store keeps working after a wipe. */
     @Synchronized override fun destroy() {
         aead = null
-        clearKeyMaterial()
+        prefs.edit().clear().commit()
+        deleteMasterKey()
     }
 
     private companion object {
         const val KEYSET_PREFS = "ai_keyset"
         const val KEYSET_NAME = "ai_keys"
         const val MASTER_ALIAS = "stillwater_ai_master"
+        val KEYSET_AD = KEYSET_NAME.toByteArray(Charsets.UTF_8)
 
-        /** Fails closed: Tink would otherwise fall back to storing the keyset in cleartext without a usable Keystore. */
-        fun keystoreAead(context: Context): Aead {
-            AeadConfig.register()
-            try {
-                if (!AndroidKeystore.hasKey(MASTER_ALIAS)) AndroidKeystore.generateNewAes256GcmKey(MASTER_ALIAS)
-                AndroidKeystore.getAead(MASTER_ALIAS)
-            } catch (e: Exception) {
-                throw GeneralSecurityException("Android Keystore unavailable", e)
-            }
-            val manager = AndroidKeysetManager.Builder()
-                .withSharedPref(context, KEYSET_NAME, KEYSET_PREFS)
-                .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
-                .withMasterKeyUri("android-keystore://$MASTER_ALIAS")
-                .build()
-            if (!manager.isUsingKeystore) {
-                context.getSharedPreferences(KEYSET_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-                throw GeneralSecurityException("Android Keystore unavailable")
-            }
-            return manager.keysetHandle.getPrimitive(Aead::class.java)
-        }
-
-        fun clearKeystoreMaterial(context: Context) {
-            context.getSharedPreferences(KEYSET_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-            // Absent alias or an unavailable Keystore: nothing left to delete.
-            runCatching { AndroidKeystore.deleteKey(MASTER_ALIAS) }
+        /** Fails closed: any Keystore problem is a [GeneralSecurityException], never a weaker store. */
+        fun keystoreMasterAead(): Aead = try {
+            if (!AndroidKeystore.hasKey(MASTER_ALIAS)) AndroidKeystore.generateNewAes256GcmKey(MASTER_ALIAS)
+            AndroidKeystore.getAead(MASTER_ALIAS)
+        } catch (e: Exception) {
+            throw GeneralSecurityException("Android Keystore unavailable", e)
         }
     }
 }
