@@ -456,6 +456,7 @@ private fun LibraryPane(
         }
     }
 
+    val downloadPrefs by appContainer().downloadSettings.value.collectAsStateWithLifecycle()
     if (adding) {
         AddVideoSheet(
             initialUrl = addInitialUrl,
@@ -467,7 +468,7 @@ private fun LibraryPane(
             onAddLink = vm::addLink,
             onAddPlaylist = vm::addPlaylist,
             onSubscribe = vm::subscribe,
-            defaultQuality = appContainer().downloadSettings.value.value.defaultQuality,
+            defaultQuality = downloadPrefs.defaultQuality,
             onAddFiles = vm::addFiles,
         )
     }
