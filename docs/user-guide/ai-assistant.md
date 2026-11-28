@@ -86,6 +86,13 @@ Ask the assistant to open a video, PDF, or other file from this device's library
 a file by title or ID and use the same viewer that opens when you tap the file in the library.
 If several files share a title, ask for the search results and pick one.
 
+**Add to downloads.** Ask the assistant to download links, for example "download these three
+videos into Trips". It adds them to the download queue exactly as if you had pasted them, so
+they show up in **Downloads** and follow your download settings. It can put them in an existing
+folder and pick a video quality. It skips links that are already in your library, accepts up to
+20 links at a time, and starts on **Ask every time**. It never downloads files from your other
+devices: those stay a choice you make yourself.
+
 **Web search** sends the approved query to DuckDuckGo and returns links with excerpts. It needs
 no API key. DuckDuckGo can limit automated requests, in which case the assistant reports that
 the search was unavailable.
