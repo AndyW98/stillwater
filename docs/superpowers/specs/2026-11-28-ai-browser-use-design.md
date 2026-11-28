@@ -149,8 +149,10 @@ all AI data" removes them. *(Controller's call.)*
 - **Site exceptions:** a list of host rules (`example.com` also covers its subdomains) each
   setting Browse and/or Interact to Ask / Allow / Never. Stored in a new table
   `ai_site_rules(host TEXT, capability TEXT, tier TEXT, PRIMARY KEY(host, capability))`.
-- Tier resolution for a browser action: the most specific matching site rule for that
-  capability, else the capability tier. The approval card shows the site:
+- Tier resolution for a browser action: if any matching site rule for that capability is
+  **Never**, the result is Never (a Never on `example.com` overrides older allowances on its
+  subdomains — owner's decision); otherwise the most specific matching rule; else the capability
+  tier. The approval card shows the site:
   "Click **#12 'Downloads'** on **example.com**" with Allow once / Always allow on this site /
   Deny. "Always allow on this site" writes a site rule.
 - `AiApprovals` gains `tierFor(action, argumentsJson, currentHost)`; non-browser actions are
