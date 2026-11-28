@@ -88,7 +88,7 @@ import app.stillwater.data.local.FolderFilter
 import app.stillwater.data.local.FolderOverview
 import app.stillwater.source.SourceEntry
 import app.stillwater.source.SourceId
-import app.stillwater.source.VideoCard
+import app.stillwater.source.FileCard
 import app.stillwater.ui.AppViewModel
 import app.stillwater.ui.Screen
 import app.stillwater.ui.appContainer
@@ -525,7 +525,7 @@ private fun LibraryPane(
 
 /** Results grouped by device, each under its own header. */
 @Composable
-private fun SearchAcrossDevices(groups: List<AppViewModel.SearchGroup>, query: String, onOpen: (VideoCard) -> Unit) {
+private fun SearchAcrossDevices(groups: List<AppViewModel.SearchGroup>, query: String, onOpen: (FileCard) -> Unit) {
     if (groups.isEmpty()) {
         EmptyState(Icons.Rounded.Search, "No matches on any device", "Nothing titled \"$query\" on this device or your online devices.")
         return

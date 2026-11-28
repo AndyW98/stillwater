@@ -23,6 +23,7 @@ import app.stillwater.peer.server.FileMediaHandle
 import app.stillwater.peer.server.LibraryServer
 import app.stillwater.peer.server.MediaHandle
 import app.stillwater.peer.server.ServedLibrary
+import app.stillwater.source.OpenTarget
 import app.stillwater.source.PeerLinks
 import app.stillwater.source.RemotePeerSource
 import app.stillwater.storage.LibraryStorage
@@ -115,17 +116,17 @@ class PeerStreamingIntegrationTest {
         runBlocking { withTimeout(10_000) { flow.first(predicate) } }
 
     @Test fun `browse and stream a peer without copying anything locally`() = runBlocking {
-        val cards = await(source.videos(FolderFilter.All, "")) { it.size == 2 }
+        val cards = await(source.files(FolderFilter.All, "")) { it.size == 2 }
         val beach = cards.first { it.id == "clip" }
         assertEquals("http://127.0.0.1:${server.start()}/api/v1/videos/clip/thumbnail", beach.thumbnail)
 
         // Folder filtering and search run against the per-peer cache.
-        assertEquals(listOf("Beach"), source.videos(FolderFilter.InFolder(1), "").first().map { it.title })
-        assertEquals(listOf("Garden"), source.videos(FolderFilter.All, "gar").first().map { it.title })
+        assertEquals(listOf("Beach"), source.files(FolderFilter.InFolder(1), "").first().map { it.title })
+        assertEquals(listOf("Garden"), source.files(FolderFilter.All, "gar").first().map { it.title })
         assertEquals(1, source.folders().first { it.total == 2 }.folders.single().videoCount)
 
         // Playback resolves to the peer's HTTP endpoint and supports range requests (seeking).
-        val playback = source.playback("clip")!!
+        val playback = source.open("clip") as OpenTarget.Video
         assertTrue(playback.uri.endsWith("/api/v1/videos/clip/stream"))
         http.newCall(Request.Builder().url(playback.uri).header("Range", "bytes=1000-1999").build()).execute().use { r ->
             assertEquals(206, r.code)
@@ -137,8 +138,8 @@ class PeerStreamingIntegrationTest {
     }
 
     @Test fun `explicit download goes through the shared pipeline and records stable provenance`() = runBlocking {
-        await(source.videos(FolderFilter.All, "")) { it.isNotEmpty() }
-        val p = source.playback("clip")!!
+        await(source.files(FolderFilter.All, "")) { it.isNotEmpty() }
+        val p = source.open("clip") as OpenTarget.Video
         val provenance = PeerLinks.provenance("device-b", "clip")
 
         val id = library.ingest(IngestRequest.Link(p.uri, title = p.title, provenanceUrl = provenance))
@@ -152,13 +153,13 @@ class PeerStreamingIntegrationTest {
         assertArrayEquals(bytes, file.readBytes())
         // Local and remote rows stay in separate lists.
         assertEquals(listOf("Beach"), library.videos(FolderFilter.All).first().map { it.title })
-        assertEquals(2, source.videos(FolderFilter.All, "").first().size)
+        assertEquals(2, source.files(FolderFilter.All, "").first().size)
     }
 
     @Test fun `offline peer lists nothing and cannot be played`() = runBlocking {
-        await(source.videos(FolderFilter.All, "")) { it.isNotEmpty() }
+        await(source.files(FolderFilter.All, "")) { it.isNotEmpty() }
         peer.value = peer.value!!.copy(online = false)
-        assertTrue(await(source.videos(FolderFilter.All, "")) { it.isEmpty() }.isEmpty())
-        assertEquals(null, source.playback("clip"))
+        assertTrue(await(source.files(FolderFilter.All, "")) { it.isEmpty() }.isEmpty())
+        assertEquals(null, source.open("clip"))
     }
 }

@@ -1,5 +1,6 @@
 package app.stillwater.source
 
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.Provenance
 import app.stillwater.data.db.RemoteDao
 import app.stillwater.data.db.RemoteFolderEntity
@@ -119,7 +120,7 @@ class RemotePeerSource(
         )
     }.keepingSynced()
 
-    override fun videos(filter: FolderFilter, query: String): Flow<List<VideoCard>> {
+    override fun files(filter: FolderFilter, query: String): Flow<List<FileCard>> {
         val (all, folderId) = when (filter) {
             FolderFilter.All -> true to null
             FolderFilter.Unsorted -> false to null
@@ -134,11 +135,11 @@ class RemotePeerSource(
         }.keepingSynced()
     }
 
-    override fun video(videoId: String): Flow<VideoDetail?> = combine(
-        dao.observeFile(installId, videoId), dao.observeFolders(installId), onlineBase, states,
+    override fun file(id: String): Flow<FileDetail?> = combine(
+        dao.observeFile(installId, id), dao.observeFolders(installId), onlineBase, states,
     ) { v, folders, base, st ->
         v?.let {
-            VideoDetail(
+            FileDetail(
                 card = it.toCard(base, st),
                 provenance = Provenance.PEER,
                 folderId = it.file.folderId,
@@ -153,22 +154,29 @@ class RemotePeerSource(
     }
 
     /** A live HTTP stream URL on the peer; ExoPlayer seeks with range requests. */
-    override suspend fun playback(videoId: String): Playback? {
+    override suspend fun open(id: String): OpenTarget? {
         val base = peer.value?.takeIf { it.online }?.baseUrl ?: return null
-        val row = dao.file(installId, videoId) ?: return null
+        val row = dao.file(installId, id) ?: return null
         val v = row.file
-        val subs = row.video?.subtitleLangs.orEmpty().split(',').filter { it.isNotBlank() }.associateWith { base + PeerProtocol.subtitlePath(videoId, it) }
-        return Playback(base + PeerProtocol.streamPath(videoId), v.mimeType, v.title, subs)
+        return when (v.kind) {
+            FileKind.VIDEO -> {
+                val subs = row.video?.subtitleLangs.orEmpty().split(',').filter { it.isNotBlank() }.associateWith { base + PeerProtocol.subtitlePath(id, it) }
+                OpenTarget.Video(base + PeerProtocol.streamPath(id), v.mimeType, v.title, subs)
+            }
+            FileKind.PDF -> OpenTarget.Pdf(base + PeerProtocol.streamPath(id), v.title, lastPage = 0, isRemote = true)
+            FileKind.OTHER -> OpenTarget.DownloadOnly
+        }
     }
 
-    private fun RemoteFileWithDetails.toCard(base: String?, st: Map<String, app.stillwater.playback.PlaybackState>): VideoCard {
+    private fun RemoteFileWithDetails.toCard(base: String?, st: Map<String, app.stillwater.playback.PlaybackState>): FileCard {
         val f = file
         val remoteId = f.remoteId
         val ps = st[app.stillwater.playback.PlaybackKeys.peer(installId, remoteId)]
-        return VideoCard(
+        return FileCard(
             sourceId = id,
             id = remoteId,
             title = f.title,
+            kind = f.kind,
             durationMs = video?.durationMs,
             thumbnail = if (f.hasThumbnail && base != null) base + PeerProtocol.thumbnailPath(remoteId) else null,
             sizeBytes = f.sizeBytes,
@@ -177,6 +185,8 @@ class RemotePeerSource(
             watched = ps?.watched == true,
             lastPlayedAt = ps?.updatedAt,
             resumable = app.stillwater.playback.ResumePolicy.inProgress(ps),
+            pageCount = pdf?.pageCount,
+            extension = fileExtension(f.title),
         )
     }
 }

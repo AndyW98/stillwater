@@ -8,7 +8,7 @@ import app.stillwater.data.local.FolderOverview
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.source.SourceEntry
 import app.stillwater.source.SourceId
-import app.stillwater.source.VideoCard
+import app.stillwater.source.FileCard
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -91,10 +91,10 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     fun updateListOptions(change: (app.stillwater.ui.library.ListOptions) -> app.stillwater.ui.library.ListOptions) =
         c.viewPrefs.update(change)
 
-    val videos: StateFlow<List<VideoCard>?> = combine(selected, _filter, _query) { s, f, q -> Triple(s, f, q) }
+    val videos: StateFlow<List<FileCard>?> = combine(selected, _filter, _query) { s, f, q -> Triple(s, f, q) }
         .flatMapLatest { (s, f, q) ->
             val src = c.sources.source(s) ?: return@flatMapLatest flowOf(emptyList())
-            combine(src.videos(f, q), c.viewPrefs.options) { list, opts -> opts.apply(list) } as Flow<List<VideoCard>?>
+            combine(src.files(f, q), c.viewPrefs.options) { list, opts -> opts.apply(list) } as Flow<List<FileCard>?>
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -105,7 +105,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     fun setSearchAll(on: Boolean) { _searchAll.value = on }
 
     /** One group per source; results from different devices are never merged into one list. */
-    data class SearchGroup(val source: SourceEntry, val results: List<VideoCard>)
+    data class SearchGroup(val source: SourceEntry, val results: List<FileCard>)
 
     val searchGroups: StateFlow<List<SearchGroup>> = combine(_searchAll, _query, sources) { on, q, list -> Triple(on, q.trim(), list) }
         .flatMapLatest { (on, q, list) ->
@@ -113,7 +113,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             val flows = list.mapNotNull { entry ->
                 // Offline devices can't be searched (their videos couldn't be played anyway).
                 if (entry.online == false) return@mapNotNull null
-                c.sources.source(entry.id)?.videos(FolderFilter.All, q)?.map { SearchGroup(entry, it) }
+                c.sources.source(entry.id)?.files(FolderFilter.All, q)?.map { SearchGroup(entry, it) }
             }
             if (flows.isEmpty()) flowOf(emptyList()) else combine(flows) { groups -> groups.filter { it.results.isNotEmpty() } }
         }
@@ -171,7 +171,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         for (id in ids) {
             val provenance = app.stillwater.source.PeerLinks.provenance(peer.peerId, id)
             if (c.localLibrary.copyOf(provenance).first() != null) continue // already downloaded
-            val p = source.playback(id) ?: continue
+            val p = source.open(id) as? app.stillwater.source.OpenTarget.Video ?: continue
             c.localLibrary.ingest(IngestRequest.Link(p.uri, title = p.title, provenanceUrl = provenance))
             queued++
         }
@@ -179,8 +179,8 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /** In-progress videos of the selected source, most recently played first. */
-    val continueWatching: StateFlow<List<VideoCard>> = selected
-        .flatMapLatest { s -> c.sources.source(s)?.videos(FolderFilter.All, "") ?: flowOf(emptyList()) }
+    val continueWatching: StateFlow<List<FileCard>> = selected
+        .flatMapLatest { s -> c.sources.source(s)?.files(FolderFilter.All, "") ?: flowOf(emptyList()) }
         .map { list -> list.filter { it.resumable }.sortedByDescending { it.lastPlayedAt ?: 0 }.take(12) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

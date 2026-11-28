@@ -116,8 +116,8 @@ class ShellRenderTest {
     private fun peerLike(local: LibrarySource) = object : LibrarySource by local {
         override val id = SourceId.Peer("a")
         override val readOnly = true
-        override fun videos(filter: FolderFilter, query: String) =
-            local.videos(filter, query).map { l -> l.filter { it.status == IngestStatus.READY } }
+        override fun files(filter: FolderFilter, query: String) =
+            local.files(filter, query).map { l -> l.filter { it.status == IngestStatus.READY } }
     }
 
     private fun render(

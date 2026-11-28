@@ -1,8 +1,9 @@
 package app.stillwater.ui.library
 
 import android.content.Context
+import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
-import app.stillwater.source.VideoCard
+import app.stillwater.source.FileCard
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,10 +24,12 @@ data class ListOptions(
     val sort: SortOrder = SortOrder.NEWEST,
     val filter: QuickFilter = QuickFilter.ALL,
     val view: ViewMode = ViewMode.GRID,
+    /** Null shows every kind. */
+    val kind: FileKind? = null,
 ) {
     /** Sorts and filters any source's cards the same way. Items still being added stay visible. */
-    fun apply(cards: List<VideoCard>): List<VideoCard> {
-        val filtered = cards.filter { c ->
+    fun apply(cards: List<FileCard>): List<FileCard> {
+        val filtered = cards.filter { c -> kind == null || c.kind == kind }.filter { c ->
             c.status != IngestStatus.READY || when (filter) {
                 QuickFilter.ALL -> true
                 QuickFilter.UNWATCHED -> !c.watched && !c.resumable
@@ -37,9 +40,9 @@ data class ListOptions(
                 QuickFilter.LONG -> (c.durationMs ?: 0) > 20 * 60_000
             }
         }
-        val title = compareBy<VideoCard, String>(String.CASE_INSENSITIVE_ORDER) { it.title }
-        val cmp: Comparator<VideoCard> = when (sort) {
-            SortOrder.NEWEST -> compareByDescending<VideoCard> { it.addedAt ?: 0L }
+        val title = compareBy<FileCard, String>(String.CASE_INSENSITIVE_ORDER) { it.title }
+        val cmp: Comparator<FileCard> = when (sort) {
+            SortOrder.NEWEST -> compareByDescending<FileCard> { it.addedAt ?: 0L }
             SortOrder.OLDEST -> compareBy { it.addedAt ?: Long.MAX_VALUE }
             SortOrder.TITLE -> title
             SortOrder.LONGEST -> compareByDescending { it.durationMs ?: -1L }

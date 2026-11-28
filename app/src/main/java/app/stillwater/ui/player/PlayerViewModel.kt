@@ -12,7 +12,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import app.stillwater.AppContainer
 import app.stillwater.data.local.FolderOverview
 import app.stillwater.source.SourceId
-import app.stillwater.source.VideoDetail
+import app.stillwater.source.FileDetail
+import app.stillwater.source.OpenTarget
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +42,7 @@ class PlayerViewModel(
     private val source = c.sources.source(sourceId)
     val readOnly: Boolean = source?.readOnly ?: true
 
-    val detail: StateFlow<VideoDetail?> = (source?.video(videoId) ?: flowOf(null))
+    val detail: StateFlow<FileDetail?> = (source?.file(videoId) ?: flowOf(null))
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val folders: StateFlow<FolderOverview?> =
@@ -94,7 +95,7 @@ class PlayerViewModel(
         val peer = sourceId as? SourceId.Peer ?: return
         viewModelScope.launch {
             try {
-                val p = source?.playback(videoId) ?: throw IllegalStateException("The device is offline")
+                val p = source?.open(videoId) as? OpenTarget.Video ?: throw IllegalStateException("The device is offline")
                 c.localLibrary.ingest(
                     app.stillwater.ingest.IngestRequest.Link(
                         url = p.uri,
@@ -146,7 +147,7 @@ class PlayerViewModel(
     }
 
     private suspend fun prepare() {
-        val p = source?.playback(videoId) ?: run {
+        val p = source?.open(videoId) as? OpenTarget.Video ?: run {
             _error.value = "This video is not available"
             return
         }

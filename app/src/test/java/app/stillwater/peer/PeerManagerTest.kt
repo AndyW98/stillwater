@@ -10,9 +10,9 @@ import app.stillwater.source.LibrarySource
 import app.stillwater.core.model.Provenance
 import app.stillwater.data.local.FolderFilter
 import app.stillwater.data.local.FolderOverview
-import app.stillwater.source.Playback
-import app.stillwater.source.VideoCard
-import app.stillwater.source.VideoDetail
+import app.stillwater.source.OpenTarget
+import app.stillwater.source.FileCard
+import app.stillwater.source.FileDetail
 import kotlinx.coroutines.flow.flowOf
 import app.stillwater.source.SourceId
 import app.stillwater.source.SourceRegistry
@@ -63,9 +63,9 @@ class PeerManagerTest {
         override val provenance = Provenance.PEER
         override val readOnly = true
         override fun folders(): Flow<FolderOverview> = flowOf(FolderOverview(0, 0, emptyList()))
-        override fun videos(filter: FolderFilter, query: String): Flow<List<VideoCard>> = flowOf(emptyList())
-        override fun video(videoId: String): Flow<VideoDetail?> = flowOf(null)
-        override suspend fun playback(videoId: String): Playback? = null
+        override fun files(filter: FolderFilter, query: String): Flow<List<FileCard>> = flowOf(emptyList())
+        override fun file(id: String): Flow<FileDetail?> = flowOf(null)
+        override suspend fun open(id: String): OpenTarget? = null
     }
 
     private val dao = FakeDao()

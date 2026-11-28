@@ -2,7 +2,8 @@ package app.stillwater.ui
 
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.source.SourceId
-import app.stillwater.source.VideoCard
+import app.stillwater.core.model.FileKind
+import app.stillwater.source.FileCard
 import app.stillwater.ui.library.ListOptions
 import app.stillwater.ui.library.QuickFilter
 import app.stillwater.ui.library.SortOrder
@@ -13,7 +14,8 @@ class ListOptionsTest {
     private fun c(
         id: String, title: String = id, added: Long = 0, dur: Long? = null, size: Long? = null, played: Long? = null,
         watched: Boolean = false, resumable: Boolean = false, fav: Boolean = false, status: IngestStatus = IngestStatus.READY,
-    ) = VideoCard(SourceId.ThisDevice, id, title, dur, null, size, status, addedAt = added, watched = watched,
+        kind: FileKind = FileKind.VIDEO,
+    ) = FileCard(SourceId.ThisDevice, id, title, kind, dur, null, size, status, addedAt = added, watched = watched,
         resumable = resumable, lastPlayedAt = played, favorite = fav)
 
     private val cards = listOf(
@@ -41,5 +43,11 @@ class ListOptionsTest {
         assertEquals(setOf("c", "d"), ids(ListOptions(filter = QuickFilter.FAVORITES)).toSet())
         assertEquals(setOf("a", "d"), ids(ListOptions(filter = QuickFilter.SHORT)).toSet())
         assertEquals(setOf("b", "d"), ids(ListOptions(filter = QuickFilter.LONG)).toSet())
+    }
+
+    @Test fun `kind filter keeps only that kind and null keeps all`() {
+        val mixed = listOf(c("v", kind = FileKind.VIDEO), c("p", kind = FileKind.PDF), c("o", kind = FileKind.OTHER))
+        assertEquals(listOf("p"), ListOptions(kind = FileKind.PDF).apply(mixed).map { it.id })
+        assertEquals(setOf("v", "p", "o"), ListOptions(kind = null).apply(mixed).map { it.id }.toSet())
     }
 }

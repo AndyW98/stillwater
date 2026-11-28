@@ -41,7 +41,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.stillwater.core.model.IngestStatus
-import app.stillwater.source.VideoCard
+import app.stillwater.source.FileCard
 import app.stillwater.ui.components.formatBytes
 import app.stillwater.ui.components.formatDuration
 import app.stillwater.ui.theme.Sw
@@ -49,15 +49,15 @@ import coil3.compose.SubcomposeAsyncImage
 
 @Composable
 fun VideoGrid(
-    videos: List<VideoCard>,
-    onOpen: (VideoCard) -> Unit,
+    videos: List<FileCard>,
+    onOpen: (FileCard) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     /** Optional full-width content above the grid (e.g. "Continue watching"). */
     header: (@Composable () -> Unit)? = null,
     view: ViewMode = ViewMode.GRID,
     selection: Set<String> = emptySet(),
-    onLongPress: ((VideoCard) -> Unit)? = null,
+    onLongPress: ((FileCard) -> Unit)? = null,
 ) {
     LazyVerticalGrid(
         columns = if (view == ViewMode.LIST) GridCells.Adaptive(minSize = 420.dp) else GridCells.Adaptive(minSize = 172.dp),
@@ -81,7 +81,7 @@ fun VideoGrid(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun VideoCardView(video: VideoCard, onClick: () -> Unit, selected: Boolean = false, onLongClick: (() -> Unit)? = null) {
+fun VideoCardView(video: FileCard, onClick: () -> Unit, selected: Boolean = false, onLongClick: (() -> Unit)? = null) {
     Surface(
         color = if (selected) Sw.AccentDeep else Sw.Card,
         shape = MaterialTheme.shapes.medium,
@@ -148,7 +148,7 @@ fun VideoCardView(video: VideoCard, onClick: () -> Unit, selected: Boolean = fal
 
 /** Selection check and favourite star in a card's corner. */
 @Composable
-private fun Badges(video: VideoCard, selected: Boolean, modifier: Modifier) {
+private fun Badges(video: FileCard, selected: Boolean, modifier: Modifier) {
     Row(modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (selected) {
             Box(Modifier.size(24.dp).clip(RoundedCornerShape(12.dp)).background(Sw.Accent), contentAlignment = Alignment.Center) {
@@ -166,7 +166,7 @@ private fun Badges(video: VideoCard, selected: Boolean, modifier: Modifier) {
 /** Compact one-line layout for the list view. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun VideoRowView(video: VideoCard, selected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+fun VideoRowView(video: FileCard, selected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
     Surface(
         color = if (selected) Sw.AccentDeep else Sw.Card,
         shape = MaterialTheme.shapes.medium,
@@ -202,7 +202,7 @@ fun VideoRowView(video: VideoCard, selected: Boolean, onClick: () -> Unit, onLon
 
 /** Accent bar for partly watched videos; a small check for watched ones. */
 @Composable
-fun WatchIndicator(video: VideoCard, modifier: Modifier = Modifier) {
+fun WatchIndicator(video: FileCard, modifier: Modifier = Modifier) {
     when {
         video.watched -> Box(
             modifier.padding(8.dp).size(22.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xCC0B0D10)),
@@ -216,7 +216,7 @@ fun WatchIndicator(video: VideoCard, modifier: Modifier = Modifier) {
 
 /** Compact horizontal row of in-progress videos. */
 @Composable
-fun ContinueWatchingRow(videos: List<VideoCard>, onOpen: (VideoCard) -> Unit, modifier: Modifier = Modifier) {
+fun ContinueWatchingRow(videos: List<FileCard>, onOpen: (FileCard) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier) {
         Text(
             "Continue watching", style = MaterialTheme.typography.titleSmall, color = Sw.TextDim,
@@ -240,7 +240,7 @@ private fun ThumbPlaceholder() {
 }
 
 @Composable
-private fun StatusOverlay(video: VideoCard) {
+private fun StatusOverlay(video: FileCard) {
     when (video.status) {
         IngestStatus.READY -> Unit
         IngestStatus.PAUSED -> Box(Modifier.fillMaxSize().background(Color(0x99000000)), Alignment.Center) {
