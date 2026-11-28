@@ -12,6 +12,8 @@ import app.stillwater.ingest.AndroidMediaProber
 import app.stillwater.ingest.ContentUriAcquirer
 import app.stillwater.ingest.HttpLinkAcquirer
 import app.stillwater.ingest.IngestPipeline
+import app.stillwater.source.LocalLibrarySource
+import app.stillwater.source.SourceRegistry
 import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +46,10 @@ class AppContainer(context: Context) {
         storage = storage,
         acquirers = mapOf(
             Origin.REMOTE_LINK to HttpLinkAcquirer(http, storage),
-            Origin.LOCAL_FILE to ContentUriAcquirer(appContext.contentResolver, storage),
+            Origin.LOCAL_FILE to ContentUriAcquirer(appContext.contentResolver, storage) { uri ->
+                // Copy finished: drop the read grant unless another row still references this file.
+                if (db.localVideos().countWithLocation(uri) == 0) releaseGrant(uri)
+            },
         ),
         prober = prober,
     )
@@ -55,12 +60,19 @@ class AppContainer(context: Context) {
         pipeline = pipeline,
         scheduler = WorkManagerIngestScheduler(appContext),
         prober = prober,
-        releaseReference = { uri ->
-            runCatching {
-                appContext.contentResolver.releasePersistableUriPermission(
-                    Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            }
-        },
+        releaseReference = ::releaseGrant,
     )
+
+    /** Name this install advertises to peers and shows for "This device". */
+    val deviceName: String =
+        android.provider.Settings.Global.getString(appContext.contentResolver, android.provider.Settings.Global.DEVICE_NAME)
+            ?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL
+
+    val sources = SourceRegistry(LocalLibrarySource(localLibrary)) { deviceName }
+
+    private fun releaseGrant(uri: String) {
+        runCatching {
+            appContext.contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
 }

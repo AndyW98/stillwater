@@ -1,0 +1,301 @@
+package app.stillwater.ui.player
+
+import android.app.Activity
+import androidx.annotation.OptIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.PlayerView
+import app.stillwater.core.model.IngestStatus
+import app.stillwater.source.SourceId
+import app.stillwater.source.VideoDetail
+import app.stillwater.ui.appContainer
+import app.stillwater.ui.components.formatBytes
+import app.stillwater.ui.components.formatDuration
+import app.stillwater.ui.library.FolderPicker
+import app.stillwater.ui.shell.NameDialog
+import app.stillwater.ui.theme.Sw
+import java.text.DateFormat
+import java.util.Date
+
+@OptIn(UnstableApi::class)
+@Composable
+fun PlayerScreen(
+    source: SourceId,
+    videoId: String,
+    wide: Boolean,
+    onBack: () -> Unit,
+    onFullscreenChange: (Boolean) -> Unit,
+    extraActions: @Composable (VideoDetail) -> Unit = {},
+) {
+    val container = appContainer()
+    val context = LocalContext.current
+    val vm: PlayerViewModel = viewModel(key = "player-$source-$videoId") {
+        PlayerViewModel(container, context.applicationContext, source, videoId)
+    }
+    val detail by vm.detail.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val closed by vm.closed.collectAsStateWithLifecycle()
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(closed) { if (closed) onBack() }
+    LaunchedEffect(vm) { vm.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() } }
+
+    // Pause when the app goes to the background; keep position across rotation (player lives in the VM).
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) vm.player.pause() }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+
+    // Immersive fullscreen.
+    val activity = context as? Activity
+    DisposableEffect(fullscreen) {
+        onFullscreenChange(fullscreen)
+        val window = activity?.window
+        if (window != null) {
+            val ctl = WindowCompat.getInsetsController(window, window.decorView)
+            if (fullscreen) {
+                ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                ctl.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                ctl.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose {}
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            onFullscreenChange(false)
+            activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars()) }
+        }
+    }
+
+    val playerView: @Composable (Modifier) -> Unit = { mod ->
+        Box(mod.background(Color.Black), contentAlignment = Alignment.Center) {
+            val d = detail
+            if (d != null && d.card.status != IngestStatus.READY) {
+                IngestStatusBox(d, canRetry = !vm.readOnly, onRetry = vm::retryIngest)
+            } else {
+                AndroidView(
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            player = vm.player
+                            setShowNextButton(false)
+                            setShowPreviousButton(false)
+                            setFullscreenButtonClickListener { fullscreen = it }
+                        }
+                    },
+                    update = { it.setFullscreenButtonState(fullscreen) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                error?.let { msg ->
+                    Column(Modifier.background(Color(0xCC000000)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Rounded.ErrorOutline, null, tint = Sw.Danger)
+                        Text(msg, color = Sw.Text, modifier = Modifier.padding(vertical = 8.dp))
+                        TextButton(onClick = vm::retryPlayback) { Text("Try again") }
+                    }
+                }
+            }
+        }
+    }
+
+    if (fullscreen) {
+        playerView(Modifier.fillMaxSize())
+        androidx.activity.compose.BackHandler { fullscreen = false }
+        return
+    }
+
+    Column(Modifier.fillMaxSize().background(Sw.Content)) {
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            Text(
+                detail?.card?.title ?: "", style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+        }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 24.dp else 0.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val shape = if (wide) MaterialTheme.shapes.large else androidx.compose.ui.graphics.RectangleShape
+            Surface(shape = shape, color = Color.Black, modifier = Modifier.widthIn(max = 1100.dp).fillMaxWidth()) {
+                playerView(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+            }
+            detail?.let { d ->
+                DetailsPanel(d, vm, Modifier.widthIn(max = 1100.dp).fillMaxWidth().padding(16.dp), extraActions)
+            }
+        }
+    }
+}
+
+@Composable
+private fun IngestStatusBox(d: VideoDetail, canRetry: Boolean, onRetry: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+        if (d.card.status == IngestStatus.FAILED) {
+            Icon(Icons.Rounded.ErrorOutline, null, tint = Sw.Danger, modifier = Modifier.size(36.dp))
+            Text("Couldn't add this video", style = MaterialTheme.typography.titleMedium, color = Sw.Text, modifier = Modifier.padding(top = 8.dp))
+            Text(d.card.error ?: "", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
+            if (canRetry) Button(onClick = onRetry) { Text("Retry") }
+        } else {
+            CircularProgressIndicator()
+            Text(
+                d.card.progress?.let { "Adding… ${(it * 100).toInt()}%" } ?: "Adding…",
+                color = Sw.TextDim, modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+    }
+}
+
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DetailsPanel(d: VideoDetail, vm: PlayerViewModel, modifier: Modifier, extraActions: @Composable (VideoDetail) -> Unit) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(d.card.title, style = MaterialTheme.typography.headlineSmall)
+        val meta = listOfNotNull(
+            formatDuration(d.card.durationMs),
+            if (d.width != null && d.height != null && d.width > 0) "${d.width}×${d.height}" else null,
+            formatBytes(d.card.sizeBytes),
+            if (vm.readOnly) null else (d.folderName ?: "Unsorted"),
+            if (d.isReference) "Linked file" else null,
+        )
+        if (meta.isNotEmpty()) Text(meta.joinToString("  ·  "), color = Sw.TextDim, style = MaterialTheme.typography.bodyMedium)
+
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (vm.readOnly) {
+                extraActions(d)
+            } else {
+                // Local items: organize / maintain. Never a "download" action.
+                Box {
+                    ActionButton(Icons.Rounded.DriveFileMove, "Move") { moving = true }
+                    if (moving) {
+                        DropdownMenu(expanded = true, onDismissRequest = { moving = false }) {
+                            DropdownMenuItem(text = { Text("Unsorted") }, onClick = { vm.moveTo(null); moving = false })
+                            vm.folders.value?.folders?.forEach { f ->
+                                DropdownMenuItem(text = { Text(f.name) }, onClick = { vm.moveTo(f.id); moving = false })
+                            }
+                        }
+                    }
+                }
+                ActionButton(Icons.Rounded.Edit, "Rename") { renaming = true }
+                if (d.card.status == IngestStatus.READY) ActionButton(Icons.Rounded.Refresh, "Re-index") { vm.reindex() }
+                ActionButton(Icons.Rounded.Delete, "Delete", danger = true) { confirmDelete = true }
+            }
+        }
+
+        Surface(color = Sw.Card, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                InfoRow("Source", if (vm.readOnly) "Streaming from peer (not stored on this device)" else if (d.sourceUrl != null) "Added from link" else "Added from file")
+                d.sourceUrl?.let { url -> InfoRow("Link", url, selectable = true) }
+                d.addedAt?.let { InfoRow("Added", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))) }
+                d.mimeType?.let { InfoRow("Format", it) }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete \"${d.card.title}\"?") },
+            text = {
+                Text(
+                    if (d.isReference) "It's removed from the library. The original file is left untouched."
+                    else "The video file is removed from this device.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete() }) { Text("Delete", color = Sw.Danger) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            containerColor = Sw.Sidebar,
+        )
+    }
+    if (renaming) NameDialog("Rename video", d.card.title, "Save", { renaming = false }) { vm.rename(it); renaming = false }
+}
+
+@Composable
+fun ActionButton(icon: ImageVector, label: String, danger: Boolean = false, onClick: () -> Unit) {
+    FilledTonalButton(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+            containerColor = Sw.Card, contentColor = if (danger) Sw.Danger else Sw.Text,
+        ),
+    ) {
+        Icon(icon, null, Modifier.size(18.dp))
+        Spacer(Modifier.size(8.dp))
+        Text(label)
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String, selectable: Boolean = false) {
+    Row {
+        Text(label, color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.widthIn(min = 72.dp))
+        if (selectable) SelectionContainer { Text(value, style = MaterialTheme.typography.bodySmall, color = Sw.TextDim) }
+        else Text(value, style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
+    }
+}

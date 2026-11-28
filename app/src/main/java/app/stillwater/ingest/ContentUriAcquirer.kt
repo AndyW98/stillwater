@@ -18,6 +18,8 @@ import java.io.FileNotFoundException
 class ContentUriAcquirer(
     private val resolver: ContentResolver,
     private val storage: LibraryStorage,
+    /** Called after a copy completes so the picker's persisted read grant can be released. */
+    private val afterCopy: suspend (uri: String) -> Unit = {},
 ) : MediaAcquirer {
 
     override suspend fun acquire(job: AcquireJob, onProgress: suspend (Float?) -> Unit): Acquired =
@@ -36,6 +38,7 @@ class ContentUriAcquirer(
                     val input = resolver.openInputStream(uri) ?: throw FileNotFoundException("Can't read the selected file.")
                     val written = input.use { StreamCopy.copy(it, tmp, size, onProgress) }
                     val rel = storage.commitTemp(job.videoId, job.folderId, MediaTypes.extensionFor(mime, name))
+                    runCatching { afterCopy(job.input) }
                     Acquired(MediaLocation.Managed(rel), written, mime, name?.let(TitleHeuristics::fromFileName))
                 }
             }

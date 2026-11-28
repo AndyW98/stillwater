@@ -1,0 +1,594 @@
+package app.stillwater.ui.shell
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stillwater.data.local.FolderFilter
+import app.stillwater.data.local.FolderOverview
+import app.stillwater.source.SourceEntry
+import app.stillwater.source.SourceId
+import app.stillwater.source.VideoCard
+import app.stillwater.ui.AppViewModel
+import app.stillwater.ui.Screen
+import app.stillwater.ui.components.EmptyState
+import app.stillwater.ui.components.SectionLabel
+import app.stillwater.ui.components.SourceAvatar
+import app.stillwater.ui.components.StatusDot
+import app.stillwater.ui.library.AddVideoSheet
+import app.stillwater.ui.library.VideoGrid
+import app.stillwater.ui.player.PlayerScreen
+import app.stillwater.ui.settings.SettingsScreen
+import app.stillwater.ui.theme.Sw
+import kotlinx.coroutines.launch
+
+@Composable
+fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
+    val screen by vm.screen.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    BackHandler(enabled = screen != Screen.Library) { vm.back() }
+
+    val wide = widthClass != WindowWidthSizeClass.Compact
+    var fullscreen by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize().background(Sw.Rail)) {
+        Row(if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
+            if (wide && !fullscreen) SourceRail(vm)
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                when (val s = screen) {
+                    Screen.Library ->
+                        if (wide) WideLibrary(vm, showSidebar = widthClass == WindowWidthSizeClass.Expanded)
+                        else CompactLibrary(vm)
+                    is Screen.Player -> PlayerScreen(
+                        source = s.source, videoId = s.videoId, wide = wide,
+                        onBack = { vm.back() }, onFullscreenChange = { fullscreen = it },
+                    )
+                    Screen.Settings -> SettingsScreen(onBack = { vm.back() })
+                }
+            }
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp))
+    }
+}
+
+// ---------------------------------------------------------------- rail (wide)
+
+@Composable
+private fun SourceRail(vm: AppViewModel) {
+    val sources by vm.sources.collectAsStateWithLifecycle()
+    val selected by vm.selected.collectAsStateWithLifecycle()
+    val screen by vm.screen.collectAsStateWithLifecycle()
+    Column(
+        Modifier.width(76.dp).fillMaxHeight().background(Sw.Rail).padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        LazyColumn(
+            Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(sources, key = { it.id.toString() }) { entry ->
+                RailItem(entry, selected = entry.id == selected && screen != Screen.Settings) { vm.selectSource(entry.id) }
+                if (entry.id == SourceId.ThisDevice) {
+                    HorizontalDivider(Modifier.width(32.dp).padding(top = 10.dp), color = Sw.Hairline, thickness = 2.dp)
+                }
+            }
+        }
+        RailButton(Icons.Rounded.Settings, "Settings", active = screen == Screen.Settings) {
+            if (screen != Screen.Settings) vm.open(Screen.Settings)
+        }
+    }
+}
+
+@Composable
+private fun RailItem(entry: SourceEntry, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.width(76.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.width(4.dp).height(if (selected) 36.dp else 0.dp)
+                .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)).background(Sw.Text),
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.clip(CircleShape).clickable(onClick = onClick)) { SourceAvatar(entry, selected, size = 50.dp) }
+    }
+}
+
+@Composable
+private fun RailButton(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(50.dp).clip(RoundedCornerShape(if (active) 16.dp else 25.dp))
+            .background(if (active) Sw.Accent else Sw.Card).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, tint = if (active) Sw.OnAccent else Sw.TextDim) }
+}
+
+// ---------------------------------------------------------------- wide library
+
+@Composable
+private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean) {
+    val folders by vm.folders.collectAsStateWithLifecycle()
+    val filter by vm.filter.collectAsStateWithLifecycle()
+    val selected by vm.selected.collectAsStateWithLifecycle()
+    val sources by vm.sources.collectAsStateWithLifecycle()
+    val entry = sources.firstOrNull { it.id == selected }
+    val readOnly = selected != SourceId.ThisDevice
+    var dialog by remember { mutableStateOf<FolderDialog?>(null) }
+
+    Row(Modifier.fillMaxSize()) {
+        if (showSidebar) {
+            Column(
+                Modifier.width(248.dp).fillMaxHeight()
+                    .clip(RoundedCornerShape(topStart = 16.dp)).background(Sw.Sidebar),
+            ) {
+                SidebarHeader(entry)
+                HorizontalDivider(color = Sw.Rail, thickness = 1.dp)
+                FolderList(
+                    folders, filter, readOnly,
+                    onSelect = vm::selectFolder,
+                    onNew = { dialog = FolderDialog.Create },
+                    onRename = { id, name -> dialog = FolderDialog.Rename(id, name) },
+                    onDelete = { id, name -> dialog = FolderDialog.Delete(id, name) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Box(
+            Modifier.weight(1f).fillMaxHeight()
+                .clip(RoundedCornerShape(topStart = if (showSidebar) 0.dp else 16.dp)).background(Sw.Content),
+        ) {
+            LibraryPane(vm, entry, readOnly, showFolderChips = !showSidebar, onNewFolder = { dialog = FolderDialog.Create })
+        }
+    }
+    FolderDialogs(dialog, onDismiss = { dialog = null }, vm = vm)
+}
+
+@Composable
+private fun SidebarHeader(entry: SourceEntry?) {
+    Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(entry?.name ?: "", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                when (entry?.online) {
+                    null -> "This device"
+                    true -> "Peer · online · streaming"
+                    false -> "Peer · offline"
+                },
+                style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
+            )
+        }
+        entry?.online?.let { StatusDot(it) }
+    }
+}
+
+@Composable
+private fun FolderList(
+    folders: FolderOverview?,
+    filter: FolderFilter,
+    readOnly: Boolean,
+    onSelect: (FolderFilter) -> Unit,
+    onNew: () -> Unit,
+    onRename: (Long, String) -> Unit,
+    onDelete: (Long, String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(modifier.fillMaxWidth().padding(horizontal = 8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+        item { FolderRow(Icons.Rounded.VideoLibrary, "All videos", folders?.total, filter == FolderFilter.All) { onSelect(FolderFilter.All) } }
+        item { FolderRow(Icons.Rounded.Inbox, "Unsorted", folders?.unsorted, filter == FolderFilter.Unsorted) { onSelect(FolderFilter.Unsorted) } }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
+                SectionLabel("Folders", Modifier.weight(1f))
+                if (!readOnly) {
+                    IconButton(onClick = onNew, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Add, "New folder", tint = Sw.TextDim, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+        items(folders?.folders.orEmpty(), key = { it.id }) { f ->
+            FolderRow(
+                Icons.Rounded.Folder, f.name, f.videoCount, filter == FolderFilter.InFolder(f.id),
+                menu = if (readOnly) null else ({ close ->
+                    DropdownMenuItem(text = { Text("Rename") }, onClick = { close(); onRename(f.id, f.name) })
+                    DropdownMenuItem(text = { Text("Delete", color = Sw.Danger) }, onClick = { close(); onDelete(f.id, f.name) })
+                }),
+            ) { onSelect(FolderFilter.InFolder(f.id)) }
+        }
+        if (folders?.folders.isNullOrEmpty()) {
+            item {
+                Text(
+                    if (readOnly) "No folders" else "No folders yet",
+                    style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderRow(
+    icon: ImageVector,
+    name: String,
+    count: Int?,
+    selected: Boolean,
+    menu: (@Composable (close: () -> Unit) -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(MaterialTheme.shapes.small)
+            .background(if (selected) Sw.Elevated else Color.Transparent)
+            .clickable(onClick = onClick).padding(start = 10.dp).height(40.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = if (selected) Sw.Text else Sw.TextMuted, modifier = Modifier.size(20.dp))
+        Text(
+            name, color = if (selected) Sw.Text else Sw.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(start = 10.dp),
+        )
+        count?.let { Text("$it", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted, modifier = Modifier.padding(horizontal = 6.dp)) }
+        if (menu != null) {
+            Box {
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.MoreVert, "Folder options", tint = Sw.TextMuted, modifier = Modifier.size(18.dp))
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) { menu { menuOpen = false } }
+            }
+        } else {
+            Spacer(Modifier.width(8.dp))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- shared content pane
+
+@Composable
+private fun LibraryPane(
+    vm: AppViewModel,
+    entry: SourceEntry?,
+    readOnly: Boolean,
+    showFolderChips: Boolean,
+    onNewFolder: () -> Unit,
+    showHeader: Boolean = true,
+) {
+    val folders by vm.folders.collectAsStateWithLifecycle()
+    val filter by vm.filter.collectAsStateWithLifecycle()
+    val query by vm.query.collectAsStateWithLifecycle()
+    val videos by vm.videos.collectAsStateWithLifecycle()
+    var adding by rememberSaveable { mutableStateOf(false) }
+
+    val folderTitle = when (val f = filter) {
+        FolderFilter.All -> "All videos"
+        FolderFilter.Unsorted -> "Unsorted"
+        is FolderFilter.InFolder -> folders?.folders?.firstOrNull { it.id == f.id }?.name ?: "Folder"
+    }
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+        floatingActionButton = {
+            if (!readOnly) {
+                ExtendedFloatingActionButton(
+                    onClick = { adding = true },
+                    icon = { Icon(Icons.Rounded.Add, null) },
+                    text = { Text("Add video") },
+                    containerColor = Sw.Accent, contentColor = Sw.OnAccent,
+                    shape = MaterialTheme.shapes.large,
+                )
+            }
+        },
+    ) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad)) {
+            if (showHeader) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(folderTitle, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            buildString {
+                                videos?.let { append("${it.size} video${if (it.size == 1) "" else "s"}") }
+                                if (readOnly) append(" · streamed from ${entry?.name ?: "peer"} · read-only")
+                            },
+                            style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
+                        )
+                    }
+                    SearchField(query, vm::setQuery, Modifier.width(260.dp))
+                }
+            }
+            if (showFolderChips) FolderChips(folders, filter, readOnly, vm::selectFolder, onNewFolder)
+
+            val list = videos
+            when {
+                list == null -> Unit
+                list.isEmpty() && entry?.online == false -> EmptyState(
+                    Icons.Rounded.CloudOff, "${entry.name} is offline",
+                    "This peer isn't reachable on your network right now. It will reappear automatically when it is.",
+                )
+                list.isEmpty() && query.isNotBlank() -> EmptyState(Icons.Rounded.Search, "No matches", "Nothing titled \"$query\" here.")
+                list.isEmpty() && readOnly -> EmptyState(Icons.Rounded.Wifi, "Nothing here", "This peer has no videos in this view.")
+                list.isEmpty() -> EmptyState(
+                    Icons.Rounded.VideoLibrary, "Your library is empty",
+                    "Paste a link or pick videos from your device. They're organized into folders and indexed for fast browsing.",
+                ) { TextButton(onClick = { adding = true }) { Text("Add your first video") } }
+                else -> VideoGrid(
+                    list, onOpen = { v -> vm.open(Screen.Player(v.sourceId, v.id)) },
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                )
+            }
+        }
+    }
+
+    if (adding) {
+        AddVideoSheet(
+            folders = folders,
+            initialFolderId = (filter as? FolderFilter.InFolder)?.id,
+            onDismiss = { adding = false },
+            onAddLink = vm::addLink,
+            onAddFiles = vm::addFiles,
+        )
+    }
+}
+
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    TextField(
+        value = query,
+        onValueChange = onChange,
+        modifier = modifier.height(48.dp),
+        singleLine = true,
+        placeholder = { Text("Search", color = Sw.TextMuted) },
+        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Sw.TextMuted) },
+        trailingIcon = if (query.isNotEmpty()) ({
+            IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Close, "Clear", tint = Sw.TextMuted) }
+        }) else null,
+        shape = MaterialTheme.shapes.medium,
+        textStyle = MaterialTheme.typography.bodyMedium,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Sw.Rail, unfocusedContainerColor = Sw.Rail,
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+        ),
+    )
+}
+
+@Composable
+private fun FolderChips(
+    folders: FolderOverview?,
+    filter: FolderFilter,
+    readOnly: Boolean,
+    onSelect: (FolderFilter) -> Unit,
+    onNewFolder: () -> Unit,
+) {
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = Sw.Card, labelColor = Sw.TextDim,
+        selectedContainerColor = Sw.Elevated, selectedLabelColor = Sw.Text,
+    )
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item { FilterChip(filter == FolderFilter.All, { onSelect(FolderFilter.All) }, { Text("All") }, colors = chipColors, border = null) }
+        item { FilterChip(filter == FolderFilter.Unsorted, { onSelect(FolderFilter.Unsorted) }, { Text("Unsorted") }, colors = chipColors, border = null) }
+        items(folders?.folders.orEmpty(), key = { it.id }) { f ->
+            FilterChip(
+                filter == FolderFilter.InFolder(f.id), { onSelect(FolderFilter.InFolder(f.id)) }, { Text(f.name) },
+                leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(16.dp)) },
+                colors = chipColors, border = null,
+            )
+        }
+        if (!readOnly) {
+            item {
+                FilterChip(false, onNewFolder, { Text("New folder") },
+                    leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null, Modifier.size(16.dp)) },
+                    colors = chipColors, border = null)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- compact (phone portrait)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CompactLibrary(vm: AppViewModel) {
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val sources by vm.sources.collectAsStateWithLifecycle()
+    val selected by vm.selected.collectAsStateWithLifecycle()
+    val folders by vm.folders.collectAsStateWithLifecycle()
+    val filter by vm.filter.collectAsStateWithLifecycle()
+    val query by vm.query.collectAsStateWithLifecycle()
+    val entry = sources.firstOrNull { it.id == selected }
+    val readOnly = selected != SourceId.ThisDevice
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<FolderDialog?>(null) }
+
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        drawerContent = {
+            ModalDrawerSheet(drawerContainerColor = Sw.Sidebar, drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)) {
+                Row(Modifier.fillMaxHeight()) {
+                    // Mini rail inside the drawer: same mental model as the wide layout.
+                    Column(
+                        Modifier.width(72.dp).fillMaxHeight().background(Sw.Rail).padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        sources.forEach { e ->
+                            Box(Modifier.clip(CircleShape).clickable { vm.selectSource(e.id) }) {
+                                SourceAvatar(e, e.id == selected, size = 46.dp)
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        RailButton(Icons.Rounded.Settings, "Settings", active = false) {
+                            scope.launch { drawer.close() }
+                            vm.open(Screen.Settings)
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        SidebarHeader(entry)
+                        HorizontalDivider(color = Sw.Rail)
+                        FolderList(
+                            folders, filter, readOnly,
+                            onSelect = { vm.selectFolder(it); scope.launch { drawer.close() } },
+                            onNew = { dialog = FolderDialog.Create },
+                            onRename = { id, name -> dialog = FolderDialog.Rename(id, name) },
+                            onDelete = { id, name -> dialog = FolderDialog.Delete(id, name) },
+                        )
+                    }
+                }
+            }
+        },
+    ) {
+        Column(Modifier.fillMaxSize().background(Sw.Content)) {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Rounded.Menu, "Sources and folders") }
+                },
+                title = {
+                    if (searching) {
+                        SearchField(query, vm::setQuery, Modifier.fillMaxWidth())
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            entry?.let { SourceAvatar(it, selected = true, size = 30.dp) }
+                            Column(Modifier.padding(start = 10.dp)) {
+                                Text(entry?.name ?: "", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    when (val f = filter) {
+                                        FolderFilter.All -> "All videos"
+                                        FolderFilter.Unsorted -> "Unsorted"
+                                        is FolderFilter.InFolder -> folders?.folders?.firstOrNull { it.id == f.id }?.name ?: "Folder"
+                                    } + if (readOnly) " · streamed" else "",
+                                    style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
+                                )
+                            }
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { if (searching) vm.setQuery(""); searching = !searching }) {
+                        Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, "Search")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Sw.Sidebar),
+            )
+            Surface(color = Sw.Content, modifier = Modifier.weight(1f)) {
+                LibraryPane(vm, entry, readOnly, showFolderChips = true, onNewFolder = { dialog = FolderDialog.Create }, showHeader = false)
+            }
+        }
+    }
+    FolderDialogs(dialog, onDismiss = { dialog = null }, vm = vm)
+}
+
+// ---------------------------------------------------------------- folder dialogs
+
+private sealed interface FolderDialog {
+    data object Create : FolderDialog
+    data class Rename(val id: Long, val name: String) : FolderDialog
+    data class Delete(val id: Long, val name: String) : FolderDialog
+}
+
+@Composable
+private fun FolderDialogs(dialog: FolderDialog?, onDismiss: () -> Unit, vm: AppViewModel) {
+    when (dialog) {
+        null -> Unit
+        FolderDialog.Create -> NameDialog("New folder", "", "Create", onDismiss) { vm.createFolder(it); onDismiss() }
+        is FolderDialog.Rename -> NameDialog("Rename folder", dialog.name, "Save", onDismiss) { vm.renameFolder(dialog.id, it); onDismiss() }
+        is FolderDialog.Delete -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Delete \"${dialog.name}\"?") },
+            text = { Text("The folder is removed. Its videos are kept and moved to Unsorted.") },
+            confirmButton = { TextButton(onClick = { vm.deleteFolder(dialog.id); onDismiss() }) { Text("Delete", color = Sw.Danger) } },
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+            containerColor = Sw.Sidebar,
+        )
+    }
+}
+
+@Composable
+fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { OutlinedTextField(text, { text = it }, singleLine = true, shape = MaterialTheme.shapes.medium) },
+        confirmButton = { TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        containerColor = Sw.Sidebar,
+    )
+}
