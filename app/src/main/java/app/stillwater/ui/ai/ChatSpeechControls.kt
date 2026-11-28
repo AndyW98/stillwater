@@ -1,0 +1,151 @@
+package app.stillwater.ui.ai
+
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stillwater.ai.AiKeyException
+import app.stillwater.ai.agent.ChatSession
+import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.data.AiRole
+import app.stillwater.ai.provider.AiProviderException
+import app.stillwater.ai.speech.SpeechBackend
+import app.stillwater.ai.speech.hasMicrophonePermission
+import app.stillwater.ai.speech.runVoiceConversation
+import app.stillwater.ui.appContainer
+import app.stillwater.ui.theme.Sw
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+private enum class SpeechAction { DICTATE, CALL, READ }
+
+@Composable
+internal fun ChatSpeechControls(
+    session: ChatSession,
+    busy: Boolean,
+    connection: AiConnectionEntity?,
+    connections: List<AiConnectionEntity>,
+    reply: String?,
+    onDictated: (String) -> Unit,
+    sendVoiceTurn: (String) -> Job,
+    stopTurn: () -> Unit,
+    onActiveChanged: (Boolean) -> Unit,
+) {
+    val c = appContainer()
+    val speech by c.aiSettings.speech.collectAsStateWithLifecycle()
+    if (speech.input == SpeechBackend.OFF && speech.output == SpeechBackend.OFF) return
+    val inputConnection = speech.inputConnectionId?.let { id -> connections.firstOrNull { it.id == id } }
+        ?: connection.takeIf { speech.inputConnectionId == null }
+    val outputConnection = speech.outputConnectionId?.let { id -> connections.firstOrNull { it.id == id } }
+        ?: connection.takeIf { speech.outputConnectionId == null }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var currentJob by remember { mutableStateOf<Job?>(null) }
+    var pending by remember { mutableStateOf<SpeechAction?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val send by rememberUpdatedState(sendVoiceTurn)
+    val stop by rememberUpdatedState(stopTurn)
+    val dictated by rememberUpdatedState(onDictated)
+
+    fun start(action: SpeechAction) {
+        if (currentJob?.isCompleted == false) return
+        error = null
+        status = when (action) {
+            SpeechAction.DICTATE, SpeechAction.CALL -> "Listening…"
+            SpeechAction.READ -> "Speaking…"
+        }
+        currentJob = scope.launch {
+            try {
+                c.aiClient.request {
+                    when (action) {
+                        SpeechAction.READ -> if (reply != null) c.aiSpeech.speak(reply, speech, outputConnection)
+                        SpeechAction.DICTATE -> {
+                            val words = withTimeoutOrNull(35_000) { c.aiSpeech.listen(speech, inputConnection) }.orEmpty().trim()
+                            if (words.isEmpty()) error = "No speech detected." else dictated(words)
+                        }
+                        SpeechAction.CALL -> runVoiceConversation(
+                            listen = { withTimeoutOrNull(35_000) { c.aiSpeech.listen(speech, inputConnection) }.orEmpty() },
+                            ask = { words ->
+                                val previous = session.messages.first().lastOrNull()?.id
+                                send(words).join()
+                                session.error.first()?.let { throw AiProviderException(it) }
+                                session.messages.first().lastOrNull()?.takeIf {
+                                    it.id != previous && it.role == AiRole.ASSISTANT && it.toolCallJson == null
+                                }?.content
+                            },
+                            speak = { c.aiSpeech.speak(it, speech, outputConnection) },
+                            showStatus = { status = it },
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                if (action == SpeechAction.CALL) stop()
+                throw e
+            } catch (e: AiProviderException) {
+                error = e.message
+            } catch (e: AiKeyException) {
+                error = e.message
+            } catch (_: Exception) {
+                error = "Speech couldn't finish. Check your audio settings."
+            } finally {
+                status = null
+            }
+        }
+    }
+
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val action = pending
+        pending = null
+        if (granted && action != null) start(action)
+        else error = "Allow microphone access to use speech input."
+    }
+    fun request(action: SpeechAction) {
+        if (context.hasMicrophonePermission()) start(action)
+        else {
+            pending = action
+            permission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    val active = currentJob
+    val activeChanged by rememberUpdatedState(onActiveChanged)
+    LaunchedEffect(status != null) { activeChanged(status != null) }
+    DisposableEffect(Unit) { onDispose { activeChanged(false) } }
+    DisposableEffect(lifecycle, active) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) active?.cancel() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (status != null) {
+            Text(status.orEmpty(), color = Sw.TextDim)
+            TextButton(onClick = { currentJob?.cancel() }) { Text("Stop speech") }
+        } else {
+            if (speech.input != SpeechBackend.OFF) {
+                TextButton(enabled = !busy, onClick = { request(SpeechAction.DICTATE) }) { Text("Dictate") }
+            }
+            if (speech.input != SpeechBackend.OFF && speech.output != SpeechBackend.OFF) {
+                TextButton(enabled = !busy && connection != null, onClick = { request(SpeechAction.CALL) }) { Text("Voice call") }
+            }
+            if (speech.output != SpeechBackend.OFF && !reply.isNullOrBlank()) {
+                TextButton(enabled = !busy, onClick = { start(SpeechAction.READ) }) { Text("Read reply") }
+            }
+        }
+    }
+    error?.let { Text(it, color = Sw.Danger) }
+}

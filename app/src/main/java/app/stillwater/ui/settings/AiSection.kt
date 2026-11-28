@@ -152,6 +152,7 @@ private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boo
         TextButton(enabled = !working, onClick = { delete = true }) { Text("Delete all AI data", color = Sw.Danger) }
         status?.let { Text(it.message, color = Sw.Danger) }
     }
+    AiSpeechSettings(vm, connections, working)
     if (editor) {
         val connection = connections.find { it.id == editingId }
         if (editingId == null || connection != null) AiConnectionSheet(vm, connection) { editor = false }

@@ -73,6 +73,7 @@ class AppContainer(context: Context) {
         .build()
 
     val aiClient = AiClient(aiSettings, http, aiKeyStore)
+    val aiSpeech = app.stillwater.ai.speech.AiSpeech(appContext, http, aiKeyStore)
     val aiExportAuthority = "${appContext.packageName}.chat-exports"
     val aiExportDirectory = File(appContext.cacheDir, "ai-exports")
     val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient) { aiExportDirectory.deleteRecursively() }

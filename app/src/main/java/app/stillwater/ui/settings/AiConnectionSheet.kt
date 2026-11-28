@@ -1,7 +1,6 @@
 package app.stillwater.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,8 +11,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -41,7 +43,7 @@ import kotlinx.coroutines.launch
 internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnectionEntity?, onClose: () -> Unit) {
     var draft by remember(connection?.id) { mutableStateOf(AiConnectionDraft(
         id = connection?.id, name = connection?.name.orEmpty(), baseUrl = connection?.baseUrl.orEmpty(),
-        model = connection?.model.orEmpty(), canSeeImages = connection?.canSeeImages ?: false,
+        model = connection?.model.orEmpty(), contextWindow = connection?.contextWindowTokens?.toString().orEmpty(), canSeeImages = connection?.canSeeImages ?: false,
         canUseTools = connection?.canUseTools ?: true, makeDefault = connection?.isDefault ?: false,
     )) }
     val scope = rememberCoroutineScope()
@@ -51,6 +53,7 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
     var replaceKey by remember { mutableStateOf(connection?.encryptedKey == null) }
     var models by remember { mutableStateOf<List<String>>(emptyList()) }
     var picker by remember { mutableStateOf(false) }
+    var manualModel by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val hasKey = connection?.encryptedKey != null
     val currentDefault = connection?.isDefault == true
@@ -103,24 +106,47 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true,
                 )
             }
-            OutlinedTextField(draft.model, { draft = draft.copy(model = it) }, Modifier.fillMaxWidth(),
-                enabled = !busy, label = { Text("Model") }, singleLine = true)
-            Box {
-                TextButton(enabled = !busy, onClick = {
-                    perform({ vm.listModels(draft) }) {
-                        models = it
-                        if (it.isEmpty()) notice = "No models listed. Enter a model above." else picker = true
+            if (manualModel) {
+                OutlinedTextField(draft.model, { draft = draft.copy(model = it) }, Modifier.fillMaxWidth(),
+                    enabled = !busy, label = { Text("Model ID") }, singleLine = true)
+            } else {
+                ExposedDropdownMenuBox(expanded = picker, onExpandedChange = { open ->
+                    if (!open) {
+                        picker = false
+                    } else if (!busy) {
+                        models = emptyList()
+                        picker = true
+                        perform({ vm.listModels(draft) }) { models = it }
                     }
-                }) { Text("Choose model") }
-                DropdownMenu(expanded = picker, onDismissRequest = { picker = false }) {
-                    models.forEach { model ->
-                        DropdownMenuItem(text = { Text(model) }, onClick = {
-                            draft = draft.copy(model = model)
-                            picker = false
-                        })
+                }) {
+                    OutlinedTextField(
+                        value = draft.model, onValueChange = {}, readOnly = true,
+                        modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                        label = { Text("Model") }, placeholder = { Text("Select a model") }, singleLine = true,
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = picker) },
+                    )
+                    ExposedDropdownMenu(expanded = picker, onDismissRequest = { picker = false }) {
+                        if (models.isEmpty()) {
+                            val status = if (busy) "Loading models…" else error?.message ?: "No models listed"
+                            DropdownMenuItem(text = { Text(status) }, onClick = {}, enabled = false)
+                        }
+                        models.forEach { model ->
+                            DropdownMenuItem(text = { Text(model) }, onClick = {
+                                draft = draft.copy(model = model)
+                                picker = false
+                            })
+                        }
                     }
                 }
             }
+            TextButton(enabled = !busy, onClick = { manualModel = !manualModel }) {
+                Text(if (manualModel) "Select from server" else "Enter model ID manually")
+            }
+            OutlinedTextField(
+                draft.contextWindow, { draft = draft.copy(contextWindow = it) }, Modifier.fillMaxWidth(),
+                enabled = !busy, label = { Text("Context window in tokens (optional)") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
             AiToggle("Can see images", draft.canSeeImages, enabled = !busy) { draft = draft.copy(canSeeImages = it) }
             AiToggle("Can use tools", draft.canUseTools, enabled = !busy) { draft = draft.copy(canUseTools = it) }
             AiToggle("Make default", draft.makeDefault, enabled = !busy && !currentDefault) { draft = draft.copy(makeDefault = it) }

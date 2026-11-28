@@ -77,6 +77,7 @@ import app.stillwater.core.model.IngestStatus
 import app.stillwater.source.SourceId
 import app.stillwater.source.FileDetail
 import app.stillwater.ui.ai.ChatAction
+import app.stillwater.ui.ai.VideoAttachment
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.formatBytes
 import app.stillwater.ui.components.formatDuration
@@ -98,7 +99,7 @@ fun PlayerScreen(
     onPlayNext: (() -> Unit)? = null,
     /** Told about the item as it changes, so one that turns out not to be a video can move on. */
     onItemChanged: (app.stillwater.source.FileCard) -> Unit = {},
-    onChat: (() -> Unit)? = null,
+    onChat: ((VideoAttachment?) -> Unit)? = null,
 ) {
     val container = appContainer()
     val context = LocalContext.current
@@ -109,6 +110,7 @@ fun PlayerScreen(
     val error by vm.error.collectAsStateWithLifecycle()
     val closed by vm.closed.collectAsStateWithLifecycle()
     var fullscreen by rememberSaveable { mutableStateOf(false) }
+    val videoView = remember { arrayOfNulls<PlayerView>(1) }
 
     LaunchedEffect(closed) { if (closed) onBack() }
     val card = detail?.card
@@ -171,6 +173,7 @@ fun PlayerScreen(
                 AndroidView(
                     factory = { ctx ->
                         PlayerView(ctx).apply {
+                            videoView[0] = this
                             player = vm.player
                             setShowNextButton(false)
                             setShowPreviousButton(false)
@@ -195,6 +198,10 @@ fun PlayerScreen(
                             })
                             setOnTouchListener { v, ev -> detector.onTouchEvent(ev).also { if (ev.action == android.view.MotionEvent.ACTION_UP) v.performClick() } }
                         }
+                    },
+                    onRelease = {
+                        if (videoView[0] === it) videoView[0] = null
+                        it.player = null
                     },
                     update = {
                         it.setFullscreenButtonState(fullscreen)
@@ -233,7 +240,14 @@ fun PlayerScreen(
                 detail?.card?.title ?: "", style = MaterialTheme.typography.titleMedium, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
-            onChat?.let { ChatAction(it) }
+            onChat?.let { open ->
+                ChatAction {
+                    val attachment = videoView[0]?.let {
+                        VideoAttachment(playing = { vm.player.isPlaying }) { videoView[0]?.captureAiFrame() }
+                    }
+                    open(attachment)
+                }
+            }
         }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 24.dp else 0.dp),

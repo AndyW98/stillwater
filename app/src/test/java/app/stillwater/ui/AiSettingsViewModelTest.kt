@@ -12,6 +12,8 @@ import app.stillwater.ai.keys.AiKeyStore
 import app.stillwater.ai.provider.AiEvent
 import app.stillwater.ai.provider.AiProvider
 import app.stillwater.ai.provider.AiRequest
+import app.stillwater.ai.speech.SpeechBackend
+import app.stillwater.ai.speech.SpeechSettings
 import app.stillwater.data.db.StillwaterDatabase
 import app.stillwater.ui.settings.AiConnectionDraft
 import app.stillwater.ui.settings.AiSettingsResult
@@ -47,7 +49,7 @@ class AiSettingsViewModelTest {
         val client = AiClient(settings) {
             providerCalls++
             object : AiProvider {
-                override suspend fun listModels() = listOf("local")
+                override suspend fun listModels() = listOf("local", "", "local", "vision")
                 override fun chat(request: AiRequest) = flowOf(reply, AiEvent.Done)
             }
         }
@@ -69,6 +71,17 @@ class AiSettingsViewModelTest {
         assertEquals(listOf("Second"), dao.observeConnections().first().filter { it.isDefault }.map { it.name })
     }
 
+    @Test fun `model discovery works before choosing a model and filters empty duplicate ids`() = runBlocking {
+        assertEquals(AiSettingsResult.Success(listOf("local", "vision")), vm.listModels(draft.copy(model = "")))
+        assertEquals(1, providerCalls)
+    }
+
+    @Test fun `context windows are optional positive integers`() = runBlocking {
+        assertTrue(vm.save(draft.copy(contextWindow = "0")) is AiSettingsResult.Error)
+        assertTrue(vm.save(draft.copy(contextWindow = "32768")) is AiSettingsResult.Success)
+        assertEquals(32768, dao.observeConnections().first().single().contextWindowTokens)
+    }
+
     @Test fun `testing reports reply time or the provider error`() = runBlocking {
         val success = vm.testConnection(draft) as AiSettingsResult.Success
         assertTrue(success.value.startsWith("Connected · replied in "))
@@ -88,6 +101,11 @@ class AiSettingsViewModelTest {
     @Test fun `turning off retains data unless delete is selected`() = runBlocking {
         vm.save(draft)
         settings.setCustomInstructions("Be brief")
+        val speech = SpeechSettings(input = SpeechBackend.ANDROID, output = SpeechBackend.SERVER,
+            outputConnectionId = "audio", speechModel = "speech-model")
+        vm.setSpeech(speech)
+        val reloaded = AiSettings(ApplicationProvider.getApplicationContext())
+        assertEquals(speech, reloaded.speech.value)
         vm.turnOff(delete = false)
         assertFalse(settings.enabled.value)
         assertEquals(1, dao.observeConnections().first().size)
@@ -99,6 +117,7 @@ class AiSettingsViewModelTest {
         assertFalse(settings.enabled.value)
         assertEquals(1, keys.destroyed)
         assertEquals("", settings.customInstructions.value)
+        assertEquals(SpeechSettings(), settings.speech.value)
         assertTrue(dao.observeConnections().first().isEmpty())
     }
 

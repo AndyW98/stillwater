@@ -22,17 +22,18 @@ data class AiConnectionEntity(
     val canUseTools: Boolean = true,
     val isDefault: Boolean,
     val createdAt: Long,
+    val contextWindowTokens: Int? = null,
 ) {
     override fun equals(other: Any?): Boolean =
         this === other || other is AiConnectionEntity &&
             id == other.id && name == other.name && providerType == other.providerType &&
             baseUrl == other.baseUrl && model == other.model && encryptedKey.contentEquals(other.encryptedKey) &&
             canSeeImages == other.canSeeImages && canUseTools == other.canUseTools &&
-            isDefault == other.isDefault && createdAt == other.createdAt
+            isDefault == other.isDefault && createdAt == other.createdAt && contextWindowTokens == other.contextWindowTokens
 
     override fun hashCode(): Int = java.util.Objects.hash(
         id, name, providerType, baseUrl, model, encryptedKey.contentHashCode(),
-        canSeeImages, canUseTools, isDefault, createdAt,
+        canSeeImages, canUseTools, isDefault, createdAt, contextWindowTokens,
     )
 
     override fun toString(): String = "AiConnectionEntity(id=$id)"

@@ -1,0 +1,171 @@
+package app.stillwater.ai.speech
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaDataSource
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import androidx.annotation.RequiresPermission
+import androidx.core.content.ContextCompat
+import app.stillwater.ai.provider.AiProviderException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.math.abs
+
+private const val SAMPLE_RATE = 16_000
+private const val SAMPLES_PER_CHUNK = 320
+
+@RequiresPermission(Manifest.permission.RECORD_AUDIO)
+internal suspend fun recordSpeech(): ByteArray? = withContext(Dispatchers.IO) {
+    val minimum = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+    if (minimum <= 0) throw AiProviderException("The microphone doesn't support recording speech.")
+    val recorder = AudioRecord(
+        MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+        AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, SAMPLES_PER_CHUNK * 4),
+    )
+    try {
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) throw AiProviderException("Couldn't start the microphone.")
+        recorder.startRecording()
+        val samples = ShortArray(SAMPLE_RATE * 25)
+        var used = 0
+        var heardSpeech = false
+        var quietSamples = 0
+        while (used < samples.size) {
+            ensureActive()
+            val read = recorder.read(samples, used, minOf(SAMPLES_PER_CHUNK, samples.size - used), AudioRecord.READ_BLOCKING)
+            if (read <= 0) throw AiProviderException("Couldn't read from the microphone.")
+            val level = (used until used + read).sumOf { abs(samples[it].toInt()) } / read
+            if (level >= 200) {
+                heardSpeech = true
+                quietSamples = 0
+            } else quietSamples += read
+            used += read
+            if (quietSamples >= SAMPLE_RATE * (if (heardSpeech) 1 else 8)) break
+        }
+        if (heardSpeech) encodeSpeechWav(samples, used) else null
+    } finally {
+        try {
+            if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+        } finally {
+            recorder.release()
+        }
+    }
+}
+
+internal fun encodeSpeechWav(samples: ShortArray, length: Int): ByteArray {
+    val dataSize = length * 2
+    return ByteBuffer.allocate(44 + dataSize).order(ByteOrder.LITTLE_ENDIAN)
+        .put("RIFF".toByteArray()).putInt(36 + dataSize).put("WAVEfmt ".toByteArray())
+        .putInt(16).putShort(1).putShort(1).putInt(SAMPLE_RATE).putInt(SAMPLE_RATE * 2)
+        .putShort(2).putShort(16).put("data".toByteArray()).putInt(dataSize)
+        .apply { for (index in 0 until length) putShort(samples[index]) }.array()
+}
+
+@RequiresPermission(Manifest.permission.RECORD_AUDIO)
+internal suspend fun recognizeAndroidSpeech(context: Context): String = withContext(Dispatchers.Main.immediate) {
+    if (!SpeechRecognizer.isRecognitionAvailable(context)) throw AiProviderException("Android speech recognition is unavailable.")
+    val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+    val result = CompletableDeferred<String>()
+    try {
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) = Unit
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() = Unit
+            override fun onPartialResults(partialResults: Bundle?) = Unit
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            override fun onResults(results: Bundle?) {
+                result.complete(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty())
+            }
+            override fun onError(error: Int) {
+                if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                    result.complete("")
+                } else {
+                    result.completeExceptionally(AiProviderException("Android speech recognition couldn't finish."))
+                }
+            }
+        })
+        recognizer.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        })
+        result.await()
+    } finally {
+        recognizer.destroy()
+    }
+}
+
+internal fun Context.hasMicrophonePermission(): Boolean =
+    ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+internal suspend fun speakAndroidText(context: Context, parts: List<String>) = withContext(Dispatchers.Main.immediate) {
+    if (parts.isEmpty()) return@withContext
+    val initialized = CompletableDeferred<Int>()
+    val engine = TextToSpeech(context) { initialized.complete(it) }
+    try {
+        if (initialized.await() != TextToSpeech.SUCCESS) throw AiProviderException("Android text-to-speech is unavailable.")
+        for ((index, part) in parts.withIndex()) {
+            val done = CompletableDeferred<Unit>()
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+                override fun onDone(utteranceId: String?) { done.complete(Unit) }
+                override fun onError(utteranceId: String?) {
+                    done.completeExceptionally(AiProviderException("Android text-to-speech couldn't play the reply."))
+                }
+            })
+            if (engine.speak(part, TextToSpeech.QUEUE_FLUSH, null, index.toString()) == TextToSpeech.ERROR) {
+                throw AiProviderException("Android text-to-speech couldn't play the reply.")
+            }
+            done.await()
+        }
+    } finally {
+        engine.stop()
+        engine.shutdown()
+    }
+}
+
+internal suspend fun playSpeech(audio: ByteArray) = withContext(Dispatchers.Main.immediate) {
+    val player = MediaPlayer()
+    try {
+        suspendCancellableCoroutine { result ->
+            player.setOnPreparedListener { if (result.isActive) it.start() }
+            player.setOnCompletionListener { if (result.isActive) result.resume(Unit) }
+            player.setOnErrorListener { _, _, _ ->
+                if (result.isActive) result.resumeWithException(AiProviderException("Couldn't play the audio reply."))
+                true
+            }
+            player.setDataSource(object : MediaDataSource() {
+                override fun getSize(): Long = audio.size.toLong()
+                override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+                    if (size == 0) return 0
+                    if (position >= audio.size || position < 0) return -1
+                    val start = position.toInt()
+                    val count = minOf(audio.size - start, size)
+                    audio.copyInto(buffer, offset, start, start + count)
+                    return count
+                }
+                override fun close() = Unit
+            })
+            player.prepareAsync()
+        }
+    } finally {
+        player.release()
+    }
+}

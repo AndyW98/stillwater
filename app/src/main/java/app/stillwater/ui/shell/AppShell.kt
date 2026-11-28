@@ -113,7 +113,7 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
     var chatOpen by rememberSaveable { mutableStateOf(false) }
     var chatTarget by remember { mutableStateOf<ChatTarget?>(null) }
     LaunchedEffect(aiEnabled, screen) {
-        if (!aiEnabled) chatOpen = false
+        if (!aiEnabled || (screen != Screen.Library && screen !is Screen.Player && screen !is Screen.Reader)) chatOpen = false
         if (!aiEnabled || screen == Screen.Library) chatTarget = null
     }
     val openLibraryChat: (() -> Unit)? = if (aiEnabled) {
@@ -127,6 +127,20 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
     var fullscreenRequested by remember { mutableStateOf(false) }
     val pip = app.stillwater.ui.player.LocalPip.current
     val fullscreen = fullscreenRequested || pip.inPip
+
+    val showChat = aiEnabled && chatOpen
+    val dockChat = showChat && screen is Screen.Player && widthClass == WindowWidthSizeClass.Expanded && !fullscreen
+    val target = if (showChat) {
+        when (val current = screen) {
+            is Screen.Player -> chatTarget?.takeIf { it.source == current.source && it.fileId == current.videoId }
+                ?: ChatTarget(current.source, current.videoId)
+            is Screen.Reader -> chatTarget?.takeIf { it.source == current.source && it.fileId == current.fileId }
+                ?: ChatTarget(current.source, current.fileId)
+            else -> null
+        }
+    } else null
+    val closeChat = { chatOpen = false; chatTarget = null }
+    BackHandler(enabled = dockChat, onBack = closeChat)
 
     // Surface sets the default content colour; without it, text outside other surfaces is black.
     Surface(color = Sw.Rail, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize()) {
@@ -145,7 +159,7 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
                                 { vm.replaceTop(s.copy(videoId = next)) }
                             },
                             onItemChanged = vm::onPlayerItemChanged,
-                            onChat = if (aiEnabled) { { chatTarget = ChatTarget(s.source, s.videoId); chatOpen = true } } else null,
+                            onChat = if (aiEnabled) { { video -> chatTarget = ChatTarget(s.source, s.videoId, video = video); chatOpen = true } } else null,
                         )
                     }
                     is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {
@@ -162,20 +176,17 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
                     }
                 }
             }
+            if (dockChat) {
+                Box(Modifier.fillMaxWidth(.40f).fillMaxHeight()) {
+                    ChatPanel(target, expanded = true, docked = true, onDismiss = closeChat)
+                }
+            }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp))
     } }
     DownloadPrompt(vm)
-    if (aiEnabled && chatOpen) {
-        val target = chatTarget ?: when (val current = screen) {
-            is Screen.Player -> ChatTarget(current.source, current.videoId)
-            is Screen.Reader -> ChatTarget(current.source, current.fileId)
-            else -> null
-        }
-        ChatPanel(target, expanded = widthClass == WindowWidthSizeClass.Expanded) {
-            chatOpen = false
-            chatTarget = null
-        }
+    if (showChat && !dockChat && !fullscreen) {
+        ChatPanel(target, expanded = widthClass == WindowWidthSizeClass.Expanded, onDismiss = closeChat)
     }
 }
 

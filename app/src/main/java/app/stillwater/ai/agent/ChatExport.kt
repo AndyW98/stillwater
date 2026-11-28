@@ -35,7 +35,9 @@ object ChatExport {
             when (message.role) {
                 AiRole.USER -> {
                     val page = details.attachedPage?.let { "[page $it attached]" }
-                    section("You", listOfNotNull(message.content.takeIf(String::isNotBlank), page).joinToString("\n\n"))
+                    val frames = details.attachedVideoPositions.takeIf(List<Long>::isNotEmpty)
+                        ?.joinToString(prefix = "[video frames at ", postfix = " ms]")
+                    section("You", listOfNotNull(message.content.takeIf(String::isNotBlank), page, frames).joinToString("\n\n"))
                 }
                 AiRole.ASSISTANT -> {
                     calls = details.toolCalls.associateBy { it.id }

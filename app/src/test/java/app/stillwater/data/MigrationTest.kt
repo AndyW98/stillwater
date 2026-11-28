@@ -157,7 +157,27 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v10 connections and linked chats survive the context window migration`() {
+        helper.createDatabase(DB, 10).apply {
+            execSQL("""INSERT INTO ai_connections
+                (id, name, providerType, baseUrl, model, encryptedKey, canSeeImages, canUseTools, isDefault, createdAt)
+                VALUES ('local', 'Local', 'OPENAI_COMPATIBLE', 'http://localhost/v1', 'model', NULL, 1, 0, 1, 0)""")
+            execSQL("""INSERT INTO ai_chats (id, title, connectionId, createdAt, updatedAt)
+                VALUES ('chat', 'Chat', 'local', 0, 0)""")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("""SELECT model, contextWindowTokens, connectionId FROM ai_connections
+                       JOIN ai_chats ON ai_chats.connectionId = ai_connections.id""").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("model", c.getString(0))
+                assertTrue(c.isNull(1))
+                assertEquals("local", c.getString(2))
+            }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 10 }
+        const val LATEST = 11 }
 }

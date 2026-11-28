@@ -31,6 +31,7 @@ internal data class AiConnectionDraft(
     val name: String = "",
     val baseUrl: String = "",
     val model: String = "",
+    val contextWindow: String = "",
     val newKey: String = "",
     val removeKey: Boolean = false,
     val canSeeImages: Boolean = false,
@@ -55,6 +56,8 @@ internal class AiSettingsViewModel(
 ) : ViewModel() {
     val enabled = settings.enabled
     val customInstructions = settings.customInstructions
+    val speech = settings.speech
+    fun setSpeech(value: app.stillwater.ai.speech.SpeechSettings) = settings.setSpeech(value)
     val connections = dao.observeConnections()
     val actions = registry.actions
     val approvals = dao.observeApprovals()
@@ -71,6 +74,7 @@ internal class AiSettingsViewModel(
         withContext(Dispatchers.IO + NonCancellable) {
             wiper.wipe()
             settings.setCustomInstructions("")
+            settings.setSpeech(app.stillwater.ai.speech.SpeechSettings())
         }
     }
 
@@ -94,12 +98,16 @@ internal class AiSettingsViewModel(
 
     suspend fun save(draft: AiConnectionDraft) = enabledOperation {
         if (draft.name.isBlank()) throw AiProviderException("Enter a connection name.")
-        dao.saveConnection(connection(draft, needsModel = true), draft.makeDefault)
+        val contextWindow = draft.contextWindow.trim().takeIf(String::isNotEmpty)?.let {
+            it.toIntOrNull()?.takeIf { tokens -> tokens > 0 }
+                ?: throw AiProviderException("Enter a positive context window in tokens.")
+        }
+        dao.saveConnection(connection(draft, needsModel = true).copy(contextWindowTokens = contextWindow), draft.makeDefault)
     }
 
     suspend fun listModels(draft: AiConnectionDraft) = enabledOperation {
         val provider = client.provider(connection(draft, needsModel = false)) ?: throw AiProviderException(OFF)
-        provider.listModels()
+        provider.listModels().filter(String::isNotBlank).distinct()
     }
 
     suspend fun testConnection(draft: AiConnectionDraft) = enabledOperation {

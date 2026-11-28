@@ -22,6 +22,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -35,6 +37,7 @@ import app.stillwater.ai.agent.ChatSession
 import app.stillwater.ai.agent.Decision
 import app.stillwater.ai.agent.MessageDetails
 import app.stillwater.ai.agent.PendingApproval
+import app.stillwater.ai.agent.estimateContextTokens
 import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiMessageEntity
@@ -45,6 +48,10 @@ import app.stillwater.ui.theme.Sw
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.model.NoOpImageTransformerImpl
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,7 +68,7 @@ internal fun ChatAction(onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ChatPanel(target: ChatTarget?, expanded: Boolean, onDismiss: () -> Unit) {
+internal fun ChatPanel(target: ChatTarget?, expanded: Boolean, docked: Boolean = false, onDismiss: () -> Unit) {
     val container = appContainer()
     val vm: ChatViewModel = viewModel {
         ChatViewModel(container.db.ai(), container.aiSettings, container.aiClient, container.aiAgent) { open ->
@@ -77,7 +84,11 @@ internal fun ChatPanel(target: ChatTarget?, expanded: Boolean, onDismiss: () -> 
     }
     LaunchedEffect(vm) { vm.selectRecent() }
 
-    if (expanded) {
+    if (docked) {
+        Surface(color = Sw.Sidebar, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) {
+            ChatContents(vm, target, onDismiss, Modifier.fillMaxSize())
+        }
+    } else if (expanded) {
         Dialog(
             onDismissRequest = onDismiss,
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -156,9 +167,30 @@ private fun ChatConversation(
     val approval by session.pendingApproval.collectAsStateWithLifecycle()
     val error by session.error.collectAsStateWithLifecycle()
     val busy = streaming || preparing == chat.id
+    var voiceActive by remember { mutableStateOf(false) }
     val page = vm.attachmentFor(connection, target?.page)
     var removed by rememberSaveable(chat.id, page?.pageNumber, target?.fileId) { mutableStateOf(false) }
     val attachment = page?.takeUnless { removed }
+    val video = target?.video?.takeIf { connection?.canSeeImages == true }
+    var attachVideo by remember(video) { mutableStateOf(true) }
+    var watchVideo by remember(video) { mutableStateOf(false) }
+    var videoFrames by remember(video, watchVideo) { mutableStateOf(emptyList<VideoFrame>()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val aiClient = appContainer().aiClient
+    LaunchedEffect(video, watchVideo, lifecycle) {
+        if (video != null && watchVideo) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                while (true) {
+                    if (video.playing()) {
+                        aiClient.request(video.capture)?.let { videoFrames = combineVideoFrames(videoFrames, it) }
+                    }
+                    delay(2_000)
+                }
+            } finally {
+                videoFrames = emptyList()
+            }
+        }
+    }
     var text by rememberSaveable(chat.id) { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
@@ -178,7 +210,7 @@ private fun ChatConversation(
                 Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                 if (connections.isNotEmpty()) {
                     Box {
-                        TextButton(enabled = !busy, onClick = { picker = true }) {
+                        TextButton(enabled = !busy && !voiceActive, onClick = { picker = true }) {
                             Text(connection?.name ?: "Choose connection", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         DropdownMenu(expanded = picker, onDismissRequest = { picker = false }) {
@@ -194,8 +226,15 @@ private fun ChatConversation(
                     Text("Add a connection in Settings → AI.", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall)
                 }
             }
+            if (connection != null) {
+                val instructionsText by vm.instructions.collectAsStateWithLifecycle()
+                val estimated = remember(messages, text, instructionsText, chat.systemPrompt) {
+                    estimateContextTokens(messages, text, instructionsText, chat.systemPrompt)
+                }
+                ContextWheel(estimated, connection.contextWindowTokens)
+            }
             Box {
-                IconButton(enabled = !busy, onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Chat options") }
+                IconButton(enabled = !busy && !voiceActive, onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Chat options") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Chat instructions") }, onClick = { menu = false; instructions = true })
                     DropdownMenuItem(text = { Text("Export") }, onClick = { menu = false; export = true })
@@ -221,17 +260,37 @@ private fun ChatConversation(
                 label = { Text("Attached: page ${it.pageNumber}") },
                 trailingIcon = { Icon(Icons.Rounded.Close, "Remove attachment", Modifier.size(16.dp)) })
         }
+        if (video != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = attachVideo, onClick = { attachVideo = !attachVideo; if (!attachVideo) watchVideo = false },
+                    label = { Text("Attach video frame") })
+                FilterChip(selected = watchVideo, onClick = { watchVideo = !watchVideo; if (watchVideo) attachVideo = true },
+                    label = { Text("Watch together") })
+            }
+            if (watchVideo) Text("Recent frames are sent with your question.", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall)
+        }
+        ChatSpeechControls(
+            session, busy, connection, connections, messages.lastOrNull { it.role == AiRole.ASSISTANT }?.content,
+            onDictated = { words -> text = listOf(text, words).filter(String::isNotBlank).joinToString(" ") },
+            sendVoiceTurn = { words ->
+                vm.send(session, words, target, attachment, takeVideoFrame = video != null && attachVideo,
+                    bufferedFrames = videoFrames)
+            },
+            stopTurn = { vm.stop(session) },
+            onActiveChanged = { voiceActive = it },
+        )
         Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                text, { text = it }, Modifier.weight(1f), enabled = !busy && connection != null,
+                text, { text = it }, Modifier.weight(1f), enabled = !busy && !voiceActive && connection != null,
                 label = { Text("Message") }, maxLines = 4,
             )
             if (busy) {
                 TextButton(onClick = { vm.stop(session) }) { Text("Stop") }
             } else {
-                Button(enabled = connection != null && (text.isNotBlank() || attachment != null), onClick = {
-                    vm.send(session, text, target, attachment) { text = "" }
+                Button(enabled = !voiceActive && connection != null && (text.isNotBlank() || attachment != null || (video != null && attachVideo)), onClick = {
+                    vm.send(session, text, target, attachment, takeVideoFrame = video != null && attachVideo,
+                        bufferedFrames = videoFrames) { text = "" }
                 }) { Text("Send") }
             }
         }
@@ -252,12 +311,42 @@ private fun ChatConversation(
 }
 
 @Composable
+private fun ContextWheel(estimated: Long, limit: Int?) {
+    var details by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { details = true }) {
+            val ratio = limit?.let { (estimated.toDouble() / it).coerceIn(0.0, 1.0).toFloat() } ?: 0f
+            CircularProgressIndicator(
+                progress = { ratio },
+                modifier = Modifier.size(22.dp).semantics { contentDescription = "Context usage" },
+                color = if (ratio >= 0.9f) Sw.Warning else Sw.Accent,
+                trackColor = Sw.Hairline,
+                strokeWidth = 3.dp,
+            )
+        }
+        DropdownMenu(expanded = details, onDismissRequest = { details = false }) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text("Estimated text context")
+                Text("${java.text.NumberFormat.getIntegerInstance().format(estimated)} tokens", color = Sw.TextDim)
+                Text(limit?.let { "Context window · ${java.text.NumberFormat.getIntegerInstance().format(it)} tokens" }
+                    ?: "Set the context window in connection settings.", color = Sw.TextDim)
+                Text("Video, images and tool definitions can add more tokens.", color = Sw.TextMuted)
+            }
+        }
+    }
+}
+
+@Composable
 private fun ChatMessage(message: AiMessageEntity) {
     val details = MessageDetails.decode(message.toolCallJson)
     when (message.role) {
         AiRole.USER -> Surface(color = Sw.Card, shape = MaterialTheme.shapes.medium) {
             Column(Modifier.padding(12.dp)) {
                 if (message.content.isNotBlank()) SelectionContainer { Text(message.content) }
+                if (details.attachedVideoPositions.isNotEmpty()) {
+                    Text("Video frames · ${details.attachedVideoPositions.joinToString()} ms", color = Sw.TextDim,
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 details.attachedPage?.let { Text("Page $it attached", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall) }
             }
         }

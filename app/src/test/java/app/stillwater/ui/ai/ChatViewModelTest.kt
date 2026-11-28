@@ -125,4 +125,26 @@ class ChatViewModelTest {
         assertTrue(user.toolCallJson.orEmpty().contains("attachedPage"))
         assertFalse(user.toolCallJson.orEmpty().contains("11"))
     }
+    @Test fun `watch sends recent frames in order and stores their positions only`() = runBlocking {
+        db.ai().upsertConnection(connection.copy(canSeeImages = true))
+        val session = vm.sessionFor("chat")
+        val video = VideoAttachment { VideoFrame(4000, byteArrayOf(33)) }
+        val frames = listOf(VideoFrame(2000, byteArrayOf(11)), VideoFrame(2000, byteArrayOf(11)))
+        val job = vm.send(session, "What happened?", ChatTarget(app.stillwater.source.SourceId.ThisDevice, "clip", video = video),
+            takeVideoFrame = true, bufferedFrames = frames)
+        val request = withTimeout(5000) { requested.await() }
+        assertEquals(listOf(11, 33), request.messages.last().images.map { it.single().toInt() })
+        assertTrue(request.messages.first().text.contains("2000, 4000"))
+        letFinish.complete(Unit)
+        withTimeout(5000) { job.join() }
+        val user = session.messages.first().first { it.role == AiRole.USER }
+        assertEquals(listOf(2000L, 4000L), app.stillwater.ai.agent.MessageDetails.decode(user.toolCallJson).attachedVideoPositions)
+    }
+
+    @Test fun `video buffer retains at most four distinct frames`() {
+        val buffer = (1L..5L).map { VideoFrame(it, byteArrayOf()) }
+        assertEquals(listOf(3L, 4L, 5L, 6L),
+            combineVideoFrames(buffer, VideoFrame(6, byteArrayOf())).map { it.positionMs })
+    }
+
 }

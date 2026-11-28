@@ -1,6 +1,8 @@
 package app.stillwater.ai
 
 import android.content.Context
+import app.stillwater.ai.speech.SpeechBackend
+import app.stillwater.ai.speech.SpeechSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +17,26 @@ class AiSettings(context: Context) {
 
     private val _customInstructions = MutableStateFlow(prefs.getString("custom_instructions", "").orEmpty())
     val customInstructions: StateFlow<String> = _customInstructions.asStateFlow()
+
+    private fun readBackend(key: String) =
+        SpeechBackend.entries.firstOrNull { it.name == prefs.getString(key, null) } ?: SpeechBackend.OFF
+
+    private val _speech = MutableStateFlow(SpeechSettings(
+        readBackend("speech_input"), readBackend("speech_output"),
+        prefs.getString("speech_input_connection", null), prefs.getString("speech_output_connection", null),
+        prefs.getString("transcription_model", null) ?: "whisper-1",
+        prefs.getString("speech_model", null) ?: "tts-1",
+        prefs.getString("speech_voice", null) ?: "alloy",
+    ))
+    val speech: StateFlow<SpeechSettings> = _speech.asStateFlow()
+
+    fun setSpeech(value: SpeechSettings) {
+        prefs.edit().putString("speech_input", value.input.name).putString("speech_output", value.output.name)
+            .putString("speech_input_connection", value.inputConnectionId)
+            .putString("speech_output_connection", value.outputConnectionId).putString("transcription_model", value.transcriptionModel)
+            .putString("speech_model", value.speechModel).putString("speech_voice", value.voice).apply()
+        _speech.value = value
+    }
 
     private val disabledCallbacks = CopyOnWriteArrayList<() -> Unit>()
 

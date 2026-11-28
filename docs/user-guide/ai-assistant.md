@@ -13,7 +13,7 @@ default. Turn it on in **Settings → AI → AI assistant**.
    base path configured on that server.
 3. If your server requires authentication, enter its API key in the **API key** field. Stillwater
    encrypts saved keys using Android Keystore-backed encryption.
-4. Select **Choose model** to load the server's model list, or enter the model ID yourself.
+4. Open the **Model** dropdown to load models from the server and select one. Use **Enter model ID manually** when needed.
    Set **Can see images** and **Can use tools** according to the model's capabilities.
 5. Select **Test connection** for a short test reply. Select **Save** to keep the connection.
    The first connection becomes the default. Use **Make default** on a different connection to
@@ -43,6 +43,31 @@ menu for a single conversation. When the two conflict, the chat instructions tak
 Open the chat menu and choose **Export** to save or share a Markdown file. It includes messages,
 tool activity, attachment page numbers and the chat's instructions. Select **Include custom
 instructions** to also include the global instructions.
+
+## Context and video
+
+The context wheel in the chat header shows an estimated text token count. Set your model's
+**Context window in tokens** in the connection editor to see the estimate as a fraction of its
+window. Image input and tool definitions can add tokens.
+
+For video, choose a model that **Can see images**, then open the assistant from the player.
+**Attach video frame** adds the current picture when you send a question. Turn on **Watch
+together** to sample a frame every two seconds while chat is open and the player is visible.
+The next question includes up to four recent pictures with playback timestamps. The pictures
+stay in memory until sent. Saved chats and exports record timestamps.
+
+## Speech and voice calls
+
+In **Settings → AI → Speech**, choose a backend separately for **Speech to text** and **Text to
+speech**. Android uses the device's installed speech services and their privacy settings.
+OpenAI-compatible audio uses the selected connection. Set the transcription model for
+`/audio/transcriptions`, and the speech model and voice for `/audio/speech`. Audio connections
+can follow the current chat or use a different server.
+
+In a chat, **Dictate** adds speech to the draft and **Read reply** plays the latest answer.
+Enable both speech directions to use **Voice call**. Allow microphone access when prompted.
+Stillwater listens for one turn, sends the transcript, and reads the reply before listening
+again. Choose **Stop speech** to end the call. Closing the chat or leaving Stillwater also ends it.
 
 ## Approvals
 

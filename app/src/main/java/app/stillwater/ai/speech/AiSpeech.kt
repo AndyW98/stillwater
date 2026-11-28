@@ -1,0 +1,137 @@
+package app.stillwater.ai.speech
+
+import android.content.Context
+import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.keys.AiKeyStore
+import app.stillwater.ai.provider.AiProviderException
+import app.stillwater.ai.useAiKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** Audio uses the selected connection's endpoint and encrypted credentials. */
+class AiSpeech(private val context: Context, baseHttp: OkHttpClient, private val keys: AiKeyStore) {
+    private val http = baseHttp.newBuilder().followRedirects(false).followSslRedirects(false).build()
+
+    @android.annotation.SuppressLint("MissingPermission")
+    suspend fun listen(settings: SpeechSettings, connection: AiConnectionEntity?): String {
+        if (settings.input != SpeechBackend.OFF && !context.hasMicrophonePermission()) {
+            throw AiProviderException("Allow microphone access to use speech input.")
+        }
+        return when (settings.input) {
+            SpeechBackend.OFF -> ""
+            SpeechBackend.ANDROID -> recognizeAndroidSpeech(context)
+            SpeechBackend.SERVER -> {
+                val target = connection ?: throw AiProviderException("Choose a connection for audio in Settings.")
+                val model = settings.transcriptionModel.trim()
+                if (model.isBlank()) throw AiProviderException("Enter a transcription model in Settings.")
+                val audio = recordSpeech() ?: return ""
+                transcribe(target, model, audio)
+            }
+        }
+    }
+
+    suspend fun speak(text: String, settings: SpeechSettings, connection: AiConnectionEntity?) {
+        val parts = speechChunks(text)
+        when (settings.output) {
+            SpeechBackend.OFF -> Unit
+            SpeechBackend.ANDROID -> speakAndroidText(context, parts)
+            SpeechBackend.SERVER -> {
+                val target = connection ?: throw AiProviderException("Choose a connection for audio in Settings.")
+                for (part in parts) {
+                    playSpeech(synthesize(target, settings.speechModel.trim(), settings.voice.trim(), part))
+                }
+            }
+        }
+    }
+
+    internal suspend fun transcribe(connection: AiConnectionEntity, model: String, wav: ByteArray): String {
+        if (model.isBlank()) throw AiProviderException("Enter a transcription model in Settings.")
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("model", model)
+            .addFormDataPart("file", "speech.wav", wav.toRequestBody("audio/wav".toMediaType()))
+            .build()
+        val response = post(connection, "audio/transcriptions", body)
+        val json = runCatching { Json.parseToJsonElement(response.decodeToString()) as? JsonObject }.getOrNull()
+        return (json?.get("text") as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?: throw AiProviderException("The audio server returned an invalid transcription.")
+    }
+
+    internal suspend fun synthesize(connection: AiConnectionEntity, model: String, voice: String, text: String): ByteArray {
+        if (model.isBlank() || voice.isBlank()) throw AiProviderException("Enter a speech model and voice in Settings.")
+        val body = buildJsonObject {
+            put("model", model)
+            put("input", text)
+            put("voice", voice)
+        }.toString().toRequestBody("application/json".toMediaType())
+        return post(connection, "audio/speech", body)
+    }
+
+    private suspend fun post(connection: AiConnectionEntity, endpoint: String, body: RequestBody): ByteArray {
+        val request = withContext(Dispatchers.IO) {
+            Request.Builder().url("${connection.baseUrl.trimEnd('/')}/$endpoint").post(body).apply {
+                connection.encryptedKey?.let { cipher ->
+                    val key = useAiKey { keys.decrypt(cipher, connection.id) }
+                    header("Authorization", "Bearer $key")
+                }
+            }.build()
+        }
+        return suspendCancellableCoroutine { result ->
+            val call = http.newCall(request)
+            result.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    result.resumeWithException(AiProviderException("Couldn't reach the audio server."))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        val bytes = response.use {
+                            if (!it.isSuccessful) throw AiProviderException("The audio server returned an error (${it.code}).")
+                            val source = it.body.source()
+                            if (source.request(16L * 1024 * 1024 + 1)) throw AiProviderException("The audio reply was too large.")
+                            source.readByteArray()
+                        }
+                        result.resume(bytes)
+                    } catch (e: IOException) {
+                        result.resumeWithException(if (e is AiProviderException) e else AiProviderException("Couldn't read the audio reply."))
+                    }
+                }
+            })
+        }
+    }
+}
+
+internal fun speechChunks(text: String): List<String> {
+    val pending = text.trim()
+    return buildList {
+        var start = 0
+        while (start < pending.length) {
+            val limit = (start + 2_000).coerceAtMost(pending.length)
+            val end = if (limit == pending.length) limit else {
+                val separator = pending.lastIndexOf(' ', limit)
+                if (separator > start) separator else pending.offsetByCodePoints(limit, if (pending[limit].isLowSurrogate()) -1 else 0)
+            }
+            add(pending.substring(start, end).trim())
+            start = end
+            while (start < pending.length && pending[start].isWhitespace()) start++
+        }
+    }
+}

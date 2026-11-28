@@ -33,6 +33,7 @@ internal data class MessageDetails(
     val toolCalls: List<AiToolCall> = emptyList(),
     val toolCallId: String? = null,
     val attachedPage: Int? = null,
+    val attachedVideoPositions: List<Long> = emptyList(),
 ) {
     fun encode(): String = Json.encodeToString(this)
 
@@ -61,7 +62,9 @@ class ChatSession(
     private var response: Job? = null
     private var retryTurn: Turn? = null
 
-    private class Turn(val text: String, val images: List<ByteArray>, val page: Int?, val system: String) {
+    private class Turn(
+        val text: String, val images: List<ByteArray>, val page: Int?, val system: String, val videoPositions: List<Long>,
+    ) {
         var userId: String? = null
     }
 
@@ -76,7 +79,8 @@ class ChatSession(
         images: List<ByteArray> = emptyList(),
         attachedPage: Int? = null,
         systemMessage: String = "",
-    ): Job? = start(Turn(text, images, attachedPage, systemMessage))
+        attachedVideoPositions: List<Long> = emptyList(),
+    ): Job? = start(Turn(text, images, attachedPage, systemMessage, attachedVideoPositions))
 
     val canRetry: Boolean get() = retryTurn != null
     fun retry(): Job? = retryTurn?.let(::start)
@@ -135,14 +139,17 @@ class ChatSession(
             val stored = messages.first()
             val retrying = stored.any { it.id == turn.userId }
             val at = maxOf(System.currentTimeMillis(), stored.lastOrNull()?.createdAt ?: 0L)
-            val title = if (stored.isEmpty()) text.trim().lineSequence().first().take(60).ifBlank { "PDF page" } else chat.title
+            val title = if (stored.isEmpty()) text.trim().lineSequence().first().take(60).ifBlank { if (page != null) "PDF page" else "Video frames" } else chat.title
             val initialDraft = message(AiRole.ASSISTANT, "", STREAMING, at)
             draft = initialDraft
             if (retrying) {
                 stored.lastOrNull()?.takeIf { it.toolCallJson == STOPPED }?.let { dao.deleteMessage(it.id) }
                 dao.insertMessage(initialDraft)
             } else {
-                val user = message(AiRole.USER, text, page?.let { MessageDetails(attachedPage = it).encode() }, at)
+                val details = if (page != null || turn.videoPositions.isNotEmpty()) {
+                    MessageDetails(attachedPage = page, attachedVideoPositions = turn.videoPositions).encode()
+                } else null
+                val user = message(AiRole.USER, text, details, at)
                 dao.insertMessages(listOf(user, initialDraft))
                 turn.userId = user.id
             }

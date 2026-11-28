@@ -31,7 +31,7 @@ Run a single class or test:
 | Library extras | `LibraryExtrasTest`, `WatchFoldersTest`, `ListOptionsTest` | Tags (cascade), favourites, duplicates by pasted or canonical URL and by name+size, storage report and "delete watched" never touching linked files, watched-folder scanning (videos and PDFs only), sort/filter (incl. a Long/Int comparator crash the test found). |
 | Backup | `BackupPlanningTest`, `BackupRoundTripTest` | Naming, every restore decision, manifest compatibility, full export → fresh-library restore with real file copies, ids, tags and progress. |
 | Lock & sharing | `AppLockTest`, `SharingPrefsTest`, `SharedTextTest` | Lock timing, share-intent link extraction, background-sharing default off. |
-| AI | `AiDaoTest`, `AiKeyStoreTest`, `AiDataWiperTest`, `OpenAiCompatibleProviderTest`, `AiAgentTest`, `ChatSessionTest`, `AiSettingsViewModelTest`, `ChatViewModelTest`, `ChatExportTest` | Encrypted keys and recovery with fake key material, connection edits preserving chats, HTTP and SSE with MockWebServer, approvals, cancellation, partial replies, PDF attachment metadata and Markdown export. |
+| AI | `AiDaoTest`, `AiKeyStoreTest`, `AiDataWiperTest`, `OpenAiCompatibleProviderTest`, `AiAgentTest`, `ChatSessionTest`, `AiSettingsViewModelTest`, `ChatViewModelTest`, `ChatExportTest` | Encrypted keys and recovery with fake key material, connection edits preserving chats, HTTP and SSE with MockWebServer, approvals, cancellation, partial replies, attachment metadata, audio request formats, context estimates and Markdown export. |
 | UI state | `AppViewModelTest` | Back stack; source switching; fallback when a peer is removed; invalid links; playlists and duplicates; bulk actions; shared links; grouped cross-device search (offline devices skipped). |
 
 `app/src/test/.../testing/TestLibrary.kt` is a shared fixture: an in-memory Room database, a real
@@ -87,7 +87,10 @@ These need real devices on a real network:
 - real Android Keystore key creation, restart, recovery and deletion. Robolectric tests use the
   key-store port and an in-memory Tink AEAD;
 - the compact bottom chat sheet on a phone and expanded side sheet on a tablet, including the
-  keyboard and PDF attachment flow.
+  keyboard and PDF attachment flow;
+- video frame capture from the Media3 surface during local and LAN playback;
+- microphone input, playback, and hands-free call timing with the device's Android speech
+  services and a real OpenAI-compatible audio server.
 
 Before a release, check by hand:
 
