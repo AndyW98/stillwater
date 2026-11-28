@@ -7,6 +7,8 @@ on the same home network (an allowlist you configure) show up as sources you can
 
 Android only. No accounts, no cloud, no server component yet (see [Design decisions](docs/developer/decisions.md)).
 
+The optional [AI assistant](docs/user-guide/ai-assistant.md) chats with an OpenAI-compatible server you configure.
+
 ## Documentation
 
 Full documentation, including a user guide with screenshots and the developer guide, lives in

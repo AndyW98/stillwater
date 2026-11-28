@@ -226,6 +226,28 @@ from backup / re-download from link / relink a still-readable reference / skip (
 Restored items go through the normal pipeline with their **original ids** (`RestoreInfo`), so
 playback state, tags and favourites re-attach.
 
+## AI assistant
+
+`ai/` contains the optional assistant. `AppContainer` wires its settings, client, Room DAO,
+key store, provider and action registry. The master switch defaults to off. `AiClient` gates
+model requests and cancels active jobs when the switch turns off or the owner deletes AI data.
+
+`AiProvider` exposes model listing and streaming chat. `OpenAiCompatibleProvider` implements
+Chat Completions with OkHttp, SSE and kotlinx.serialization. `AiKeyStore` wraps an AEAD keyset
+with the Android Keystore master key and binds each encrypted API key to its connection ID.
+Connections hold ciphertext. The provider decrypts the key in memory when building a request.
+
+Room has four `ai_*` tables for connections, chats, messages and approval tiers. The activity-scoped
+chat view model holds a `ChatSession` per active conversation. Sessions persist the transcript,
+tool calls and results. Draft replies become stopped replies on cancellation or restore. The
+approval card is kept in memory.
+
+`AiAgent` offers actions from the registry according to their approval tiers. An action defaults to
+Allow when read-only and Ask otherwise. The agent checks the tier before executing, returns
+results to the model, and limits each user turn to eight tool rounds. The first action searches
+the local library index. Chat context uses source metadata, with an optional JPEG from the
+reader's open `PdfPages` document. The stored image attachment is represented by its page number.
+
 ## UI
 
 - **`StillwaterRoot`** picks a layout from the window width class:

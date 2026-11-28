@@ -21,6 +21,9 @@ Android only. **Do not** add (without sign-off): web/desktop clients, accounts o
 multi-user features, server/Docker offload or server configuration UI. The `LibrarySource` seam is
 where a future server source would plug in. When unsure whether something is in scope, ask.
 
+AI features are owner-approved in [#6](https://github.com/AndyW98/stillwater/issues/6). Keep all AI
+entry points and requests behind the master switch. The switch defaults to off.
+
 ## Where things live
 
 ```
@@ -35,6 +38,7 @@ app/src/main/java/app/stillwater/
   source              LibrarySource seam: LocalLibrarySource, RemotePeerSource, SourceRegistry;
                       open() returns an OpenTarget (Video | Pdf | External | DownloadOnly)
   peer                protocol, Ktor LAN server, NSD discovery, PeerManager, SharingService
+  ai                  AI settings, encrypted keys, provider, action approvals and chat persistence
   playback downloads subscriptions watch backup lock
   ui                  Compose: theme (Palettes), shell, library, player, reader (PDF), settings, downloads, storage
 app/src/test/         JVM + Robolectric tests (testing/TestLibrary.kt is the shared fixture)
@@ -89,6 +93,7 @@ compileSdk 37.2 (`release(37) { minorApiLevel = 2 }`), minSdk 26, JDK 17+.
 - Robolectric can't run the real `PdfRenderer`: test PDF code through the `PdfPages` port with a
   fake; real rendering needs a device.
 - `app/src/debug` assets include the Room schemas (for `MigrationTestHelper`); release builds don't.
+- Store API keys only through `AiKeyStore`. Test key storage with the injected ports on Robolectric.
 - yt-dlp runs only on Android; test extraction through the `LinkExtractor` port with fixtures in
   `app/src/test/resources/ytdlp/`.
 

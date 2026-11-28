@@ -54,6 +54,7 @@ nav:
       - Your other devices: user-guide/devices.md
       - Backup & storage: user-guide/backup-and-storage.md
       - Settings: user-guide/settings.md
+      - AI assistant: user-guide/ai-assistant.md
       - Troubleshooting & FAQ: user-guide/troubleshooting.md
   - Developer guide:
       - Architecture: developer/architecture.md

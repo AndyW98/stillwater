@@ -37,6 +37,17 @@ These need explicit sign-off from the owner before they change.
 | Built-in page scanner as a fallback | Finds files, HLS/DASH streams and embeds on pages yt-dlp doesn't recognise, in the preview and on download. No headless browser: pages that build their player only in scripts stay unsupported, as in MeTube. |
 | yt-dlp updates itself daily (unmetered networks) | The bundled copy ages quickly and sites change often; MeTube always runs a current yt-dlp. |
 
+## AI assistant
+
+- **Use a small provider interface.** The OpenAI-compatible implementation reuses OkHttp and
+  kotlinx.serialization, with `okhttp-sse` for streaming. Additional provider types can implement
+  the same interface. The agent and its approval policy stay in Stillwater.
+- **Use public libraries for encryption and Markdown.** Tink encrypts API keys with a
+  Keystore-backed keyset. The multiplatform Markdown renderer formats streamed replies in Compose.
+- **Keep AI optional and local to this install.** AI starts off. The configured endpoint receives
+  conversation input and any attached context when the owner sends it. AI tables and key material
+  stay outside the backup format and peer catalog.
+
 ## Non-goals (for now)
 
 - Web or desktop clients.

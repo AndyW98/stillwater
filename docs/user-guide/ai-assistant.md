@@ -1,0 +1,68 @@
+# AI assistant
+
+Stillwater can chat with an OpenAI-compatible model server you configure. The assistant is off by
+default. Turn it on in **Settings → AI → AI assistant**.
+
+## Connect a server
+
+1. Start an OpenAI-compatible server such as LM Studio, llama.cpp, or Ollama. For a server on your
+   local network, make sure the Android device can reach it. Allow local network access if Android
+   asks.
+2. Select **Add connection**. Give it a name and enter the server's base URL, such as
+   `http://192.168.1.20:1234/v1`. Use the address of the machine running the model and the port and
+   base path configured on that server.
+3. If your server requires authentication, enter its API key in the **API key** field. Stillwater
+   encrypts saved keys using Android Keystore-backed encryption.
+4. Select **Choose model** to load the server's model list, or enter the model ID yourself.
+   Set **Can see images** and **Can use tools** according to the model's capabilities.
+5. Select **Test connection** for a short test reply. Select **Save** to keep the connection.
+   The first connection becomes the default. Use **Make default** on a different connection to
+   use it for new chats.
+
+If saved keys become unreadable after an Android Keystore change, use **Reset saved keys** from
+the connection editor when prompted. This clears the saved keys across connections. Your connections
+and chats stay on the device. Re-enter any keys your servers require.
+
+## Chat and attach a PDF page
+
+![The AI assistant button beside Search in the tablet library](../assets/screens/tablet-library-ai.png){ .screen }
+
+Use the sparkle button in the library, video player or PDF reader to open the chat panel. Create a
+**New chat** or reopen a conversation from **Chats**. The chat header lets you switch connections.
+Replies stream as they arrive. **Stop** saves the partial reply and cancels the request. Closing
+the panel leaves the conversation running.
+
+The assistant sees metadata for the open video or PDF, including the title and available file
+details. In the PDF reader, a connection with **Can see images** also offers the current page.
+Tap the **Attached: page N** chip to remove it before sending. A peer PDF page comes from the
+temporary copy already opened by the reader.
+
+Set **Custom instructions** in Settings to guide every chat. Use **Chat instructions** in the chat
+menu for a single conversation. When the two conflict, the chat instructions take precedence.
+
+Open the chat menu and choose **Export** to save or share a Markdown file. It includes messages,
+tool activity, attachment page numbers and the chat's instructions. Select **Include custom
+instructions** to also include the global instructions.
+
+## Approvals
+
+Connections that can use tools can offer the model a search of your library on this device.
+Change the action's tier in **Settings → AI → Approvals**.
+
+| Tier | What happens |
+|---|---|
+| **Ask every time** | You choose **Allow once**, **Always allow**, or **Deny** in the chat. |
+| **Allow** | The action may run without a prompt. Library search starts with this tier. |
+| **Never** | The action is hidden from the model and any request for it is refused. |
+
+## Privacy and deletion
+
+Messages, file metadata you discuss, PDF pages you attach, and results from approved actions are
+sent to the configured server. Chats and AI settings are stored on this device and excluded from
+library backups and peer sharing.
+
+Turn off **AI assistant** to hide the chat and cancel active requests. Connections, saved keys,
+approvals and chats are kept unless you select **Also delete all AI data** in the confirmation.
+While the assistant is on, **Delete all AI data** in Settings removes the saved conversations,
+connections, keys, approvals and custom instructions. Markdown files you've saved or shared
+are managed by their destination apps.
