@@ -24,6 +24,8 @@ class BrowserSessionTest {
         override var navigationGate: suspend (String) -> Boolean = { false }
         override var onStopped: () -> Unit = {}
         override var ownerInControl: () -> Boolean = { false }
+        override fun currentHost(): String? = null
+        override suspend fun elements() = error("unused")
         override suspend fun open(url: String) = error("unused")
         override suspend fun navigate(direction: String) = error("unused")
         override suspend fun readText(find: String?) = error("unused")

@@ -1,0 +1,73 @@
+package app.stillwater.ai.browser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PageTrackerTest {
+    private val home = PageElement(1, "link", "Home")
+    private fun seen(url: String) = PageState(url, "Title", listOf(home), challenge = false)
+
+    @Test fun `a new navigation leaves nothing to act on until the page is read again`() {
+        val tracker = PageTracker()
+        tracker.committed("https://h.example/")
+        tracker.accept(tracker.token(), seen("https://h.example/"))
+        assertTrue(tracker.state.value!!.ready)
+
+        // The owner taps through to another host and hands back before it finished loading.
+        tracker.started("https://n.example/")
+        val pending = tracker.state.value!!
+        assertEquals("https://n.example/", pending.url)
+        assertTrue(pending.elements.isEmpty())
+        assertFalse(pending.ready)
+        assertEquals("That element is gone — call browser_elements again",
+            runCatching { PageModel.actionTarget(pending.elements, 1) }.exceptionOrNull()?.message)
+        assertEquals("The page changed — call browser_elements again", runCatching { tracker.requireReady() }.exceptionOrNull()?.message)
+    }
+
+    @Test fun `the current host is the committed page's`() {
+        val tracker = PageTracker()
+        assertNull(tracker.currentHost)
+        tracker.committed("https://H.example/a")
+        assertEquals("h.example", tracker.currentHost)
+        tracker.started("https://n.example/")  // not committed yet
+        assertEquals("h.example", tracker.currentHost)
+        tracker.committed("https://n.example/")
+        assertEquals("n.example", tracker.currentHost)
+    }
+
+    @Test fun `a read that straddles a commit is thrown away`() {
+        val tracker = PageTracker()
+        tracker.committed("https://h.example/")
+        val token = tracker.token()
+        tracker.committed("https://n.example/")
+        val result = tracker.accept(token, seen("https://h.example/"))
+        assertFalse(result!!.ready)
+        assertEquals("https://n.example/", result.url)
+        assertSame(result, tracker.state.value)
+        assertEquals(PageModel.PAGE_CHANGED, runCatching { tracker.requireReady() }.exceptionOrNull()?.message)
+
+        val fresh = tracker.accept(tracker.token(), seen("https://n.example/"))
+        assertTrue(fresh!!.ready)
+        assertSame(fresh, tracker.requireReady())
+    }
+
+    @Test fun `nothing is open before the first page`() {
+        assertEquals(PageModel.PAGE_CHANGED, runCatching { PageTracker().requireReady() }.exceptionOrNull()?.message)
+    }
+
+    @Test fun `after the renderer dies nothing brings the old page back`() {
+        val tracker = PageTracker()
+        tracker.committed("https://h.example/")
+        val token = tracker.token()
+        tracker.stop()
+        assertNull(tracker.state.value)
+        assertNull(tracker.accept(token, seen("https://h.example/")))
+        tracker.started("https://n.example/")
+        tracker.committed("https://n.example/")
+        assertNull(tracker.state.value)
+    }
+}

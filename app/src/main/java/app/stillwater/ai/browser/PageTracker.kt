@@ -1,0 +1,53 @@
+package app.stillwater.ai.browser
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Which document the assistant has actually read. Every navigation (started or committed) starts
+ * a new generation and leaves a pending state with no elements; a read only counts if no
+ * navigation happened while it ran. Main thread, except [currentHost].
+ */
+internal class PageTracker {
+    private val _state = MutableStateFlow<PageState?>(null)
+    val state: StateFlow<PageState?> = _state.asStateFlow()
+    private var generation = 0
+    private var stopped = false
+
+    /** Host of the committed document: what approvals check, never a lagging read. */
+    @Volatile var currentHost: String? = null
+        private set
+    var committedUrl: String? = null
+        private set
+
+    fun started(url: String) = changed(url)
+
+    fun committed(url: String) {
+        committedUrl = url
+        currentHost = SiteRules.normalizeHost(url)
+        changed(url)
+    }
+
+    private fun changed(url: String) {
+        generation++
+        if (!stopped) _state.value = PageState(url, "", emptyList(), challenge = false, ready = false)
+    }
+
+    /** Taken before a read; pass it to [accept]. */
+    fun token() = generation
+
+    /** [read] if nothing navigated since [token], else the pending state; null once stopped. */
+    fun accept(token: Int, read: PageState): PageState? {
+        if (stopped) return null
+        if (token == generation) _state.value = read
+        return _state.value
+    }
+
+    fun requireReady(): PageState = _state.value?.takeIf { it.ready } ?: throw IllegalStateException(PageModel.PAGE_CHANGED)
+
+    fun stop() {
+        stopped = true
+        _state.value = null
+    }
+}

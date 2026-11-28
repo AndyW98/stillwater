@@ -15,10 +15,17 @@ interface BrowserPage {
     /** Whether the owner has taken over; read from any thread. While true no navigation is gated. */
     var ownerInControl: () -> Boolean
 
+    /** Host of the committed document, from the WebView (any thread); null before the first page. */
+    fun currentHost(): String?
+
+    /** Reads the page again: the numbered elements of the document now showing. */
+    suspend fun elements(): PageState
+
     /** @throws IllegalArgumentException for anything but http(s). */
     suspend fun open(url: String): PageState
     /** back | forward | reload */
     suspend fun navigate(direction: String): PageState
+    /** readText, scroll and screenshot need a page read since its last navigation (else "The page changed…"). */
     suspend fun readText(find: String?): String
     /** @throws StaleElementException when [id] isn't in the current elements. */
     suspend fun click(id: Int): PageState

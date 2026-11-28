@@ -28,7 +28,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -64,8 +63,8 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
     val view: WebView = WebView(MutableContextWrapper(context))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainThread = Handler(Looper.getMainLooper())
-    private val _state = MutableStateFlow<PageState?>(null)
-    override val state: StateFlow<PageState?> = _state.asStateFlow()
+    private val tracker = PageTracker()
+    override val state: StateFlow<PageState?> = tracker.state
     override var navigationGate: suspend (host: String) -> Boolean = { false }
     override var onStopped: () -> Unit = {}
     @Volatile override var ownerInControl: () -> Boolean = { false }
@@ -143,6 +142,8 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 started.value++
+                // Nothing to act on until the new page has been read.
+                tracker.started(url)
                 if (ownerInControl()) {
                     // The owner's page is where the assistant resumes.
                     SiteRules.normalizeHost(url)?.let { allowedHost = it }
@@ -154,6 +155,11 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
                 gateThenLoad(next.host, url)
             }
 
+            // A document (or same-document history entry) committed: its host is what approvals check.
+            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = tracker.committed(url)
+
+            override fun onPageCommitVisible(view: WebView, url: String) = tracker.committed(url)
+
             override fun onPageFinished(view: WebView, url: String) {
                 finished.value++
                 scope.launch { runCatching { snapshot() } }
@@ -161,7 +167,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 stopped = true
-                _state.value = null
+                tracker.stop()
                 finished.value++
                 // The view must be destroyed; the session does that when it ends.
                 mainThread.post { onStopped() }
@@ -213,7 +219,12 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         }
     }
 
+    override fun currentHost(): String? = tracker.currentHost
+
+    override suspend fun elements(): PageState = onMain { snapshot() }
+
     override suspend fun readText(find: String?): String = onMain {
+        tracker.requireReady()
         val raw = view.evaluate(
             // Readability's declaration stays inside this closure, out of the page's reach.
             "(function () {\n" + readabilityScript + "\n;try { var a = new Readability(document.cloneNode(true)).parse();" +
@@ -230,6 +241,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
     override suspend fun type(id: Int, text: String, submit: Boolean): PageState = act(id, "type", id, text, submit)
 
     override suspend fun scroll(up: Boolean): PageState = onMain {
+        tracker.requireReady()
         view.evaluate(script("scroll", if (up) -1 else 1))
         delay(SETTLE_MS)
         snapshot()
@@ -237,6 +249,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     override suspend fun screenshot(): ByteArray? {
         val full = onMain {
+            tracker.requireReady()
             if (view.width == 0 || view.height == 0) return@onMain null
             createBitmap(view.width, view.height).also { view.draw(Canvas(it)) }
         } ?: return null
@@ -257,7 +270,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
     override fun destroy() {
         scope.cancel()
-        _state.value = null
+        tracker.stop()
         view.stopLoading()
         view.destroy()
     }
@@ -267,10 +280,12 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         "$pageScript\n(${Json.encodeToString(op)}, $id, ${Json.encodeToString(text)}, $submit)"
 
     private suspend fun act(id: Int, op: String, target: Int, text: String = "", submit: Boolean = false): PageState = onMain {
-        PageModel.actionTarget(_state.value?.elements.orEmpty(), id)
+        PageModel.actionTarget(tracker.state.value?.elements.orEmpty(), id)
         lateinit var outcome: String
         val page = load(expectNavigation = false) {
-            outcome = runCatching { Json.decodeFromString<String>(view.evaluate(script(op, target, text, submit))) }.getOrDefault("stale")
+            // A stopped or unresponsive page throws its own message; only an unreadable answer counts as stale.
+            val answer = view.evaluate(script(op, target, text, submit))
+            outcome = runCatching { Json.decodeFromString<String>(answer) }.getOrDefault("stale")
         }
         when (outcome) {
             "stale" -> throw StaleElementException()
@@ -293,10 +308,13 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
         return snapshot()
     }
 
+    /** Reads the page; a read that a navigation overtook gives the pending state instead. */
     private suspend fun snapshot(): PageState {
-        val s = runCatching { json.decodeFromString<Snapshot>(view.evaluate(script("snapshot"))) }.getOrNull() ?: Snapshot()
-        return PageModel.pageState(view.url.orEmpty(), view.title.orEmpty(), s.frames, s.elements, download)
-            .also { _state.value = it }
+        val token = tracker.token()
+        val answer = view.evaluate(script("snapshot"))
+        val s = runCatching { json.decodeFromString<Snapshot>(answer) }.getOrNull() ?: Snapshot()
+        val read = PageModel.pageState(tracker.committedUrl ?: view.url.orEmpty(), view.title.orEmpty(), s.frames, s.elements, download)
+        return tracker.accept(token, read) ?: throw IllegalStateException(STOPPED)
     }
 
     private suspend fun <T> onMain(block: suspend () -> T): T = withContext(Dispatchers.Main.immediate) {
