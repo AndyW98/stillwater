@@ -89,7 +89,7 @@ internal fun ChatPanel(target: ChatTarget?, expanded: Boolean, docked: Boolean =
     LaunchedEffect(vm) { vm.selectRecent() }
 
     if (docked) {
-        Surface(color = Sw.Card, contentColor = Sw.Text, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(topStart = 18.dp)) {
+        Surface(color = Sw.Card, contentColor = Sw.Text, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(topStart = app.stillwater.ui.shell.PanelCorner)) {
             ChatContents(vm, target, onDismiss, Modifier.fillMaxSize(), docked = true)
         }
     } else if (expanded) {

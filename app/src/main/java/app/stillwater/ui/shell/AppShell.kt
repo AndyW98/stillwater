@@ -35,7 +35,8 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.ViewSidebar
+import androidx.compose.material.icons.rounded.FirstPage
+import androidx.compose.material.icons.rounded.LastPage
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -150,7 +151,10 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
     Surface(color = Sw.Rail, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize()) {
         Row(if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
             if (wide && !fullscreen) SourceRail(vm)
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+            Box(
+                Modifier.weight(1f).fillMaxHeight()
+                    .then(if (dockChat) Modifier.clip(RoundedCornerShape(topEnd = PanelCorner)) else Modifier),
+            ) {
                 when (val s = screen) {
                     Screen.Library ->
                         if (wide) WideLibrary(
@@ -187,7 +191,7 @@ fun StillwaterRoot(vm: AppViewModel, widthClass: WindowWidthSizeClass) {
                 }
             }
             if (dockChat) {
-                Box(Modifier.fillMaxWidth(.35f).fillMaxHeight()) {
+                Box(Modifier.fillMaxWidth(.35f).fillMaxHeight().padding(start = PanelGap)) {
                     ChatPanel(target, expanded = true, docked = true, onDismiss = closeChat)
                 }
             }
@@ -289,9 +293,9 @@ private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean, onToggleSidebar:
         if (showSidebar) {
             Column(
                 Modifier.width(248.dp).fillMaxHeight()
-                    .clip(RoundedCornerShape(topStart = 16.dp)).background(Sw.Sidebar),
+                    .clip(RoundedCornerShape(topStart = PanelCorner)).background(Sw.Sidebar),
             ) {
-                SidebarHeader(entry)
+                SidebarHeader(entry, onCollapse = onToggleSidebar)
                 HorizontalDivider(color = Sw.Rail, thickness = 1.dp)
                 FolderList(
                     folders, filter, readOnly,
@@ -308,7 +312,7 @@ private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean, onToggleSidebar:
         }
         Box(
             Modifier.weight(1f).fillMaxHeight()
-                .clip(RoundedCornerShape(topStart = if (showSidebar) 0.dp else 16.dp)).background(Sw.Content),
+                .clip(RoundedCornerShape(topStart = if (showSidebar) 0.dp else PanelCorner)).background(Sw.Content),
         ) {
             LibraryPane(vm, entry, readOnly, showFolderChips = !showSidebar, onNewFolder = { dialog = FolderDialog.Create }, onChat = onChat, onToggleSidebar = onToggleSidebar)
         }
@@ -317,8 +321,11 @@ private fun WideLibrary(vm: AppViewModel, showSidebar: Boolean, onToggleSidebar:
 }
 
 @Composable
-private fun SidebarHeader(entry: SourceEntry?) {
-    Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun SidebarHeader(entry: SourceEntry?, onCollapse: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().height(60.dp).padding(start = 16.dp, end = if (onCollapse != null) 4.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f)) {
             Text(entry?.name ?: "", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -331,8 +338,18 @@ private fun SidebarHeader(entry: SourceEntry?) {
             )
         }
         entry?.online?.let { StatusDot(it) }
+        // Mirrors the assistant panel's collapse button (LastPage, on its own panel's edge).
+        onCollapse?.let { collapse ->
+            IconButton(onClick = collapse) { Icon(Icons.Rounded.FirstPage, "Collapse folders sidebar", tint = Sw.TextDim) }
+        }
     }
 }
+
+/** Corner radius shared by the folders sidebar, the main area and the docked assistant panel. */
+internal val PanelCorner = 16.dp
+
+/** Rail-coloured gap between the main area and the docked assistant panel. */
+internal val PanelGap = 8.dp
 
 fun filterTitle(f: FolderFilter, folders: FolderOverview?, tags: List<app.stillwater.data.local.TagSummary>): String = when (f) {
     FolderFilter.All -> "All files"
@@ -492,6 +509,11 @@ private fun LibraryPane(
                     Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (showFolderChips) onToggleSidebar?.let { expand ->
+                        IconButton(onClick = expand, Modifier.padding(end = 4.dp)) {
+                            Icon(Icons.Rounded.LastPage, "Expand folders sidebar", tint = Sw.TextDim)
+                        }
+                    }
                     Column(Modifier.weight(1f)) {
                         Text(folderTitle, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
@@ -503,11 +525,6 @@ private fun LibraryPane(
                         )
                     }
                     SearchField(query, vm::setQuery, Modifier.widthIn(max = 260.dp).weight(1f))
-                    onToggleSidebar?.let { toggle ->
-                        IconButton(onClick = toggle) {
-                            Icon(Icons.Rounded.ViewSidebar, if (showFolderChips) "Expand folders sidebar" else "Collapse folders sidebar", tint = Sw.TextDim)
-                        }
-                    }
                     onChat?.let { ChatAction(it) }
                 }
             }

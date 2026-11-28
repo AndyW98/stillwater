@@ -90,9 +90,11 @@ If several files share a title, ask for the search results and pick one.
 no API key. DuckDuckGo can limit automated requests, in which case the assistant reports that
 the search was unavailable.
 
-On wider screens, use the sidebar button in the library header to collapse or expand the folders
-pane. The sparkle button opens or collapses the assistant pane. The pane also has its own
-collapse button.
+On wider screens, the folders pane has a collapse button (|←) at the top of the pane; once it's
+collapsed, the →| button at the start of the library header brings it back. The sparkle button
+opens or collapses the assistant pane, which has its own collapse button (→|) at the top.
+
+![The folders pane, library and assistant pane side by side on a tablet](../assets/screens/tablet-assistant-workspace.png){ .screen }
 
 ## Python workspace and plugins
 
