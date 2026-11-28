@@ -1,0 +1,38 @@
+package app.stillwater.ai.provider
+
+import app.stillwater.ai.data.AiRole
+import kotlinx.coroutines.flow.Flow
+import java.io.IOException
+
+class AiMessage(
+    val role: AiRole,
+    val text: String,
+    /** JPEG bytes. */
+    val images: List<ByteArray> = emptyList(),
+    val toolCalls: List<AiToolCall> = emptyList(),
+    val toolCallId: String? = null,
+)
+
+data class AiToolCall(val id: String, val name: String, val argumentsJson: String)
+
+data class AiToolSpec(val name: String, val description: String, val parametersJsonSchema: String)
+
+class AiRequest(val model: String, val messages: List<AiMessage>, val tools: List<AiToolSpec> = emptyList())
+
+sealed interface AiEvent {
+    data class Text(val delta: String) : AiEvent
+    data class ToolCalls(val calls: List<AiToolCall>) : AiEvent
+    data object Done : AiEvent
+    data class Failed(val message: String) : AiEvent
+}
+
+/** A failure with a message that is safe to show the user. */
+class AiProviderException(message: String) : IOException(message)
+
+interface AiProvider {
+    /** Model ids the server offers; throws [AiProviderException]. */
+    suspend fun listModels(): List<String>
+
+    /** Streams the reply. Always ends with [AiEvent.Done] or [AiEvent.Failed]. */
+    fun chat(request: AiRequest): Flow<AiEvent>
+}
