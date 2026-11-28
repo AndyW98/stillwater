@@ -31,7 +31,7 @@ class IngestPipeline(
 
     suspend fun submit(request: IngestRequest): String {
         val spec = IngestNormalizer.normalize(request)
-        val id = newId()
+        val id = spec.restore?.id ?: newId()
         index.insertPending(
             PendingVideo(
                 id = id,
@@ -42,7 +42,7 @@ class IngestPipeline(
                 input = spec.input,
                 sourceUrl = spec.sourceUrl,
                 folderId = spec.folderId,
-                addedAt = clock(),
+                addedAt = spec.restore?.addedAt ?: clock(),
                 quality = spec.quality,
             ),
         )

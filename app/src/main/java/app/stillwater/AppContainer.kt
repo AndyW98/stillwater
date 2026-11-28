@@ -125,6 +125,29 @@ class AppContainer(context: Context) {
         RemotePeerSource(installId, state, db.remote(), http, appScope, playback = playback)
     }
 
+    // ---- backup ----
+
+    val backupInfo = app.stillwater.backup.BackupInfo(appContext)
+
+    private val appVersion: String =
+        runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName }.getOrNull() ?: "?"
+
+    val backupExporter = app.stillwater.backup.BackupExporter(db, storage, appVersion, deviceName)
+    val backupRestorer = app.stillwater.backup.BackupRestorer(db, localLibrary)
+
+    /** Plans a restore from [target] against what's already in the library. */
+    suspend fun planRestore(target: app.stillwater.backup.BackupTarget, redownload: Boolean): app.stillwater.backup.RestorePlan {
+        val manifest = app.stillwater.backup.BackupRestorer.readManifest(target)
+        val existing = db.localVideos().allIds().toSet()
+        return app.stillwater.backup.RestorePlanner.plan(
+            manifest, existing, fileExists = target::exists,
+            canRead = { uri ->
+                runCatching { appContext.contentResolver.openFileDescriptor(Uri.parse(uri), "r")?.close() != null }.getOrDefault(false)
+            },
+            redownload = redownload,
+        )
+    }
+
     private fun releaseGrant(uri: String) {
         runCatching {
             appContext.contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)

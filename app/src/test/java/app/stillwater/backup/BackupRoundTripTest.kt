@@ -1,0 +1,127 @@
+package app.stillwater.backup
+
+import android.net.Uri
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.stillwater.core.model.IngestStatus
+import app.stillwater.core.model.MediaLocation
+import app.stillwater.core.model.Origin
+import app.stillwater.data.db.PeerEntity
+import app.stillwater.data.db.StillwaterDatabase
+import app.stillwater.data.local.FolderFilter
+import app.stillwater.data.local.IngestScheduler
+import app.stillwater.data.local.LocalLibrary
+import app.stillwater.data.local.RoomIngestIndex
+import app.stillwater.ingest.Acquired
+import app.stillwater.ingest.AcquireJob
+import app.stillwater.ingest.ContentUriAcquirer
+import app.stillwater.ingest.IngestPipeline
+import app.stillwater.ingest.IngestRequest
+import app.stillwater.ingest.MediaAcquirer
+import app.stillwater.ingest.MediaProber
+import app.stillwater.ingest.ProbeResult
+import app.stillwater.playback.PlaybackKeys
+import app.stillwater.playback.PlaybackStore
+import app.stillwater.storage.LibraryStorage
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** Export a library with files, then restore it into a fresh one through the real pipeline. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class BackupRoundTripTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private inner class Lib(root: File) {
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), StillwaterDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val storage = LibraryStorage(root)
+        val enqueued = mutableListOf<String>()
+        val linkDownloads = mutableListOf<String>()
+        private val fakeLink = object : MediaAcquirer {
+            override suspend fun acquire(job: AcquireJob, onProgress: suspend (Float?) -> Unit): Acquired {
+                linkDownloads += job.input
+                storage.tempFile(job.videoId).writeBytes(job.input.toByteArray())
+                return Acquired(MediaLocation.Managed(storage.commitTemp(job.videoId, job.folderId, "mp4")), 1, "video/mp4", null)
+            }
+        }
+        private val prober = object : MediaProber {
+            override suspend fun probe(location: MediaLocation, thumbnailOut: File) = ProbeResult(10_000, 1, 1, null, null, false)
+        }
+        val pipeline = IngestPipeline(
+            RoomIngestIndex(db.localVideos()), storage,
+            mapOf(
+                Origin.REMOTE_LINK to fakeLink,
+                Origin.LOCAL_FILE to ContentUriAcquirer(ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver, storage),
+            ),
+            prober,
+        )
+        val library = LocalLibrary(db, storage, pipeline, object : IngestScheduler {
+            override fun enqueue(videoId: String) { enqueued += videoId }
+            override fun cancel(videoId: String) {}
+        }, prober)
+        val playback = PlaybackStore(db.playback())
+        suspend fun drain() { enqueued.toList().also { enqueued.clear() }.forEach { pipeline.process(it) } }
+    }
+
+    @Test fun `export with files then restore into an empty library`() = runTest {
+        val a = Lib(tmp.newFolder("a"))
+        val trips = a.library.createFolder("Trips")
+        val linkVideo = a.library.ingest(IngestRequest.Link("https://h/beach.mp4", folderId = trips)); a.drain()
+        val bytes = a.storage.resolve((a.library.get(linkVideo)!!.location as MediaLocation.Managed).relativePath).readBytes()
+        a.library.renameVideo(linkVideo, "Beach day")
+        val userFile = tmp.newFile("mine.mp4").apply { writeText("user's own file") }
+        val linked = a.library.ingest(IngestRequest.File(Uri.fromFile(userFile).toString(), keepInPlace = true)); a.drain()
+        val fromPeer = a.library.ingest(IngestRequest.Link("http://10.0.0.5:1/s", provenanceUrl = "stillwater-peer://tab/x")); a.drain()
+        a.playback.save(PlaybackKeys.local(linkVideo), 4_000_000, 10_000_000)
+        a.db.peers().upsert(PeerEntity("tab", "Tablet", 0))
+        val addedAt = a.library.get(linkVideo)!!.addedAt
+
+        val backupDir = tmp.newFolder("backup")
+        val result = BackupExporter(a.db, a.storage, "1.0", "Phone").export(FileBackupTarget(backupDir), includeFiles = true)
+        assertEquals(3, result.videos)
+        assertEquals(2, result.filesCopied) // the link download and the peer download; linked files aren't copied
+        assertTrue(File(backupDir, "videos/Trips/Beach day.mp4").exists())
+
+        // Fresh install.
+        val b = Lib(tmp.newFolder("b"))
+        val target = FileBackupTarget(backupDir)
+        val plan = RestorePlanner.plan(
+            BackupRestorer.readManifest(target), b.db.localVideos().allIds().toSet(), target::exists,
+            canRead = { File(Uri.parse(it).path!!).exists() }, redownload = true,
+        )
+        assertEquals(2, plan.copies)
+        assertEquals(1, plan.relinks)
+        val r = BackupRestorer(b.db, b.library).restore(target, plan)
+        assertEquals(3, r.queued)
+        assertEquals(1, r.foldersCreated)
+        b.drain()
+
+        val restored = b.library.get(linkVideo)!! // same id as before
+        assertEquals(IngestStatus.READY, restored.status)
+        assertEquals("Beach day", restored.title)
+        assertEquals(addedAt, restored.addedAt)
+        assertEquals("Trips", b.library.folderOverview().first().folders.single { it.id == restored.folderId }.name)
+        assertArrayEquals(bytes, b.storage.resolve((restored.location as MediaLocation.Managed).relativePath).readBytes())
+        assertEquals(MediaLocation.Reference(Uri.fromFile(userFile).toString()), b.library.get(linked)!!.location)
+        assertEquals(IngestStatus.READY, b.library.get(fromPeer)!!.status) // its file was in the backup
+        assertTrue(b.linkDownloads.isEmpty()) // nothing re-downloaded: files came from the backup
+        assertEquals(4_000_000L, b.playback.get(PlaybackKeys.local(linkVideo))!!.positionMs)
+        assertEquals(listOf("tab"), b.db.peers().all().map { it.installId })
+
+        // Restoring again changes nothing.
+        val again = RestorePlanner.plan(BackupRestorer.readManifest(target), b.db.localVideos().allIds().toSet(), target::exists, { true }, true)
+        assertEquals(3, again.skipped.size)
+        assertEquals(3, b.library.videos(FolderFilter.All).first().size)
+    }
+}

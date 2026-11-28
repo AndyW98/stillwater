@@ -137,6 +137,7 @@ dependencies {
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.documentfile)
 
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)

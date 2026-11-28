@@ -4,8 +4,12 @@ import app.stillwater.core.model.Origin
 import app.stillwater.core.model.StorageMode
 
 /** What the user asked for. Both entry points (link paste, file picker) produce one of these. */
+/** Identity to keep when re-adding a video from a backup (so progress/tags still match). */
+data class RestoreInfo(val id: String, val title: String, val addedAt: Long)
+
 sealed interface IngestRequest {
     val folderId: Long?
+    val restore: RestoreInfo? get() = null
 
     /** A pasted web link: a direct media URL or a page exposing one (og:video, <video>). */
     data class Link(
@@ -20,6 +24,7 @@ sealed interface IngestRequest {
         val provenanceUrl: String? = null,
         /** Download quality for sites the extractor handles (a [app.stillwater.extract.Quality] name). */
         val quality: String? = null,
+        override val restore: RestoreInfo? = null,
     ) : IngestRequest
 
     /** A file picked via the system chooser. */
@@ -29,6 +34,7 @@ sealed interface IngestRequest {
         val keepInPlace: Boolean,
         override val folderId: Long? = null,
         val displayName: String? = null,
+        override val restore: RestoreInfo? = null,
     ) : IngestRequest
 }
 
@@ -46,6 +52,7 @@ data class IngestSpec(
     /** Recorded provenance for REMOTE_LINK rows; null for local files. */
     val sourceUrl: String? = null,
     val quality: String? = null,
+    val restore: RestoreInfo? = null,
 )
 
 class InvalidIngestRequestException(message: String) : IllegalArgumentException(message)
@@ -70,7 +77,8 @@ object IngestNormalizer {
                 provisionalTitle = request.title?.takeIf { it.isNotBlank() } ?: TitleHeuristics.fromUrl(url),
                 sourceUrl = request.provenanceUrl ?: url,
                 quality = request.quality,
-            )
+                restore = request.restore,
+            ).withRestore()
         }
         is IngestRequest.File -> {
             if (request.uri.isBlank()) throw InvalidIngestRequestException("No file selected.")
@@ -82,10 +90,15 @@ object IngestNormalizer {
                 explicitTitle = null,
                 provisionalTitle = request.displayName?.let(TitleHeuristics::fromFileName)
                     ?: TitleHeuristics.fromUrl(request.uri),
-            )
+                restore = request.restore,
+            ).withRestore()
         }
     }
 }
+
+/** A restored item keeps its original title. */
+private fun IngestSpec.withRestore(): IngestSpec =
+    restore?.let { copy(explicitTitle = it.title, provisionalTitle = it.title) } ?: this
 
 object TitleHeuristics {
     fun fromFileName(name: String): String =

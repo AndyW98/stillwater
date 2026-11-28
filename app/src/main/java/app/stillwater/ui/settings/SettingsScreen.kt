@@ -49,6 +49,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 PeersSection()
                 DownloadsSection()
                 LinkDownloaderSection()
+                BackupSection()
 
                 SectionLabel("Library storage", Modifier.padding(top = 12.dp))
                 SettingsCard {

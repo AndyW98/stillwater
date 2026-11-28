@@ -15,6 +15,12 @@ interface LocalVideoDao {
     @Query("SELECT * FROM local_videos WHERE id = :id")
     suspend fun get(id: String): LocalVideoEntity?
 
+    @Query("SELECT * FROM local_videos ORDER BY addedAt ASC")
+    suspend fun all(): List<LocalVideoEntity>
+
+    @Query("SELECT id FROM local_videos")
+    suspend fun allIds(): List<String>
+
     @Query("SELECT * FROM local_videos WHERE id = :id")
     fun observe(id: String): Flow<LocalVideoEntity?>
 
@@ -98,6 +104,12 @@ interface FolderDao {
 
     @Query("SELECT * FROM folders WHERE id = :id")
     suspend fun get(id: Long): FolderEntity?
+
+    @Query("SELECT * FROM folders ORDER BY id")
+    suspend fun all(): List<FolderEntity>
+
+    @Query("SELECT * FROM folders WHERE name = :name COLLATE NOCASE LIMIT 1")
+    suspend fun byName(name: String): FolderEntity?
 
     @Query(
         """

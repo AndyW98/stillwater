@@ -1,0 +1,120 @@
+package app.stillwater.backup
+
+import app.stillwater.data.db.FolderEntity
+import app.stillwater.data.db.PeerEntity
+import app.stillwater.data.db.StillwaterDatabase
+import app.stillwater.data.local.LocalLibrary
+import app.stillwater.ingest.IngestRequest
+import app.stillwater.ingest.RestoreInfo
+import app.stillwater.playback.PlaybackStateEntity
+
+sealed interface RestoreAction {
+    /** Copy the video file that's inside the backup. */
+    data class CopyFile(val path: String) : RestoreAction
+    /** No file in the backup: download it again from where it came from. */
+    data class Redownload(val url: String) : RestoreAction
+    /** A "kept in place" file that is still readable. */
+    data class Relink(val uri: String) : RestoreAction
+    data class Skip(val reason: String) : RestoreAction
+}
+
+data class RestoreItem(val video: BackupVideo, val action: RestoreAction)
+
+data class RestorePlan(val manifest: BackupManifest, val items: List<RestoreItem>) {
+    val copies get() = items.count { it.action is RestoreAction.CopyFile }
+    val redownloads get() = items.count { it.action is RestoreAction.Redownload }
+    val relinks get() = items.count { it.action is RestoreAction.Relink }
+    val skipped get() = items.filter { it.action is RestoreAction.Skip }
+}
+
+/** Decides what to do with each video in a backup. Pure; unit-tested directly. */
+object RestorePlanner {
+    fun plan(
+        manifest: BackupManifest,
+        existingIds: Set<String>,
+        fileExists: (String) -> Boolean,
+        canRead: (String) -> Boolean,
+        redownload: Boolean,
+    ): RestorePlan = RestorePlan(manifest, manifest.videos.map { v -> RestoreItem(v, action(v, existingIds, fileExists, canRead, redownload)) })
+
+    private fun action(
+        v: BackupVideo,
+        existing: Set<String>,
+        fileExists: (String) -> Boolean,
+        canRead: (String) -> Boolean,
+        redownload: Boolean,
+    ): RestoreAction {
+        if (v.id in existing) return RestoreAction.Skip("Already in your library")
+        v.file?.let { if (fileExists(it)) return RestoreAction.CopyFile(it) }
+        if (v.storageMode == "REFERENCE") {
+            val uri = v.referenceUri ?: return RestoreAction.Skip("Linked file is missing")
+            return if (canRead(uri)) RestoreAction.Relink(uri) else RestoreAction.Skip("Linked file is no longer accessible. Add it again.")
+        }
+        val url = v.sourceUrl
+        return when {
+            url != null && url.startsWith("stillwater-peer://") ->
+                RestoreAction.Skip("Downloaded from another device. Download it again from there.")
+            url != null && (url.startsWith("http://") || url.startsWith("https://")) ->
+                if (redownload) RestoreAction.Redownload(url) else RestoreAction.Skip("Not in the backup (re-download is off)")
+            else -> RestoreAction.Skip("Not in the backup, and there's no link to download it from")
+        }
+    }
+}
+
+data class RestoreResult(val queued: Int, val skipped: Int, val foldersCreated: Int)
+
+/**
+ * Applies a [RestorePlan]: recreates folders (matched by name), allowlisted devices and saved
+ * positions, then queues each video through the normal ingestion pipeline with its original id.
+ */
+class BackupRestorer(
+    private val db: StillwaterDatabase,
+    private val library: LocalLibrary,
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** Extra sections contributed by other features (tags, subscriptions, …). */
+    private val extend: suspend (BackupManifest, folderMap: Map<Long, Long>) -> Unit = { _, _ -> },
+) {
+    suspend fun restore(target: BackupTarget, plan: RestorePlan): RestoreResult {
+        val m = plan.manifest
+        var created = 0
+        val folderMap = m.folders.associate { f ->
+            val existing = db.folders().byName(f.name)
+            f.id to (existing?.id ?: db.folders().insert(FolderEntity(name = f.name, createdAt = clock())).also { created++ })
+        }
+        val known = db.peers().all().map { it.installId }.toSet()
+        m.peers.filter { it.installId !in known }.forEach { db.peers().upsert(PeerEntity(it.installId, it.name, clock())) }
+
+        var queued = 0
+        for (item in plan.items) {
+            val v = item.video
+            val restore = RestoreInfo(v.id, v.title, v.addedAt)
+            val folder = v.folderId?.let(folderMap::get)
+            val request = when (val a = item.action) {
+                is RestoreAction.CopyFile -> IngestRequest.File(target.uriFor(a.path), keepInPlace = false, folderId = folder, restore = restore)
+                is RestoreAction.Redownload -> IngestRequest.Link(a.url, folder, restore = restore)
+                is RestoreAction.Relink -> IngestRequest.File(a.uri, keepInPlace = true, folderId = folder, restore = restore)
+                is RestoreAction.Skip -> null
+            } ?: continue
+            library.ingest(request)
+            queued++
+        }
+        // Positions: only for videos now in the library, and for peers' videos.
+        val present = db.localVideos().allIds().toSet()
+        m.playback.filter { p -> !p.key.startsWith("local/") || p.key.removePrefix("local/") in present }.forEach {
+            if (db.playback().get(it.key) == null) {
+                db.playback().upsert(PlaybackStateEntity(it.key, it.positionMs, it.durationMs, it.watched, it.updatedAt))
+            }
+        }
+        extend(m, folderMap)
+        return RestoreResult(queued, plan.skipped.size, created)
+    }
+
+    companion object {
+        fun readManifest(target: BackupTarget): BackupManifest {
+            val text = target.openInput(BackupManifest.FILE_NAME).use { it.readBytes().decodeToString() }
+            val m = BackupManifest.json.decodeFromString(BackupManifest.serializer(), text)
+            require(m.format <= BackupManifest.FORMAT) { "This backup was made by a newer version of Stillwater" }
+            return m
+        }
+    }
+}

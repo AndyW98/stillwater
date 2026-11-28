@@ -11,6 +11,9 @@ interface PeerDao {
     @Query("SELECT * FROM peers ORDER BY name COLLATE NOCASE")
     fun observeAll(): Flow<List<PeerEntity>>
 
+    @Query("SELECT * FROM peers")
+    suspend fun all(): List<PeerEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(peer: PeerEntity)
 

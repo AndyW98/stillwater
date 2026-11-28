@@ -27,6 +27,9 @@ interface PlaybackDao {
     @Query("SELECT * FROM playback_state")
     fun observeAll(): Flow<List<PlaybackStateEntity>>
 
+    @Query("SELECT * FROM playback_state")
+    suspend fun all(): List<PlaybackStateEntity>
+
     @Query("SELECT * FROM playback_state WHERE `key` = :key")
     suspend fun get(key: String): PlaybackStateEntity?
 

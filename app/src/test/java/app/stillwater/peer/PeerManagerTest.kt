@@ -41,6 +41,7 @@ class PeerManagerTest {
     private class FakeDao : PeerDao {
         val rows = MutableStateFlow<List<PeerEntity>>(emptyList())
         override fun observeAll(): Flow<List<PeerEntity>> = rows
+        override suspend fun all(): List<PeerEntity> = rows.value
         override suspend fun upsert(peer: PeerEntity) { rows.value = rows.value.filter { it.installId != peer.installId } + peer }
         override suspend fun updateName(installId: String, name: String) {
             rows.value = rows.value.map { if (it.installId == installId) it.copy(name = name) else it }
