@@ -486,6 +486,33 @@ class PdfReaderViewModel<S>(
     fun releasePage(index: Int, widthPx: Int, version: VersionNode? = null, erased: List<StrokeRef> = emptyList()) =
         cache.unpin(PageCache.Key(index, widthPx, version?.id, erased))
 
+    /** Freezes the chosen version for the print job, independent of later reader selection. */
+    internal fun printSelection(title: String): PrintableVersion? {
+        val document = doc ?: return null
+        val chosen = selected.value
+        if (closed || document.pageCount <= 0 || inkLoading.value || needs.value != null) return null
+        val layers = layersFor(chosen)
+        val remote = peerLayers.value.layers
+        if (layers.any { it.file == null && it.versionId !in remote }) return null
+        val label = chosen?.let { it.name ?: "Unnamed version" } ?: "Original"
+        return PrintableVersion("$title — $label", document.pageCount) { index ->
+            renderLock.withLock {
+                check(!closed && doc === document) { "The PDF isn't open" }
+                var bitmap: Bitmap? = null
+                try {
+                    withContext(io) {
+                        bitmap = renderer?.render(document, index, MAX_EDGE_PX, layers, peerInk = remote)
+                            ?: document.renderPage(index, MAX_EDGE_PX)
+                    }
+                    checkNotNull(bitmap)
+                } catch (e: CancellationException) {
+                    bitmap?.recycle()
+                    throw e
+                }
+            }
+        }
+    }
+
     /** Renders an attachment from the reader's current document, using its existing PDF port. */
     suspend fun renderForAi(page: Int, maxEdge: Int = 1024): ByteArray? = renderLock.withLock {
         val document = doc ?: return@withLock null

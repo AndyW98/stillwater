@@ -494,6 +494,22 @@ class PdfReaderViewModelTest {
         assertEquals("a", vm.selected.value?.id)
     }
 
+    @Test fun `printing keeps the selected branch when the reader changes version`() = runTest(dispatcher) {
+        val versions = FakeVersions(listOf(node("old", 1), node("chosen", 2))).withFiles("old", "chosen")
+        val ink = SavedInk(mapOf("old" to InkLayer(mapOf(0 to listOf("old"))), "chosen" to InkLayer(mapOf(0 to listOf("chosen")))))
+        val output = mutableListOf<String>()
+        val vm = PdfReaderViewModel(target(), FakePages(5), onPage = {}, io = dispatcher, saveScope = CoroutineScope(dispatcher),
+            fileId = "score", versions = versions, renderer = InkPageRenderer(ink) { _, strokes -> output += strokes })
+        advanceUntilIdle()
+        val print = checkNotNull(vm.printSelection("Score"))
+        assertEquals(5, print.pageCount)
+        vm.select(versions.nodes.value.first())
+        advanceUntilIdle()
+        print.renderPage(0).recycle()
+        assertEquals(listOf("chosen"), output)
+        vm.close()
+    }
+
     @Test fun `the page shows the selected version's ink`() = runTest(dispatcher) {
         val layers = mutableListOf<List<java.io.File>>()
         val root = tmp.newFile("root.ink"); val child = tmp.newFile("child.ink")

@@ -3,6 +3,7 @@ package app.stillwater.ui.reader
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
+import android.print.PrintManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,7 +31,10 @@ import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditOff
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
@@ -225,6 +229,8 @@ internal fun <S> ReaderContent(
     var inkMode by rememberSaveable { mutableStateOf(false) }
     var toolbarOpen by rememberSaveable { mutableStateOf(false) }
     var tool by rememberSaveable { mutableStateOf(InkTool.PEN_BLACK) }
+    val context = LocalContext.current
+    var options by remember { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     val ready = state as? ReaderState.Ready
     // A version whose base can't be shown can't be drawn on either.
@@ -241,6 +247,22 @@ internal fun <S> ReaderContent(
                     checked = inkMode, enabled = needs == null,
                     onCheckedChange = { on -> inkMode = on; toolbarOpen = on },
                 ) { Icon(if (inkMode) Icons.Rounded.EditOff else Icons.Rounded.Edit, if (inkMode) "Stop drawing" else "Draw") }
+            }
+            Box {
+                IconButton(onClick = { options = true }) { Icon(Icons.Rounded.MoreVert, "Reader options") }
+                DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Print") },
+                        enabled = ready != null && needs == null && !inkLoading,
+                        onClick = {
+                            options = false
+                            vm.printSelection(title)?.let { selected ->
+                                context.getSystemService(PrintManager::class.java)
+                                    ?.print(selected.name, VersionPrintAdapter(context, selected), null)
+                            }
+                        },
+                    )
+                }
             }
             actions()
             onChat?.let { openChat ->
