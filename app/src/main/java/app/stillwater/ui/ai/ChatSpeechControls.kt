@@ -5,9 +5,22 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -137,15 +150,31 @@ internal fun ChatSpeechControls(
             TextButton(onClick = { currentJob?.cancel() }) { Text("Stop speech") }
         } else {
             if (speech.input != SpeechBackend.OFF) {
-                TextButton(enabled = !busy, onClick = { request(SpeechAction.DICTATE) }) { Text("Dictate") }
+                SpeechButton(Icons.Rounded.Mic, "Dictate", enabled = !busy) { request(SpeechAction.DICTATE) }
             }
             if (speech.input != SpeechBackend.OFF && speech.output != SpeechBackend.OFF) {
-                TextButton(enabled = !busy && connection != null, onClick = { request(SpeechAction.CALL) }) { Text("Voice call") }
+                SpeechButton(Icons.Rounded.GraphicEq, "Voice call", enabled = !busy && connection != null) {
+                    request(SpeechAction.CALL)
+                }
             }
             if (speech.output != SpeechBackend.OFF && !reply.isNullOrBlank()) {
-                TextButton(enabled = !busy, onClick = { start(SpeechAction.READ) }) { Text("Read reply") }
+                SpeechButton(Icons.AutoMirrored.Rounded.VolumeUp, "Read aloud", enabled = !busy) { start(SpeechAction.READ) }
             }
         }
     }
     error?.let { Text(it, color = Sw.Danger) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SpeechButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+    ) {
+        IconButton(onClick = onClick, enabled = enabled) {
+            Icon(icon, contentDescription = label)
+        }
+    }
 }

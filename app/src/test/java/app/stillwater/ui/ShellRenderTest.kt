@@ -10,6 +10,7 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -18,6 +19,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.AppContainer
 import app.stillwater.StillwaterApp
+import app.stillwater.ai.speech.SpeechBackend
+import app.stillwater.ai.speech.SpeechSettings
 import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.Origin
@@ -200,6 +203,7 @@ class ShellRenderTest {
     @Test fun tabletAssistantWorkspace() {
         render("tablet-assistant-workspace", WindowWidthSizeClass.Expanded) {
             c.aiSettings.setEnabled(true)
+            c.aiSettings.setSpeech(SpeechSettings(input = SpeechBackend.ANDROID, output = SpeechBackend.ANDROID))
             val dao = c.db.ai()
             runBlocking {
                 dao.upsertConnection(app.stillwater.ai.data.AiConnectionEntity(
@@ -229,8 +233,12 @@ class ShellRenderTest {
             assistant.performClick()
             collapseRight.assertExists()
             compose.waitUntil(timeoutMillis = 5_000) {
-                compose.onAllNodesWithText("Can you find my trip itinerary?").fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithText("Can you find my trip itinerary?").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithContentDescription("Read aloud").fetchSemanticsNodes().isNotEmpty()
             }
+            compose.onNodeWithContentDescription("Dictate").assertExists()
+            compose.onNodeWithContentDescription("Voice call").assertExists()
+            compose.onNodeWithContentDescription("Read aloud").assertExists()
         }
     }
 
