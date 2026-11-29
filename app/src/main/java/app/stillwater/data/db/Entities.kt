@@ -135,6 +135,7 @@ data class RemoteFileEntity(
     val syncedAt: Long,
     @ColumnInfo(defaultValue = "PEER") val provenance: Provenance = Provenance.PEER,
     @ColumnInfo(defaultValue = "VIDEO") val kind: FileKind = FileKind.VIDEO,
+    val sha256: String? = null,
 )
 
 /** Video-only facts about a peer's [RemoteFileEntity]. */
@@ -183,6 +184,7 @@ data class RemoteFileWithDetails(
     @Embedded val file: RemoteFileEntity,
     @Embedded(prefix = "vd_") val video: RemoteVideoDetailsEntity?,
     @Embedded(prefix = "pd_") val pdf: RemotePdfDetailsEntity?,
+    val versionCount: Int = 0,
 )
 
 @Entity(tableName = "remote_folders", primaryKeys = ["peerId", "remoteId"])

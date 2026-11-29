@@ -16,6 +16,8 @@ import app.stillwater.peer.PeerState
 import app.stillwater.peer.protocol.FileDto
 import app.stillwater.peer.protocol.LibraryDto
 import app.stillwater.peer.protocol.PeerProtocol
+import app.stillwater.versions.LocalVersions
+import app.stillwater.versions.RemoteFileVersionEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -76,11 +79,27 @@ class RemotePeerSource(
                 }
             }
         }
-        .shareIn(scope, SharingStarted.WhileSubscribed(), replay = 0)
+        .shareIn(scope, SharingStarted.WhileSubscribed(), replay = 1)
 
     private fun <T> Flow<T>.keepingSynced(): Flow<T> = channelFlow {
         launch { sync.collect {} }
         collect { send(it) }
+    }
+
+    internal fun versionCatalogReady(): Flow<Unit> = onlineBase.flatMapLatest { base ->
+        if (base == null) flow { emit(Unit) } else sync
+    }
+
+    internal suspend fun versionInk(fileId: String, versionId: String): ByteArray = withContext(Dispatchers.IO) {
+        val base = peer.value?.takeIf { it.online }?.baseUrl ?: throw IOException("This device is offline")
+        val url = base.toHttpUrl().newBuilder().addPathSegments("api/v1/files").addPathSegment(fileId)
+            .addPathSegment("versions").addPathSegment(versionId).addPathSegment("ink").build()
+        http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("Device responded ${response.code}")
+            val input = response.body.source()
+            if (input.request(MAX_INK_BYTES + 1)) throw IOException("Ink layer is too large")
+            input.readByteArray()
+        }
     }
 
     /** Fetches the peer's catalog and atomically replaces the cached rows. */
@@ -91,7 +110,7 @@ class RemotePeerSource(
         }
         if (dto.installId != installId) throw IOException("Unexpected device at $baseUrl")
         val c = dto.toCatalog(installId, clock())
-        dao.replaceCatalog(installId, c.folders, c.files, c.videoDetails, c.pdfDetails)
+        dao.replaceCatalog(installId, c.folders, c.files, c.videoDetails, c.pdfDetails, c.versions)
         typedCatalog = c.typed
     }
 
@@ -183,6 +202,10 @@ class RemotePeerSource(
     private fun thumbnailPath(kind: FileKind, id: String) =
         if (kind == FileKind.VIDEO) PeerProtocol.thumbnailPath(id) else PeerProtocol.fileThumbnailPath(id)
 
+    private companion object {
+        const val MAX_INK_BYTES = 64L * 1024 * 1024
+    }
+
     private fun RemoteFileWithDetails.toCard(base: String?, st: Map<String, app.stillwater.playback.PlaybackState>): FileCard {
         val f = file
         val remoteId = f.remoteId
@@ -202,6 +225,7 @@ class RemotePeerSource(
             resumable = app.stillwater.playback.ResumePolicy.inProgress(ps),
             pageCount = pdf?.pageCount,
             extension = fileExtension(f.title),
+            versionCount = versionCount,
         )
     }
 }
@@ -213,6 +237,7 @@ internal data class RemoteCatalog(
     val files: List<RemoteFileEntity>,
     val videoDetails: List<RemoteVideoDetailsEntity>,
     val pdfDetails: List<RemotePdfDetailsEntity>,
+    val versions: List<RemoteFileVersionEntity>,
 )
 
 /**
@@ -236,12 +261,18 @@ internal fun LibraryDto.toCatalog(peerId: String, now: Long): RemoteCatalog {
         files = rows.map { (e, kind) ->
             RemoteFileEntity(
                 peerId = peerId, remoteId = e.id, title = e.title, folderId = e.folderId, sizeBytes = e.sizeBytes,
-                mimeType = e.mimeType, addedAt = e.addedAt, hasThumbnail = e.hasThumbnail, syncedAt = now, kind = kind,
+                mimeType = e.mimeType, addedAt = e.addedAt, hasThumbnail = e.hasThumbnail, syncedAt = now, kind = kind, sha256 = e.sha256,
             )
         },
         videoDetails = rows.filter { it.second == FileKind.VIDEO }.map { (e, _) ->
             RemoteVideoDetailsEntity(peerId, e.id, e.durationMs, e.width, e.height, subtitleLangs = e.subtitles.joinToString(","))
         },
         pdfDetails = rows.filter { it.second == FileKind.PDF }.map { (e, _) -> RemotePdfDetailsEntity(peerId, e.id, e.pageCount) },
+        versions = entries.flatMap { file ->
+            file.versions.filter { it.kind == LocalVersions.KIND_PDF_INK }.map { version ->
+                RemoteFileVersionEntity(peerId, file.id, version.id, version.parentId, version.parentPeerId,
+                    version.name, version.deviceName, version.createdAt)
+            }
+        }.distinctBy { it.versionId },
     )
 }

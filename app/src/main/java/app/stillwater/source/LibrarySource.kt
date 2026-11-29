@@ -44,6 +44,8 @@ data class FileCard(
     val pageCount: Int? = null,
     /** Lower-case extension of the stored file, null when unknown. */
     val extension: String? = null,
+    /** Saved versions (e.g. a PDF's ink); local only for now. */
+    val versionCount: Int = 0,
 )
 
 data class FileDetail(

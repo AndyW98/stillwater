@@ -60,6 +60,7 @@ class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val db: StillwaterDatabase = StillwaterDatabase.create(appContext)
+    val versionDao = db.versions()
 
     val playback = app.stillwater.playback.PlaybackStore(db.playback())
 
@@ -146,6 +147,10 @@ class AppContainer(context: Context) {
     )
 
 
+    val scoreRecorder = app.stillwater.recording.ScoreRecorder(
+        app.stillwater.recording.MediaRecorderRecorder(appContext), localLibrary, storage, appScope,
+    )
+
     /** Name this install advertises to peers and shows for "This device". */
     val deviceName: String =
         android.provider.Settings.Global.getString(appContext.contentResolver, android.provider.Settings.Global.DEVICE_NAME)
@@ -154,10 +159,29 @@ class AppContainer(context: Context) {
     /** Authority of the FileProvider that hands library files to other apps (see res/xml/file_paths.xml). */
     val fileProviderAuthority = "${appContext.packageName}.files"
 
-    val sources = SourceRegistry(
-        LocalLibrarySource(localLibrary, playback) { file ->
-            androidx.core.content.FileProvider.getUriForFile(appContext, fileProviderAuthority, file).toString()
-        },
+    val inkStore = app.stillwater.versions.AndroidInkStore()
+
+    val peerVersions = app.stillwater.versions.PeerVersions(versionDao, storage, { sources }, inkStore)
+
+    /** Versions of this device's files (PDF ink layers over the untouched original). */
+    val localVersions = app.stillwater.versions.LocalVersions(
+        versionDao, storage, inkStore, hashes = ::contentHash, deviceName = { deviceName }, clock = System::currentTimeMillis, peers = peerVersions,
+    )
+
+    /** SHA-256 of a library file's bytes, so the same PDF on another device shares its version tree. */
+    private suspend fun contentHash(fileId: String): String? {
+        val file = localLibrary.get(fileId) ?: return null
+        val (path, uri) = localLibrary.mediaFileOrUri(file)
+        val stream = path?.inputStream() ?: uri?.let { appContext.contentResolver.openInputStream(Uri.parse(it)) } ?: return null
+        return stream.use { app.stillwater.versions.ContentHash.sha256(it) }
+    }
+
+    val sources: SourceRegistry = SourceRegistry(
+        LocalLibrarySource(
+            localLibrary, playback,
+            sharedUri = { file -> androidx.core.content.FileProvider.getUriForFile(appContext, fileProviderAuthority, file).toString() },
+            versionCounts = localVersions.counts(),
+        ),
     ) { deviceName }
 
     val aiOpenFiles = OpenLibraryFileAction { id, title ->
@@ -209,7 +233,7 @@ class AppContainer(context: Context) {
         onPeerRemoved = { db.remote().forget(it); playback.forgetPeer(it) },
     )
 
-    private val server = LibraryServer(LocalServedLibrary(localLibrary, appContext.contentResolver, identity.installId)) {
+    private val server = LibraryServer(LocalServedLibrary(localLibrary, appContext.contentResolver, identity.installId, versionDao, storage, localVersions::hashFor)) {
         PeerInfoDto(PeerProtocol.VERSION, identity.installId, deviceName)
     }
 
@@ -232,7 +256,7 @@ class AppContainer(context: Context) {
     val backupExporter = app.stillwater.backup.BackupExporter(db, storage, appVersion, deviceName) { m ->
         m.copy(subscriptions = db.subscriptions().all().map { app.stillwater.backup.BackupSubscription(it.url, it.title, it.folderId, it.quality) })
     }
-    val backupRestorer = app.stillwater.backup.BackupRestorer(db, localLibrary) { m, folderMap ->
+    val backupRestorer = app.stillwater.backup.BackupRestorer(db, localLibrary, storage) { m, folderMap ->
         // Restored subscriptions start fresh from "now": already-present videos aren't re-added.
         m.subscriptions.forEach { s ->
             if (db.subscriptions().byUrl(s.url) == null) {

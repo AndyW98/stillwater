@@ -190,7 +190,20 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v12 files survive and the version tables start empty`() {
+        helper.createDatabase(DB, 12).apply {
+            execSQL("INSERT INTO folders (id, name, createdAt) VALUES (1, 'Trips', 0)")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT name FROM folders").use { c -> assertTrue(c.moveToFirst()); assertEquals("Trips", c.getString(0)) }
+            for (t in listOf("file_versions", "remote_file_versions", "file_hashes", "file_links")) {
+                db.query("SELECT COUNT(*) FROM $t").use { c -> c.moveToFirst(); assertEquals(t, 0, c.getInt(0)) }
+            }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 12 }
+        const val LATEST = 13 }
 }

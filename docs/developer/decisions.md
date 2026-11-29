@@ -57,6 +57,18 @@ These need explicit sign-off from the owner before they change.
   the owner can watch and take over. The owner handles robot checks. Downloads use the approved
   queue action.
 
+## File versions
+
+- **Keep the original and version layers separate.** Each save adds an immutable overlay with
+  one parent. Erasures belong to the new overlay. Branches can share a parent.
+- **Use content hashes for version roots.** An identical PDF shares its version tree across
+  devices, even when library IDs and file names differ. The reader resolves the default
+  version once per open.
+- **Use Android print and Jetpack Ink.** Jetpack Ink handles stroke input and serialization.
+  Android handles print destinations, including saving to PDF.
+- Branch merging and audio editing are deferred.
+
+
 ## Non-goals (for now)
 
 - Web or desktop clients.

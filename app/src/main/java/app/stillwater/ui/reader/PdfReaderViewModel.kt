@@ -8,21 +8,42 @@ import androidx.lifecycle.viewModelScope
 import app.stillwater.ingest.PdfDoc
 import app.stillwater.ingest.PdfPages
 import app.stillwater.source.OpenTarget
+import android.util.Log
+import app.stillwater.versions.InkLayer
+import app.stillwater.versions.InkPageRenderer
+import app.stillwater.versions.LayerFile
+import app.stillwater.versions.StrokeRef
+import app.stillwater.versions.VersionNode
+import app.stillwater.versions.VersionRef
+import app.stillwater.versions.VersionTree
+import app.stillwater.versions.Versions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.UUID
@@ -46,8 +67,13 @@ sealed interface ReaderState {
  * A peer's PDF ([OpenTarget.Pdf.isRemote]) is first copied to a temporary file with [fetchCopy]
  * (PdfRenderer needs a seekable file) and that copy is given back with [releaseCopy] on close.
  * It never enters the library.
+ *
+ * With [versions] (a file on this device), the reader also draws: strokes ([S], Ink's strokes in the app) go
+ * into a [draft] over the [selected] version (the newest by default) and become a new version on
+ * [saveVersion], after [AUTOSAVE_IDLE_MS] without drawing, on switching versions, or on [close].
  */
-class PdfReaderViewModel(
+@OptIn(ExperimentalCoroutinesApi::class)
+class PdfReaderViewModel<S>(
     target: OpenTarget.Pdf,
     private val pages: PdfPages,
     private val onPage: suspend (Int) -> Unit,
@@ -63,6 +89,13 @@ class PdfReaderViewModel(
     /** Deletes the copy [fetchCopy] made under that id. */
     private val releaseCopy: (String) -> Unit = {},
     private val newCopyId: () -> String = { UUID.randomUUID().toString() },
+    /** The library file being read; with [versions] only. */
+    private val fileId: String? = null,
+    /** A peer’s versions use the same read port, with saving disabled. */
+    private val versions: Versions<S>? = null,
+    /** Draws saved ink on the pages; null renders the bare PDF. */
+    private val renderer: InkPageRenderer<S>? = null,
+    private val onBackgroundSaveFailed: () -> Unit = {},
 ) : ViewModel() {
 
     var target: OpenTarget.Pdf = target
@@ -85,7 +118,292 @@ class PdfReaderViewModel(
     private var savedPage: Int? = null
     private var saveJob: Job? = null
 
+    // ---- versions and drawing ----
+
+    /** Which version to show: the newest (until the list first arrives), the original, or a chosen one. */
+    private sealed interface Choice {
+        data object Newest : Choice
+        data object Original : Choice
+        data class Pick(val id: String, val previous: VersionNode?) : Choice
+    }
+
+    private var visit = 0
+    private val readerOpen = MutableStateFlow<Int?>(visit)
+    private val choice = MutableStateFlow<Choice>(Choice.Newest)
+    private var leaveJob: Job? = null
+
+    /** Every version of this file, from this device and others. */
+    val versionList: StateFlow<List<VersionNode>> =
+        readerOpen.flatMapLatest { open ->
+            when {
+                open == null -> emptyFlow()
+                versions != null && fileId != null -> versions.observe(fileId)
+                else -> flowOf(emptyList())
+            }
+        }.onEach { list ->
+                // "Newest" is decided once, when the list first arrives: a version showing up later (another
+                // device's) never switches the score or the parent of what is being drawn.
+                if (choice.value == Choice.Newest) {
+                    choice.value = VersionTree.newest(list)?.let { Choice.Pick(it.id, it) } ?: Choice.Original
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** The version on screen; null is the original. */
+    val selected: StateFlow<VersionNode?> = combine(versionList, choice) { list, c -> resolve(list, c) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private data class PeerLayers<S>(
+        val chain: List<VersionNode>,
+        val layers: Map<String, InkLayer<S>> = emptyMap(),
+        val needs: String? = null,
+    )
+
+    private val peerChain = combine(versionList, selected, readerOpen) { list, node, open ->
+        if (open == null || node == null) emptyList()
+        else VersionTree.chain(node, list).orEmpty().filterNot { it.local }
+    }.distinctUntilChanged()
+
+    private val peerLayers = peerChain.mapLatest { chain ->
+        val layers = mutableMapOf<String, InkLayer<S>>()
+        for (node in chain) {
+            try {
+                layers[node.id] = checkNotNull(versions).loadPeerLayer(node)
+            } catch (e: java.io.IOException) {
+                return@mapLatest PeerLayers<S>(chain, needs = "Needs ${node.device}")
+            }
+        }
+        PeerLayers(chain, layers)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, PeerLayers(emptyList()))
+
+    val inkLoading = combine(peerChain, peerLayers) { requested, loaded -> requested != loaded.chain }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Names the device needed to draw the complete selection. */
+    val needs: StateFlow<String?> = combine(versionList, selected, peerChain, peerLayers) { list, node, requested, loaded ->
+        node?.let { needsLabel(it, list) ?: loaded.needs.takeIf { loaded.chain == requested } }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _draft = MutableStateFlow(InkLayer<S>())
+    /** Unsaved ink: strokes drawn and saved strokes erased since the last save, per 0-based page. */
+    val draft: StateFlow<InkLayer<S>> = _draft.asStateFlow()
+
+    private val _saveError = MutableStateFlow<String?>(null)
+    /** Set when the drawing couldn't be saved (it stays in the draft); cleared by the next successful save. */
+    val saveError: StateFlow<String?> = _saveError.asStateFlow()
+
+    private val editLock = Any()
+    private val undoStack = ArrayDeque<InkLayer<S>>()
+    private val redoStack = ArrayDeque<InkLayer<S>>()
+    private val _canUndo = MutableStateFlow(false)
+    private val _canRedo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+    val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+
+    private val versionSaveLock = Mutex()
+    private var idleSave: Job? = null
+    @Volatile private var autosaveHeld = false
+
+    /** Whether this reader can draw and keep versions. */
+    val canDraw: Boolean get() = versions?.writable == true && fileId != null
+
     init { load() }
+
+    fun addStroke(page: Int, stroke: S) = edit { it.copy(strokes = it.strokes + (page to it.strokes[page].orEmpty() + stroke)) }
+
+    /**
+     * Erases what [hit] matches on [page]: unsaved strokes first; if none, the saved strokes of the version on
+     * screen and its ancestors, recorded as erasures (saved layers themselves never change).
+     */
+    fun erase(page: Int, hit: (S) -> Boolean) {
+        val drawn = _draft.value.strokes[page].orEmpty()
+        if (drawn.any(hit)) {
+            edit { d ->
+                val left = d.strokes[page].orEmpty().filterNot(hit)
+                d.copy(strokes = if (left.isEmpty()) d.strokes - page else d.strokes + (page to left))
+            }
+            return
+        }
+        val r = renderer ?: return
+        if (inkLoading.value || needs.value != null) return
+        val already = _draft.value.erased[page].orEmpty()
+        val refs = r.visibleStrokes(page, layersFor(selected.value), already, peerLayers.value.layers).filter { hit(it.second) }.map { it.first }
+        if (refs.isEmpty()) return
+        edit { d -> d.copy(erased = d.erased + (page to d.erased[page].orEmpty() + refs)) }
+    }
+
+    fun undo() = step(from = undoStack, to = redoStack)
+
+    fun redo() = step(from = redoStack, to = undoStack)
+
+    private fun edit(change: (InkLayer<S>) -> InkLayer<S>) {
+        synchronized(editLock) {
+            undoStack.addLast(_draft.value)
+            redoStack.clear()
+            _draft.value = change(_draft.value)
+            publishHistory()
+        }
+        restartIdleSave()
+    }
+
+    private fun step(from: ArrayDeque<InkLayer<S>>, to: ArrayDeque<InkLayer<S>>) {
+        synchronized(editLock) {
+            val previous = from.removeLastOrNull() ?: return
+            to.addLast(_draft.value)
+            _draft.value = previous
+            publishHistory()
+        }
+        restartIdleSave()
+    }
+
+    private fun publishHistory() {
+        _canUndo.value = undoStack.isNotEmpty()
+        _canRedo.value = redoStack.isNotEmpty()
+    }
+
+    private fun restartIdleSave() {
+        idleSave?.cancel()
+        if (!canDraw || autosaveHeld || closed) return
+        idleSave = viewModelScope.launch {
+            delay(AUTOSAVE_IDLE_MS)
+            saveScope.launch { saveDraft(null) }
+        }
+    }
+
+    /** Pauses the idle autosave while [held] (the version is being named), so the name isn't lost. */
+    fun holdAutosave(held: Boolean) {
+        autosaveHeld = held
+        if (held) idleSave?.cancel() else if (!_draft.value.isEmpty()) restartIdleSave()
+    }
+
+    /** Saves the draft as a new version (named, or unnamed when [name] is blank) on top of the selected one. */
+    fun saveVersion(name: String?) {
+        idleSave?.cancel()
+        val drawn = _draft.value // what was on the page when Save was pressed
+        saveScope.launch { saveDraft(name, drawn) }
+    }
+
+    /** Saves any unsaved ink as an unnamed version now (the app is going to the background). */
+    fun flushDraft() {
+        if (_draft.value.isEmpty()) return
+        idleSave?.cancel()
+        saveScope.launch { saveDraft(null) }
+    }
+
+    /** Tries the failed save again. */
+    fun retrySave() = flushDraft()
+
+    /** Keep the reader and its draft on screen if saving before going back fails. */
+    fun requestLeave(onSaved: () -> Unit) {
+        if (leaveJob?.isActive == true) return
+        if (_draft.value.isEmpty()) {
+            onSaved()
+            return
+        }
+        idleSave?.cancel()
+        leaveJob = viewModelScope.launch {
+            while (!_draft.value.isEmpty()) {
+                if (!saveDraft(null)) return@launch
+            }
+            if (!closed) onSaved()
+        }
+    }
+
+    /** Shows [node] (null: the original); unsaved ink is first saved on the version it was drawn on. */
+    fun select(node: VersionNode?) {
+        idleSave?.cancel()
+        saveScope.launch {
+            // If the ink couldn't be saved, stay: switching would put it on the wrong version.
+            if (saveDraft(null)) choice.value = node?.let { Choice.Pick(it.id, it) } ?: Choice.Original
+        }
+    }
+
+    /**
+     * Saves the draft, or the part of [only] still in it (an earlier save may have taken the rest). True when
+     * there is nothing left unsaved from it; false (draft kept, [saveError] set, autosave rescheduled) on failure.
+     */
+    private suspend fun saveDraft(name: String?, only: InkLayer<S>? = null): Boolean = versionSaveLock.withLock {
+        val v = versions ?: return true
+        val file = fileId ?: return true
+        val current = _draft.value
+        val layer = if (only == null) current else current.keepOnly(only)
+        if (layer.isEmpty()) return true
+        val id = try {
+            withContext(NonCancellable) { v.save(file, parentRef(), layer, name) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't save a drawing as a version", e)
+            _saveError.value = "Couldn't save your drawing"
+            restartIdleSave()
+            return false
+        }
+        _saveError.value = null
+        choice.value = Choice.Pick(id, selected.value)
+        // Keep the saved ink in the draft until the new version is on screen, so it never blinks out.
+        if (!closed) withTimeoutOrNull(SHOW_SAVED_TIMEOUT_MS) { selected.first { it?.id == id } }
+        synchronized(editLock) {
+            // Ink drawn while saving stays in the draft, now on top of the new version; undo and redo carry on
+            // by erasing (or keeping) what was saved.
+            _draft.value = _draft.value.afterSave(layer, id) ?: _draft.value.minus(layer)
+            translate(undoStack, layer, id)
+            translate(redoStack, layer, id)
+            publishHistory()
+        }
+        true
+    }
+
+    /** Rewrites history entries (newest last) in terms of the new version; drops those that can't be. */
+    private fun translate(stack: ArrayDeque<InkLayer<S>>, saved: InkLayer<S>, id: String) {
+        val out = ArrayDeque<InkLayer<S>>()
+        while (stack.isNotEmpty()) {
+            out.addFirst(stack.removeLast().afterSave(saved, id) ?: break)
+        }
+        stack.clear()
+        stack.addAll(out)
+    }
+
+    /**
+     * This draft state once [saved] is version [id]: saved strokes leave it, saved strokes it doesn't have become
+     * erasures of [id]. Null when it lacks an erasure that was saved (a saved erasure can't be taken back).
+     */
+    private fun InkLayer<S>.afterSave(saved: InkLayer<S>, id: String): InkLayer<S>? {
+        if (saved.erased.any { (page, refs) -> !erased[page].orEmpty().containsAll(refs) }) return null
+        val newlyErased = saved.strokes.mapNotNull { (page, list) ->
+            val mine = strokes[page].orEmpty()
+            list.withIndex().filter { (_, s) -> mine.none { it === s } }.map { StrokeRef(id, it.index) }
+                .takeIf { it.isNotEmpty() }?.let { page to it }
+        }.toMap()
+        val left = minus(saved)
+        val erasedAll = (left.erased.keys + newlyErased.keys).associateWith { left.erased[it].orEmpty() + newlyErased[it].orEmpty() }
+        return left.copy(erased = erasedAll.filterValues { it.isNotEmpty() })
+    }
+
+    /** What a new version grows from: the version on screen. A just-saved one may not be listed yet. */
+    private fun parentRef(): VersionRef? = when (val c = choice.value) {
+        Choice.Original -> null
+        Choice.Newest -> VersionTree.newest(versionList.value)?.ref
+        is Choice.Pick -> (versionList.value.firstOrNull { it.id == c.id } ?: c.previous?.takeIf { it.id == c.id })?.ref
+            ?: VersionRef.Local(c.id)
+    }
+
+    private fun resolve(list: List<VersionNode>, c: Choice): VersionNode? = when (c) {
+        Choice.Original -> null
+        Choice.Newest -> VersionTree.newest(list)
+        is Choice.Pick -> list.firstOrNull { it.id == c.id } ?: c.previous?.let {
+            if (it.id == c.id) it.copy(available = false) else it
+        }
+    }
+
+    /** Ink layers to draw for [node], root first; none for the original or a version that can't be drawn. */
+    private fun layersFor(node: VersionNode?): List<LayerFile> {
+        val v = versions ?: return emptyList()
+        node ?: return emptyList()
+        val chain = VersionTree.chain(node, versionList.value) ?: return emptyList()
+        return chain.mapNotNull { n ->
+            if (n.local) v.layerFile(n)?.let { LayerFile(n.id, it) } else LayerFile(n.id, null)
+        }
+    }
 
     private fun load() {
         _state.value = ReaderState.Loading()
@@ -138,6 +456,8 @@ class PdfReaderViewModel(
     fun reopen(target: OpenTarget.Pdf) {
         if (!closed) return
         closed = false
+        if (_draft.value.isEmpty()) choice.value = Choice.Newest
+        readerOpen.value = ++visit
         this.target = target
         aspect = SQRT_2
         savedPage = null
@@ -171,10 +491,10 @@ class PdfReaderViewModel(
      * Page [index] rendered [widthPx] wide (long edge capped at [MAX_EDGE_PX]), held for display
      * until [releasePage]. Must be called from the main thread.
      */
-    suspend fun acquirePage(index: Int, widthPx: Int): Bitmap {
+    suspend fun acquirePage(index: Int, widthPx: Int, version: VersionNode? = null, erased: List<StrokeRef> = emptyList()): Bitmap {
         check(!closed) { "The reader is closed" }
-        val key = PageCache.Key(index, widthPx)
-        val bitmap = cache[key] ?: render(index, widthPx).also {
+        val key = PageCache.Key(index, widthPx, version?.id, erased)
+        val bitmap = cache[key] ?: render(index, widthPx, layersFor(version), erased).also {
             if (closed) { it.recycle(); throw CancellationException("The reader closed") }
             cache.put(key, it)
         }
@@ -182,7 +502,35 @@ class PdfReaderViewModel(
         return bitmap
     }
 
-    fun releasePage(index: Int, widthPx: Int) = cache.unpin(PageCache.Key(index, widthPx))
+    fun releasePage(index: Int, widthPx: Int, version: VersionNode? = null, erased: List<StrokeRef> = emptyList()) =
+        cache.unpin(PageCache.Key(index, widthPx, version?.id, erased))
+
+    /** Freezes the chosen version for the print job, independent of later reader selection. */
+    internal fun printSelection(title: String): PrintableVersion? {
+        val document = doc ?: return null
+        val chosen = selected.value
+        if (closed || document.pageCount <= 0 || inkLoading.value || needs.value != null) return null
+        val layers = layersFor(chosen)
+        val remote = peerLayers.value.layers
+        if (layers.any { it.file == null && it.versionId !in remote }) return null
+        val label = chosen?.let { it.name ?: "Unnamed version" } ?: "Original"
+        return PrintableVersion("$title — $label", document.pageCount) { index ->
+            renderLock.withLock {
+                check(!closed && doc === document) { "The PDF isn't open" }
+                var bitmap: Bitmap? = null
+                try {
+                    withContext(io) {
+                        bitmap = renderer?.render(document, index, MAX_EDGE_PX, layers, peerInk = remote)
+                            ?: document.renderPage(index, MAX_EDGE_PX)
+                    }
+                    checkNotNull(bitmap)
+                } catch (e: CancellationException) {
+                    bitmap?.recycle()
+                    throw e
+                }
+            }
+        }
+    }
 
     /** Renders an attachment from the reader's current document, using its existing PDF port. */
     suspend fun renderForAi(page: Int, maxEdge: Int = 1024): ByteArray? = renderLock.withLock {
@@ -199,19 +547,21 @@ class PdfReaderViewModel(
         }
     }
 
-    private suspend fun render(index: Int, widthPx: Int): Bitmap = renderLock.withLock {
+    private suspend fun render(index: Int, widthPx: Int, layers: List<LayerFile>, erased: List<StrokeRef>): Bitmap = renderLock.withLock {
         val d = doc ?: throw IllegalStateException("The PDF isn't open")
         var out: Bitmap? = null
+        val remote = peerLayers.value.layers
+        fun renderAt(edge: Int) = renderer?.render(d, index, edge, layers, erased, remote) ?: d.renderPage(index, edge)
         try {
             withContext(io) {
-                var bmp = d.renderPage(index, edgeFor(widthPx))
+                var bmp = renderAt(edgeFor(widthPx))
                 val pageAspect = max(bmp.width, bmp.height).toFloat() / bmp.width
                 val capped = max(bmp.width, bmp.height) >= MAX_EDGE_PX
                 aspect = pageAspect
                 // First page of a new shape came out the wrong width: render it again at the right size.
                 if (!capped && abs(bmp.width - widthPx) > widthPx * WIDTH_TOLERANCE) {
                     bmp.recycle()
-                    bmp = d.renderPage(index, edgeFor(widthPx))
+                    bmp = renderAt(edgeFor(widthPx))
                 }
                 out = bmp
             }
@@ -222,13 +572,45 @@ class PdfReaderViewModel(
         }
     }
 
+    /** Strokes are compared by identity: two strokes can look the same. */
+    private fun Map<Int, List<S>>.filterStrokes(other: Map<Int, List<S>>, keep: Boolean): Map<Int, List<S>> =
+        mapNotNull { (page, list) ->
+            val theirs = other[page].orEmpty()
+            list.filter { s -> theirs.any { it === s } == keep }.takeIf { it.isNotEmpty() }?.let { page to it }
+        }.toMap()
+
+    private fun Map<Int, List<StrokeRef>>.filterRefs(other: Map<Int, List<StrokeRef>>, keep: Boolean) =
+        mapNotNull { (page, refs) ->
+            val theirs = other[page].orEmpty()
+            refs.filter { (it in theirs) == keep }.takeIf { it.isNotEmpty() }?.let { page to it }
+        }.toMap()
+
+    private fun InkLayer<S>.keepOnly(other: InkLayer<S>) =
+        InkLayer(strokes.filterStrokes(other.strokes, keep = true), erased.filterRefs(other.erased, keep = true))
+
+    private fun InkLayer<S>.minus(other: InkLayer<S>) =
+        InkLayer(strokes.filterStrokes(other.strokes, keep = false), erased.filterRefs(other.erased, keep = false))
+
+    private fun needsLabel(node: VersionNode, all: List<VersionNode>): String? {
+        if (VersionTree.chain(node, all) != null) return null
+        return "Needs " + (VersionTree.blocker(node, all)?.device ?: "another device")
+    }
+
     private fun edgeFor(widthPx: Int) = (widthPx * aspect).roundToInt().coerceIn(1, MAX_EDGE_PX)
 
     /** Saves the current page and releases the document, its bitmaps and any temporary copy. Idempotent. */
     fun close() {
         if (closed) return
         closed = true
+        readerOpen.value = null
         saveJob?.cancel()
+        idleSave?.cancel()
+        // Leaving with unsaved ink keeps it as an unnamed version.
+        if (!_draft.value.isEmpty()) saveScope.launch {
+            if (!saveDraft(null) && closed) withContext(Dispatchers.Main) {
+                if (closed) onBackgroundSaveFailed()
+            }
+        }
         val loading = loadJob
         loading?.cancel()
         val page = (_state.value as? ReaderState.Ready)?.currentPage
@@ -250,6 +632,10 @@ class PdfReaderViewModel(
 
     companion object {
         const val SAVE_DEBOUNCE_MS = 1_000L
+        /** Unsaved ink becomes an unnamed version after this long without drawing (owner decision). */
+        const val AUTOSAVE_IDLE_MS = 120_000L
+        private const val SHOW_SAVED_TIMEOUT_MS = 2_000L
+        private const val TAG = "PdfReader"
         const val MAX_EDGE_PX = 2048
         private const val SQRT_2 = 1.4142135f
         private const val WIDTH_TOLERANCE = 0.02f

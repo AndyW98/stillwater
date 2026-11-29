@@ -83,6 +83,10 @@ These need real devices on a real network:
   rendering verified on device only (`src/test/resources/pdf/three-pages.pdf` is a small valid PDF
   for trying it);
 - ExoPlayer rendering video;
+- Jetpack Ink drawing feel, stylus lag, zoom alignment and palm rejection on a Galaxy Z Fold.
+  Unit tests use fake ink layers and a fake PDF renderer;
+- Android printing and Save as PDF, and microphone capture while reading a score;
+- selecting and branching versions shared by two real devices, including offline ancestors;
 - the AI assistant with a real local model server, including streaming, model listing, tools and
   image attachments;
 - real Android Keystore key creation, restart, recovery and deletion. Robolectric tests use the

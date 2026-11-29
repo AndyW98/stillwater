@@ -183,6 +183,13 @@ dependencies {
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
 
+    implementation(libs.ink.authoring)
+    implementation(libs.ink.brush)
+    implementation(libs.ink.geometry)
+    implementation(libs.ink.rendering)
+    implementation(libs.ink.strokes)
+    implementation(libs.ink.storage)
+
     implementation(libs.youtubedl.library)
     implementation(libs.youtubedl.ffmpeg)
 

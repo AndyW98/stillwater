@@ -43,6 +43,7 @@ sealed interface IngestRequest {
         override val restore: RestoreInfo? = null,
         /** The kind a restore already knows the file is; stored as the row's initial kind. */
         val expectedKind: FileKind? = null,
+        val title: String? = null,
     ) : IngestRequest
 }
 
@@ -110,8 +111,8 @@ object IngestNormalizer {
                 input = request.uri,
                 storageMode = if (request.keepInPlace) StorageMode.REFERENCE else StorageMode.MANAGED,
                 folderId = request.folderId,
-                explicitTitle = null,
-                provisionalTitle = request.displayName?.let(TitleHeuristics::fromFileName)
+                explicitTitle = request.title?.takeIf { it.isNotBlank() },
+                provisionalTitle = request.title?.takeIf { it.isNotBlank() } ?: request.displayName?.let(TitleHeuristics::fromFileName)
                     ?: TitleHeuristics.fromUrl(request.uri),
                 restore = request.restore,
                 expectedKind = request.expectedKind,

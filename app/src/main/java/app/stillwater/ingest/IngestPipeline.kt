@@ -110,6 +110,7 @@ class IngestPipeline(
                     pageCount = probe?.pageCount,
                 ),
             )
+            if (acquired.location is MediaLocation.Managed) storage.deleteRecordingInput(pending.input)
         } catch (e: CancellationException) {
             // The coroutine is cancelled, so DB writes must run in NonCancellable.
             withContext(NonCancellable) {

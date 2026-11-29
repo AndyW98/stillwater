@@ -119,7 +119,7 @@ class BackupRoundTripTest {
         )
         assertEquals(2, plan.copies)
         assertEquals(1, plan.relinks)
-        val r = BackupRestorer(b.db, b.library).restore(target, plan)
+        val r = BackupRestorer(b.db, b.library, b.storage).restore(target, plan)
         assertEquals(3, r.queued)
         assertEquals(1, r.foldersCreated)
         b.drain()
@@ -171,6 +171,19 @@ class BackupRoundTripTest {
         assertEquals(FileKind.PDF, a.library.get(pdf)!!.kind)
         a.library.setLastPage(pdf, 7)
         a.library.setFavorite(pdf, true)
+        a.db.versions().link(app.stillwater.versions.FileLinkEntity(video, pdf, "recording_of"))
+
+        val baseLayer = byteArrayOf(0x53, 0x57, 0x4e, 0x4b, 0, 0, 0, 2, 1)
+        val childLayer = baseLayer + byteArrayOf(2, 3)
+        val baseId = "base-ink"
+        val childId = "child-ink"
+        for ((id, parent, payload) in listOf(Triple(baseId, null, baseLayer), Triple(childId, baseId, childLayer))) {
+            val path = "versions/$id.ink"
+            a.storage.resolve(path).apply { parentFile?.mkdirs(); writeBytes(payload) }
+            a.db.versions().insertVersion(app.stillwater.versions.FileVersionEntity(
+                id, pdf, parent, null, null, "PDF_INK", id, "Phone", 1, path,
+            ))
+        }
 
         val backupDir = tmp.newFolder("backup")
         val result = BackupExporter(a.db, a.storage, "1.0", "Phone").export(FileBackupTarget(backupDir), includeFiles = true)
@@ -187,7 +200,7 @@ class BackupRoundTripTest {
         val target = FileBackupTarget(backupDir)
         val plan = RestorePlanner.plan(manifest, b.db.localFiles().allIds().toSet(), target::exists, { false }, true)
         assertEquals(2, plan.copies)
-        assertEquals(2, BackupRestorer(b.db, b.library).restore(target, plan).queued)
+        assertEquals(2, BackupRestorer(b.db, b.library, b.storage).restore(target, plan).queued)
         b.drain()
         val restored = b.library.get(pdf)!!
         assertEquals(FileKind.PDF, restored.kind)
@@ -195,6 +208,12 @@ class BackupRoundTripTest {
         assertEquals(7, restored.pdf!!.lastPage)
         assertEquals(12, restored.pdf!!.pageCount)
         assertTrue(restored.favorite)
+        val restoredVersions = b.db.versions().versionsOf(pdf).associateBy { it.id }
+        assertEquals(setOf(baseId, childId), restoredVersions.keys)
+        assertEquals(baseId, restoredVersions.getValue(childId).parentId)
+        org.junit.Assert.assertArrayEquals(childLayer, b.storage.resolve(restoredVersions.getValue(childId).payloadPath).readBytes())
+        org.junit.Assert.assertArrayEquals(baseLayer, b.storage.resolve(restoredVersions.getValue(baseId).payloadPath).readBytes())
         assertEquals(FileKind.VIDEO, b.library.get(video)!!.kind)
+        assertEquals(listOf(video), b.db.versions().linkedFrom(pdf, "recording_of"))
     }
 }

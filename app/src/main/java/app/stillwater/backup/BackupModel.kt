@@ -21,6 +21,7 @@ data class BackupManifest(
     val peers: List<BackupPeer> = emptyList(),
     val tags: List<BackupTag> = emptyList(),
     val subscriptions: List<BackupSubscription> = emptyList(),
+    val links: List<BackupLink> = emptyList(),
 ) {
     companion object {
         const val FORMAT = 1
@@ -46,6 +47,7 @@ interface BackupEntry {
     val file: String?
     val favorite: Boolean
     val tagIds: List<Long>
+    val versions: List<BackupVersion>
 }
 
 @Serializable
@@ -70,6 +72,7 @@ data class BackupVideo(
     override val file: String? = null,
     override val favorite: Boolean = false,
     override val tagIds: List<Long> = emptyList(),
+    override val versions: List<BackupVersion> = emptyList(),
 ) : BackupEntry
 
 /** A non-video library file: [BackupVideo] without the video facts, plus its kind. */
@@ -93,11 +96,27 @@ data class BackupFile(
     val lastPage: Int = 0,
     override val favorite: Boolean = false,
     override val tagIds: List<Long> = emptyList(),
+    override val versions: List<BackupVersion> = emptyList(),
 ) : BackupEntry
+
+/** Version metadata plus its unchanged ink payload in the backup’s versions directory. */
+@Serializable
+data class BackupVersion(
+    val id: String,
+    val parentId: String? = null,
+    val parentPeerId: String? = null,
+    val parentVersionId: String? = null,
+    val kind: String,
+    val name: String? = null,
+    val deviceName: String,
+    val createdAt: Long,
+    val payload: String,
+)
 
 @Serializable data class BackupPlayback(val key: String, val positionMs: Long, val durationMs: Long? = null, val watched: Boolean, val updatedAt: Long)
 @Serializable data class BackupPeer(val installId: String, val name: String)
 @Serializable data class BackupTag(val id: Long, val name: String)
+@Serializable data class BackupLink(val fromId: String, val toId: String, val relation: String)
 @Serializable data class BackupSubscription(val url: String, val title: String? = null, val folderId: Long? = null, val quality: String? = null)
 
 /** Readable, unique file names for the backup's videos/ folder. */

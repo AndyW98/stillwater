@@ -15,6 +15,10 @@ import app.stillwater.peer.protocol.FileDto
 import app.stillwater.peer.protocol.FolderDto
 import app.stillwater.peer.protocol.LibraryDto
 import app.stillwater.peer.protocol.VideoDto
+import app.stillwater.peer.protocol.VersionDto
+import app.stillwater.storage.LibraryStorage
+import app.stillwater.versions.LocalVersions
+import app.stillwater.versions.VersionDao
 import kotlinx.coroutines.flow.first
 import java.io.File
 import java.io.InputStream
@@ -24,10 +28,14 @@ class LocalServedLibrary(
     private val library: LocalLibrary,
     private val resolver: ContentResolver,
     private val installId: String,
+    private val versions: VersionDao? = null,
+    private val storage: LibraryStorage? = null,
+    private val hashFor: suspend (String) -> String? = { null },
 ) : ServedLibrary {
 
     override suspend fun snapshot(): LibraryDto {
         val folders = library.folderOverview().first().folders.map { FolderDto(it.id, it.name) }
+        val layers = versions?.allVersions().orEmpty().groupBy { it.fileId }
         val files = library.allReady().map { f ->
             val subtitles = if (f.kind == FileKind.VIDEO) library.subtitles(f.id).keys.sorted() else emptyList()
             FileDto(
@@ -35,6 +43,10 @@ class LocalServedLibrary(
                 mimeType = f.mimeType, addedAt = f.addedAt, hasThumbnail = library.thumbnailFile(f) != null,
                 durationMs = f.video?.durationMs, width = f.video?.width, height = f.video?.height,
                 subtitles = subtitles, pageCount = f.pdf?.pageCount,
+                sha256 = if (f.kind == FileKind.PDF || f.id in layers) hashFor(f.id) else null,
+                versions = layers[f.id].orEmpty().map {
+                    VersionDto(it.id, it.parentVersionId ?: it.parentId, it.parentPeerId, it.name, it.deviceName, it.createdAt, it.kind)
+                },
             )
         }
         // `videos` stays video-only: an older peer would try to play anything listed there.
@@ -85,6 +97,13 @@ class LocalServedLibrary(
 
     override suspend fun thumbnail(videoId: String): File? =
         servedVideo(videoId)?.let { library.thumbnailFile(it) }
+
+    override suspend fun versionInk(fileId: String, versionId: String): File? {
+        val row = versions?.version(versionId) ?: return null
+        if (row.fileId != fileId || row.kind != LocalVersions.KIND_PDF_INK) return null
+        if (library.get(fileId)?.status != IngestStatus.READY) return null
+        return storage?.resolve(row.payloadPath)?.takeIf { it.isFile }
+    }
 
     override suspend fun fileThumbnail(id: String): File? =
         library.get(id)?.takeIf { it.status == IngestStatus.READY }?.let { library.thumbnailFile(it) }

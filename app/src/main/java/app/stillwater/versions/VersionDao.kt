@@ -1,0 +1,89 @@
+package app.stillwater.versions
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface VersionDao {
+    @Insert
+    suspend fun insertVersion(v: FileVersionEntity)
+
+    @Query("SELECT * FROM file_versions WHERE id = :id")
+    suspend fun version(id: String): FileVersionEntity?
+
+    @Query("SELECT * FROM file_versions WHERE fileId = :fileId ORDER BY createdAt, id")
+    suspend fun versionsOf(fileId: String): List<FileVersionEntity>
+
+    @Query("SELECT * FROM file_versions WHERE fileId = :fileId ORDER BY createdAt, id")
+    fun observeVersionsOf(fileId: String): Flow<List<FileVersionEntity>>
+
+    @Query("SELECT fileId, COUNT(*) AS count FROM file_versions GROUP BY fileId")
+    fun observeCounts(): Flow<List<VersionCount>>
+
+    @Query("SELECT * FROM file_versions")
+    suspend fun allVersions(): List<FileVersionEntity>
+
+    @Query("UPDATE file_versions SET name = :name WHERE id = :id")
+    suspend fun rename(id: String, name: String?)
+
+    @Query("DELETE FROM file_versions WHERE id = :id")
+    suspend fun deleteVersion(id: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRemoteVersions(v: List<RemoteFileVersionEntity>)
+
+    @Query("SELECT * FROM remote_file_versions WHERE peerId = :peerId AND remoteFileId = :remoteFileId ORDER BY createdAt, versionId")
+    suspend fun remoteVersionsOf(peerId: String, remoteFileId: String): List<RemoteFileVersionEntity>
+
+    @Query("""
+        SELECT v.* FROM remote_file_versions v
+        JOIN remote_files f ON v.peerId = f.peerId AND v.remoteFileId = f.remoteId
+        WHERE f.sha256 = :hash ORDER BY v.createdAt, v.versionId, v.peerId
+    """)
+    fun observeRemoteForHash(hash: String): Flow<List<RemoteFileVersionEntity>>
+
+    @Query("SELECT sha256 FROM remote_files WHERE peerId = :peerId AND remoteId = :fileId")
+    fun observeRemoteHash(peerId: String, fileId: String): Flow<String?>
+
+    @Query("""
+        SELECT v.* FROM file_versions v JOIN file_hashes h ON v.fileId = h.fileId
+        WHERE h.sha256 = :hash ORDER BY v.createdAt, v.id
+    """)
+    fun observeLocalForHash(hash: String): Flow<List<FileVersionEntity>>
+
+    @Query("DELETE FROM remote_file_versions WHERE peerId = :peerId")
+    suspend fun clearRemoteVersions(peerId: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putHash(h: FileHashEntity)
+
+    @Query("SELECT sha256 FROM file_hashes WHERE fileId = :fileId")
+    suspend fun hashOf(fileId: String): String?
+
+    @Query("SELECT fileId FROM file_hashes WHERE sha256 = :sha256")
+    suspend fun fileIdsWithHash(sha256: String): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun link(l: FileLinkEntity)
+
+    @Query("SELECT fromId FROM file_links WHERE toId = :toId AND relation = :relation")
+    suspend fun linkedFrom(toId: String, relation: String): List<String>
+
+    @Query("""
+        SELECT f.id, f.title FROM file_links l JOIN local_files f ON f.id = l.fromId
+        WHERE l.toId = :scoreId AND l.relation = 'recording_of' AND f.status = 'READY'
+        ORDER BY f.addedAt DESC, f.id
+    """)
+    fun observeRecordings(scoreId: String): Flow<List<ScoreRecordingEntry>>
+
+    @Query("SELECT * FROM file_links")
+    suspend fun allLinks(): List<FileLinkEntity>
+}
+
+/** How many versions a local file has. */
+data class VersionCount(val fileId: String, val count: Int)
+
+data class ScoreRecordingEntry(val id: String, val title: String)

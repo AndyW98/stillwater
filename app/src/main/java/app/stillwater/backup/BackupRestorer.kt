@@ -8,6 +8,15 @@ import app.stillwater.data.local.LocalLibrary
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.ingest.RestoreInfo
 import app.stillwater.playback.PlaybackStateEntity
+import app.stillwater.storage.LibraryStorage
+import app.stillwater.versions.FileLinkEntity
+import app.stillwater.versions.FileVersionEntity
+import app.stillwater.versions.LocalVersions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.nio.file.Files
 
 sealed interface RestoreAction {
     /** Copy the video file that's inside the backup. */
@@ -72,6 +81,7 @@ data class RestoreResult(val queued: Int, val skipped: Int, val foldersCreated: 
 class BackupRestorer(
     private val db: StillwaterDatabase,
     private val library: LocalLibrary,
+    private val storage: LibraryStorage,
     private val clock: () -> Long = System::currentTimeMillis,
     /** Extra sections contributed by other features (tags, subscriptions, …). */
     private val extend: suspend (BackupManifest, folderMap: Map<Long, Long>) -> Unit = { _, _ -> },
@@ -113,12 +123,47 @@ class BackupRestorer(
         val tagMap = m.tags.associate { t -> t.id to (db.tags().byName(t.name)?.id ?: db.tags().insert(app.stillwater.data.db.TagEntity(name = t.name))) }
         for (v in m.videos + m.files) {
             if (v.id !in present) continue
+            restoreVersions(target, v)
             if (v.favorite) db.localFiles().setFavorite(v.id, true)
             val ids = v.tagIds.mapNotNull(tagMap::get)
             if (ids.isNotEmpty()) db.tags().link(ids.map { app.stillwater.data.db.FileTagEntity(v.id, it) })
         }
+        for (link in m.links) {
+            if (link.fromId in present && link.toId in present) {
+                db.versions().link(FileLinkEntity(link.fromId, link.toId, link.relation))
+            }
+        }
         extend(m, folderMap)
         return RestoreResult(queued, plan.skipped.size, created)
+    }
+
+    private suspend fun restoreVersions(target: BackupTarget, entry: BackupEntry) = withContext(Dispatchers.IO) {
+        val dao = db.versions()
+        for (v in entry.versions) {
+            val path = LocalVersions.payloadPath(v.id)
+            require(v.id.matches(Regex("[A-Za-z0-9_-]{1,128}")) && v.payload == path) { "Invalid version payload path" }
+            if (dao.version(v.id) != null) continue
+            val row = FileVersionEntity(v.id, entry.id, v.parentId, v.parentPeerId, v.parentVersionId, v.kind,
+                v.name, v.deviceName, v.createdAt, path)
+            val dest = storage.resolve(path)
+            val parent = checkNotNull(dest.parentFile)
+            parent.mkdirs()
+            val staged = File.createTempFile(".ink-", ".part", parent)
+            try {
+                target.openInput(path).use { input -> staged.outputStream().use { input.copyTo(it) } }
+                withContext(NonCancellable) {
+                    Files.move(staged.toPath(), dest.toPath())
+                    try {
+                        dao.insertVersion(row)
+                    } catch (e: Throwable) {
+                        dest.delete()
+                        throw e
+                    }
+                }
+            } finally {
+                staged.delete()
+            }
+        }
     }
 
     companion object {

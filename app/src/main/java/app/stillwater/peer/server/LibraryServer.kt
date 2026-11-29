@@ -50,6 +50,12 @@ fun Application.stillwaterPeerApi(library: ServedLibrary, identity: () -> PeerIn
             val f = call.parameters["id"]?.let { library.fileThumbnail(it) }
             if (f == null || !f.exists()) call.respond(HttpStatusCode.NotFound) else call.respondFile(f)
         }
+        get(PeerProtocol.versionInkPath("{id}", "{versionId}")) {
+            val id = call.parameters["id"]
+            val version = call.parameters["versionId"]
+            val ink = if (id != null && version != null) library.versionInk(id, version) else null
+            if (ink == null || !ink.isFile) call.respond(HttpStatusCode.NotFound) else call.respondFile(ink)
+        }
         get("/api/v1/files/{id}/stream") {
             val media = call.parameters["id"]?.let { library.openFile(it) }
             if (media == null) {

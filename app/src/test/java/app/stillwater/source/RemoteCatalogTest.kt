@@ -54,6 +54,19 @@ class RemoteCatalogTest {
         assertEquals(listOf("p1" to 7), c.pdfDetails.map { it.remoteId to it.pageCount })
     }
 
+    @Test fun `a version catalog preserves both the content hash and the remote parent`() {
+        val hash = "a".repeat(64)
+        val dto = parse("""{"installId":"b","folders":[],"videos":[],"files":[{
+            "id":"score","title":"Score","kind":"PDF","sha256":"$hash","versions":[{
+            "id":"child","parentId":"base","parentPeerId":"a","name":"Rehearsal","deviceName":"Tablet",
+            "createdAt":7,"kind":"PDF_INK"}]}]}""")
+        val encoded = PeerProtocol.json.encodeToString(LibraryDto.serializer(), dto)
+        org.junit.Assert.assertTrue(encoded.contains(hash))
+        org.junit.Assert.assertTrue(encoded.contains("Rehearsal"))
+        val roundTrip = parse(encoded)
+        assertEquals(dto, roundTrip)
+    }
+
     @Test fun `a peer with an empty typed catalog reads as empty`() {
         val c = parse("""{"installId":"b","folders":[],"videos":[],"files":[]}""").toCatalog("b", 0)
         assertEquals(emptyList<Any>(), c.files)

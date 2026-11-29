@@ -68,5 +68,7 @@ class ListOptionsTest {
         assertEquals("3 pages · 2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.PDF, pages = 3)))
         assertEquals("1 page · 2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.PDF, pages = 1)))
         assertEquals("2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.OTHER, ext = "zip")))
+        assertEquals("3 pages · 3 versions · 2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.PDF, pages = 3).copy(versionCount = 3)))
+        assertEquals("1 version · 2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.OTHER).copy(versionCount = 1)))
     }
 }
