@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.8.0](https://github.com/AndyW98/stillwater/compare/v1.7.0...v1.8.0) (2026-11-29)
+
+### Features
+
+* **reader:** draw on PDFs and save versions ([ba43396](https://github.com/AndyW98/stillwater/commit/ba43396460dbc055610907cf00506c79e9145fa4))
+* **reader:** print the chosen version ([c6ce37e](https://github.com/AndyW98/stillwater/commit/c6ce37e52ed5739a60278c1a43bceff1dfab8cc8))
+* **reader:** record yourself while playing ([ff59a73](https://github.com/AndyW98/stillwater/commit/ff59a73e68b5241a4094d00f591c909ea4710b60))
+* **versions:** keep a version tree for library files ([bc774ac](https://github.com/AndyW98/stillwater/commit/bc774acf62f202e3a99b3f3778fe6733e2935203))
+* **versions:** share versions with your other devices and back them up ([55bd27f](https://github.com/AndyW98/stillwater/commit/55bd27fc5d9e02b1fff73a988a9134eb96821ebf))
+* **versions:** store PDF ink as layers over the original ([c18bba2](https://github.com/AndyW98/stillwater/commit/c18bba2056233af36768d7bc08a299804130c67e))
+
+### Bug fixes
+
+* **reader:** erase saved ink and never lose a drawing silently ([1d28efa](https://github.com/AndyW98/stillwater/commit/1d28efae5318b7fbc233fa935a7b7e36ad7f5aa0))
+* **reader:** keep unsaved ink on screen when saving fails ([9b72152](https://github.com/AndyW98/stillwater/commit/9b72152a11f68f60ebfe70ad9b5ca696cc542245))
+* **versions:** skip offline peers when choosing the default ([7e79559](https://github.com/AndyW98/stillwater/commit/7e79559c85bde9f0fd7135bd725b8f56b8fd6c17))
+* **versions:** version the ink file format and reject damaged files ([92c7c67](https://github.com/AndyW98/stillwater/commit/92c7c67204f7bb66ae5e5338622894e64f36b6ff))
+
 ## [1.7.0](https://github.com/AndyW98/stillwater/compare/v1.6.0...v1.7.0) (2026-11-29)
 
 ### Features
