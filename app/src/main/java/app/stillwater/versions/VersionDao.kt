@@ -1,0 +1,58 @@
+package app.stillwater.versions
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface VersionDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVersion(v: FileVersionEntity)
+
+    @Query("SELECT * FROM file_versions WHERE id = :id")
+    suspend fun version(id: String): FileVersionEntity?
+
+    @Query("SELECT * FROM file_versions WHERE fileId = :fileId ORDER BY createdAt, id")
+    suspend fun versionsOf(fileId: String): List<FileVersionEntity>
+
+    @Query("SELECT * FROM file_versions WHERE fileId = :fileId ORDER BY createdAt, id")
+    fun observeVersionsOf(fileId: String): Flow<List<FileVersionEntity>>
+
+    @Query("SELECT * FROM file_versions")
+    suspend fun allVersions(): List<FileVersionEntity>
+
+    @Query("UPDATE file_versions SET name = :name WHERE id = :id")
+    suspend fun rename(id: String, name: String?)
+
+    @Query("DELETE FROM file_versions WHERE id = :id")
+    suspend fun deleteVersion(id: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRemoteVersions(v: List<RemoteFileVersionEntity>)
+
+    @Query("SELECT * FROM remote_file_versions WHERE peerId = :peerId AND remoteFileId = :remoteFileId ORDER BY createdAt, versionId")
+    suspend fun remoteVersionsOf(peerId: String, remoteFileId: String): List<RemoteFileVersionEntity>
+
+    @Query("DELETE FROM remote_file_versions WHERE peerId = :peerId")
+    suspend fun clearRemoteVersions(peerId: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putHash(h: FileHashEntity)
+
+    @Query("SELECT sha256 FROM file_hashes WHERE fileId = :fileId")
+    suspend fun hashOf(fileId: String): String?
+
+    @Query("SELECT fileId FROM file_hashes WHERE sha256 = :sha256")
+    suspend fun fileIdsWithHash(sha256: String): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun link(l: FileLinkEntity)
+
+    @Query("SELECT fromId FROM file_links WHERE toId = :toId AND relation = :relation")
+    suspend fun linkedFrom(toId: String, relation: String): List<String>
+
+    @Query("SELECT * FROM file_links")
+    suspend fun allLinks(): List<FileLinkEntity>
+}

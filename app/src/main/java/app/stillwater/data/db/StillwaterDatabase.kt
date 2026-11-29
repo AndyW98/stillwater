@@ -16,10 +16,12 @@ import androidx.room.RoomDatabase
         app.stillwater.ai.data.AiConnectionEntity::class, app.stillwater.ai.data.AiChatEntity::class,
         app.stillwater.ai.data.AiMessageEntity::class, app.stillwater.ai.data.AiApprovalEntity::class,
         app.stillwater.ai.data.AiSiteRuleEntity::class,
+        app.stillwater.versions.FileVersionEntity::class, app.stillwater.versions.RemoteFileVersionEntity::class,
+        app.stillwater.versions.FileHashEntity::class, app.stillwater.versions.FileLinkEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13)],
     // 8 → 9 moved columns into new tables, which Room can't auto-migrate: see MIGRATION_8_9.
 )
 abstract class StillwaterDatabase : RoomDatabase() {
@@ -33,6 +35,7 @@ abstract class StillwaterDatabase : RoomDatabase() {
     abstract fun tags(): TagDao
     abstract fun watchedFolders(): WatchedFolderDao
     abstract fun ai(): app.stillwater.ai.data.AiDao
+    abstract fun versions(): app.stillwater.versions.VersionDao
 
     companion object {
         fun create(context: Context): StillwaterDatabase =

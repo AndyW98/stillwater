@@ -60,6 +60,7 @@ class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val db: StillwaterDatabase = StillwaterDatabase.create(appContext)
+    val versionDao = db.versions()
 
     val playback = app.stillwater.playback.PlaybackStore(db.playback())
 
