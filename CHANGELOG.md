@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.7.0](https://github.com/AndyW98/stillwater/compare/v1.6.0...v1.7.0) (2026-11-29)
+
+### Features
+
+* **settings:** add a debug mode with browser details ([3ab8383](https://github.com/AndyW98/stillwater/commit/3ab8383d255f826fc2fc3c2e8595ab0715cd0e12)), closes [#17](https://github.com/AndyW98/stillwater/issues/17)
+
 ## [1.6.0](https://github.com/AndyW98/stillwater/compare/v1.5.0...v1.6.0) (2026-11-28)
 
 ### Features
