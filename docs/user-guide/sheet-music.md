@@ -19,8 +19,9 @@ pages. Reopen the toolbar to draw with a finger.
 
 ## Pick a version
 
-Use the version picker on the reader's top bar to open **Original** or a saved version. The
-newest version is chosen when the score opens, and your selection stays fixed while you play.
+Use the version picker on the reader's top bar to open **Original** or a saved version. When a score
+opens, Stillwater chooses the newest version from this device or an online peer. That selection stays
+fixed while you play.
 Choose an earlier version and draw to start another branch from it.
 
 Stillwater matches identical original PDFs by SHA-256, even when the copies have different

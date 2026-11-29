@@ -20,6 +20,14 @@ class VersionTreeTest {
 
     @Test fun `newest of nothing is null`() = assertNull(VersionTree.newest(emptyList()))
 
+    @Test fun `newest skips cached versions from devices that are offline`() {
+        val local = node("local", at = 1)
+        val online = node("online", at = 2, local = false)
+        val offline = node("offline", at = 3, available = false, local = false)
+        assertEquals("online", VersionTree.newest(listOf(local, online, offline))?.id)
+        assertNull(VersionTree.newest(listOf(offline)))
+    }
+
     @Test fun `chain returns ancestors root first`() {
         val a = node("a")
         val b = node("b", VersionRef.Local("a"))

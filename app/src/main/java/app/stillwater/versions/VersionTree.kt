@@ -31,9 +31,9 @@ object VersionTree {
         is VersionRef.Remote -> id
     }
 
-    /** Latest [VersionNode.createdAt]; a tie goes to the larger id so every device picks the same one. */
+    /** Latest available [VersionNode.createdAt], with the larger id breaking ties. */
     fun newest(nodes: List<VersionNode>): VersionNode? =
-        nodes.maxWithOrNull(compareBy<VersionNode> { it.createdAt }.thenBy { it.id })
+        nodes.asSequence().filter { it.available }.maxWithOrNull(compareBy<VersionNode> { it.createdAt }.thenBy { it.id })
 
     /** Root-to-[node] list; null if any ancestor is missing or unavailable (its ink can't be drawn). */
     fun chain(node: VersionNode, all: List<VersionNode>): List<VersionNode>? {
