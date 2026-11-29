@@ -16,7 +16,12 @@ data class VersionNode(
     /** False when the device holding it is offline. */
     val available: Boolean,
     val local: Boolean,
-)
+    /** The device holding a peer's version; null for this device's. */
+    val peerId: String? = null,
+) {
+    /** How a new version made on top of this one refers to it. */
+    val ref: VersionRef get() = if (peerId == null) VersionRef.Local(id) else VersionRef.Remote(peerId, id)
+}
 
 /** Pure tree logic over versions. Version ids are unique UUIDs, so parents are looked up by id. */
 object VersionTree {
@@ -42,6 +47,21 @@ object VersionTree {
             current = byId[parent.versionId()] ?: return null
         }
         return out.toList()
+    }
+
+    /**
+     * The version that stops [node]'s ink from being drawn: the first ancestor (or [node]) that is unavailable,
+     * or null when the chain is complete or the missing one isn't known here at all.
+     */
+    fun blocker(node: VersionNode, all: List<VersionNode>): VersionNode? {
+        val byId = all.associateBy { it.id }
+        val seen = HashSet<String>()
+        var current: VersionNode? = node
+        while (current != null && seen.add(current.id)) {
+            if (!current.available) return current
+            current = current.parent?.let { byId[it.versionId()] }
+        }
+        return null
     }
 
     /** Depth-first, parents before children, siblings oldest first; orphans (unknown parent) are roots. */

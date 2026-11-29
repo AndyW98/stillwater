@@ -20,6 +20,9 @@ interface VersionDao {
     @Query("SELECT * FROM file_versions WHERE fileId = :fileId ORDER BY createdAt, id")
     fun observeVersionsOf(fileId: String): Flow<List<FileVersionEntity>>
 
+    @Query("SELECT fileId, COUNT(*) AS count FROM file_versions GROUP BY fileId")
+    fun observeCounts(): Flow<List<VersionCount>>
+
     @Query("SELECT * FROM file_versions")
     suspend fun allVersions(): List<FileVersionEntity>
 
@@ -56,3 +59,6 @@ interface VersionDao {
     @Query("SELECT * FROM file_links")
     suspend fun allLinks(): List<FileLinkEntity>
 }
+
+/** How many versions a local file has. */
+data class VersionCount(val fileId: String, val count: Int)

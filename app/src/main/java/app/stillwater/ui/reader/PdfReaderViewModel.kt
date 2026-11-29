@@ -8,6 +8,11 @@ import androidx.lifecycle.viewModelScope
 import app.stillwater.ingest.PdfDoc
 import app.stillwater.ingest.PdfPages
 import app.stillwater.source.OpenTarget
+import app.stillwater.versions.InkPageRenderer
+import app.stillwater.versions.VersionNode
+import app.stillwater.versions.VersionRef
+import app.stillwater.versions.VersionTree
+import app.stillwater.versions.Versions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -18,11 +23,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.UUID
@@ -46,8 +57,12 @@ sealed interface ReaderState {
  * A peer's PDF ([OpenTarget.Pdf.isRemote]) is first copied to a temporary file with [fetchCopy]
  * (PdfRenderer needs a seekable file) and that copy is given back with [releaseCopy] on close.
  * It never enters the library.
+ *
+ * With [versions] (a file on this device), the reader also draws: strokes ([S], Ink's strokes in the app) go
+ * into a [draft] over the [selected] version (the newest by default) and become a new version on
+ * [saveVersion], after [AUTOSAVE_IDLE_MS] without drawing, on switching versions, or on [close].
  */
-class PdfReaderViewModel(
+class PdfReaderViewModel<S>(
     target: OpenTarget.Pdf,
     private val pages: PdfPages,
     private val onPage: suspend (Int) -> Unit,
@@ -63,6 +78,12 @@ class PdfReaderViewModel(
     /** Deletes the copy [fetchCopy] made under that id. */
     private val releaseCopy: (String) -> Unit = {},
     private val newCopyId: () -> String = { UUID.randomUUID().toString() },
+    /** The library file being read; with [versions] only. */
+    private val fileId: String? = null,
+    /** Null: no drawing or versions (a peer's PDF). */
+    private val versions: Versions<S>? = null,
+    /** Draws saved ink on the pages; null renders the bare PDF. */
+    private val renderer: InkPageRenderer<S>? = null,
 ) : ViewModel() {
 
     var target: OpenTarget.Pdf = target
@@ -85,7 +106,162 @@ class PdfReaderViewModel(
     private var savedPage: Int? = null
     private var saveJob: Job? = null
 
+    // ---- versions and drawing ----
+
+    /** Which version to show: the newest (default), the original, or a chosen one. */
+    private sealed interface Choice {
+        data object Newest : Choice
+        data object Original : Choice
+        data class Pick(val id: String) : Choice
+    }
+
+    private val choice = MutableStateFlow<Choice>(Choice.Newest)
+
+    /** Every version of this file, from this device and others. */
+    val versionList: StateFlow<List<VersionNode>> =
+        (if (versions != null && fileId != null) versions.observe(fileId) else flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** The version on screen; null is the original. */
+    val selected: StateFlow<VersionNode?> = combine(versionList, choice) { list, c -> resolve(list, c) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** "Needs <device>" when the selected version's ink can't be drawn (a base is on an offline device). */
+    val needs: StateFlow<String?> = combine(versionList, selected) { list, node -> node?.let { needsLabel(it, list) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _draft = MutableStateFlow<Map<Int, List<S>>>(emptyMap())
+    /** Strokes drawn since the last save, per 0-based page. */
+    val draft: StateFlow<Map<Int, List<S>>> = _draft.asStateFlow()
+
+    private val editLock = Any()
+    private val undoStack = ArrayDeque<Map<Int, List<S>>>()
+    private val redoStack = ArrayDeque<Map<Int, List<S>>>()
+    private val _canUndo = MutableStateFlow(false)
+    private val _canRedo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+    val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+
+    private val versionSaveLock = Mutex()
+    private var idleSave: Job? = null
+
+    /** Whether this reader can draw and keep versions. */
+    val canDraw: Boolean get() = versions != null && fileId != null
+
     init { load() }
+
+    fun addStroke(page: Int, stroke: S) = edit { it + (page to it[page].orEmpty() + stroke) }
+
+    /** Removes this page's draft strokes that [hit] matches (saved versions never change). */
+    fun erase(page: Int, hit: (S) -> Boolean) {
+        val strokes = _draft.value[page] ?: return
+        if (strokes.none(hit)) return
+        edit { d ->
+            val left = d[page].orEmpty().filterNot(hit)
+            if (left.isEmpty()) d - page else d + (page to left)
+        }
+    }
+
+    fun undo() = step(from = undoStack, to = redoStack)
+
+    fun redo() = step(from = redoStack, to = undoStack)
+
+    private fun edit(change: (Map<Int, List<S>>) -> Map<Int, List<S>>) {
+        synchronized(editLock) {
+            undoStack.addLast(_draft.value)
+            redoStack.clear()
+            _draft.value = change(_draft.value)
+            publishHistory()
+        }
+        restartIdleSave()
+    }
+
+    private fun step(from: ArrayDeque<Map<Int, List<S>>>, to: ArrayDeque<Map<Int, List<S>>>) {
+        synchronized(editLock) {
+            val previous = from.removeLastOrNull() ?: return
+            to.addLast(_draft.value)
+            _draft.value = previous
+            publishHistory()
+        }
+        restartIdleSave()
+    }
+
+    private fun publishHistory() {
+        _canUndo.value = undoStack.isNotEmpty()
+        _canRedo.value = redoStack.isNotEmpty()
+    }
+
+    private fun restartIdleSave() {
+        idleSave?.cancel()
+        if (!canDraw) return
+        idleSave = viewModelScope.launch {
+            delay(AUTOSAVE_IDLE_MS)
+            saveScope.launch { saveDraft(null) }
+        }
+    }
+
+    /** Saves the draft as a new version (named, or unnamed when [name] is blank) on top of the selected one. */
+    fun saveVersion(name: String?) {
+        idleSave?.cancel()
+        val drawn = _draft.value // what was on the page when Save was pressed
+        saveScope.launch { saveDraft(name, drawn) }
+    }
+
+    /** Shows [node] (null: the original); unsaved ink is first saved on the version it was drawn on. */
+    fun select(node: VersionNode?) {
+        idleSave?.cancel()
+        saveScope.launch {
+            saveDraft(null)
+            choice.value = node?.let { Choice.Pick(it.id) } ?: Choice.Original
+        }
+    }
+
+    /** Saves the draft, or the part of [only] still in it (an earlier save may have taken the rest). */
+    private suspend fun saveDraft(name: String?, only: Map<Int, List<S>>? = null): Unit = versionSaveLock.withLock {
+        val v = versions ?: return
+        val file = fileId ?: return
+        val current = _draft.value
+        val strokes = if (only == null) current else current.keepOnly(only)
+        if (strokes.isEmpty()) return
+        val id = try {
+            withContext(NonCancellable) { v.save(file, parentRef(), strokes, name) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return // the draft stays; the next save tries again
+        }
+        choice.value = Choice.Pick(id)
+        // Keep the saved strokes in the draft until the new version is on screen, so they never blink out.
+        withTimeoutOrNull(SHOW_SAVED_TIMEOUT_MS) { selected.first { it?.id == id } }
+        synchronized(editLock) {
+            // Strokes drawn while saving stay in the draft, now on top of the new version.
+            _draft.value = _draft.value.minusStrokes(strokes)
+            undoStack.clear()
+            redoStack.clear()
+            publishHistory()
+        }
+    }
+
+    /** What a new version grows from: the version on screen. A just-saved one may not be listed yet. */
+    private fun parentRef(): VersionRef? = when (val c = choice.value) {
+        Choice.Original -> null
+        Choice.Newest -> VersionTree.newest(versionList.value)?.ref
+        is Choice.Pick -> versionList.value.firstOrNull { it.id == c.id }?.ref ?: VersionRef.Local(c.id)
+    }
+
+    private fun resolve(list: List<VersionNode>, c: Choice): VersionNode? = when (c) {
+        Choice.Original -> null
+        Choice.Newest -> VersionTree.newest(list)
+        is Choice.Pick -> list.firstOrNull { it.id == c.id } ?: VersionTree.newest(list)
+    }
+
+    /** Ink files to draw for [node], root first; none for the original or a version that can't be drawn. */
+    private fun layersFor(node: VersionNode?): List<File> {
+        val v = versions ?: return emptyList()
+        node ?: return emptyList()
+        val chain = VersionTree.chain(node, versionList.value) ?: return emptyList()
+        return chain.mapNotNull { v.layerFile(it) }
+    }
 
     private fun load() {
         _state.value = ReaderState.Loading()
@@ -171,10 +347,10 @@ class PdfReaderViewModel(
      * Page [index] rendered [widthPx] wide (long edge capped at [MAX_EDGE_PX]), held for display
      * until [releasePage]. Must be called from the main thread.
      */
-    suspend fun acquirePage(index: Int, widthPx: Int): Bitmap {
+    suspend fun acquirePage(index: Int, widthPx: Int, version: VersionNode? = null): Bitmap {
         check(!closed) { "The reader is closed" }
-        val key = PageCache.Key(index, widthPx)
-        val bitmap = cache[key] ?: render(index, widthPx).also {
+        val key = PageCache.Key(index, widthPx, version?.id)
+        val bitmap = cache[key] ?: render(index, widthPx, layersFor(version)).also {
             if (closed) { it.recycle(); throw CancellationException("The reader closed") }
             cache.put(key, it)
         }
@@ -182,7 +358,7 @@ class PdfReaderViewModel(
         return bitmap
     }
 
-    fun releasePage(index: Int, widthPx: Int) = cache.unpin(PageCache.Key(index, widthPx))
+    fun releasePage(index: Int, widthPx: Int, version: VersionNode? = null) = cache.unpin(PageCache.Key(index, widthPx, version?.id))
 
     /** Renders an attachment from the reader's current document, using its existing PDF port. */
     suspend fun renderForAi(page: Int, maxEdge: Int = 1024): ByteArray? = renderLock.withLock {
@@ -199,19 +375,20 @@ class PdfReaderViewModel(
         }
     }
 
-    private suspend fun render(index: Int, widthPx: Int): Bitmap = renderLock.withLock {
+    private suspend fun render(index: Int, widthPx: Int, layers: List<File>): Bitmap = renderLock.withLock {
         val d = doc ?: throw IllegalStateException("The PDF isn't open")
         var out: Bitmap? = null
+        fun renderAt(edge: Int) = renderer?.render(d, index, edge, layers) ?: d.renderPage(index, edge)
         try {
             withContext(io) {
-                var bmp = d.renderPage(index, edgeFor(widthPx))
+                var bmp = renderAt(edgeFor(widthPx))
                 val pageAspect = max(bmp.width, bmp.height).toFloat() / bmp.width
                 val capped = max(bmp.width, bmp.height) >= MAX_EDGE_PX
                 aspect = pageAspect
                 // First page of a new shape came out the wrong width: render it again at the right size.
                 if (!capped && abs(bmp.width - widthPx) > widthPx * WIDTH_TOLERANCE) {
                     bmp.recycle()
-                    bmp = d.renderPage(index, edgeFor(widthPx))
+                    bmp = renderAt(edgeFor(widthPx))
                 }
                 out = bmp
             }
@@ -222,6 +399,22 @@ class PdfReaderViewModel(
         }
     }
 
+    /** Strokes are compared by identity: two strokes can look the same. */
+    private fun Map<Int, List<S>>.filterStrokes(other: Map<Int, List<S>>, keep: Boolean): Map<Int, List<S>> =
+        mapNotNull { (page, list) ->
+            val theirs = other[page].orEmpty()
+            list.filter { s -> theirs.any { it === s } == keep }.takeIf { it.isNotEmpty() }?.let { page to it }
+        }.toMap()
+
+    private fun Map<Int, List<S>>.keepOnly(other: Map<Int, List<S>>) = filterStrokes(other, keep = true)
+
+    private fun Map<Int, List<S>>.minusStrokes(other: Map<Int, List<S>>) = filterStrokes(other, keep = false)
+
+    private fun needsLabel(node: VersionNode, all: List<VersionNode>): String? {
+        if (VersionTree.chain(node, all) != null) return null
+        return "Needs " + (VersionTree.blocker(node, all)?.device ?: "another device")
+    }
+
     private fun edgeFor(widthPx: Int) = (widthPx * aspect).roundToInt().coerceIn(1, MAX_EDGE_PX)
 
     /** Saves the current page and releases the document, its bitmaps and any temporary copy. Idempotent. */
@@ -229,6 +422,9 @@ class PdfReaderViewModel(
         if (closed) return
         closed = true
         saveJob?.cancel()
+        idleSave?.cancel()
+        // Leaving with unsaved ink keeps it as an unnamed version.
+        if (_draft.value.isNotEmpty()) saveScope.launch { saveDraft(null) }
         val loading = loadJob
         loading?.cancel()
         val page = (_state.value as? ReaderState.Ready)?.currentPage
@@ -250,6 +446,9 @@ class PdfReaderViewModel(
 
     companion object {
         const val SAVE_DEBOUNCE_MS = 1_000L
+        /** Unsaved ink becomes an unnamed version after this long without drawing (owner decision). */
+        const val AUTOSAVE_IDLE_MS = 120_000L
+        private const val SHOW_SAVED_TIMEOUT_MS = 2_000L
         const val MAX_EDGE_PX = 2048
         private const val SQRT_2 = 1.4142135f
         private const val WIDTH_TOLERANCE = 0.02f

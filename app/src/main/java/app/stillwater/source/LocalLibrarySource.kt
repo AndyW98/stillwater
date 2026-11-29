@@ -18,6 +18,8 @@ class LocalLibrarySource(
     private val playback: app.stillwater.playback.PlaybackStore? = null,
     /** URI another app can read a managed file through (a FileProvider content:// URI in the app). */
     private val sharedUri: (java.io.File) -> String = { Uri.fromFile(it).toString() },
+    /** Version count per file id. */
+    private val versionCounts: Flow<Map<String, Int>> = kotlinx.coroutines.flow.flowOf(emptyMap()),
 ) : LibrarySource {
     private val states = playback?.states ?: kotlinx.coroutines.flow.flowOf(emptyMap())
     override val id = SourceId.ThisDevice
@@ -27,13 +29,13 @@ class LocalLibrarySource(
     override fun folders(): Flow<FolderOverview> = library.folderOverview()
 
     override fun files(filter: FolderFilter, query: String): Flow<List<FileCard>> =
-        combine(library.videos(filter, query), states) { list, st -> list.map { it.toCard(st) } }
+        combine(library.videos(filter, query), states, versionCounts) { list, st, counts -> list.map { it.toCard(st, counts) } }
 
     override fun file(id: String): Flow<FileDetail?> =
-        combine(library.video(id), library.folderOverview(), states) { v, folders, st ->
+        combine(library.video(id), library.folderOverview(), states, versionCounts) { v, folders, st, counts ->
             v?.let {
                 FileDetail(
-                    card = it.toCard(st),
+                    card = it.toCard(st, counts),
                     provenance = Provenance.LOCAL,
                     folderId = it.folderId,
                     folderName = folders.folders.firstOrNull { f -> f.id == it.folderId }?.name,
@@ -62,7 +64,7 @@ class LocalLibrarySource(
         }
     }
 
-    private fun LocalFile.toCard(st: Map<String, app.stillwater.playback.PlaybackState>) =
+    private fun LocalFile.toCard(st: Map<String, app.stillwater.playback.PlaybackState>, versions: Map<String, Int>) =
         st[app.stillwater.playback.PlaybackKeys.local(id)].let { ps -> FileCard(
         sourceId = SourceId.ThisDevice,
         id = id,
@@ -82,6 +84,7 @@ class LocalLibrarySource(
         favorite = favorite,
         pageCount = pdf?.pageCount,
         extension = extensionOf(location, title),
+        versionCount = versions[id] ?: 0,
     ) }
 
     private fun extensionOf(location: MediaLocation?, name: String): String? {

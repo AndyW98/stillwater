@@ -155,10 +155,27 @@ class AppContainer(context: Context) {
     /** Authority of the FileProvider that hands library files to other apps (see res/xml/file_paths.xml). */
     val fileProviderAuthority = "${appContext.packageName}.files"
 
+    val inkStore = app.stillwater.versions.AndroidInkStore()
+
+    /** Versions of this device's files (PDF ink layers over the untouched original). */
+    val localVersions = app.stillwater.versions.LocalVersions(
+        versionDao, storage, inkStore, hashes = ::contentHash, deviceName = { deviceName }, clock = System::currentTimeMillis,
+    )
+
+    /** SHA-256 of a library file's bytes, so the same PDF on another device shares its version tree. */
+    private suspend fun contentHash(fileId: String): String? {
+        val file = localLibrary.get(fileId) ?: return null
+        val (path, uri) = localLibrary.mediaFileOrUri(file)
+        val stream = path?.inputStream() ?: uri?.let { appContext.contentResolver.openInputStream(Uri.parse(it)) } ?: return null
+        return stream.use { app.stillwater.versions.ContentHash.sha256(it) }
+    }
+
     val sources = SourceRegistry(
-        LocalLibrarySource(localLibrary, playback) { file ->
-            androidx.core.content.FileProvider.getUriForFile(appContext, fileProviderAuthority, file).toString()
-        },
+        LocalLibrarySource(
+            localLibrary, playback,
+            sharedUri = { file -> androidx.core.content.FileProvider.getUriForFile(appContext, fileProviderAuthority, file).toString() },
+            versionCounts = localVersions.counts(),
+        ),
     ) { deviceName }
 
     val aiOpenFiles = OpenLibraryFileAction { id, title ->

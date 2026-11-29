@@ -3,6 +3,7 @@ package app.stillwater.ui.reader
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -26,16 +27,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EditOff
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -43,12 +49,15 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,8 +75,10 @@ import app.stillwater.ui.ai.ChatAction
 import app.stillwater.ui.ai.PdfAttachment
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.theme.Sw
+import app.stillwater.versions.InkPageRenderer
+import app.stillwater.versions.InkStroke
+import app.stillwater.versions.VersionNode
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.io.File
@@ -146,9 +157,13 @@ private fun Reader(
 ) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
+    // Drawing and versions are for this device's files (a peer's PDF is only viewed).
+    val local = source == SourceId.ThisDevice
     // One ViewModel per file: it survives activity recreation; closing the reader releases its
     // document (and a peer PDF's temporary copy), and coming back to the file reopens it.
-    val vm: PdfReaderViewModel = viewModel(key = "reader-$source-$fileId") {
+    val vm: PdfReaderViewModel<InkStroke> = viewModel(key = "reader-$source-$fileId") {
+        // Saved ink is drawn into page bitmaps off the main thread, with its own renderer.
+        val pageInk = AndroidInkCanvas()
         PdfReaderViewModel(
             target = target,
             pages = AndroidPdfPages(),
@@ -163,6 +178,9 @@ private fun Reader(
             saveScope = container.appScope,
             fetchCopy = container.peerViewCache::fetch,
             releaseCopy = container.peerViewCache::release,
+            fileId = fileId,
+            versions = container.localVersions.takeIf { local },
+            renderer = InkPageRenderer(container.inkStore) { canvas, strokes -> pageInk.draw(canvas, strokes, canvas.width.toFloat()) },
         )
     }
     val activity = androidx.activity.compose.LocalActivity.current
@@ -170,14 +188,50 @@ private fun Reader(
         vm.reopen(target)
         onDispose { if (activity?.isChangingConfigurations != true) vm.close() }
     }
+    val ink = remember { AndroidInkCanvas() }
+    ReaderContent(vm, target.title, ink.takeIf { local }, onBack, actions, onChat)
+}
 
+/**
+ * The open reader: top bar (version picker, drawing), the ink toolbar and the pages. Generic in the stroke type
+ * so screenshots and tests can pass a fake [ink].
+ */
+@Composable
+internal fun <S> ReaderContent(
+    vm: PdfReaderViewModel<S>,
+    title: String,
+    ink: InkCanvas<S>?,
+    onBack: () -> Unit,
+    actions: @Composable () -> Unit = {},
+    onChat: ((PdfAttachment?) -> Unit)? = null,
+) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val versions by vm.versionList.collectAsStateWithLifecycle()
+    val selected by vm.selected.collectAsStateWithLifecycle()
+    val needs by vm.needs.collectAsStateWithLifecycle()
+    val draft by vm.draft.collectAsStateWithLifecycle()
+    val canUndo by vm.canUndo.collectAsStateWithLifecycle()
+    val canRedo by vm.canRedo.collectAsStateWithLifecycle()
+    var inkMode by rememberSaveable { mutableStateOf(false) }
+    var toolbarOpen by rememberSaveable { mutableStateOf(false) }
+    var tool by rememberSaveable { mutableStateOf(InkTool.PEN_BLACK) }
+    var naming by rememberSaveable { mutableStateOf(false) }
     val ready = state as? ReaderState.Ready
+    // A version whose base can't be shown can't be drawn on either.
+    val drawing = ink != null && vm.canDraw && inkMode && needs == null
+
     ReaderFrame(
-        title = target.title,
+        title = title,
         pageLabel = ready?.let { "Page ${it.currentPage + 1} of ${it.pageCount}" },
         onBack = onBack,
         actions = {
+            if (vm.canDraw || versions.isNotEmpty()) VersionPicker(versions, selected, vm::select)
+            if (ink != null && vm.canDraw) {
+                IconToggleButton(
+                    checked = inkMode, enabled = needs == null,
+                    onCheckedChange = { on -> inkMode = on; toolbarOpen = on },
+                ) { Icon(if (inkMode) Icons.Rounded.EditOff else Icons.Rounded.Edit, if (inkMode) "Stop drawing" else "Draw") }
+            }
             actions()
             onChat?.let { openChat ->
                 ChatAction {
@@ -187,13 +241,44 @@ private fun Reader(
             }
         },
     ) {
-        when (val s = state) {
-            is ReaderState.Loading -> Centered { Spinner(s.progress) }
-            is ReaderState.Error -> ReaderError(s, onRetry = vm::retry)
-            is ReaderState.Ready -> Pages(vm, s)
+        Column(Modifier.fillMaxSize()) {
+            needs?.let {
+                Text(
+                    "$it to show this version's ink", color = Sw.TextDim, style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth().background(Sw.Card).padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            if (drawing && toolbarOpen) {
+                InkToolbar(
+                    tool = tool, onTool = { tool = it }, canUndo = canUndo, canRedo = canRedo, canSave = draft.isNotEmpty(),
+                    onUndo = vm::undo, onRedo = vm::redo, onSave = { naming = true }, onCollapse = { toolbarOpen = false },
+                )
+            } else if (drawing) {
+                // Collapsed: the stylus still draws, fingers turn pages.
+                TextButton(onClick = { toolbarOpen = true }, modifier = Modifier.padding(start = 8.dp)) {
+                    Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp))
+                    Text("Stylus draws · show tools", Modifier.padding(start = 6.dp))
+                }
+            }
+            Box(Modifier.fillMaxSize()) {
+                when (val s = state) {
+                    is ReaderState.Loading -> Centered { Spinner(s.progress) }
+                    is ReaderState.Error -> ReaderError(s, onRetry = vm::retry)
+                    is ReaderState.Ready -> Pages(
+                        vm, s, selected, draft,
+                        ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool) },
+                    )
+                }
+            }
         }
     }
+    if (naming) {
+        SaveVersionDialog(onSave = { name -> naming = false; vm.saveVersion(name) }, onDismiss = { naming = false })
+    }
 }
+
+/** What the pages need to show and take ink. */
+private class PageInk<S>(val canvas: InkCanvas<S>, val input: Boolean, val fingerDraws: Boolean, val tool: InkTool)
 
 /** Top bar in the player's style, then the content. */
 @Composable
@@ -221,7 +306,9 @@ private fun ReaderFrame(
 }
 
 @Composable
-private fun Pages(vm: PdfReaderViewModel, ready: ReaderState.Ready) {
+private fun <S> Pages(
+    vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: Map<Int, List<S>>, ink: PageInk<S>?,
+) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = ready.currentPage)
     val current by remember(list) { derivedStateOf { pageInView(list, ready.pageCount) } }
     LaunchedEffect(list) {
@@ -248,7 +335,7 @@ private fun Pages(vm: PdfReaderViewModel, ready: ReaderState.Ready) {
                 .transformable(zoom, canPan = { scale > 1f })
                 .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offsetX },
         ) {
-            items(ready.pageCount) { index -> Page(vm, index, widthPx) }
+            items(ready.pageCount) { index -> Page(vm, index, widthPx, version, draft[index].orEmpty(), ink) }
         }
     }
 }
@@ -260,39 +347,71 @@ private fun pageInView(list: LazyListState, pageCount: Int): Int {
     return if (list.firstVisibleItemScrollOffset > first.size / 2) first.index + 1 else first.index
 }
 
+/** A rendered page and the version whose ink is in it. */
+private class Shown(val bitmap: Bitmap, val version: VersionNode?)
+
 @Composable
-private fun Page(vm: PdfReaderViewModel, index: Int, widthPx: Int) = key(index, widthPx) {
-    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+private fun <S> Page(
+    vm: PdfReaderViewModel<S>, index: Int, widthPx: Int, version: VersionNode?, draft: List<S>, ink: PageInk<S>?,
+) = key(index, widthPx) {
+    var shown by remember { mutableStateOf<Shown?>(null) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    // A new version (e.g. the draft just saved) keeps the old picture up until the new one is ready.
+    LaunchedEffect(version?.id) {
         val b = try {
-            vm.acquirePage(index, widthPx)
+            vm.acquirePage(index, widthPx, version)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             failed = true
             return@LaunchedEffect
         }
+        failed = false
+        val old = shown
+        shown = Shown(b, version)
         try {
-            bitmap = b
-            awaitCancellation()
+            if (old != null) { withFrameNanos {}; withFrameNanos {} } // drawn the new one at least once
         } finally {
-            vm.releasePage(index, widthPx)
+            old?.let { vm.releasePage(index, widthPx, it.version) }
         }
     }
-    val b = bitmap
-    if (b != null) {
-        Image(
-            b.asImageBitmap(), contentDescription = "Page ${index + 1}",
-            modifier = Modifier.fillMaxWidth().aspectRatio(b.width.toFloat() / b.height),
-        )
-    } else {
-        // A sheet of paper until it renders (A4 proportions).
-        Box(Modifier.fillMaxWidth().aspectRatio(1f / 1.4142f).background(Color.White /* paper, not a theme colour */), contentAlignment = Alignment.Center) {
-            if (failed) Icon(Icons.Rounded.ErrorOutline, "Couldn't show page ${index + 1}", tint = Sw.Danger)
+    DisposableEffect(Unit) { onDispose { shown?.let { vm.releasePage(index, widthPx, it.version) } } }
+
+    // Until the picture catches up with the version, keep drawing the ink that went into it.
+    val current = shown
+    val upToDate = current == null || current.version?.id == version?.id
+    var carried by remember { mutableStateOf(emptyList<S>()) }
+    if (upToDate) SideEffect { carried = draft }
+    val overlay = if (upToDate) draft else carried + draft.filterNot { d -> carried.any { it === d } }
+
+    val ratio = current?.bitmap?.let { it.width.toFloat() / it.height } ?: (1f / 1.4142f)
+    Box(Modifier.fillMaxWidth().aspectRatio(ratio)) {
+        if (current != null) {
+            Image(current.bitmap.asImageBitmap(), contentDescription = "Page ${index + 1}", modifier = Modifier.fillMaxSize())
+        } else {
+            // A sheet of paper until it renders (A4 proportions).
+            Box(Modifier.fillMaxSize().background(Color.White /* paper, not a theme colour */), contentAlignment = Alignment.Center) {
+                if (failed) Icon(Icons.Rounded.ErrorOutline, "Couldn't show page ${index + 1}", tint = Sw.Danger)
+            }
+        }
+        if (ink != null && overlay.isNotEmpty()) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawIntoCanvas { ink.canvas.draw(it.nativeCanvas, overlay, size.width) }
+            }
+        }
+        if (ink != null && ink.input && current != null) {
+            ink.canvas.Input(
+                tool = ink.tool, fingerDraws = ink.fingerDraws,
+                onStroke = { vm.addStroke(index, it) },
+                onErase = { x, y -> vm.erase(index) { s -> ink.canvas.hits(s, x, y, ERASER_RADIUS) } },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
+
+/** Eraser reach, in page units. */
+private const val ERASER_RADIUS = 8f
 
 @Composable
 private fun ReaderError(error: ReaderState.Error, onRetry: () -> Unit) = Centered {

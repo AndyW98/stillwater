@@ -289,12 +289,9 @@ internal fun cornerBadge(file: FileCard): String? = when (file.kind) {
     FileKind.OTHER -> file.extension?.uppercase()
 }
 
-/** The line under a card's title: "12 pages · 1.2 MB" for PDFs, the size for everything else. */
+/** The line under a card's title: "12 pages · 3 versions · 1.2 MB" for PDFs, the size (and versions) for everything else. */
 internal fun cardSubtitle(file: FileCard): String? {
-    val size = formatBytes(file.sizeBytes)
-    return when (file.kind) {
-        FileKind.PDF -> listOfNotNull(file.pageCount?.takeIf { it > 0 }?.let { if (it == 1) "1 page" else "$it pages" }, size)
-            .joinToString(" · ").ifEmpty { null }
-        else -> size
-    }
+    val pages = file.pageCount?.takeIf { it > 0 && file.kind == FileKind.PDF }?.let { if (it == 1) "1 page" else "$it pages" }
+    val versions = file.versionCount.takeIf { it > 0 }?.let { if (it == 1) "1 version" else "$it versions" }
+    return listOfNotNull(pages, versions, formatBytes(file.sizeBytes)).joinToString(" · ").ifEmpty { null }
 }

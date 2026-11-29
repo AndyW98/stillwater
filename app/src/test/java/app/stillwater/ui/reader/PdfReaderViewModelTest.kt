@@ -6,6 +6,12 @@ import android.os.ParcelFileDescriptor
 import app.stillwater.ingest.PdfDoc
 import app.stillwater.ingest.PdfPages
 import app.stillwater.source.OpenTarget
+import app.stillwater.versions.InkPageRenderer
+import app.stillwater.versions.InkStore
+import app.stillwater.versions.VersionNode
+import app.stillwater.versions.VersionRef
+import app.stillwater.versions.Versions
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -76,7 +82,7 @@ class PdfReaderViewModelTest {
     }
 
     private fun TestScope.vm(pages: PdfPages, target: OpenTarget.Pdf = target(), saved: MutableList<Int> = mutableListOf()) =
-        PdfReaderViewModel(target, pages, onPage = { saved += it }, io = dispatcher, saveScope = CoroutineScope(dispatcher))
+        PdfReaderViewModel<String>(target, pages, onPage = { saved += it }, io = dispatcher, saveScope = CoroutineScope(dispatcher))
 
     /** Stands in for [app.stillwater.source.PeerViewCache]: records fetches and releases. */
     private inner class FakeCopies(private val fail: Exception? = null) {
@@ -94,9 +100,9 @@ class PdfReaderViewModelTest {
         fun release(id: String) { released += id }
     }
 
-    private fun TestScope.remoteVm(pages: PdfPages, copies: FakeCopies, lastPage: Int = 1): PdfReaderViewModel {
+    private fun TestScope.remoteVm(pages: PdfPages, copies: FakeCopies, lastPage: Int = 1): PdfReaderViewModel<String> {
         var n = 0
-        return PdfReaderViewModel(
+        return PdfReaderViewModel<String>(
             OpenTarget.Pdf("http://10.0.0.2:8765/api/v1/files/p1/stream", "Score", lastPage, isRemote = true),
             pages, onPage = {}, io = dispatcher, saveScope = CoroutineScope(dispatcher),
             fetchCopy = copies::fetch, releaseCopy = copies::release, newCopyId = { "copy${++n}" },
@@ -192,7 +198,7 @@ class PdfReaderViewModelTest {
     @Test fun `a copy fetched as the reader goes away is released`() = runTest(dispatcher) {
         val pages = FakePages(5)
         val copies = FakeCopies()
-        lateinit var vm: PdfReaderViewModel
+        lateinit var vm: PdfReaderViewModel<String>
         copies.beforeReturn = { vm.viewModelScope.cancel() }
         vm = remoteVm(pages, copies)
         advanceUntilIdle()
@@ -202,7 +208,7 @@ class PdfReaderViewModelTest {
 
     @Test fun `a document opened as the scope is cancelled is closed`() = runTest(dispatcher) {
         val pages = FakePages(5)
-        lateinit var vm: PdfReaderViewModel
+        lateinit var vm: PdfReaderViewModel<String>
         pages.onOpen = { vm.viewModelScope.cancel() }
         vm = vm(pages)
         advanceUntilIdle()
@@ -212,7 +218,7 @@ class PdfReaderViewModelTest {
 
     @Test fun `closing while the document opens closes it exactly once`() = runTest(dispatcher) {
         val pages = FakePages(5)
-        lateinit var vm: PdfReaderViewModel
+        lateinit var vm: PdfReaderViewModel<String>
         pages.onOpen = { vm.close() }
         vm = vm(pages)
         advanceUntilIdle()
@@ -320,5 +326,174 @@ class PdfReaderViewModelTest {
         val vm = vm(FakePages(3), target = target(lastPage = 9))
         advanceUntilIdle()
         assertEquals(ReaderState.Ready(3, 2), vm.state.value)
+    }
+
+    // ---- drawing and versions ----
+
+    /** Versions in memory; strings stand in for strokes. [saves] records (parent, strokes, name). */
+    private class FakeVersions(initial: List<VersionNode> = emptyList()) : Versions<String> {
+        val nodes = MutableStateFlow(initial)
+        val saves = mutableListOf<Triple<VersionRef?, Map<Int, List<String>>, String?>>()
+        var clock = 10_000L
+        override fun observe(fileId: String) = nodes
+        override suspend fun save(fileId: String, parent: VersionRef?, strokes: Map<Int, List<String>>, name: String?): String {
+            saves += Triple(parent, strokes, name)
+            val id = "saved${saves.size}"
+            nodes.value += VersionNode(id, parent, name, "This phone", clock++, available = true, local = true)
+            return id
+        }
+        override fun layerFile(node: VersionNode): java.io.File? = null
+    }
+
+    private fun node(id: String, at: Long, parent: VersionRef? = null, device: String = "This phone", available: Boolean = true, local: Boolean = true) =
+        VersionNode(id, parent, null, device, at, available, local)
+
+    private fun TestScope.inkVm(versions: FakeVersions, pages: PdfPages = FakePages(5)) = PdfReaderViewModel(
+        target(), pages, onPage = {}, io = dispatcher, saveScope = CoroutineScope(dispatcher),
+        fileId = "score", versions = versions,
+    )
+
+    @Test fun `opening selects the newest version`() = runTest(dispatcher) {
+        val versions = FakeVersions(listOf(node("old", 1), node("new", 5, VersionRef.Local("old")), node("mid", 3)))
+        val vm = inkVm(versions)
+        advanceUntilIdle()
+        assertEquals("new", vm.selected.value?.id)
+        assertEquals(null, vm.needs.value)
+        vm.select(null)
+        advanceUntilIdle()
+        assertEquals(null, vm.selected.value) // the original
+        vm.select(versions.nodes.value.first { it.id == "mid" })
+        advanceUntilIdle()
+        assertEquals("mid", vm.selected.value?.id)
+    }
+
+    @Test fun `a version whose base is on an offline device needs that device`() = runTest(dispatcher) {
+        val base = node("base", 1, device = "Living-room Tablet", available = false, local = false)
+        val mine = node("mine", 2, VersionRef.Remote("peer-1", "base"))
+        val vm = inkVm(FakeVersions(listOf(base, mine)))
+        advanceUntilIdle()
+        assertEquals("mine", vm.selected.value?.id)
+        assertEquals("Needs Living-room Tablet", vm.needs.value)
+        vm.select(null)
+        advanceUntilIdle()
+        assertEquals(null, vm.needs.value)
+    }
+
+    @Test fun `strokes go into the draft and undo and redo step through it`() = runTest(dispatcher) {
+        val vm = inkVm(FakeVersions())
+        advanceUntilIdle()
+        vm.addStroke(0, "a")
+        vm.addStroke(0, "b")
+        vm.addStroke(2, "c")
+        assertEquals(mapOf(0 to listOf("a", "b"), 2 to listOf("c")), vm.draft.value)
+        vm.undo()
+        assertEquals(mapOf(0 to listOf("a", "b")), vm.draft.value)
+        vm.undo()
+        assertEquals(mapOf(0 to listOf("a")), vm.draft.value)
+        assertTrue(vm.canRedo.value)
+        vm.redo()
+        assertEquals(mapOf(0 to listOf("a", "b")), vm.draft.value)
+        vm.erase(0) { it == "a" }
+        assertEquals(mapOf(0 to listOf("b")), vm.draft.value)
+        vm.undo()
+        assertEquals(mapOf(0 to listOf("a", "b")), vm.draft.value)
+        vm.addStroke(1, "d") // a new stroke drops what could be redone
+        assertEquals(false, vm.canRedo.value)
+        vm.undo(); vm.undo(); vm.undo(); vm.undo()
+        assertEquals(emptyMap<Int, List<String>>(), vm.draft.value)
+        assertEquals(false, vm.canUndo.value)
+        vm.close()
+    }
+
+    @Test fun `two minutes without drawing saves one unnamed version`() = runTest(dispatcher) {
+        val versions = FakeVersions()
+        val vm = inkVm(versions)
+        advanceUntilIdle()
+        vm.addStroke(0, "a")
+        advanceTimeBy(60_000); runCurrent()
+        vm.addStroke(0, "b") // drawing again restarts the wait
+        advanceTimeBy(119_999); runCurrent()
+        assertEquals(0, versions.saves.size)
+        advanceTimeBy(1); runCurrent()
+        advanceUntilIdle()
+        assertEquals(listOf(Triple<VersionRef?, Map<Int, List<String>>, String?>(null, mapOf(0 to listOf("a", "b")), null)), versions.saves)
+        assertEquals(emptyMap<Int, List<String>>(), vm.draft.value)
+        assertEquals("saved1", vm.selected.value?.id)
+        assertEquals(false, vm.canUndo.value)
+        advanceTimeBy(600_000); runCurrent()
+        assertEquals(1, versions.saves.size) // nothing new to save
+    }
+
+    @Test fun `leaving the reader with a draft saves it`() = runTest(dispatcher) {
+        val versions = FakeVersions(listOf(node("base", 1)))
+        val vm = inkVm(versions)
+        advanceUntilIdle()
+        vm.addStroke(3, "a")
+        vm.close()
+        advanceUntilIdle()
+        assertEquals(listOf(Triple<VersionRef?, Map<Int, List<String>>, String?>(VersionRef.Local("base"), mapOf(3 to listOf("a")), null)), versions.saves)
+    }
+
+    @Test fun `leaving without a draft saves nothing`() = runTest(dispatcher) {
+        val versions = FakeVersions()
+        val vm = inkVm(versions)
+        advanceUntilIdle()
+        vm.close()
+        advanceUntilIdle()
+        assertEquals(0, versions.saves.size)
+    }
+
+    @Test fun `saving a named version stacks on the selected one, and the next on it`() = runTest(dispatcher) {
+        val versions = FakeVersions(listOf(node("base", 1)))
+        val vm = inkVm(versions)
+        advanceUntilIdle()
+        vm.addStroke(0, "a")
+        vm.saveVersion("Concert")
+        vm.addStroke(0, "b") // drawn straight after: saved next, on top of "Concert"
+        vm.saveVersion(null)
+        advanceUntilIdle()
+        assertEquals(
+            listOf(
+                Triple<VersionRef?, Map<Int, List<String>>, String?>(VersionRef.Local("base"), mapOf(0 to listOf("a")), "Concert"),
+                Triple<VersionRef?, Map<Int, List<String>>, String?>(VersionRef.Local("saved1"), mapOf(0 to listOf("b")), null),
+            ),
+            versions.saves,
+        )
+        assertEquals(emptyMap<Int, List<String>>(), vm.draft.value)
+        assertEquals("saved2", vm.selected.value?.id)
+    }
+
+    @Test fun `switching versions saves the draft on the one it was drawn on first`() = runTest(dispatcher) {
+        val versions = FakeVersions(listOf(node("a", 1), node("b", 2)))
+        val vm = inkVm(versions)
+        advanceUntilIdle()
+        vm.addStroke(0, "x")
+        vm.select(versions.nodes.value.first { it.id == "a" })
+        advanceUntilIdle()
+        assertEquals(VersionRef.Local("b"), versions.saves.single().first)
+        assertEquals("a", vm.selected.value?.id)
+    }
+
+    @Test fun `the page shows the selected version's ink`() = runTest(dispatcher) {
+        val layers = mutableListOf<List<java.io.File>>()
+        val root = tmp.newFile("root.ink"); val child = tmp.newFile("child.ink")
+        val versions = object : Versions<String> by FakeVersions(listOf(node("root", 1), node("child", 2, VersionRef.Local("root")))) {
+            override fun layerFile(node: VersionNode) = if (node.id == "root") root else child
+        }
+        val ink = object : InkStore<String> {
+            override fun save(path: java.io.File, strokes: Map<Int, List<String>>) = error("not used")
+            override fun load(path: java.io.File): Map<Int, List<String>> { layers += listOf(path); return mapOf(0 to listOf(path.name)) }
+        }
+        val drawn = mutableListOf<String>()
+        val vm = PdfReaderViewModel(
+            target(), FakePages(5), onPage = {}, io = dispatcher, saveScope = CoroutineScope(dispatcher),
+            fileId = "score", versions = versions, renderer = InkPageRenderer(ink) { _, s -> drawn += s },
+        )
+        advanceUntilIdle()
+        val selected = vm.selected.value
+        vm.acquirePage(0, 300, selected)
+        assertEquals(listOf("root.ink", "child.ink"), drawn.distinct())
+        vm.releasePage(0, 300, selected)
+        vm.close()
     }
 }

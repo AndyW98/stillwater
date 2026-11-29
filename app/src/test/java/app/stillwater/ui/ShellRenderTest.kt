@@ -289,4 +289,86 @@ class ShellRenderTest {
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phoneLibrary() = render("phone-library", WindowWidthSizeClass.Compact)
+
+    /**
+     * The PDF reader drawing on a score, with a saved ink layer and a draft. Ink's native code and the real
+     * PdfRenderer don't run here, so the pages, the layer and the strokes are fakes ("x,y x,y …" in page units).
+     */
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletReaderInk() {
+        val pdf = File(c.libraryRoot, "score.pdf").apply { writeBytes("%PDF-1.4".toByteArray()) }
+        val sheet = object : app.stillwater.ingest.PdfPages {
+            override fun open(fd: android.os.ParcelFileDescriptor) = object : app.stillwater.ingest.PdfDoc {
+                override val pageCount = 3
+                override fun renderPage(index: Int, maxEdge: Int): Bitmap {
+                    val w = (maxEdge / 1.4142f).toInt(); val bmp = Bitmap.createBitmap(w, maxEdge, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(bmp).apply { drawColor(android.graphics.Color.WHITE) }
+                    val line = Paint().apply { color = android.graphics.Color.DKGRAY; strokeWidth = 1f }
+                    for (staff in 0 until 9) for (l in 0 until 5) {
+                        val y = w * (0.12f + staff * 0.15f + l * 0.012f)
+                        canvas.drawLine(w * 0.08f, y, w * 0.92f, y, line)
+                    }
+                    return bmp
+                }
+                override fun close() = fd.close()
+            }
+        }
+        fun draw(canvas: Canvas, strokes: List<String>, width: Float) {
+            for (s in strokes) {
+                val (colour, points) = s.split(":")
+                val path = android.graphics.Path()
+                points.split(" ").map { it.split(",").map { v -> v.toFloat() * width / 1000f } }.forEachIndexed { i, (x, y) ->
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                canvas.drawPath(path, Paint().apply {
+                    color = colour.toLong(16).toInt(); style = Paint.Style.STROKE; strokeWidth = width / 300f
+                    isAntiAlias = true; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+                })
+            }
+        }
+        val layer = File(c.libraryRoot, "layer.ink")
+        val store = object : app.stillwater.versions.InkStore<String> {
+            override fun save(path: File, strokes: Map<Int, List<String>>) = Unit
+            override fun load(path: File) = mapOf(
+                0 to listOf("FFD32F2F:150,175 210,160 270,175", "FF1565C0:600,330 640,300 680,330 640,360 600,330", "FF1B1B1F:820,470 860,470"),
+            )
+        }
+        val nodes = listOf(
+            app.stillwater.versions.VersionNode("v1", null, "Lesson notes", "Pixel Tablet", 1_764_300_000_000L, true, true),
+            app.stillwater.versions.VersionNode("v2", app.stillwater.versions.VersionRef.Local("v1"), "Concert", "Pixel Tablet", 1_764_400_000_000L, true, true),
+        )
+        val versions = object : app.stillwater.versions.Versions<String> {
+            override fun observe(fileId: String) = kotlinx.coroutines.flow.flowOf(nodes)
+            override suspend fun save(fileId: String, parent: app.stillwater.versions.VersionRef?, strokes: Map<Int, List<String>>, name: String?) = "v3"
+            override fun layerFile(node: app.stillwater.versions.VersionNode) = layer
+        }
+        val ink = object : app.stillwater.ui.reader.InkCanvas<String> {
+            override fun draw(canvas: Canvas, strokes: List<String>, pageWidthPx: Float) = draw(canvas, strokes, pageWidthPx)
+            override fun hits(stroke: String, x: Float, y: Float, radius: Float) = false
+            @androidx.compose.runtime.Composable
+            override fun Input(
+                tool: app.stillwater.ui.reader.InkTool, fingerDraws: Boolean, onStroke: (String) -> Unit,
+                onErase: (Float, Float) -> Unit, modifier: androidx.compose.ui.Modifier,
+            ) = androidx.compose.foundation.layout.Box(modifier)
+        }
+        val vm = app.stillwater.ui.reader.PdfReaderViewModel(
+            app.stillwater.source.OpenTarget.Pdf(android.net.Uri.fromFile(pdf).toString(), "Clair de lune", 0, false),
+            sheet, onPage = {}, fileId = "score", versions = versions,
+            renderer = app.stillwater.versions.InkPageRenderer(store) { canvas, strokes -> draw(canvas, strokes, canvas.width.toFloat()) },
+        )
+        vm.addStroke(0, "FF1565C0:380,300 400,280 420,300 440,280 460,300")
+        compose.setContent {
+            StillwaterTheme(Palettes.default) { app.stillwater.ui.reader.ReaderContent(vm, "Clair de lune", ink, onBack = {}) }
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Draw").performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        val out = File("build/shell-renders").apply { mkdirs() }
+        File(out, "tablet-reader-ink.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        vm.close()
+    }
 }

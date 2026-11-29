@@ -66,4 +66,18 @@ class VersionTreeTest {
         val x = node("x", VersionRef.Local("gone"))
         assertEquals(listOf("x" to 0), VersionTree.indented(listOf(x)).map { it.first.id to it.second })
     }
+
+    @Test fun `blocker is the first unavailable version up the chain`() {
+        val a = node("a", available = false, local = false)
+        val b = node("b", VersionRef.Remote("p", "a"))
+        val c = node("c", VersionRef.Local("b"))
+        assertEquals("a", VersionTree.blocker(c, listOf(a, b, c))?.id)
+        assertNull(VersionTree.blocker(b, listOf(b))) // the missing base isn't known here
+        assertNull(VersionTree.blocker(node("x"), listOf(node("x"))))
+    }
+
+    @Test fun `a node refers to itself locally or on its device`() {
+        assertEquals(VersionRef.Local("a"), node("a").ref)
+        assertEquals(VersionRef.Remote("peer", "a"), node("a").copy(peerId = "peer").ref)
+    }
 }

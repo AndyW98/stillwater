@@ -27,7 +27,13 @@ data class FileVersionEntity(
     val createdAt: Long,
     /** Relative path of the version's data under the library root. */
     val payloadPath: String,
-)
+) {
+    init {
+        // At most one parent: a local version or another device's, never both.
+        require((parentPeerId == null) == (parentVersionId == null)) { "A remote parent needs both its device and version" }
+        require(parentId == null || parentPeerId == null) { "A version has at most one parent" }
+    }
+}
 
 /** A peer's version of one of its files, from its catalog. Separate from local rows (locked decision 4). */
 @Entity(
