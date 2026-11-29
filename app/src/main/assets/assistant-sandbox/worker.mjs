@@ -4,8 +4,15 @@ const LIMIT = 16 * 1024;
 const MAX_FILES = 16;
 const WORKSPACE = "/workspace";
 const safeName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+let pendingHttp;
 
 self.onmessage = async ({ data }) => {
+    if (typeof data?.httpResult === "string") {
+        const resolve = pendingHttp;
+        pendingHttp = undefined;
+        resolve?.(data.httpResult);
+        return;
+    }
     let output = "";
     const append = (text) => { output = (output + text + "\n").slice(0, LIMIT); };
     try {
@@ -24,7 +31,36 @@ self.onmessage = async ({ data }) => {
         }
 
         try {
-            python.runPython(data.code);
+            python.registerJsModule("_stillwater_http", {
+                send: async (request) => {
+                    if (!data.networkEnabled) return JSON.stringify({ error: "Sandbox network access is off." });
+                    if (pendingHttp) return JSON.stringify({ error: "Wait for the previous HTTP request to finish." });
+                    return new Promise(resolve => {
+                        pendingHttp = resolve;
+                        self.postMessage({ request });
+                    });
+                },
+            });
+            python.runPython(`
+import sys as _sys
+from types import ModuleType as _ModuleType
+_http = _ModuleType("stillwater_http")
+exec("""
+import json
+from _stillwater_http import send
+
+async def request(url, method="GET", *, headers=None, body=None):
+    response = json.loads(await send(json.dumps({
+        "url": url, "method": method, "headers": headers or {}, "body": body,
+    })))
+    if response.get("error"):
+        raise RuntimeError(response["error"])
+    return response
+""", _http.__dict__)
+_sys.modules[_http.__name__] = _http
+del _http, _sys, _ModuleType
+`);
+            await python.runPythonAsync(data.code);
         } catch (error) {
             self.postMessage({ error: String(error).slice(0, LIMIT), output });
             return;

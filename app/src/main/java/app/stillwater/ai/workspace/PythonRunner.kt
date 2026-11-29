@@ -6,9 +6,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import app.stillwater.ai.AiSettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -24,16 +28,28 @@ internal data class PythonInput(val code: String, val files: Map<String, String>
 @Serializable
 internal data class PythonResult(val output: String = "", val files: Map<String, String>? = null, val error: String? = null)
 
+@Serializable
+private data class PythonMessage(val result: PythonResult? = null, val request: String? = null)
+
 internal fun interface PythonRunner {
     suspend fun run(input: PythonInput): PythonResult
 }
 
 /** Python runs in a dedicated web worker with an in-memory filesystem and a private asset origin. */
-internal class WebViewPythonRunner(private val context: Context) : PythonRunner {
+internal class WebViewPythonRunner(private val context: Context, private val settings: AiSettings) : PythonRunner {
+    private val http = SandboxHttp(allowed = { settings.sandboxNetworkAllowed })
+
     @SuppressLint("SetJavaScriptEnabled")
     override suspend fun run(input: PythonInput): PythonResult = withContext(Dispatchers.Main.immediate) {
+        if (!settings.sandboxActive) return@withContext PythonResult(error = "The Python sandbox is off.")
+        val online = settings.sandboxNetworkAllowed
         val ready = CompletableDeferred<Unit>()
         val web = WebView(context)
+        val run = coroutineContext.job
+        val watch = launch {
+            settings.awaitSandboxRevocation(online)
+            run.cancel(CancellationException("Sandbox access revoked"))
+        }
         try {
             web.settings.apply {
                 javaScriptEnabled = true
@@ -71,19 +87,36 @@ internal class WebViewPythonRunner(private val context: Context) : PythonRunner 
             withTimeoutOrNull(22_000) {
                 ready.await()
                 val inputJson = Json.encodeToString(input)
-                web.evaluate("window.stillwaterRun($inputJson)")
-                var response: String? = null
-                while (response == null) {
+                web.evaluate("window.stillwaterRun($inputJson, $online)")
+                var finished: PythonResult? = null
+                while (finished == null) {
                     delay(125)
-                    val result = web.evaluate("window.stillwaterResult && JSON.stringify(window.stillwaterResult)")
-                    response = Json.decodeFromString<String?>(result)
+                    val raw = web.evaluate("JSON.stringify(window.stillwaterMessage)")
+                    val decoded = Json.decodeFromString<String?>(raw) ?: continue
+                    val message = Json.decodeFromString<PythonMessage?>(decoded) ?: continue
+                    finished = message.result
+                    message.request?.let { payload ->
+                        val reply = networkReply(payload, online)
+                        web.evaluate("window.stillwaterHttpResult(${Json.encodeToString(reply)})")
+                    }
                 }
-                Json.decodeFromString<PythonResult>(response)
+                finished
             } ?: PythonResult(error = "Python execution timed out.")
         } finally {
+            watch.cancel()
             web.stopLoading()
             web.destroy()
         }
+    }
+
+    private suspend fun networkReply(payload: String, online: Boolean): SandboxHttpResult {
+        if (!online || !settings.sandboxNetworkAllowed) {
+            return SandboxHttpResult(error = "Sandbox network access is off.")
+        }
+        val request = payload.takeIf { it.toByteArray().size <= 64 * 1024 }
+            ?.let { runCatching { Json.decodeFromString<SandboxHttpRequest>(it) }.getOrNull() }
+            ?: return SandboxHttpResult(error = "Invalid HTTP request or request exceeds 64 KiB.")
+        return http.request(request)
     }
 
     private suspend fun WebView.evaluate(source: String): String = suspendCancellableCoroutine { result ->

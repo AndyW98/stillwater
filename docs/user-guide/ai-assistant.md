@@ -133,8 +133,24 @@ Browser use requires an Android System WebView version that keeps separate brows
 
 Enable **Python sandbox** in **Settings → AI** to let the assistant list, read, and write text files
 in a separate workspace and run Python on this device. A run can use the saved workspace files
-and keep its text outputs there. It starts offline with Python's standard library and has a time
-limit. The workspace holds up to 16 UTF-8 files, with 16 KiB per file and 64 KiB in total.
+and keep its text outputs there. Each run has a time limit and starts with Python's standard library.
+The workspace holds up to 16 UTF-8 files, with 16 KiB per file and 64 KiB in total.
+
+**Sandbox network access** is off by default. Turn it on under **Python sandbox** to let approved
+scripts and plugins make HTTP or HTTPS requests, including requests that send data from the
+workspace. Turning the switch off stops any network-enabled run. Requests use a separate client
+with no saved browser cookies or AI connection keys.
+
+```python
+from stillwater_http import request
+
+response = await request("https://example.com")
+print(response["status"], response["body"][:300])
+```
+
+`request` also takes a `method`, optional `headers`, and an optional text `body`. The response
+includes `status`, `headers`, and `body`. Redirects are returned to the script as HTTP responses.
+The sandbox accepts up to 64 KiB per request and 256 KiB per response body.
 
 Ask the assistant to create a plugin for a task you repeat. A plugin can combine built-in actions
 with a Python script. It first appears disabled in **Settings → Plugins**. Open **Review** to see

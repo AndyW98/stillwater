@@ -1,6 +1,10 @@
 package app.stillwater.ai
 
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,5 +37,35 @@ class AiSettingsTest {
         first.setCustomInstructions("Be terse.")
         assertEquals("Be terse.", first.customInstructions.value)
         assertEquals("Be terse.", AiSettings(context).customInstructions.value)
+    }
+
+    @Test fun `sandbox network access defaults off and requires AI and Python`() {
+        val settings = AiSettings(context)
+        assertFalse(settings.sandboxNetworkEnabled.value)
+        settings.setSandboxNetworkEnabled(true)
+        assertFalse(settings.sandboxNetworkAllowed)
+        settings.setEnabled(true)
+        assertFalse(settings.sandboxNetworkAllowed)
+        settings.setSandboxEnabled(true)
+        assertTrue(settings.sandboxNetworkAllowed)
+        assertTrue(AiSettings(context).sandboxNetworkAllowed)
+        settings.setSandboxEnabled(false)
+        assertFalse(settings.sandboxNetworkAllowed)
+        settings.setSandboxNetworkEnabled(false)
+        assertFalse(AiSettings(context).sandboxNetworkEnabled.value)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun `turning network access off revokes an online run`() = runTest {
+        val settings = AiSettings(context)
+        settings.setEnabled(true)
+        settings.setSandboxEnabled(true)
+        settings.setSandboxNetworkEnabled(true)
+        val revocation = async { settings.awaitSandboxRevocation(online = true) }
+        runCurrent()
+        assertFalse(revocation.isCompleted)
+        settings.setSandboxNetworkEnabled(false)
+        runCurrent()
+        assertTrue(revocation.isCompleted)
     }
 }
