@@ -63,6 +63,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stillwater.ingest.AndroidPdfPages
@@ -75,7 +77,9 @@ import app.stillwater.ui.ai.ChatAction
 import app.stillwater.ui.ai.PdfAttachment
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.theme.Sw
+import app.stillwater.versions.InkLayer
 import app.stillwater.versions.InkPageRenderer
+import app.stillwater.versions.StrokeRef
 import app.stillwater.versions.InkStroke
 import app.stillwater.versions.VersionNode
 import kotlinx.coroutines.CancellationException
@@ -212,6 +216,9 @@ internal fun <S> ReaderContent(
     val draft by vm.draft.collectAsStateWithLifecycle()
     val canUndo by vm.canUndo.collectAsStateWithLifecycle()
     val canRedo by vm.canRedo.collectAsStateWithLifecycle()
+    val saveError by vm.saveError.collectAsStateWithLifecycle()
+    // Going to the background may be the last chance: keep unsaved ink as a version.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.flushDraft() }
     var inkMode by rememberSaveable { mutableStateOf(false) }
     var toolbarOpen by rememberSaveable { mutableStateOf(false) }
     var tool by rememberSaveable { mutableStateOf(InkTool.PEN_BLACK) }
@@ -242,6 +249,16 @@ internal fun <S> ReaderContent(
         },
     ) {
         Column(Modifier.fillMaxSize()) {
+            saveError?.let {
+                Row(
+                    Modifier.fillMaxWidth().background(Sw.Card).padding(start = 16.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.ErrorOutline, null, tint = Sw.Danger, modifier = Modifier.size(18.dp))
+                    Text(it, color = Sw.Text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                    TextButton(onClick = vm::retrySave) { Text("Retry") }
+                }
+            }
             needs?.let {
                 Text(
                     "$it to show this version's ink", color = Sw.TextDim, style = MaterialTheme.typography.bodyMedium,
@@ -250,8 +267,8 @@ internal fun <S> ReaderContent(
             }
             if (drawing && toolbarOpen) {
                 InkToolbar(
-                    tool = tool, onTool = { tool = it }, canUndo = canUndo, canRedo = canRedo, canSave = draft.isNotEmpty(),
-                    onUndo = vm::undo, onRedo = vm::redo, onSave = { naming = true }, onCollapse = { toolbarOpen = false },
+                    tool = tool, onTool = { tool = it }, canUndo = canUndo, canRedo = canRedo, canSave = !draft.isEmpty(),
+                    onUndo = vm::undo, onRedo = vm::redo, onSave = { naming = true; vm.holdAutosave(true) }, onCollapse = { toolbarOpen = false },
                 )
             } else if (drawing) {
                 // Collapsed: the stylus still draws, fingers turn pages.
@@ -273,7 +290,10 @@ internal fun <S> ReaderContent(
         }
     }
     if (naming) {
-        SaveVersionDialog(onSave = { name -> naming = false; vm.saveVersion(name) }, onDismiss = { naming = false })
+        SaveVersionDialog(
+            onSave = { name -> naming = false; vm.saveVersion(name); vm.holdAutosave(false) },
+            onDismiss = { naming = false; vm.holdAutosave(false) },
+        )
     }
 }
 
@@ -307,7 +327,7 @@ private fun ReaderFrame(
 
 @Composable
 private fun <S> Pages(
-    vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: Map<Int, List<S>>, ink: PageInk<S>?,
+    vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = ready.currentPage)
     val current by remember(list) { derivedStateOf { pageInView(list, ready.pageCount) } }
@@ -335,7 +355,9 @@ private fun <S> Pages(
                 .transformable(zoom, canPan = { scale > 1f })
                 .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offsetX },
         ) {
-            items(ready.pageCount) { index -> Page(vm, index, widthPx, version, draft[index].orEmpty(), ink) }
+            items(ready.pageCount) { index ->
+                Page(vm, index, widthPx, version, draft.strokes[index].orEmpty(), draft.erased[index].orEmpty(), ink)
+            }
         }
     }
 }
@@ -347,19 +369,20 @@ private fun pageInView(list: LazyListState, pageCount: Int): Int {
     return if (list.firstVisibleItemScrollOffset > first.size / 2) first.index + 1 else first.index
 }
 
-/** A rendered page and the version whose ink is in it. */
-private class Shown(val bitmap: Bitmap, val version: VersionNode?)
+/** A rendered page, the version whose ink is in it and the unsaved erasures it leaves out. */
+private class Shown(val bitmap: Bitmap, val version: VersionNode?, val erased: List<StrokeRef>)
 
 @Composable
 private fun <S> Page(
-    vm: PdfReaderViewModel<S>, index: Int, widthPx: Int, version: VersionNode?, draft: List<S>, ink: PageInk<S>?,
+    vm: PdfReaderViewModel<S>, index: Int, widthPx: Int, version: VersionNode?, draft: List<S>, erased: List<StrokeRef>,
+    ink: PageInk<S>?,
 ) = key(index, widthPx) {
     var shown by remember { mutableStateOf<Shown?>(null) }
     var failed by remember { mutableStateOf(false) }
     // A new version (e.g. the draft just saved) keeps the old picture up until the new one is ready.
-    LaunchedEffect(version?.id) {
+    LaunchedEffect(version?.id, erased) {
         val b = try {
-            vm.acquirePage(index, widthPx, version)
+            vm.acquirePage(index, widthPx, version, erased)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -368,14 +391,14 @@ private fun <S> Page(
         }
         failed = false
         val old = shown
-        shown = Shown(b, version)
+        shown = Shown(b, version, erased)
         try {
             if (old != null) { withFrameNanos {}; withFrameNanos {} } // drawn the new one at least once
         } finally {
-            old?.let { vm.releasePage(index, widthPx, it.version) }
+            old?.let { vm.releasePage(index, widthPx, it.version, it.erased) }
         }
     }
-    DisposableEffect(Unit) { onDispose { shown?.let { vm.releasePage(index, widthPx, it.version) } } }
+    DisposableEffect(Unit) { onDispose { shown?.let { vm.releasePage(index, widthPx, it.version, it.erased) } } }
 
     // Until the picture catches up with the version, keep drawing the ink that went into it.
     val current = shown

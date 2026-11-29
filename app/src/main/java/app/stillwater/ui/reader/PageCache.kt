@@ -10,8 +10,8 @@ import android.graphics.Bitmap
  * never handed elsewhere, which is what makes [clear] safe to recycle everything.
  */
 class PageCache(private val maxPages: Int = 3) {
-    /** [version] is the version id whose ink the page shows; null for the original. */
-    data class Key(val page: Int, val widthPx: Int, val version: String? = null)
+    /** [version] is the version id whose ink the page shows (null: the original), less the unsaved [erased] strokes. */
+    data class Key(val page: Int, val widthPx: Int, val version: String? = null, val erased: List<app.stillwater.versions.StrokeRef> = emptyList())
 
     private val entries = LinkedHashMap<Key, Bitmap>(16, 0.75f, true)
     /** Evicted while pinned: recycled on the last unpin. */

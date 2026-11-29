@@ -24,11 +24,14 @@ class InkPageRendererTest {
     }
 
     /** Layers by file; strings stand in for strokes (Ink's native code can't load on the JVM). */
-    private class FakeInk(val layers: Map<java.io.File, Map<Int, List<String>>>) : InkStore<String> {
+    private class FakeInk(val layers: Map<java.io.File, Map<Int, List<String>>>, val erased: Map<java.io.File, Map<Int, List<StrokeRef>>> = emptyMap()) : InkStore<String> {
         var loads = 0
-        override fun save(path: java.io.File, strokes: Map<Int, List<String>>) = error("not used")
-        override fun load(path: java.io.File): Map<Int, List<String>> { loads++; return layers[path] ?: emptyMap() }
+        override fun save(path: java.io.File, layer: InkLayer<String>) = error("not used")
+        override fun load(path: java.io.File): InkLayer<String> { loads++; return InkLayer(layers[path].orEmpty(), erased[path].orEmpty()) }
     }
+
+    /** Layer files named after their version id. */
+    private fun layers(vararg files: java.io.File) = files.map { LayerFile(it.nameWithoutExtension, it) }
 
     @Test fun `draws each layer's strokes for the page, root first`() {
         val root = tmp.newFile("root.ink")
@@ -38,7 +41,7 @@ class InkPageRendererTest {
         val calls = mutableListOf<List<String>>()
         val renderer = InkPageRenderer(ink) { _: Canvas, strokes -> calls += strokes }
 
-        val bitmap = renderer.render(doc, 0, 100, listOf(root, child))
+        val bitmap = renderer.render(doc, 0, 100, layers(root, child))
 
         assertEquals(listOf(listOf(r0), listOf(c0, c1)), calls)
         assertEquals(100, bitmap.width)
@@ -50,7 +53,7 @@ class InkPageRendererTest {
         val calls = mutableListOf<List<String>>()
         val renderer = InkPageRenderer(ink) { _, strokes -> calls += strokes }
 
-        renderer.render(doc, 0, 64, listOf(root))
+        renderer.render(doc, 0, 64, layers(root))
         renderer.render(doc, 2, 64, emptyList())
 
         assertTrue(calls.isEmpty())
@@ -60,11 +63,11 @@ class InkPageRendererTest {
         val root = tmp.newFile("root.ink")
         val ink = FakeInk(mapOf(root to mapOf(0 to listOf("r"), 1 to listOf("r1"))))
         val renderer = InkPageRenderer(ink) { _, _ -> }
-        renderer.render(doc, 0, 32, listOf(root))
-        renderer.render(doc, 1, 32, listOf(root))
+        renderer.render(doc, 0, 32, layers(root))
+        renderer.render(doc, 1, 32, layers(root))
         assertEquals(1, ink.loads)
         root.setLastModified(root.lastModified() + 5_000)
-        renderer.render(doc, 0, 32, listOf(root))
+        renderer.render(doc, 0, 32, layers(root))
         assertEquals(2, ink.loads)
     }
 
@@ -77,8 +80,34 @@ class InkPageRendererTest {
         }
         val root = tmp.newFile("root.ink")
         val renderer = InkPageRenderer(FakeInk(mapOf(root to mapOf(0 to listOf("r"))))) { c, _ -> c.drawColor(Color.RED) }
-        val out = renderer.render(immutable, 0, 16, listOf(root))
+        val out = renderer.render(immutable, 0, 16, layers(root))
         assertTrue(out.isMutable)
         assertEquals(16, out.width)
+    }
+
+    @Test fun `strokes erased by a later version in the chain are hidden, even from a grandparent`() {
+        val root = tmp.newFile("root.ink"); val mid = tmp.newFile("mid.ink"); val child = tmp.newFile("child.ink")
+        val ink = FakeInk(
+            mapOf(root to mapOf(0 to listOf("r0", "r1")), mid to mapOf(0 to listOf("m0")), child to mapOf(0 to listOf("c0"))),
+            erased = mapOf(child to mapOf(0 to listOf(StrokeRef("root", 1)))),
+        )
+        val calls = mutableListOf<String>()
+        val renderer = InkPageRenderer(ink) { _, strokes -> calls += strokes }
+        renderer.render(doc, 0, 32, layers(root, mid, child))
+        assertEquals(listOf("r0", "m0", "c0"), calls)
+
+        // The erasure only applies to versions that have it in their chain.
+        calls.clear()
+        renderer.render(doc, 0, 32, layers(root, mid))
+        assertEquals(listOf("r0", "r1", "m0"), calls)
+
+        // Unsaved erasures hide strokes too.
+        calls.clear()
+        renderer.render(doc, 0, 32, layers(root, mid), erased = listOf(StrokeRef("mid", 0)))
+        assertEquals(listOf("r0", "r1"), calls)
+        assertEquals(
+            listOf(StrokeRef("root", 0) to "r0", StrokeRef("mid", 0) to "m0", StrokeRef("child", 0) to "c0"),
+            renderer.visibleStrokes(0, layers(root, mid, child)),
+        )
     }
 }

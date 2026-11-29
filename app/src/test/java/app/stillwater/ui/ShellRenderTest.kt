@@ -328,10 +328,10 @@ class ShellRenderTest {
         }
         val layer = File(c.libraryRoot, "layer.ink")
         val store = object : app.stillwater.versions.InkStore<String> {
-            override fun save(path: File, strokes: Map<Int, List<String>>) = Unit
-            override fun load(path: File) = mapOf(
+            override fun save(path: File, layer: app.stillwater.versions.InkLayer<String>) = Unit
+            override fun load(path: File) = app.stillwater.versions.InkLayer(mapOf(
                 0 to listOf("FFD32F2F:150,175 210,160 270,175", "FF1565C0:600,330 640,300 680,330 640,360 600,330", "FF1B1B1F:820,470 860,470"),
-            )
+            ))
         }
         val nodes = listOf(
             app.stillwater.versions.VersionNode("v1", null, "Lesson notes", "Pixel Tablet", 1_764_300_000_000L, true, true),
@@ -339,7 +339,7 @@ class ShellRenderTest {
         )
         val versions = object : app.stillwater.versions.Versions<String> {
             override fun observe(fileId: String) = kotlinx.coroutines.flow.flowOf(nodes)
-            override suspend fun save(fileId: String, parent: app.stillwater.versions.VersionRef?, strokes: Map<Int, List<String>>, name: String?) = "v3"
+            override suspend fun save(fileId: String, parent: app.stillwater.versions.VersionRef?, layer: app.stillwater.versions.InkLayer<String>, name: String?) = "v3"
             override fun layerFile(node: app.stillwater.versions.VersionNode) = layer
         }
         val ink = object : app.stillwater.ui.reader.InkCanvas<String> {

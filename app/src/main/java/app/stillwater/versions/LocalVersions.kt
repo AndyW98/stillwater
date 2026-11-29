@@ -3,6 +3,7 @@ package app.stillwater.versions
 import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -14,8 +15,8 @@ interface Versions<S> {
     /** This device's versions of [fileId], with matching versions from other devices. */
     fun observe(fileId: String): Flow<List<VersionNode>>
 
-    /** Stores [strokes] as a new version on top of [parent] (null: the original); returns its id. */
-    suspend fun save(fileId: String, parent: VersionRef?, strokes: Map<Int, List<S>>, name: String?): String
+    /** Stores [layer] as a new version on top of [parent] (null: the original); returns its id. */
+    suspend fun save(fileId: String, parent: VersionRef?, layer: InkLayer<S>, name: String?): String
 
     /** The ink layer file of a version stored on this device; null for another device's. */
     fun layerFile(node: VersionNode): File?
@@ -41,22 +42,19 @@ class LocalVersions<S>(
     /** Version count per local file, for the library's cards. */
     fun counts(): Flow<Map<String, Int>> = dao.observeCounts().map { list -> list.associate { it.fileId to it.count } }
 
-    override suspend fun save(fileId: String, parent: VersionRef?, strokes: Map<Int, List<S>>, name: String?): String {
+    override suspend fun save(fileId: String, parent: VersionRef?, layer: InkLayer<S>, name: String?): String {
         val id = UUID.randomUUID().toString()
         val path = payloadPath(id)
+        val file = storage.resolve(path)
         withContext(Dispatchers.IO) {
-            ink.save(storage.resolve(path).also { it.parentFile?.mkdirs() }, strokes)
+            ink.save(file.also { it.parentFile?.mkdirs() }, layer)
         }
-        dao.insertVersion(
-            FileVersionEntity(
-                id = id, fileId = fileId,
-                parentId = (parent as? VersionRef.Local)?.id,
-                parentPeerId = (parent as? VersionRef.Remote)?.peerId,
-                parentVersionId = (parent as? VersionRef.Remote)?.id,
-                kind = KIND_PDF_INK, name = name?.trim()?.ifEmpty { null },
-                deviceName = deviceName(), createdAt = clock(), payloadPath = path,
-            ),
-        )
+        try {
+            insert(id, fileId, parent, name, path)
+        } catch (e: Throwable) {
+            withContext(NonCancellable + Dispatchers.IO) { file.delete() } // no row, so no orphan layer either
+            throw e
+        }
         if (dao.hashOf(fileId) == null) {
             try {
                 hashes(fileId)?.let { dao.putHash(FileHashEntity(fileId, it)) }
@@ -67,6 +65,19 @@ class LocalVersions<S>(
             }
         }
         return id
+    }
+
+    private suspend fun insert(id: String, fileId: String, parent: VersionRef?, name: String?, path: String) {
+        dao.insertVersion(
+            FileVersionEntity(
+                id = id, fileId = fileId,
+                parentId = (parent as? VersionRef.Local)?.id,
+                parentPeerId = (parent as? VersionRef.Remote)?.peerId,
+                parentVersionId = (parent as? VersionRef.Remote)?.id,
+                kind = KIND_PDF_INK, name = name?.trim()?.ifEmpty { null },
+                deviceName = deviceName(), createdAt = clock(), payloadPath = path,
+            ),
+        )
     }
 
     override fun layerFile(node: VersionNode): File? = if (node.local) storage.resolve(payloadPath(node.id)) else null

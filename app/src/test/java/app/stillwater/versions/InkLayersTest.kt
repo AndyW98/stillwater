@@ -15,7 +15,7 @@ class InkLayersTest {
 
     @Test fun `an empty layer and a missing file load as no strokes`() {
         val file = tmp.newFile("empty.ink")
-        AndroidInkStore().save(file, mapOf(3 to emptyList()))
+        AndroidInkStore().save(file, InkLayer(mapOf(3 to emptyList())))
         assertTrue(AndroidInkStore().load(file).isEmpty())
         assertTrue(AndroidInkStore().load(tmp.root.resolve("missing.ink")).isEmpty())
     }
@@ -61,17 +61,34 @@ class InkLayersTest {
 
     @Test fun `an empty layer is written with the current version`() {
         val file = tmp.newFile("v.ink")
-        AndroidInkStore().save(file, emptyMap())
+        AndroidInkStore().save(file, InkLayer())
         java.io.DataInputStream(file.inputStream()).use {
             assertEquals(magic, it.readInt())
-            assertEquals(1, it.readInt())
+            assertEquals(2, it.readInt())
         }
     }
 
     @Test fun `saving replaces a previous file and leaves no temp file`() {
         val file = tmp.newFile("layer.ink").apply { writeBytes(ByteArray(100) { 1 }) }
-        AndroidInkStore().save(file, emptyMap())
-        assertEquals(12L, file.length()) // magic + version + zero pages
+        AndroidInkStore().save(file, InkLayer())
+        assertEquals(16L, file.length()) // magic + version + zero pages + zero erasure pages
         assertEquals(listOf("layer.ink"), tmp.root.list()!!.toList())
+    }
+
+    @Test fun `erasures of earlier versions' strokes round trip`() {
+        val file = tmp.newFile("erase.ink")
+        val erased = mapOf(2 to listOf(StrokeRef("v1", 3), StrokeRef("v0", 0)), 5 to listOf(StrokeRef("v1", 1)))
+        AndroidInkStore().save(file, InkLayer(erased = erased))
+        assertEquals(InkLayer<InkStroke>(erased = erased), AndroidInkStore().load(file))
+    }
+
+    @Test fun `a version 1 file still loads, with no erasures`() {
+        val f = layer("v1.ink") { writeInt(magic); writeInt(1); writeInt(0) }
+        assertEquals(InkLayer<InkStroke>(), AndroidInkStore().load(f))
+    }
+
+    @Test fun `version 3 is rejected and bad erasure counts are corrupt`() {
+        assertCorrupt(layer("v3.ink") { writeInt(magic); writeInt(3); writeInt(0); writeInt(0) })
+        assertCorrupt(layer("badErase.ink") { writeInt(magic); writeInt(2); writeInt(0); writeInt(1); writeInt(0); writeInt(1_000) })
     }
 }
