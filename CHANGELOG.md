@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.9.0](https://github.com/AndyW98/stillwater/compare/v1.8.0...v1.9.0) (2026-11-29)
+
+### Features
+
+* **ai:** let approved Python scripts make web requests ([1142cdb](https://github.com/AndyW98/stillwater/commit/1142cdb9fd5d5ea833da45f00813473fdc5f0776))
+
+### Bug fixes
+
+* **ai:** use standard speech control icons ([d630045](https://github.com/AndyW98/stillwater/commit/d63004575bf3fc904ee913dfa7ba31b99ff28478))
+
 ## [1.8.0](https://github.com/AndyW98/stillwater/compare/v1.7.0...v1.8.0) (2026-11-29)
 
 ### Features
