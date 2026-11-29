@@ -1,6 +1,7 @@
 package app.stillwater.storage
 
 import java.io.File
+import java.net.URI
 
 /**
  * On-disk layout of this device's library. The database is the source of truth; files follow it.
@@ -32,6 +33,20 @@ class LibraryStorage(val root: File) {
     /** Removes any managed media file for [videoId] in [folderId]'s directory (partial-ingest cleanup). */
     fun deleteManaged(videoId: String, folderId: Long?) {
         folderDir(folderId).listFiles { f -> f.name.substringBeforeLast('.') == videoId }?.forEach { it.delete() }
+    }
+
+    private val recordingInputs get() = File(root, "recordings-pending")
+
+    fun newRecordingInput(): File =
+        File.createTempFile("recording-", ".m4a", recordingInputs.apply { mkdirs() })
+
+    /** Only the app's own recording staging files may be removed after a managed ingest. */
+    fun deleteRecordingInput(uri: String) {
+        if (!uri.startsWith("file:")) return
+        runCatching {
+            val file = File(URI(uri)).canonicalFile
+            if (file.parentFile == recordingInputs.canonicalFile && file.extension == "m4a") file.delete()
+        }
     }
 
     /** `subtitles/<videoId>/<lang>.srt` */

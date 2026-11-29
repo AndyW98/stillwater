@@ -21,6 +21,7 @@ data class BackupManifest(
     val peers: List<BackupPeer> = emptyList(),
     val tags: List<BackupTag> = emptyList(),
     val subscriptions: List<BackupSubscription> = emptyList(),
+    val links: List<BackupLink> = emptyList(),
 ) {
     companion object {
         const val FORMAT = 1
@@ -115,6 +116,7 @@ data class BackupVersion(
 @Serializable data class BackupPlayback(val key: String, val positionMs: Long, val durationMs: Long? = null, val watched: Boolean, val updatedAt: Long)
 @Serializable data class BackupPeer(val installId: String, val name: String)
 @Serializable data class BackupTag(val id: Long, val name: String)
+@Serializable data class BackupLink(val fromId: String, val toId: String, val relation: String)
 @Serializable data class BackupSubscription(val url: String, val title: String? = null, val folderId: Long? = null, val quality: String? = null)
 
 /** Readable, unique file names for the backup's videos/ folder. */

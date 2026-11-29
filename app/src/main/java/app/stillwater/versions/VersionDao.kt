@@ -72,9 +72,18 @@ interface VersionDao {
     @Query("SELECT fromId FROM file_links WHERE toId = :toId AND relation = :relation")
     suspend fun linkedFrom(toId: String, relation: String): List<String>
 
+    @Query("""
+        SELECT f.id, f.title FROM file_links l JOIN local_files f ON f.id = l.fromId
+        WHERE l.toId = :scoreId AND l.relation = 'recording_of' AND f.status = 'READY'
+        ORDER BY f.addedAt DESC, f.id
+    """)
+    fun observeRecordings(scoreId: String): Flow<List<ScoreRecordingEntry>>
+
     @Query("SELECT * FROM file_links")
     suspend fun allLinks(): List<FileLinkEntity>
 }
 
 /** How many versions a local file has. */
 data class VersionCount(val fileId: String, val count: Int)
+
+data class ScoreRecordingEntry(val id: String, val title: String)

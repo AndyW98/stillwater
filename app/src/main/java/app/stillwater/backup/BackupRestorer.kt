@@ -9,6 +9,7 @@ import app.stillwater.ingest.IngestRequest
 import app.stillwater.ingest.RestoreInfo
 import app.stillwater.playback.PlaybackStateEntity
 import app.stillwater.storage.LibraryStorage
+import app.stillwater.versions.FileLinkEntity
 import app.stillwater.versions.FileVersionEntity
 import app.stillwater.versions.LocalVersions
 import kotlinx.coroutines.Dispatchers
@@ -126,6 +127,11 @@ class BackupRestorer(
             if (v.favorite) db.localFiles().setFavorite(v.id, true)
             val ids = v.tagIds.mapNotNull(tagMap::get)
             if (ids.isNotEmpty()) db.tags().link(ids.map { app.stillwater.data.db.FileTagEntity(v.id, it) })
+        }
+        for (link in m.links) {
+            if (link.fromId in present && link.toId in present) {
+                db.versions().link(FileLinkEntity(link.fromId, link.toId, link.relation))
+            }
         }
         extend(m, folderMap)
         return RestoreResult(queued, plan.skipped.size, created)

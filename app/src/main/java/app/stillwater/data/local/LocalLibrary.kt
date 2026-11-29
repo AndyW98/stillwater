@@ -16,6 +16,7 @@ import app.stillwater.ingest.IngestPipeline
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.ingest.FileProber
 import app.stillwater.storage.LibraryStorage
+import app.stillwater.versions.FileLinkEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -105,8 +106,13 @@ class LocalLibrary(
     // ---- ingest ----
 
     /** Single entry point for both link paste and file pick. Returns the new video id. */
-    suspend fun ingest(request: IngestRequest): String =
-        pipeline.submit(request).also { scheduler.enqueue(it, needsNetwork = request is IngestRequest.Link) }
+    suspend fun ingest(request: IngestRequest, recordingOf: String? = null): String {
+        val id = if (recordingOf == null) pipeline.submit(request) else db.withTransaction {
+            pipeline.submit(request).also { db.versions().link(FileLinkEntity(it, recordingOf, "recording_of")) }
+        }
+        scheduler.enqueue(id, needsNetwork = request is IngestRequest.Link)
+        return id
+    }
 
     private suspend fun schedule(id: String) {
         val v = videos.get(id)?.file ?: return
@@ -312,6 +318,7 @@ class LocalLibrary(
         storage.deleteSubtitles(id)
         when (v.storageMode) {
             StorageMode.MANAGED -> {
+                storage.deleteRecordingInput(v.input)
                 v.location?.let(storage::delete)
                 storage.deleteManaged(id, v.folderId)
             }

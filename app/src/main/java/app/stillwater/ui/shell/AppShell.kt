@@ -267,6 +267,7 @@ fun StillwaterRoot(
                                             app.stillwater.ui.reader.PdfReaderScreen(
                                                 source = s.source, fileId = s.fileId, onBack = { vm.back() },
                                                 onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
+                                                onOpenRecording = { vm.openFile(it) },
                                                 onChat = if (aiEnabled) {
                                                     { attachment ->
                                                         if (chatOpen) closeChat()

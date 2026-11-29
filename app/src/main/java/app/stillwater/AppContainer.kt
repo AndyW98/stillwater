@@ -147,6 +147,10 @@ class AppContainer(context: Context) {
     )
 
 
+    val scoreRecorder = app.stillwater.recording.ScoreRecorder(
+        app.stillwater.recording.MediaRecorderRecorder(appContext), localLibrary, storage, appScope,
+    )
+
     /** Name this install advertises to peers and shows for "This device". */
     val deviceName: String =
         android.provider.Settings.Global.getString(appContext.contentResolver, android.provider.Settings.Global.DEVICE_NAME)

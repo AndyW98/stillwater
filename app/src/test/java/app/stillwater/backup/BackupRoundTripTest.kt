@@ -171,6 +171,7 @@ class BackupRoundTripTest {
         assertEquals(FileKind.PDF, a.library.get(pdf)!!.kind)
         a.library.setLastPage(pdf, 7)
         a.library.setFavorite(pdf, true)
+        a.db.versions().link(app.stillwater.versions.FileLinkEntity(video, pdf, "recording_of"))
 
         val baseLayer = byteArrayOf(0x53, 0x57, 0x4e, 0x4b, 0, 0, 0, 2, 1)
         val childLayer = baseLayer + byteArrayOf(2, 3)
@@ -213,5 +214,6 @@ class BackupRoundTripTest {
         org.junit.Assert.assertArrayEquals(childLayer, b.storage.resolve(restoredVersions.getValue(childId).payloadPath).readBytes())
         org.junit.Assert.assertArrayEquals(baseLayer, b.storage.resolve(restoredVersions.getValue(baseId).payloadPath).readBytes())
         assertEquals(FileKind.VIDEO, b.library.get(video)!!.kind)
+        assertEquals(listOf(video), b.db.versions().linkedFrom(pdf, "recording_of"))
     }
 }

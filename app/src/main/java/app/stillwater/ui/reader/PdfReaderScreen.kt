@@ -53,6 +53,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -74,6 +75,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stillwater.ingest.AndroidPdfPages
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.playback.PlaybackKeys
+import app.stillwater.source.FileCard
 import app.stillwater.source.PeerLinks
 import app.stillwater.source.OpenTarget
 import app.stillwater.source.SourceId
@@ -88,6 +90,8 @@ import app.stillwater.versions.InkStroke
 import app.stillwater.versions.VersionNode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileNotFoundException
@@ -108,6 +112,7 @@ fun PdfReaderScreen(
     /** A peer's PDF only: the explicit per-item "Download to this device". */
     onDownload: (() -> Unit)? = null,
     onChat: ((PdfAttachment?) -> Unit)? = null,
+    onOpenRecording: ((FileCard) -> Unit)? = null,
 ) {
     val container = appContainer()
     val actions: @Composable () -> Unit = {
@@ -128,7 +133,7 @@ fun PdfReaderScreen(
         Opening.Unavailable -> ReaderFrame(title = "", pageLabel = null, onBack = onBack, actions = beforeOpen) {
             ReaderError(ReaderState.Error("This file is not available", canRetry = false), onRetry = {})
         }
-        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions, onChat)
+        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions, onChat, onOpenRecording)
     }
 }
 
@@ -162,6 +167,7 @@ private fun DownloadAction(peer: SourceId.Peer, fileId: String, onDownload: () -
 private fun Reader(
     source: SourceId, fileId: String, target: OpenTarget.Pdf, onBack: () -> Unit,
     actions: @Composable () -> Unit, onChat: ((PdfAttachment?) -> Unit)?,
+    onOpenRecording: ((FileCard) -> Unit)?,
 ) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
@@ -199,7 +205,26 @@ private fun Reader(
         onDispose { if (activity?.isChangingConfigurations != true) vm.close() }
     }
     val ink = remember { AndroidInkCanvas() }
-    ReaderContent(vm, target.title, ink.takeIf { local }, onBack, actions, onChat)
+    val recordingError by container.scoreRecorder.message.collectAsStateWithLifecycle()
+    val scoreFlow = remember(fileId, local) { if (local) container.localLibrary.video(fileId) else flowOf(null) }
+    val score by scoreFlow.collectAsStateWithLifecycle(initialValue = null)
+    val scope = rememberCoroutineScope()
+    val recordings = remember(fileId) { container.versionDao.observeRecordings(fileId) }
+    ReaderContent(
+        vm, target.title, ink.takeIf { local }, onBack, actions, onChat,
+        recordingMessage = recordingError?.text?.takeIf { local && recordingError?.scoreId == fileId },
+        record = { if (local) RecordScoreAction(container.scoreRecorder, fileId, score) },
+        recordingIndicator = { if (local) ScoreRecordingIndicator(container.scoreRecorder, fileId) },
+        recordings = if (local && onOpenRecording != null) {
+            { dismiss ->
+                ScoreRecordingsDialog(recordings, onDismiss = dismiss, onOpen = { id ->
+                    scope.launch {
+                        container.sources.source(SourceId.ThisDevice)?.file(id)?.first()?.card?.let(onOpenRecording)
+                    }
+                })
+            }
+        } else null,
+    )
 }
 
 /**
@@ -214,6 +239,10 @@ internal fun <S> ReaderContent(
     onBack: () -> Unit,
     actions: @Composable () -> Unit = {},
     onChat: ((PdfAttachment?) -> Unit)? = null,
+    recordingMessage: String? = null,
+    record: @Composable () -> Unit = {},
+    recordingIndicator: @Composable () -> Unit = {},
+    recordings: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val versions by vm.versionList.collectAsStateWithLifecycle()
@@ -231,6 +260,7 @@ internal fun <S> ReaderContent(
     var tool by rememberSaveable { mutableStateOf(InkTool.PEN_BLACK) }
     val context = LocalContext.current
     var options by remember { mutableStateOf(false) }
+    var showRecordings by rememberSaveable { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     val ready = state as? ReaderState.Ready
     // A version whose base can't be shown can't be drawn on either.
@@ -241,6 +271,7 @@ internal fun <S> ReaderContent(
         pageLabel = ready?.let { "Page ${it.currentPage + 1} of ${it.pageCount}" },
         onBack = onBack,
         actions = {
+            record()
             if (vm.canDraw || versions.isNotEmpty()) VersionPicker(versions, selected, vm::select)
             if (ink != null && vm.canDraw) {
                 IconToggleButton(
@@ -262,6 +293,12 @@ internal fun <S> ReaderContent(
                             }
                         },
                     )
+                    if (recordings != null) {
+                        DropdownMenuItem(
+                            text = { Text("Recordings of this score") },
+                            onClick = { options = false; showRecordings = true },
+                        )
+                    }
                 }
             }
             actions()
@@ -274,6 +311,10 @@ internal fun <S> ReaderContent(
         },
     ) {
         Column(Modifier.fillMaxSize()) {
+            recordingIndicator()
+            recordingMessage?.let {
+                Text(it, color = Sw.Danger, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
             saveError?.let {
                 Row(
                     Modifier.fillMaxWidth().background(Sw.Card).padding(start = 16.dp, end = 8.dp),
@@ -315,6 +356,7 @@ internal fun <S> ReaderContent(
             }
         }
     }
+    if (showRecordings) recordings?.invoke { showRecordings = false }
     if (naming) {
         SaveVersionDialog(
             onSave = { name -> naming = false; vm.saveVersion(name); vm.holdAutosave(false) },

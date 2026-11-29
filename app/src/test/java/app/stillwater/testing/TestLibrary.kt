@@ -37,6 +37,7 @@ class TestLibrary(root: File, private val payload: ByteArray = ByteArray(1024) {
             val (mime, ext) = when (job.input.substringAfterLast('.').lowercase()) {
                 "pdf" -> "application/pdf" to "pdf"
                 "txt" -> "text/plain" to "txt"
+                "m4a" -> "audio/mp4" to "m4a"
                 else -> "video/mp4" to "mp4"
             }
             if (job.storageMode == StorageMode.REFERENCE) {
