@@ -64,8 +64,9 @@ OpenAI-compatible audio uses the selected connection. Set the transcription mode
 `/audio/transcriptions`, and the speech model and voice for `/audio/speech`. Audio connections
 can follow the current chat or use a different server.
 
-In a chat, **Dictate** adds speech to the draft and **Read reply** plays the latest answer.
-Enable both speech directions to use **Voice call**. Allow microphone access when prompted.
+In a chat, the microphone (**Dictate**) adds speech to the draft and the speaker (**Read aloud**)
+plays the latest answer. Enable both speech directions to use the waveform (**Voice call**).
+Allow microphone access when prompted.
 Stillwater listens for one turn, sends the transcript, and reads the reply before listening
 again. Choose **Stop speech** to end the call. Closing the chat or leaving Stillwater also ends it.
 
