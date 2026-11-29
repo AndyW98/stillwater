@@ -225,6 +225,7 @@ class RemotePeerSource(
             resumable = app.stillwater.playback.ResumePolicy.inProgress(ps),
             pageCount = pdf?.pageCount,
             extension = fileExtension(f.title),
+            versionCount = versionCount,
         )
     }
 }

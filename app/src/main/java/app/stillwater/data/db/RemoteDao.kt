@@ -82,7 +82,9 @@ interface RemoteDao {
 private const val WITH_DETAILS = """f.*,
     vd.peerId AS vd_peerId, vd.remoteId AS vd_remoteId, vd.durationMs AS vd_durationMs,
     vd.width AS vd_width, vd.height AS vd_height, vd.subtitleLangs AS vd_subtitleLangs,
-    pd.peerId AS pd_peerId, pd.remoteId AS pd_remoteId, pd.pageCount AS pd_pageCount
+    pd.peerId AS pd_peerId, pd.remoteId AS pd_remoteId, pd.pageCount AS pd_pageCount,
+    (SELECT COUNT(*) FROM remote_file_versions v
+        WHERE v.peerId = f.peerId AND v.remoteFileId = f.remoteId) AS versionCount
     FROM remote_files f
     LEFT JOIN remote_video_details vd ON vd.peerId = f.peerId AND vd.remoteId = f.remoteId
     LEFT JOIN remote_pdf_details pd ON pd.peerId = f.peerId AND pd.remoteId = f.remoteId"""

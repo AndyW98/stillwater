@@ -4,11 +4,14 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.print.PrintManager
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Download
@@ -39,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -113,6 +118,7 @@ fun PdfReaderScreen(
     onDownload: (() -> Unit)? = null,
     onChat: ((PdfAttachment?) -> Unit)? = null,
     onOpenRecording: ((FileCard) -> Unit)? = null,
+    handleSystemBack: Boolean = true,
 ) {
     val container = appContainer()
     val actions: @Composable () -> Unit = {
@@ -133,7 +139,7 @@ fun PdfReaderScreen(
         Opening.Unavailable -> ReaderFrame(title = "", pageLabel = null, onBack = onBack, actions = beforeOpen) {
             ReaderError(ReaderState.Error("This file is not available", canRetry = false), onRetry = {})
         }
-        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions, onChat, onOpenRecording)
+        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions, onChat, onOpenRecording, handleSystemBack)
     }
 }
 
@@ -168,6 +174,7 @@ private fun Reader(
     source: SourceId, fileId: String, target: OpenTarget.Pdf, onBack: () -> Unit,
     actions: @Composable () -> Unit, onChat: ((PdfAttachment?) -> Unit)?,
     onOpenRecording: ((FileCard) -> Unit)?,
+    handleSystemBack: Boolean,
 ) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
@@ -197,6 +204,9 @@ private fun Reader(
                 is SourceId.Peer -> container.peerVersions.reader(source.peerId)
             },
             renderer = InkPageRenderer(container.inkStore) { canvas, strokes -> pageInk.draw(canvas, strokes, canvas.width.toFloat()) },
+            onBackgroundSaveFailed = {
+                Toast.makeText(context, "Couldn't save your drawing. Reopen the score to retry.", Toast.LENGTH_LONG).show()
+            },
         )
     }
     val activity = androidx.activity.compose.LocalActivity.current
@@ -212,6 +222,7 @@ private fun Reader(
     val recordings = remember(fileId) { container.versionDao.observeRecordings(fileId) }
     ReaderContent(
         vm, target.title, ink.takeIf { local }, onBack, actions, onChat,
+        handleSystemBack = handleSystemBack,
         recordingMessage = recordingError?.text?.takeIf { local && recordingError?.scoreId == fileId },
         record = { if (local) RecordScoreAction(container.scoreRecorder, fileId, score) },
         recordingIndicator = { if (local) ScoreRecordingIndicator(container.scoreRecorder, fileId) },
@@ -219,7 +230,8 @@ private fun Reader(
             { dismiss ->
                 ScoreRecordingsDialog(recordings, onDismiss = dismiss, onOpen = { id ->
                     scope.launch {
-                        container.sources.source(SourceId.ThisDevice)?.file(id)?.first()?.card?.let(onOpenRecording)
+                        val card = container.sources.source(SourceId.ThisDevice)?.file(id)?.first()?.card
+                        if (card != null) vm.requestLeave { onOpenRecording(card) }
                     }
                 })
             }
@@ -239,6 +251,7 @@ internal fun <S> ReaderContent(
     onBack: () -> Unit,
     actions: @Composable () -> Unit = {},
     onChat: ((PdfAttachment?) -> Unit)? = null,
+    handleSystemBack: Boolean = true,
     recordingMessage: String? = null,
     record: @Composable () -> Unit = {},
     recordingIndicator: @Composable () -> Unit = {},
@@ -263,13 +276,15 @@ internal fun <S> ReaderContent(
     var showRecordings by rememberSaveable { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     val ready = state as? ReaderState.Ready
+    val leave = { vm.requestLeave(onBack) }
+    BackHandler(enabled = handleSystemBack && !draft.isEmpty(), onBack = leave)
     // A version whose base can't be shown can't be drawn on either.
     val drawing = ink != null && vm.canDraw && inkMode && needs == null && !inkLoading
 
     ReaderFrame(
         title = title,
         pageLabel = ready?.let { "Page ${it.currentPage + 1} of ${it.pageCount}" },
-        onBack = onBack,
+        onBack = leave,
         actions = {
             record()
             if (vm.canDraw || versions.isNotEmpty()) VersionPicker(versions, selected, vm::select)
@@ -377,19 +392,30 @@ private fun ReaderFrame(
     actions: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().background(Sw.Content)) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Text(
-                title, style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-            )
-            if (pageLabel != null) {
-                Text(pageLabel, color = Sw.TextDim, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
+    Surface(color = Sw.Content, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints {
+            val compact = maxWidth < 560.dp
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                    Text(
+                        title, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    if (pageLabel != null) {
+                        Text(pageLabel, color = Sw.TextDim, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
+                    }
+                    if (!compact) actions()
+                }
+                if (compact) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { actions() }
+                }
+                Box(Modifier.fillMaxSize()) { content() }
             }
-            actions()
         }
-        Box(Modifier.fillMaxSize()) { content() }
     }
 }
 

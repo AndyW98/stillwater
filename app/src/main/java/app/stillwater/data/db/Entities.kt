@@ -184,6 +184,7 @@ data class RemoteFileWithDetails(
     @Embedded val file: RemoteFileEntity,
     @Embedded(prefix = "vd_") val video: RemoteVideoDetailsEntity?,
     @Embedded(prefix = "pd_") val pdf: RemotePdfDetailsEntity?,
+    val versionCount: Int = 0,
 )
 
 @Entity(tableName = "remote_folders", primaryKeys = ["peerId", "remoteId"])

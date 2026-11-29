@@ -95,6 +95,7 @@ class PdfReaderViewModel<S>(
     private val versions: Versions<S>? = null,
     /** Draws saved ink on the pages; null renders the bare PDF. */
     private val renderer: InkPageRenderer<S>? = null,
+    private val onBackgroundSaveFailed: () -> Unit = {},
 ) : ViewModel() {
 
     var target: OpenTarget.Pdf = target
@@ -126,14 +127,16 @@ class PdfReaderViewModel<S>(
         data class Pick(val id: String, val previous: VersionNode?) : Choice
     }
 
-    private val readerOpen = MutableStateFlow(true)
+    private var visit = 0
+    private val readerOpen = MutableStateFlow<Int?>(visit)
     private val choice = MutableStateFlow<Choice>(Choice.Newest)
+    private var leaveJob: Job? = null
 
     /** Every version of this file, from this device and others. */
     val versionList: StateFlow<List<VersionNode>> =
         readerOpen.flatMapLatest { open ->
             when {
-                !open -> emptyFlow()
+                open == null -> emptyFlow()
                 versions != null && fileId != null -> versions.observe(fileId)
                 else -> flowOf(emptyList())
             }
@@ -157,7 +160,7 @@ class PdfReaderViewModel<S>(
     )
 
     private val peerChain = combine(versionList, selected, readerOpen) { list, node, open ->
-        if (!open || node == null) emptyList()
+        if (open == null || node == null) emptyList()
         else VersionTree.chain(node, list).orEmpty().filterNot { it.local }
     }.distinctUntilChanged()
 
@@ -289,6 +292,22 @@ class PdfReaderViewModel<S>(
 
     /** Tries the failed save again. */
     fun retrySave() = flushDraft()
+
+    /** Keep the reader and its draft on screen if saving before going back fails. */
+    fun requestLeave(onSaved: () -> Unit) {
+        if (leaveJob?.isActive == true) return
+        if (_draft.value.isEmpty()) {
+            onSaved()
+            return
+        }
+        idleSave?.cancel()
+        leaveJob = viewModelScope.launch {
+            while (!_draft.value.isEmpty()) {
+                if (!saveDraft(null)) return@launch
+            }
+            if (!closed) onSaved()
+        }
+    }
 
     /** Shows [node] (null: the original); unsaved ink is first saved on the version it was drawn on. */
     fun select(node: VersionNode?) {
@@ -438,7 +457,7 @@ class PdfReaderViewModel<S>(
         if (!closed) return
         closed = false
         if (_draft.value.isEmpty()) choice.value = Choice.Newest
-        readerOpen.value = true
+        readerOpen.value = ++visit
         this.target = target
         aspect = SQRT_2
         savedPage = null
@@ -583,11 +602,15 @@ class PdfReaderViewModel<S>(
     fun close() {
         if (closed) return
         closed = true
-        readerOpen.value = false
+        readerOpen.value = null
         saveJob?.cancel()
         idleSave?.cancel()
         // Leaving with unsaved ink keeps it as an unnamed version.
-        if (!_draft.value.isEmpty()) saveScope.launch { saveDraft(null) }
+        if (!_draft.value.isEmpty()) saveScope.launch {
+            if (!saveDraft(null) && closed) withContext(Dispatchers.Main) {
+                if (closed) onBackgroundSaveFailed()
+            }
+        }
         val loading = loadJob
         loading?.cancel()
         val page = (_state.value as? ReaderState.Ready)?.currentPage

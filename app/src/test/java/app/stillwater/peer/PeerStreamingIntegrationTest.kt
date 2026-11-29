@@ -231,6 +231,7 @@ class PeerStreamingIntegrationTest {
         val score = cards.first { it.id == "score" }
         assertEquals(FileKind.PDF, score.kind)
         assertEquals(3, score.pageCount)
+        assertEquals(1, score.versionCount)
         assertTrue((score.thumbnail as String).endsWith("/api/v1/files/score/thumbnail"))
         assertEquals(FileKind.OTHER, cards.first { it.id == "notes" }.kind)
         // Videos keep the routes every Stillwater version serves.

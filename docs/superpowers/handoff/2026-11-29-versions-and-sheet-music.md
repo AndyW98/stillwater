@@ -1,4 +1,4 @@
-# Handoff: file versions and sheet-music tools (plan in progress)
+# Handoff: file versions and sheet-music tools
 
 Branch `feat/versions-and-sheet-music`. Spec: `docs/superpowers/specs/2026-11-29-versions-and-sheet-music-design.md` (owner-approved). Plan: `docs/superpowers/plans/2026-11-29-versions-and-sheet-music.md` (7 tasks). GitHub: #19 (versions), #18 (sheet music), #17 (black browser, separate).
 
@@ -7,8 +7,10 @@ Branch `feat/versions-and-sheet-music`. Spec: `docs/superpowers/specs/2026-11-29
 - Task 1 (version tree, content hashes, schema 13): done, reviewed.
 - Task 2 (ink layers, composed rendering): done, reviewed after 1 fix round (ink file format versioned, damaged files rejected).
 - Task 3 (drawing in the reader, drafts, version picker): done, reviewed after 1 fix round. Ink format is now VERSION 2 with erasure records; saved versions stay immutable.
-- Task 4 (versions across devices + backups): **started, not finished**. An unfinished, unreviewed snapshot of its first edits is on branch `wip/versions-step4` (only a test file had changed). Start Task 4 fresh from `feat/versions-and-sheet-music` (1d28efa).
-- Tasks 5–7 (print, record while playing, docs): not started.
+- Task 4 (versions across devices + backups): done in `55bd27f`, started fresh from `1d28efa`.
+- Task 5 (print the chosen version): done in `c6ce37e`.
+- Task 6 (record while playing): done in `ff59a73`.
+- Task 7 (guide and tablet screenshot): done in `3809746`.
 
 ## Owner decisions
 
@@ -28,15 +30,15 @@ Branch `feat/versions-and-sheet-music`. Spec: `docs/superpowers/specs/2026-11-29
 ## Full progress log (rulings, deferred minor findings)
 
     # SDD ledger — plan: docs/superpowers/plans/2026-11-29-versions-and-sheet-music.md
-    
+
     Spec: docs/superpowers/specs/2026-11-29-versions-and-sheet-music-design.md (owner-approved 2026-11-29)
     Branch: feat/versions-and-sheet-music (from main 3ab8383). Plan commit: 8cf1839.
     Ruling: subagent-driven, owner standing preference; owner said "work on all the tickets" — cost if wrong: owner redirects.
     Baseline: 409 tests / 0 failures / 0 lint errors at 3ab8383.
-    
+
     ## Pre-flight
     Tasks chain 1→2→3→4/5/6→7 by the Interfaces blocks; no contradictions found. Note: Task 2 may need a thin InkStroke wrapper if androidx.ink types do not load under Robolectric (plan allows it).
-    
+
     ## Progress
     Task 1: dispatched (base 8cf1839)
     Owner pre-approved: merge feat/versions-and-sheet-music onto main once the whole plan is complete and the final review is clean (2026-11-29).

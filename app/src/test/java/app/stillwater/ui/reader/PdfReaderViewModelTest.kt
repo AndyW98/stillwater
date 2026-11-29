@@ -640,6 +640,29 @@ class PdfReaderViewModelTest {
 
     // ---- saving never loses a drawing silently ----
 
+    @Test fun `leaving the reader waits until the draft is saved`() = runTest(dispatcher) {
+        val versions = FakeVersions()
+        val vm = inkVm(versions)
+        advanceUntilIdle()
+        vm.addStroke(0, "a")
+        versions.failing = java.io.IOException("disk full")
+        var leaves = 0
+        vm.requestLeave { leaves++ }
+        runCurrent()
+        assertEquals(0, leaves)
+        assertEquals(mapOf(0 to listOf("a")), vm.draft.value.strokes)
+        assertEquals("Couldn't save your drawing", vm.saveError.value)
+
+        versions.failing = null
+        vm.requestLeave { leaves++ }
+        vm.requestLeave { leaves++ }
+        advanceUntilIdle()
+        assertEquals(1, leaves)
+        assertEquals(mapOf(0 to listOf("a")), versions.saves.single().second)
+        assertEquals(InkLayer<String>(), vm.draft.value)
+        vm.close()
+    }
+
     @Test fun `a failed save keeps the draft, shows an error and is tried again`() = runTest(dispatcher) {
         val versions = FakeVersions()
         versions.failing = java.io.IOException("disk full")
@@ -722,6 +745,24 @@ class PdfReaderViewModelTest {
         versions.nodes.value += node("peer", 9, local = false)
         advanceUntilIdle()
         assertEquals(null, vm.selected.value)
+    }
+
+    @Test fun `reopening immediately still pins the newest version for the new visit`() = runTest(dispatcher) {
+        val versions = FakeVersions(listOf(node("a", 1), node("b", 2)))
+        val vm = inkVm(versions)
+        advanceUntilIdle()
+        vm.select(versions.nodes.value.first())
+        advanceUntilIdle()
+        assertEquals("a", vm.selected.value?.id)
+
+        vm.close()
+        vm.reopen(vm.target)
+        advanceUntilIdle()
+        assertEquals("b", vm.selected.value?.id)
+        versions.nodes.value += node("c", 3)
+        advanceUntilIdle()
+        assertEquals("b", vm.selected.value?.id)
+        vm.close()
     }
 
     @Test fun `no autosave while the version is being named`() = runTest(dispatcher) {
