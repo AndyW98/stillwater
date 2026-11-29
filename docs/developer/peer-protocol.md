@@ -63,6 +63,10 @@ that kind has (`durationMs`/`width`/`height`/`subtitles` for videos, `pageCount`
 ```
 
 Unknown fields are ignored by clients, so fields can be added without bumping the version.
+Typed entries can include `sha256` for the original file and a `versions` list. Each version
+includes its id, kind, device name, creation time, optional name and optional parent. A parent
+on another device names that device's install id in `parentPeerId`. These fields default to
+null or an empty list for older peers.
 
 ### `GET /api/v1/files/{id}/stream`
 
@@ -74,6 +78,13 @@ missing or generic stored type is sent as the kind's (`application/pdf` for a PD
 ### `GET /api/v1/files/{id}/thumbnail`
 
 JPEG, or `404`. Any kind.
+
+### `GET /api/v1/files/{id}/versions/{versionId}/ink`
+
+Returns the version's original ink bytes, including version 2 erasure records. A device serves
+only layers it owns. A missing version, a missing payload, or a version belonging to a different
+file returns `404`. The reader fetches each required ancestor from its owning device and
+decodes the layers in memory. Remote version metadata stays in `remote_file_versions`.
 
 ### `GET /api/v1/videos/{id}/stream`
 

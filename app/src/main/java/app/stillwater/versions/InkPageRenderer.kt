@@ -6,7 +6,7 @@ import app.stillwater.ingest.PdfDoc
 import java.io.File
 
 /** A version's ink layer file. */
-data class LayerFile(val versionId: String, val file: File)
+data class LayerFile(val versionId: String, val file: File?)
 
 /**
  * Renders a PDF page with its version chain's ink on top: the original page, then each layer's strokes
@@ -23,9 +23,9 @@ class InkPageRenderer<S>(
     private val cache = HashMap<File, Pair<Long, InkLayer<S>>>()
 
     /** [layers] are ordered root to the viewed version. */
-    fun render(doc: PdfDoc, page: Int, maxEdge: Int, layers: List<LayerFile>, erased: Collection<StrokeRef> = emptyList()): Bitmap {
+    fun render(doc: PdfDoc, page: Int, maxEdge: Int, layers: List<LayerFile>, erased: Collection<StrokeRef> = emptyList(), peerInk: Map<String, InkLayer<S>> = emptyMap()): Bitmap {
         var bitmap = doc.renderPage(page, maxEdge)
-        val visible = visibleStrokes(page, layers, erased)
+        val visible = visibleStrokes(page, layers, erased, peerInk)
         if (visible.isEmpty()) return bitmap
         if (!bitmap.isMutable) {
             val copy = bitmap.copy(Bitmap.Config.ARGB_8888, true)
@@ -39,8 +39,8 @@ class InkPageRenderer<S>(
     }
 
     /** The chain's strokes still showing on [page], root first, with where each is saved. */
-    fun visibleStrokes(page: Int, layers: List<LayerFile>, erased: Collection<StrokeRef> = emptyList()): List<Pair<StrokeRef, S>> {
-        val decoded = layers.map { it.versionId to layerOf(it.file) }
+    fun visibleStrokes(page: Int, layers: List<LayerFile>, erased: Collection<StrokeRef> = emptyList(), peerInk: Map<String, InkLayer<S>> = emptyMap()): List<Pair<StrokeRef, S>> {
+        val decoded = layers.map { it.versionId to (it.file?.let(::layerOf) ?: peerInk.getValue(it.versionId)) }
         val gone = HashSet(erased)
         decoded.forEach { (_, layer) -> layer.erased[page]?.let(gone::addAll) }
         return decoded.flatMap { (id, layer) ->

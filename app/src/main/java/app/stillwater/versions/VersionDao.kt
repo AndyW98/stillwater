@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface VersionDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert
     suspend fun insertVersion(v: FileVersionEntity)
 
     @Query("SELECT * FROM file_versions WHERE id = :id")
@@ -37,6 +37,22 @@ interface VersionDao {
 
     @Query("SELECT * FROM remote_file_versions WHERE peerId = :peerId AND remoteFileId = :remoteFileId ORDER BY createdAt, versionId")
     suspend fun remoteVersionsOf(peerId: String, remoteFileId: String): List<RemoteFileVersionEntity>
+
+    @Query("""
+        SELECT v.* FROM remote_file_versions v
+        JOIN remote_files f ON v.peerId = f.peerId AND v.remoteFileId = f.remoteId
+        WHERE f.sha256 = :hash ORDER BY v.createdAt, v.versionId, v.peerId
+    """)
+    fun observeRemoteForHash(hash: String): Flow<List<RemoteFileVersionEntity>>
+
+    @Query("SELECT sha256 FROM remote_files WHERE peerId = :peerId AND remoteId = :fileId")
+    fun observeRemoteHash(peerId: String, fileId: String): Flow<String?>
+
+    @Query("""
+        SELECT v.* FROM file_versions v JOIN file_hashes h ON v.fileId = h.fileId
+        WHERE h.sha256 = :hash ORDER BY v.createdAt, v.id
+    """)
+    fun observeLocalForHash(hash: String): Flow<List<FileVersionEntity>>
 
     @Query("DELETE FROM remote_file_versions WHERE peerId = :peerId")
     suspend fun clearRemoteVersions(peerId: String)

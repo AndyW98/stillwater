@@ -24,6 +24,8 @@ object PeerProtocol {
     fun fileStreamPath(id: String) = "/api/v1/files/$id/stream"
     fun fileThumbnailPath(id: String) = "/api/v1/files/$id/thumbnail"
 
+    fun versionInkPath(id: String, versionId: String) = "/api/v1/files/$id/versions/$versionId/ink"
+
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 }
 
@@ -70,6 +72,19 @@ data class FileDto(
     val subtitles: List<String> = emptyList(),
     /** PDFs only. */
     val pageCount: Int? = null,
+    val sha256: String? = null,
+    val versions: List<VersionDto> = emptyList(),
+)
+
+@Serializable
+data class VersionDto(
+    val id: String,
+    val parentId: String? = null,
+    val parentPeerId: String? = null,
+    val name: String? = null,
+    val deviceName: String,
+    val createdAt: Long,
+    val kind: String,
 )
 
 @Serializable

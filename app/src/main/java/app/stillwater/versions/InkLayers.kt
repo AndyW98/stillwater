@@ -12,6 +12,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -38,6 +39,8 @@ interface InkStore<S> {
 
     /** Empty when [path] doesn't exist. */
     fun load(path: File): InkLayer<S>
+
+    fun decode(input: InputStream): InkLayer<S> = throw IOException("In-memory ink decoding is unavailable")
 }
 
 /**
@@ -90,8 +93,16 @@ class AndroidInkStore : InkStore<InkStroke> {
 
     override fun load(path: File): InkLayer<InkStroke> {
         if (!path.exists()) return InkLayer()
+        return try {
+            decode(ByteArrayInputStream(path.readBytes()))
+        } catch (e: IOException) {
+            throw IOException("Corrupt ink layer: $path (${e.message})", e)
+        }
+    }
+
+    override fun decode(input: InputStream): InkLayer<InkStroke> {
         try {
-            val inp = DataInputStream(ByteArrayInputStream(path.readBytes()))
+            val inp = DataInputStream(input)
             if (inp.readInt() != MAGIC) throw IOException("Not an ink layer")
             val version = inp.readInt()
             if (version > VERSION) throw IOException("Written by a newer app version ($version)")
@@ -117,10 +128,8 @@ class AndroidInkStore : InkStore<InkStroke> {
                 }
             }
             return InkLayer(strokes, erased)
-        } catch (e: IOException) {
-            throw IOException("Corrupt ink layer: $path (${e.message})", e)
         } catch (e: RuntimeException) { // Ink decoders and constructors don't document their failure types
-            throw IOException("Corrupt ink layer: $path", e)
+            throw IOException("Corrupt ink layer", e)
         }
     }
 

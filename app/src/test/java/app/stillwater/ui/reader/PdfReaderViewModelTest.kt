@@ -517,6 +517,40 @@ class PdfReaderViewModelTest {
         vm.close()
     }
 
+    @Test fun `peer ink loads every ancestor and honors an erasure without a local layer file`() = runTest(dispatcher) {
+        val base = node("base", 1, device = "Tablet", local = false)
+        val child = node("child", 2, VersionRef.Remote("tablet", "base"), device = "Phone", local = false)
+        val loads = mutableListOf<String>()
+        val versions = object : Versions<String> by FakeVersions(listOf(base, child)) {
+            override suspend fun loadPeerLayer(node: VersionNode): InkLayer<String> {
+                loads += node.id
+                return if (node == base) InkLayer(mapOf(0 to listOf("erasable", "keep")))
+                else InkLayer(mapOf(0 to listOf("new")), mapOf(0 to listOf(StrokeRef("base", 0))))
+            }
+        }
+        val drawn = mutableListOf<String>()
+        val vm = PdfReaderViewModel(
+            target(), FakePages(5), onPage = {}, io = dispatcher, saveScope = CoroutineScope(dispatcher),
+            fileId = "score", versions = versions, renderer = InkPageRenderer(SavedInk(emptyMap())) { _, strokes -> drawn += strokes },
+        )
+        advanceUntilIdle()
+        vm.acquirePage(0, 300, vm.selected.value)
+        assertEquals(listOf("base", "child"), loads)
+        assertEquals(listOf("keep", "new"), drawn.distinct())
+        vm.releasePage(0, 300, vm.selected.value)
+        vm.close()
+    }
+
+    @Test fun `a later catalog cannot replace a disappeared selection with another branch`() = runTest(dispatcher) {
+        val first = node("first", 1)
+        val versions = FakeVersions(listOf(first))
+        val vm = inkVm(versions)
+        advanceUntilIdle()
+        versions.nodes.value = listOf(node("unrelated", 5))
+        advanceUntilIdle()
+        assertEquals("first", vm.selected.value?.id)
+    }
+
     // ---- erasing saved ink ----
 
     @Test fun `erasing a saved stroke records it in the draft, and undo brings it back`() = runTest(dispatcher) {

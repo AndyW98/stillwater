@@ -135,6 +135,7 @@ data class RemoteFileEntity(
     val syncedAt: Long,
     @ColumnInfo(defaultValue = "PEER") val provenance: Provenance = Provenance.PEER,
     @ColumnInfo(defaultValue = "VIDEO") val kind: FileKind = FileKind.VIDEO,
+    val sha256: String? = null,
 )
 
 /** Video-only facts about a peer's [RemoteFileEntity]. */

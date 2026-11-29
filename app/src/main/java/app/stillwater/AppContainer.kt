@@ -157,9 +157,11 @@ class AppContainer(context: Context) {
 
     val inkStore = app.stillwater.versions.AndroidInkStore()
 
+    val peerVersions = app.stillwater.versions.PeerVersions(versionDao, storage, { sources }, inkStore)
+
     /** Versions of this device's files (PDF ink layers over the untouched original). */
     val localVersions = app.stillwater.versions.LocalVersions(
-        versionDao, storage, inkStore, hashes = ::contentHash, deviceName = { deviceName }, clock = System::currentTimeMillis,
+        versionDao, storage, inkStore, hashes = ::contentHash, deviceName = { deviceName }, clock = System::currentTimeMillis, peers = peerVersions,
     )
 
     /** SHA-256 of a library file's bytes, so the same PDF on another device shares its version tree. */
@@ -170,7 +172,7 @@ class AppContainer(context: Context) {
         return stream.use { app.stillwater.versions.ContentHash.sha256(it) }
     }
 
-    val sources = SourceRegistry(
+    val sources: SourceRegistry = SourceRegistry(
         LocalLibrarySource(
             localLibrary, playback,
             sharedUri = { file -> androidx.core.content.FileProvider.getUriForFile(appContext, fileProviderAuthority, file).toString() },
@@ -227,7 +229,7 @@ class AppContainer(context: Context) {
         onPeerRemoved = { db.remote().forget(it); playback.forgetPeer(it) },
     )
 
-    private val server = LibraryServer(LocalServedLibrary(localLibrary, appContext.contentResolver, identity.installId)) {
+    private val server = LibraryServer(LocalServedLibrary(localLibrary, appContext.contentResolver, identity.installId, versionDao, storage, localVersions::hashFor)) {
         PeerInfoDto(PeerProtocol.VERSION, identity.installId, deviceName)
     }
 
@@ -250,7 +252,7 @@ class AppContainer(context: Context) {
     val backupExporter = app.stillwater.backup.BackupExporter(db, storage, appVersion, deviceName) { m ->
         m.copy(subscriptions = db.subscriptions().all().map { app.stillwater.backup.BackupSubscription(it.url, it.title, it.folderId, it.quality) })
     }
-    val backupRestorer = app.stillwater.backup.BackupRestorer(db, localLibrary) { m, folderMap ->
+    val backupRestorer = app.stillwater.backup.BackupRestorer(db, localLibrary, storage) { m, folderMap ->
         // Restored subscriptions start fresh from "now": already-present videos aren't re-added.
         m.subscriptions.forEach { s ->
             if (db.subscriptions().byUrl(s.url) == null) {

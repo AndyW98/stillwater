@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 13,
-    "identityHash": "de8afc6c4a7eec70e6ea82bf5bc32ee5",
+    "identityHash": "80a3b677d2591c4d5b5b13b02d241494",
     "entities": [
       {
         "tableName": "folders",
@@ -339,7 +339,7 @@
       },
       {
         "tableName": "remote_files",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`peerId` TEXT NOT NULL, `remoteId` TEXT NOT NULL, `title` TEXT NOT NULL, `folderId` INTEGER, `sizeBytes` INTEGER, `mimeType` TEXT, `addedAt` INTEGER NOT NULL, `hasThumbnail` INTEGER NOT NULL, `syncedAt` INTEGER NOT NULL, `provenance` TEXT NOT NULL DEFAULT 'PEER', `kind` TEXT NOT NULL DEFAULT 'VIDEO', PRIMARY KEY(`peerId`, `remoteId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`peerId` TEXT NOT NULL, `remoteId` TEXT NOT NULL, `title` TEXT NOT NULL, `folderId` INTEGER, `sizeBytes` INTEGER, `mimeType` TEXT, `addedAt` INTEGER NOT NULL, `hasThumbnail` INTEGER NOT NULL, `syncedAt` INTEGER NOT NULL, `provenance` TEXT NOT NULL DEFAULT 'PEER', `kind` TEXT NOT NULL DEFAULT 'VIDEO', `sha256` TEXT, PRIMARY KEY(`peerId`, `remoteId`))",
         "fields": [
           {
             "fieldPath": "peerId",
@@ -405,6 +405,11 @@
             "affinity": "TEXT",
             "notNull": true,
             "defaultValue": "'VIDEO'"
+          },
+          {
+            "fieldPath": "sha256",
+            "columnName": "sha256",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -1429,7 +1434,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'de8afc6c4a7eec70e6ea82bf5bc32ee5')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '80a3b677d2591c4d5b5b13b02d241494')"
     ]
   }
 }

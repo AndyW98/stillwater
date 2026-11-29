@@ -5,6 +5,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -12,6 +15,7 @@ import java.util.UUID
 
 /** A file's versions as the reader sees them; generic in the stroke type so tests can use plain values. */
 interface Versions<S> {
+    val writable: Boolean get() = true
     /** This device's versions of [fileId], with matching versions from other devices. */
     fun observe(fileId: String): Flow<List<VersionNode>>
 
@@ -20,6 +24,8 @@ interface Versions<S> {
 
     /** The ink layer file of a version stored on this device; null for another device's. */
     fun layerFile(node: VersionNode): File?
+
+    suspend fun loadPeerLayer(node: VersionNode): InkLayer<S> = throw java.io.IOException("Device unavailable")
 }
 
 /**
@@ -35,9 +41,29 @@ class LocalVersions<S>(
     private val hashes: suspend (fileId: String) -> String?,
     private val deviceName: () -> String,
     private val clock: () -> Long,
+    private val peers: PeerVersions<S>? = null,
 ) : Versions<S> {
-    override fun observe(fileId: String): Flow<List<VersionNode>> =
-        dao.observeVersionsOf(fileId).map { rows -> rows.map { it.toNode() } }
+    override fun observe(fileId: String): Flow<List<VersionNode>> = flow {
+        val hash = if (peers != null) hashFor(fileId) else null
+        if (hash == null || peers == null) {
+            emitAll(dao.observeVersionsOf(fileId).map { rows -> rows.map { it.toNode() } })
+        } else {
+            emitAll(combine(dao.observeLocalForHash(hash), peers.observe(hash)) { local, remote ->
+                (local.map { it.toNode() } + remote).distinctBy { it.id }
+            })
+        }
+    }
+
+    override suspend fun loadPeerLayer(node: VersionNode): InkLayer<S> =
+        peers?.load(node) ?: throw java.io.IOException("Device unavailable")
+
+    suspend fun hashFor(fileId: String): String? = dao.hashOf(fileId) ?: try {
+        withContext(Dispatchers.IO) { hashes(fileId) }?.also { dao.putHash(FileHashEntity(fileId, it)) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
 
     /** Version count per local file, for the library's cards. */
     fun counts(): Flow<Map<String, Int>> = dao.observeCounts().map { list -> list.associate { it.fileId to it.count } }
@@ -55,15 +81,7 @@ class LocalVersions<S>(
             withContext(NonCancellable + Dispatchers.IO) { file.delete() } // no row, so no orphan layer either
             throw e
         }
-        if (dao.hashOf(fileId) == null) {
-            try {
-                hashes(fileId)?.let { dao.putHash(FileHashEntity(fileId, it)) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // The version is saved; the hash is retried on the next save.
-            }
-        }
+        hashFor(fileId)
         return id
     }
 
@@ -82,18 +100,18 @@ class LocalVersions<S>(
 
     override fun layerFile(node: VersionNode): File? = if (node.local) storage.resolve(payloadPath(node.id)) else null
 
-    private fun FileVersionEntity.toNode() = VersionNode(
-        id = id,
-        parent = when {
-            parentId != null -> VersionRef.Local(parentId)
-            parentPeerId != null && parentVersionId != null -> VersionRef.Remote(parentPeerId, parentVersionId)
-            else -> null
-        },
-        name = name, device = deviceName, createdAt = createdAt, available = true, local = true,
-    )
-
     companion object {
         const val KIND_PDF_INK = "PDF_INK"
         fun payloadPath(versionId: String) = "versions/$versionId.ink"
     }
 }
+
+internal fun FileVersionEntity.toNode() = VersionNode(
+    id = id,
+    parent = when {
+        parentId != null -> VersionRef.Local(parentId)
+        parentPeerId != null && parentVersionId != null -> VersionRef.Remote(parentPeerId, parentVersionId)
+        else -> null
+    },
+    name = name, device = deviceName, createdAt = createdAt, available = true, local = true,
+)

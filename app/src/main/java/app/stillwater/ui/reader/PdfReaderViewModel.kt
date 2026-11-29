@@ -21,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +31,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
@@ -67,6 +72,7 @@ sealed interface ReaderState {
  * into a [draft] over the [selected] version (the newest by default) and become a new version on
  * [saveVersion], after [AUTOSAVE_IDLE_MS] without drawing, on switching versions, or on [close].
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class PdfReaderViewModel<S>(
     target: OpenTarget.Pdf,
     private val pages: PdfPages,
@@ -85,7 +91,7 @@ class PdfReaderViewModel<S>(
     private val newCopyId: () -> String = { UUID.randomUUID().toString() },
     /** The library file being read; with [versions] only. */
     private val fileId: String? = null,
-    /** Null: no drawing or versions (a peer's PDF). */
+    /** A peer’s versions use the same read port, with saving disabled. */
     private val versions: Versions<S>? = null,
     /** Draws saved ink on the pages; null renders the bare PDF. */
     private val renderer: InkPageRenderer<S>? = null,
@@ -117,19 +123,25 @@ class PdfReaderViewModel<S>(
     private sealed interface Choice {
         data object Newest : Choice
         data object Original : Choice
-        data class Pick(val id: String) : Choice
+        data class Pick(val id: String, val previous: VersionNode?) : Choice
     }
 
+    private val readerOpen = MutableStateFlow(true)
     private val choice = MutableStateFlow<Choice>(Choice.Newest)
 
     /** Every version of this file, from this device and others. */
     val versionList: StateFlow<List<VersionNode>> =
-        (if (versions != null && fileId != null) versions.observe(fileId) else flowOf(emptyList()))
-            .onEach { list ->
+        readerOpen.flatMapLatest { open ->
+            when {
+                !open -> emptyFlow()
+                versions != null && fileId != null -> versions.observe(fileId)
+                else -> flowOf(emptyList())
+            }
+        }.onEach { list ->
                 // "Newest" is decided once, when the list first arrives: a version showing up later (another
                 // device's) never switches the score or the parent of what is being drawn.
                 if (choice.value == Choice.Newest) {
-                    choice.value = VersionTree.newest(list)?.let { Choice.Pick(it.id) } ?: Choice.Original
+                    choice.value = VersionTree.newest(list)?.let { Choice.Pick(it.id, it) } ?: Choice.Original
                 }
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -138,9 +150,36 @@ class PdfReaderViewModel<S>(
     val selected: StateFlow<VersionNode?> = combine(versionList, choice) { list, c -> resolve(list, c) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** "Needs <device>" when the selected version's ink can't be drawn (a base is on an offline device). */
-    val needs: StateFlow<String?> = combine(versionList, selected) { list, node -> node?.let { needsLabel(it, list) } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private data class PeerLayers<S>(
+        val chain: List<VersionNode>,
+        val layers: Map<String, InkLayer<S>> = emptyMap(),
+        val needs: String? = null,
+    )
+
+    private val peerChain = combine(versionList, selected, readerOpen) { list, node, open ->
+        if (!open || node == null) emptyList()
+        else VersionTree.chain(node, list).orEmpty().filterNot { it.local }
+    }.distinctUntilChanged()
+
+    private val peerLayers = peerChain.mapLatest { chain ->
+        val layers = mutableMapOf<String, InkLayer<S>>()
+        for (node in chain) {
+            try {
+                layers[node.id] = checkNotNull(versions).loadPeerLayer(node)
+            } catch (e: java.io.IOException) {
+                return@mapLatest PeerLayers<S>(chain, needs = "Needs ${node.device}")
+            }
+        }
+        PeerLayers(chain, layers)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, PeerLayers(emptyList()))
+
+    val inkLoading = combine(peerChain, peerLayers) { requested, loaded -> requested != loaded.chain }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Names the device needed to draw the complete selection. */
+    val needs: StateFlow<String?> = combine(versionList, selected, peerChain, peerLayers) { list, node, requested, loaded ->
+        node?.let { needsLabel(it, list) ?: loaded.needs.takeIf { loaded.chain == requested } }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _draft = MutableStateFlow(InkLayer<S>())
     /** Unsaved ink: strokes drawn and saved strokes erased since the last save, per 0-based page. */
@@ -163,7 +202,7 @@ class PdfReaderViewModel<S>(
     @Volatile private var autosaveHeld = false
 
     /** Whether this reader can draw and keep versions. */
-    val canDraw: Boolean get() = versions != null && fileId != null
+    val canDraw: Boolean get() = versions?.writable == true && fileId != null
 
     init { load() }
 
@@ -183,8 +222,9 @@ class PdfReaderViewModel<S>(
             return
         }
         val r = renderer ?: return
+        if (inkLoading.value || needs.value != null) return
         val already = _draft.value.erased[page].orEmpty()
-        val refs = r.visibleStrokes(page, layersFor(selected.value), already).filter { hit(it.second) }.map { it.first }
+        val refs = r.visibleStrokes(page, layersFor(selected.value), already, peerLayers.value.layers).filter { hit(it.second) }.map { it.first }
         if (refs.isEmpty()) return
         edit { d -> d.copy(erased = d.erased + (page to d.erased[page].orEmpty() + refs)) }
     }
@@ -255,7 +295,7 @@ class PdfReaderViewModel<S>(
         idleSave?.cancel()
         saveScope.launch {
             // If the ink couldn't be saved, stay: switching would put it on the wrong version.
-            if (saveDraft(null)) choice.value = node?.let { Choice.Pick(it.id) } ?: Choice.Original
+            if (saveDraft(null)) choice.value = node?.let { Choice.Pick(it.id, it) } ?: Choice.Original
         }
     }
 
@@ -280,7 +320,7 @@ class PdfReaderViewModel<S>(
             return false
         }
         _saveError.value = null
-        choice.value = Choice.Pick(id)
+        choice.value = Choice.Pick(id, selected.value)
         // Keep the saved ink in the draft until the new version is on screen, so it never blinks out.
         if (!closed) withTimeoutOrNull(SHOW_SAVED_TIMEOUT_MS) { selected.first { it?.id == id } }
         synchronized(editLock) {
@@ -324,13 +364,16 @@ class PdfReaderViewModel<S>(
     private fun parentRef(): VersionRef? = when (val c = choice.value) {
         Choice.Original -> null
         Choice.Newest -> VersionTree.newest(versionList.value)?.ref
-        is Choice.Pick -> versionList.value.firstOrNull { it.id == c.id }?.ref ?: VersionRef.Local(c.id)
+        is Choice.Pick -> (versionList.value.firstOrNull { it.id == c.id } ?: c.previous?.takeIf { it.id == c.id })?.ref
+            ?: VersionRef.Local(c.id)
     }
 
     private fun resolve(list: List<VersionNode>, c: Choice): VersionNode? = when (c) {
         Choice.Original -> null
         Choice.Newest -> VersionTree.newest(list)
-        is Choice.Pick -> list.firstOrNull { it.id == c.id } ?: VersionTree.newest(list)
+        is Choice.Pick -> list.firstOrNull { it.id == c.id } ?: c.previous?.let {
+            if (it.id == c.id) it.copy(available = false) else it
+        }
     }
 
     /** Ink layers to draw for [node], root first; none for the original or a version that can't be drawn. */
@@ -338,7 +381,9 @@ class PdfReaderViewModel<S>(
         val v = versions ?: return emptyList()
         node ?: return emptyList()
         val chain = VersionTree.chain(node, versionList.value) ?: return emptyList()
-        return chain.mapNotNull { n -> v.layerFile(n)?.let { LayerFile(n.id, it) } }
+        return chain.mapNotNull { n ->
+            if (n.local) v.layerFile(n)?.let { LayerFile(n.id, it) } else LayerFile(n.id, null)
+        }
     }
 
     private fun load() {
@@ -392,6 +437,8 @@ class PdfReaderViewModel<S>(
     fun reopen(target: OpenTarget.Pdf) {
         if (!closed) return
         closed = false
+        if (_draft.value.isEmpty()) choice.value = Choice.Newest
+        readerOpen.value = true
         this.target = target
         aspect = SQRT_2
         savedPage = null
@@ -457,7 +504,8 @@ class PdfReaderViewModel<S>(
     private suspend fun render(index: Int, widthPx: Int, layers: List<LayerFile>, erased: List<StrokeRef>): Bitmap = renderLock.withLock {
         val d = doc ?: throw IllegalStateException("The PDF isn't open")
         var out: Bitmap? = null
-        fun renderAt(edge: Int) = renderer?.render(d, index, edge, layers, erased) ?: d.renderPage(index, edge)
+        val remote = peerLayers.value.layers
+        fun renderAt(edge: Int) = renderer?.render(d, index, edge, layers, erased, remote) ?: d.renderPage(index, edge)
         try {
             withContext(io) {
                 var bmp = renderAt(edgeFor(widthPx))
@@ -508,6 +556,7 @@ class PdfReaderViewModel<S>(
     fun close() {
         if (closed) return
         closed = true
+        readerOpen.value = false
         saveJob?.cancel()
         idleSave?.cancel()
         // Leaving with unsaved ink keeps it as an unnamed version.

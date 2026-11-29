@@ -44,6 +44,22 @@ class LibraryServerTest {
         }
     }
 
+    @Test fun `the ink endpoint serves exact bytes and scopes the version to its file`() {
+        val layer = tmp.newFile("layer.ink").apply { writeBytes(bytes) }
+        val served = object : ServedLibrary by lib(layer) {
+            override suspend fun versionInk(fileId: String, versionId: String): File? =
+                layer.takeIf { fileId == "p1" && versionId == "ink1" }
+        }
+        testApplication {
+            application { stillwaterPeerApi(served) { PeerInfoDto(PeerProtocol.VERSION, "me", "Pixel") } }
+            val url = "/api/v1/files/p1/versions/ink1/ink"
+            assertEquals(HttpStatusCode.OK, client.get(url).status)
+            assertArrayEquals(bytes, client.get(url).bodyAsBytes())
+            assertEquals(HttpStatusCode.NotFound, client.get(url.replace("p1", "p2")).status)
+            assertEquals(HttpStatusCode.NotFound, client.get(url.replace("ink1", "missing")).status)
+        }
+    }
+
     @Test fun `info and library are served as json`() = withServer {
         val info = PeerProtocol.json.decodeFromString(PeerInfoDto.serializer(), client.get(PeerProtocol.PATH_INFO).bodyAsText())
         assertEquals("me", info.installId)

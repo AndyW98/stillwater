@@ -161,7 +161,6 @@ private fun Reader(
 ) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
-    // Drawing and versions are for this device's files (a peer's PDF is only viewed).
     val local = source == SourceId.ThisDevice
     // One ViewModel per file: it survives activity recreation; closing the reader releases its
     // document (and a peer PDF's temporary copy), and coming back to the file reopens it.
@@ -183,7 +182,10 @@ private fun Reader(
             fetchCopy = container.peerViewCache::fetch,
             releaseCopy = container.peerViewCache::release,
             fileId = fileId,
-            versions = container.localVersions.takeIf { local },
+            versions = when (source) {
+                SourceId.ThisDevice -> container.localVersions
+                is SourceId.Peer -> container.peerVersions.reader(source.peerId)
+            },
             renderer = InkPageRenderer(container.inkStore) { canvas, strokes -> pageInk.draw(canvas, strokes, canvas.width.toFloat()) },
         )
     }
@@ -213,6 +215,7 @@ internal fun <S> ReaderContent(
     val versions by vm.versionList.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val needs by vm.needs.collectAsStateWithLifecycle()
+    val inkLoading by vm.inkLoading.collectAsStateWithLifecycle()
     val draft by vm.draft.collectAsStateWithLifecycle()
     val canUndo by vm.canUndo.collectAsStateWithLifecycle()
     val canRedo by vm.canRedo.collectAsStateWithLifecycle()
@@ -225,7 +228,7 @@ internal fun <S> ReaderContent(
     var naming by rememberSaveable { mutableStateOf(false) }
     val ready = state as? ReaderState.Ready
     // A version whose base can't be shown can't be drawn on either.
-    val drawing = ink != null && vm.canDraw && inkMode && needs == null
+    val drawing = ink != null && vm.canDraw && inkMode && needs == null && !inkLoading
 
     ReaderFrame(
         title = title,
@@ -281,10 +284,11 @@ internal fun <S> ReaderContent(
                 when (val s = state) {
                     is ReaderState.Loading -> Centered { Spinner(s.progress) }
                     is ReaderState.Error -> ReaderError(s, onRetry = vm::retry)
-                    is ReaderState.Ready -> Pages(
-                        vm, s, selected, draft,
-                        ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool) },
-                    )
+                    is ReaderState.Ready -> when {
+                        needs != null -> Unit
+                        inkLoading -> Centered { Spinner() }
+                        else -> Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool) })
+                    }
                 }
             }
         }

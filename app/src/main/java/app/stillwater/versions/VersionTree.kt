@@ -18,6 +18,7 @@ data class VersionNode(
     val local: Boolean,
     /** The device holding a peer's version; null for this device's. */
     val peerId: String? = null,
+    val remoteFileId: String? = null,
 ) {
     /** How a new version made on top of this one refers to it. */
     val ref: VersionRef get() = if (peerId == null) VersionRef.Local(id) else VersionRef.Remote(peerId, id)

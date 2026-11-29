@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import app.stillwater.versions.RemoteFileVersionEntity
 import kotlinx.coroutines.flow.Flow
 
 /** Every query is scoped to one peer: there is deliberately no "all remote files" query. */
@@ -48,6 +49,9 @@ interface RemoteDao {
     @Insert
     suspend fun insertFolders(rows: List<RemoteFolderEntity>)
 
+    @Insert
+    suspend fun insertVersions(rows: List<RemoteFileVersionEntity>)
+
     /** Replaces a peer's cached catalog atomically with what it just reported. */
     @Transaction
     suspend fun replaceCatalog(
@@ -56,6 +60,7 @@ interface RemoteDao {
         files: List<RemoteFileEntity>,
         videoDetails: List<RemoteVideoDetailsEntity>,
         pdfDetails: List<RemotePdfDetailsEntity>,
+        versions: List<RemoteFileVersionEntity> = emptyList(),
     ) {
         clearFiles(peerId)
         clearFolders(peerId)
@@ -63,6 +68,7 @@ interface RemoteDao {
         insertFiles(files)
         insertVideoDetails(videoDetails)
         insertPdfDetails(pdfDetails)
+        insertVersions(versions)
     }
 
     @Transaction

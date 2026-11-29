@@ -21,14 +21,22 @@ import app.stillwater.peer.protocol.FolderDto
 import app.stillwater.peer.protocol.LibraryDto
 import app.stillwater.peer.protocol.PeerInfoDto
 import app.stillwater.peer.protocol.VideoDto
+import app.stillwater.peer.protocol.VersionDto
 import app.stillwater.peer.server.FileMediaHandle
 import app.stillwater.peer.server.LibraryServer
 import app.stillwater.peer.server.MediaHandle
 import app.stillwater.peer.server.ServedLibrary
+import app.stillwater.source.LocalLibrarySource
 import app.stillwater.source.OpenTarget
 import app.stillwater.source.PeerLinks
 import app.stillwater.source.PeerViewCache
 import app.stillwater.source.RemotePeerSource
+import app.stillwater.source.SourceEntry
+import app.stillwater.source.SourceRegistry
+import app.stillwater.versions.InkLayer
+import app.stillwater.versions.InkStore
+import app.stillwater.versions.PeerVersions
+import java.io.InputStream
 import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,12 +81,14 @@ class PeerStreamingIntegrationTest {
     private lateinit var playback: app.stillwater.playback.PlaybackStore
     /** False: device B is an older Stillwater that only lists `videos`. */
     @Volatile private var typed = true
+    private val scoreHash = "a".repeat(64)
     private val pdfBytes = "%PDF-1.4 three pages".toByteArray() + ByteArray(20_000) { it.toByte() }
 
     @Before fun setUp() = runBlocking {
         val mediaFile = tmp.newFile("b-clip.mp4").apply { writeBytes(bytes) }
         val pdfFile = tmp.newFile("b-score.pdf").apply { writeBytes(pdfBytes) }
         val notesFile = tmp.newFile("b-notes.txt").apply { writeText("shopping list") }
+        val inkFile = tmp.newFile("score.ink").apply { writeText("sample VERSION 2 payload") }
         val served = object : ServedLibrary {
             override suspend fun snapshot(): LibraryDto {
                 val videos = listOf(
@@ -88,7 +98,9 @@ class PeerStreamingIntegrationTest {
                 val files = videos.map {
                     FileDto(it.id, it.title, "VIDEO", it.folderId, it.sizeBytes, it.mimeType, hasThumbnail = it.hasThumbnail)
                 } + listOf(
-                    FileDto("score", "Score", "PDF", sizeBytes = pdfBytes.size.toLong(), mimeType = "application/pdf", hasThumbnail = true, pageCount = 3),
+                    FileDto("score", "Score", "PDF", sizeBytes = pdfBytes.size.toLong(), mimeType = "application/pdf", hasThumbnail = true, pageCount = 3,
+                        sha256 = scoreHash, versions = listOf(VersionDto("rehearsal", name = "Rehearsal",
+                            deviceName = "Tablet", createdAt = 12, kind = "PDF_INK"))),
                     FileDto("notes", "Notes", "OTHER", sizeBytes = 13, mimeType = "text/plain"),
                 )
                 return LibraryDto("device-b", listOf(FolderDto(1, "Trips")), videos, if (typed) files else emptyList())
@@ -96,6 +108,8 @@ class PeerStreamingIntegrationTest {
             override suspend fun openMedia(videoId: String): MediaHandle? =
                 if (videoId == "clip") FileMediaHandle(mediaFile, "video/mp4") else null
             override suspend fun thumbnail(videoId: String): File? = null
+            override suspend fun versionInk(fileId: String, versionId: String): File? =
+                inkFile.takeIf { fileId == "score" && versionId == "rehearsal" }
             // Generic types on purpose: the download must still keep each file's kind.
             override suspend fun openFile(id: String): MediaHandle? = when (id) {
                 "clip" -> FileMediaHandle(mediaFile, "application/octet-stream")
@@ -162,6 +176,26 @@ class PeerStreamingIntegrationTest {
 
         // Locked default: viewing/browsing a remote source never creates a local copy.
         assertEquals(0, library.folderOverview().first().total)
+    }
+
+    @Test fun `version metadata stays remote and the ink payload streams without a local file`() = runBlocking {
+        val registry = SourceRegistry(LocalLibrarySource(library)) { "Phone" }
+        registry.setRemote(listOf(SourceEntry(source.id, "Tablet", true) to source))
+        val ink = object : InkStore<String> {
+            override fun load(path: File): InkLayer<String> = error("Peer ink cannot use a local file")
+            override fun save(path: File, layer: InkLayer<String>) = error("Peer ink cannot be copied")
+            override fun decode(input: InputStream) = InkLayer(mapOf(0 to listOf(input.readBytes().decodeToString())))
+        }
+        val versions = PeerVersions(db.versions(), storage, { registry }, ink)
+        val version = await(versions.observe(scoreHash)) { it.isNotEmpty() }.single()
+        assertEquals("rehearsal", version.id)
+        assertEquals("device-b", version.peerId)
+        assertEquals("score", version.remoteFileId)
+        assertEquals("sample VERSION 2 payload", versions.load(version).strokes[0]?.single())
+        assertEquals("rehearsal", db.versions().remoteVersionsOf("device-b", "score").single().versionId)
+        assertTrue(db.versions().allVersions().isEmpty())
+        assertTrue(!File(storage.root, "versions").exists())
+        assertEquals(0, localRows())
     }
 
     @Test fun `explicit download goes through the shared pipeline and records stable provenance`() = runBlocking {

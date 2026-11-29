@@ -5,6 +5,7 @@ import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.StorageMode
 import app.stillwater.data.db.StillwaterDatabase
 import app.stillwater.storage.LibraryStorage
+import app.stillwater.versions.LocalVersions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -25,7 +26,8 @@ class BackupExporter(
     /** Total size of the files an export with files would copy. */
     suspend fun filesSize(): Long = db.localFiles().all().map { it.file }
         .filter { it.status == IngestStatus.READY && it.storageMode == StorageMode.MANAGED }
-        .sumOf { v -> v.location?.let { runCatching { storage.resolve(it).length() }.getOrDefault(0) } ?: 0 }
+        .sumOf { v -> v.location?.let { runCatching { storage.resolve(it).length() }.getOrDefault(0) } ?: 0 } +
+        db.versions().allVersions().sumOf { storage.resolve(it.payloadPath).length() }
 
     suspend fun export(
         target: BackupTarget,
@@ -36,6 +38,7 @@ class BackupExporter(
         val folderNames = folders.associate { it.id to it.name }
         val rows = db.localFiles().all()
         val tagLinks = db.tags().allLinks().groupBy({ it.fileId }, { it.tagId })
+        val allVersions = db.versions().allVersions().groupBy { it.fileId }
         val taken = mutableSetOf<String>()
         var copied = 0
         var bytes = 0L
@@ -58,20 +61,28 @@ class BackupExporter(
                     path
                 }
             } else null
+            val versions = allVersions[v.id].orEmpty().map { layer ->
+                val path = LocalVersions.payloadPath(layer.id)
+                val src = storage.resolve(layer.payloadPath)
+                src.inputStream().use { input -> target.openOutput(path).use { input.copyTo(it) } }
+                bytes += src.length()
+                BackupVersion(layer.id, layer.parentId, layer.parentPeerId, layer.parentVersionId, layer.kind,
+                    layer.name, layer.deviceName, layer.createdAt, path)
+            }
             val reference = if (v.storageMode == StorageMode.REFERENCE) v.location else null
             if (isVideo) {
                 videos += BackupVideo(
                     id = v.id, title = v.title, folderId = v.folderId, origin = v.origin.name, storageMode = v.storageMode.name,
                     sourceUrl = v.sourceUrl, referenceUri = reference,
                     durationMs = row.video?.durationMs, sizeBytes = v.sizeBytes, mimeType = v.mimeType, width = row.video?.width, height = row.video?.height,
-                    addedAt = v.addedAt, file = file, favorite = v.favorite, tagIds = tagLinks[v.id].orEmpty(),
+                    addedAt = v.addedAt, file = file, favorite = v.favorite, tagIds = tagLinks[v.id].orEmpty(), versions = versions,
                 )
             } else {
                 others += BackupFile(
                     id = v.id, title = v.title, folderId = v.folderId, origin = v.origin.name, storageMode = v.storageMode.name,
                     sourceUrl = v.sourceUrl, referenceUri = reference, sizeBytes = v.sizeBytes, mimeType = v.mimeType,
                     addedAt = v.addedAt, file = file, kind = v.kind.name, pageCount = row.pdf?.pageCount, lastPage = row.pdf?.lastPage ?: 0,
-                    favorite = v.favorite, tagIds = tagLinks[v.id].orEmpty(),
+                    favorite = v.favorite, tagIds = tagLinks[v.id].orEmpty(), versions = versions,
                 )
             }
         }
