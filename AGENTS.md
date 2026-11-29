@@ -40,6 +40,8 @@ app/src/main/java/app/stillwater/
   peer                protocol, Ktor LAN server, NSD discovery, PeerManager, SharingService
   ai                  AI settings, encrypted keys, provider, action approvals and chat persistence
   ai/browser          BrowserPage port, clean WebView profiles and per-site policy
+  versions            Local and peer version metadata, content hashes and PDF ink layers
+  recording           Reader microphone sessions and the MediaRecorder port
   playback downloads subscriptions watch backup lock
   ui                  Compose: theme (Palettes), shell, library, player, reader (PDF), settings, downloads, storage
 app/src/test/         JVM + Robolectric tests (testing/TestLibrary.kt is the shared fixture)
@@ -91,6 +93,8 @@ compileSdk 37.2 (`release(37) { minorApiLevel = 2 }`), minSdk 26, JDK 17+.
   tests raced WorkManager's initialisation and failed intermittently on CI runners.
 - Migration 8→9 (`MIGRATION_8_9`) is hand-written, not an `AutoMigration`: it moves video columns
   into `video_details`. Don't "simplify" it to an auto-migration; `MigrationTest` covers it.
+- Jetpack Ink needs its native library. Use `InkStore<S>` with fake stroke values in JVM tests.
+  Check real stylus input and rendering on an Android device.
 - Robolectric can't run the real `PdfRenderer`: test PDF code through the `PdfPages` port with a
   fake; real rendering needs a device.
 - `app/src/debug` assets include the Room schemas (for `MigrationTestHelper`); release builds don't.

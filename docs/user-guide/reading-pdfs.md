@@ -3,6 +3,9 @@
 Tap a PDF in the library and it opens in Stillwater's own reader. It's meant for things like
 sheet music or manuals that you want to keep next to your videos, on this device or on another one.
 
+Use the [sheet-music tools](sheet-music.md) to draw on a PDF, manage versions, print with ink,
+or record a performance.
+
 ## In the reader
 
 - **Scroll** to move through the pages, top to bottom.

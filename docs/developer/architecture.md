@@ -267,6 +267,29 @@ submit them directly. Download links use the separately approved `queue_download
 Browser tool responses label page content as untrusted. The transcript stores tool text and a
 screenshot marker. Image bytes stay in the live model request.
 
+## File versions and sheet music
+
+The `file_versions` table stores local version metadata and parent pointers. A PDF ink version
+adds an immutable `versions/<id>.ink` overlay. The reader renders the unchanged PDF and its
+selected chain of overlays in order. Ink format 2 records erasures as references to ancestor
+strokes, so a child can hide a stroke without editing a saved ancestor.
+
+`file_hashes` records SHA-256 roots. Version listings join on that hash while keeping peer
+metadata in `remote_file_versions`. The reader streams required peer layers into memory.
+Peer catalogs serve local versions only. The reader pins its initial version selection when
+opening and autosaves drafts after two idle minutes, when leaving, or when going into the
+background.
+
+The print adapter flattens the selected branch through `PrintedPdfDocument`. It renders one
+bitmap per page and recycles it before requesting the next. `ScoreRecorder` uses the Android
+microphone through a `Recorder` port. It stages AAC audio for normal library ingest and submits
+the library item and its `recording_of` link in one Room transaction.
+
+Backup format 1 carries local version rows, their original ink bytes, and recording links.
+Peer metadata is refreshed from peers. The backup includes ink layers even when copies of
+original files are excluded.
+
+
 ## UI
 
 - **`StillwaterRoot`** picks a layout from the window width class:
