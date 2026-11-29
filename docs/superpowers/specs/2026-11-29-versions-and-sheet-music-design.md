@@ -1,8 +1,7 @@
 # File versions and sheet-music tools (design draft)
 
 GitHub #19 (branch-style versions, all file types) and #18 (draw on PDFs, print, record while
-playing). Research notes are on #19. **Status: draft for the owner's approval.** Decisions marked
-*(proposed)* are the controller's suggestions, open to change.
+playing). Research notes are on #19. **Status: approved by the owner (2026-11-29).** Decisions marked *(proposed)* were accepted.
 
 ## Intent
 
@@ -111,9 +110,8 @@ fake); print document page count; recording through a recorder port with a fake;
 round trip with versions; backup round trip with versions. Device-only: ink latency and stylus
 feel, real printing, real microphone.
 
-## Open questions for the owner
+## Owner decisions (2026-11-29)
 
-1. Auto-save unnamed versions after 2 minutes idle, or only on **Save version**?
-2. Identify "the same file" across devices by content hash (proposed), or only versions made from a
-   peer's copy?
-3. Recordings: in the score's folder (proposed) or a "Recordings" folder?
+1. Unsaved ink is auto-saved as an unnamed version after 2 minutes without drawing. **Yes.**
+2. The same PDF on two devices shares one version tree, matched by content hash. **Yes.**
+3. Recordings go in the score's folder. **Yes.**
