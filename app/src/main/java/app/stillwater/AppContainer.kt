@@ -90,12 +90,13 @@ class AppContainer(context: Context) {
     val aiSpeech = app.stillwater.ai.speech.AiSpeech(appContext, http, aiKeyStore)
     val aiExportAuthority = "${appContext.packageName}.chat-exports"
     val aiExportDirectory = File(appContext.cacheDir, "ai-exports")
-    internal val aiWorkspace = AiWorkspace(appContext, WebViewPythonRunner(appContext))
+    internal val aiWorkspace = AiWorkspace(appContext, WebViewPythonRunner(appContext, aiSettings))
     internal val assistantPlugins = AssistantPlugins(appContext)
     val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient) {
         aiExportDirectory.deleteRecursively()
         aiWorkspace.clear()
         assistantPlugins.clear()
+        aiSettings.setSandboxNetworkEnabled(false)
         aiSettings.setSandboxEnabled(false)
     }
 

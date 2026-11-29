@@ -2,20 +2,34 @@
 
 let worker;
 let timer;
-window.stillwaterResult = null;
+window.stillwaterMessage = null;
 
 function complete(result) {
     clearTimeout(timer);
     worker?.terminate();
     worker = undefined;
-    window.stillwaterResult = result;
+    window.stillwaterMessage = { result };
 }
 
-window.stillwaterRun = function (input) {
+window.stillwaterHttpResult = function (response) {
+    if (window.stillwaterMessage?.request === undefined || !worker) return;
+    window.stillwaterMessage = null;
+    worker.postMessage({ httpResult: JSON.stringify(response) });
+};
+
+window.stillwaterRun = function (input, networkEnabled) {
+    clearTimeout(timer);
     worker?.terminate();
-    window.stillwaterResult = null;
+    window.stillwaterMessage = null;
     worker = new Worker("worker.mjs", { type: "module" });
     worker.onmessage = ({ data }) => {
+        if (typeof data?.request === "string") {
+            if (window.stillwaterMessage?.request !== undefined) return;
+            window.stillwaterMessage = { request: data.request };
+            if (!networkEnabled) window.stillwaterHttpResult({ error: "Sandbox network access is off." });
+            else if (data.request.length > 64 * 1024) window.stillwaterHttpResult({ error: "The HTTP request exceeded 64 KiB." });
+            return;
+        }
         const output = typeof data?.output === "string" ? data.output.slice(0, 16384) : "";
         if (typeof data?.error === "string") {
             complete({ output, error: data.error.slice(0, 16384) });
@@ -36,5 +50,5 @@ window.stillwaterRun = function (input) {
     };
     worker.onerror = () => complete({ error: "Couldn't start the Python runtime." });
     timer = setTimeout(() => complete({ error: "Python execution timed out." }), 18000);
-    worker.postMessage(input);
+    worker.postMessage({ ...input, networkEnabled });
 };

@@ -6,6 +6,8 @@ import app.stillwater.ai.speech.SpeechSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** The AI master switch (off by default) and the owner's custom instructions, persisted per device. */
@@ -44,6 +46,22 @@ class AiSettings(context: Context) {
     fun setSandboxEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("sandbox", enabled).apply()
         _sandboxEnabled.value = enabled
+    }
+
+    private val _sandboxNetworkEnabled = MutableStateFlow(prefs.getBoolean("sandbox_network", false))
+    val sandboxNetworkEnabled: StateFlow<Boolean> = _sandboxNetworkEnabled.asStateFlow()
+    internal val sandboxActive get() = enabled.value && sandboxEnabled.value
+    internal val sandboxNetworkAllowed get() = sandboxActive && sandboxNetworkEnabled.value
+
+    fun setSandboxNetworkEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("sandbox_network", enabled).apply()
+        _sandboxNetworkEnabled.value = enabled
+    }
+
+    internal suspend fun awaitSandboxRevocation(online: Boolean) {
+        combine(enabled, sandboxEnabled, sandboxNetworkEnabled) { ai, sandbox, network ->
+            ai && sandbox && (!online || network)
+        }.first { !it }
     }
 
     private val disabledCallbacks = CopyOnWriteArrayList<() -> Unit>()

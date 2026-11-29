@@ -96,6 +96,7 @@ internal fun AiSection() {
 private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boolean) -> Unit) {
     val container = appContainer()
     val sandbox by container.aiSettings.sandboxEnabled.collectAsStateWithLifecycle()
+    val sandboxNetwork by container.aiSettings.sandboxNetworkEnabled.collectAsStateWithLifecycle()
     val plugins by container.assistantPlugins.plugins.collectAsStateWithLifecycle()
     val connections by vm.connections.collectAsStateWithLifecycle(emptyList())
     val instructions by vm.customInstructions.collectAsStateWithLifecycle()
@@ -155,9 +156,16 @@ private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boo
     AiSpeechSettings(vm, connections, working)
     SettingsCard {
         AiToggle("Python sandbox", sandbox, enabled = !working,
-            subtitle = "Run Python offline in a separate workspace. Files there can be read or written by approved actions.") { enabled ->
+            subtitle = "Run Python in a separate workspace. Approved actions can read and write its files.") { enabled ->
             container.aiSettings.setSandboxEnabled(enabled)
             if (!enabled) scope.launch { container.aiClient.cancelActive() }
+        }
+        if (sandbox) {
+            AiToggle(
+                "Sandbox network access", sandboxNetwork, enabled = !working,
+                subtitle = "Let approved Python runs contact websites and send workspace data over the network.",
+                onChange = container.aiSettings::setSandboxNetworkEnabled,
+            )
         }
     }
     if (editor) {
