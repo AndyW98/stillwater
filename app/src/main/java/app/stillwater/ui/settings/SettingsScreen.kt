@@ -79,6 +79,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenStorage: () -> Unit = {}) {
                         onClick = onOpenStorage, shape = MaterialTheme.shapes.medium, modifier = Modifier.padding(top = 4.dp),
                     ) { Text("Manage storage") }
                 }
+                DebugSection()
                 AboutSection()
                 Spacer(Modifier.height(24.dp))
             }

@@ -68,6 +68,24 @@ internal fun BrowserPane(page: BrowserPage, session: BrowserSession, modifier: M
     var focused by remember { mutableStateOf(false) }
     var badAddress by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    val debug by app.stillwater.ui.appContainer().debugSettings.enabled.collectAsStateWithLifecycle()
+    var details by remember { mutableStateOf<String?>(null) }
+    details?.let { text ->
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { details = null },
+            title = { Text("Browser details") },
+            text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(text, style = MaterialTheme.typography.bodySmall) } },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { details = null }) { Text("Close") } },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+                    details = null
+                }) { Text("Copy") }
+            },
+            containerColor = Sw.Sidebar,
+        )
+    }
     val focus = LocalFocusManager.current
     LaunchedEffect(pageUrl, focused) { if (!focused) address = pageUrl }
     val go = {
@@ -102,6 +120,9 @@ internal fun BrowserPane(page: BrowserPage, session: BrowserSession, modifier: M
                 BrowserButton(Icons.Rounded.MoreVert, "Browser options") { menu = true }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("End browser session") }, onClick = { menu = false; session.end() })
+                    if (debug && webPage != null) {
+                        DropdownMenuItem(text = { Text("Browser details") }, onClick = { menu = false; details = webPage.diagnostics().format() })
+                    }
                 }
             }
         }

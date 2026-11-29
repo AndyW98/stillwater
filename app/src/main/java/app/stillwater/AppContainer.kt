@@ -70,6 +70,7 @@ class AppContainer(context: Context) {
     val downloadGate = app.stillwater.downloads.DownloadGate { downloadSettings.value.value.maxConcurrent }
 
     val themeStore = app.stillwater.ui.theme.ThemeStore(appContext)
+    val debugSettings = app.stillwater.debug.DebugSettings(appContext)
     val viewPrefs = app.stillwater.ui.library.ViewPrefs(appContext)
     val playerPrefs = app.stillwater.playback.PlaybackPrefs(appContext)
     val appLock = app.stillwater.lock.AppLock(appContext)

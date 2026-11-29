@@ -66,7 +66,7 @@ internal suspend fun awaitScript(timeoutMs: Long = 10_000, stopped: () -> Boolea
     return answer ?: throw IllegalStateException(SCRIPT_TIMEOUT)
 }
 
-class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
+class WebViewBrowserPage(context: Context, private val profileName: String) : BrowserPage {
     private val appContext = context.applicationContext
     private val viewContext = MutableContextWrapper(appContext)
     val view: WebView = WebView(viewContext)
@@ -93,6 +93,8 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
     private var download: String? = null
     private var notice: String? = null
     @Volatile private var stopped = false
+    /** Last main-frame load error, for debug-mode Browser details. */
+    private var lastError: String? = null
 
     init {
         // Never fall back to the shared cookie store. setProfile must come before anything else touches the view.
@@ -184,6 +186,7 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {
+                    lastError = "${error.errorCode} ${error.description} (${request.url})"
                     tracker.navigationFinished()
                     finished.value++
                 }
@@ -314,6 +317,24 @@ class WebViewBrowserPage(context: Context, profileName: String) : BrowserPage {
     }
 
     override fun currentHost(): String? = tracker.currentHost
+
+    /** Debug-mode Browser details: what this WebView reports about itself. Main thread. */
+    fun diagnostics(): BrowserDiagnostics = BrowserDiagnostics(
+        webViewPackage = WebViewCompat.getCurrentWebViewPackage(appContext)?.let { "${it.packageName} ${it.versionName}" },
+        multiProfile = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE),
+        profile = profileName,
+        widthPx = view.width,
+        heightPx = view.height,
+        attached = view.isAttachedToWindow,
+        shown = view.isShown,
+        hardwareAccelerated = view.isHardwareAccelerated,
+        url = if (stopped) null else view.url,
+        progress = if (stopped) 0 else view.progress,
+        committedUrl = tracker.committedUrl,
+        pageReady = tracker.state.value?.ready == true,
+        ownerInControl = ownerInControl(),
+        lastError = if (stopped) "The browser stopped" else lastError,
+    )
 
     override fun currentDocument(): String? = tracker.documentKey.takeIf { tracker.state.value?.ready == true }
 

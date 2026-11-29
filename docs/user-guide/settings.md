@@ -70,3 +70,12 @@ thumbnails/…          subtitles/<video>/…
 ```
 
 Folders live in the app's database, so directory names are numbers. Manage videos from inside the app.
+
+## Troubleshooting
+
+**Debug mode** (off by default) shows extra details for troubleshooting. With it on, the assistant's
+browser menu has **Browser details**: the Android System WebView version, whether separate browser
+storage is supported, the browser's size and visibility, the current address and load progress, and
+the last loading error. **Copy** puts the details on the clipboard so you can paste them into a bug
+report.
+
