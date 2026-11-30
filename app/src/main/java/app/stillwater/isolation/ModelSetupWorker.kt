@@ -28,6 +28,7 @@ import kotlin.math.roundToInt
 class ModelSetupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     private var shown: Pair<Boolean, Int>? = null
+    private var promoted = false
 
     override suspend fun doWork(): Result {
         val useCase = UseCase.entries.firstOrNull { it.id == inputData.getString(KEY_USE_CASE) } ?: return Result.failure()
@@ -38,7 +39,15 @@ class ModelSetupWorker(context: Context, params: WorkerParameters) : CoroutineWo
             store.finishSetup(useCase) // AI is off: nothing runs (turning it off normally cancels set-up already)
             return Result.failure()
         }
-        updateNotification(useCase, ModelState.Downloading(0f))
+        try {
+            setForeground(foregroundInfo(useCase, preparing = false, percent = 0))
+            promoted = true
+            shown = false to 0
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Foreground promotion can be refused (e.g. started from the background); carry on without it.
+        }
         return try {
             c.modelSetup.run(ModelRegistry.defaultFor(useCase), store.setupDir(useCase), store.defaultFile(useCase)) { state ->
                 store.report(useCase, state)
@@ -59,11 +68,17 @@ class ModelSetupWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 store.failSetup(useCase, message)
                 Result.failure(workDataOf(KEY_ERROR to message))
             }
+        } finally {
+            if (promoted) runCatching { notificationManager().cancel(NOTIFICATION_BASE + useCase.ordinal) }
         }
     }
 
-    /** Updates the foreground notification when the stage or whole percent changes. */
+    /**
+     * Updates the foreground notification in place when the stage or whole percent changes (the service is
+     * promoted once, in [doWork]; an un-promoted job posts nothing, as that notification would outlive it).
+     */
     private fun updateNotification(useCase: UseCase, state: ModelState) {
+        if (!promoted) return
         val (preparing, progress) = when (state) {
             is ModelState.Downloading -> false to state.progress
             is ModelState.Preparing -> true to state.progress
@@ -72,12 +87,11 @@ class ModelSetupWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val key = preparing to (progress * 100).roundToInt()
         if (key == shown) return
         shown = key
-        try {
-            setForegroundAsync(foregroundInfo(useCase, preparing, key.second))
-        } catch (_: Exception) {
-            // Foreground promotion can be refused (e.g. started from the background); carry on without it.
-        }
+        val info = foregroundInfo(useCase, preparing, key.second)
+        runCatching { notificationManager().notify(info.notificationId, info.notification) }
     }
+
+    private fun notificationManager(): NotificationManager = applicationContext.getSystemService(NotificationManager::class.java)
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         val useCase = UseCase.entries.firstOrNull { it.id == inputData.getString(KEY_USE_CASE) } ?: UseCase.ISOLATE_PART
@@ -98,7 +112,7 @@ class ModelSetupWorker(context: Context, params: WorkerParameters) : CoroutineWo
             .setOnlyAlertOnce(true)
             .setProgress(100, percent, false)
             .build()
-        val notifId = 3000 + useCase.ordinal
+        val notifId = NOTIFICATION_BASE + useCase.ordinal
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(notifId, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -112,6 +126,7 @@ class ModelSetupWorker(context: Context, params: WorkerParameters) : CoroutineWo
         const val TAG = "model-setup"
         private const val CHANNEL = "model-setup"
         private const val MAX_RETRIES = 5
+        private const val NOTIFICATION_BASE = 3000
 
         fun workName(useCase: UseCase) = "model-setup-${useCase.id}"
     }
