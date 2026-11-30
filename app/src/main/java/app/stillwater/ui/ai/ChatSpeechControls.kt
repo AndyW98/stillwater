@@ -4,12 +4,19 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.PlainTooltip
@@ -20,6 +27,8 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -33,19 +42,22 @@ import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.ai.speech.SpeechBackend
+import app.stillwater.ai.speech.VoiceConversation
+import app.stillwater.ai.speech.VoicePhase
+import app.stillwater.ai.speech.hasMicrophonePermission
 import app.stillwater.ai.speech.listenTimeoutMs
 import app.stillwater.ai.speech.liveReplyText
-import app.stillwater.ai.speech.hasMicrophonePermission
-import app.stillwater.ai.speech.runVoiceConversation
 import app.stillwater.ui.appContainer
+import app.stillwater.ui.components.ProgressButton
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-private enum class SpeechAction { DICTATE, CALL, READ }
+private enum class SpeechAction { DICTATE, VOICE, READ }
 
 @Composable
 internal fun ChatSpeechControls(
@@ -72,6 +84,7 @@ internal fun ChatSpeechControls(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var currentJob by remember { mutableStateOf<Job?>(null) }
     var currentAction by remember { mutableStateOf<SpeechAction?>(null) }
+    var voice by remember { mutableStateOf<VoiceConversation?>(null) }
     var pending by remember { mutableStateOf<SpeechAction?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -79,15 +92,35 @@ internal fun ChatSpeechControls(
     val stop by rememberUpdatedState(stopTurn)
     val dictated by rememberUpdatedState(onDictated)
 
+    fun conversation() = VoiceConversation(
+        listen = { onTranscribing ->
+            withTimeoutOrNull(listenTimeoutMs(speech)) { c.aiSpeech.listen(speech, inputConnection, onTranscribing) }.orEmpty()
+        },
+        finishListening = c.aiSpeech::finishListening,
+        ask = { words ->
+            val previous = session.messages.first().lastOrNull()?.id
+            val turn = send(words)
+            liveReplyText(session.messages, previous) {
+                turn.join()
+                session.error.first()?.let { throw AiProviderException(it) }
+            }
+        },
+        speak = { text, onPlaying -> c.aiSpeech.speakStream(text, speech, outputConnection, onPlaying) },
+        stopReply = { stop() },
+        aiEnabled = c.aiSettings.enabled,
+        approvalPending = session.pendingApproval.map { it != null },
+    )
+
     fun start(action: SpeechAction) {
         if (currentJob?.isCompleted == false) return
         error = null
         status = when (action) {
-            SpeechAction.DICTATE, SpeechAction.CALL -> "Listening…"
+            SpeechAction.DICTATE, SpeechAction.VOICE -> "Listening…"
             SpeechAction.READ -> "Preparing speech…"
         }
         currentAction = action
         val streaming = busy
+        val talk = if (action == SpeechAction.VOICE) conversation().also { voice = it } else null
         currentJob = scope.launch {
             try {
                 c.aiClient.request {
@@ -106,29 +139,14 @@ internal fun ChatSpeechControls(
                             }.orEmpty().trim()
                             if (words.isEmpty()) error = "No speech detected." else dictated(words)
                         }
-                        SpeechAction.CALL -> runVoiceConversation(
-                            listen = {
-                                withTimeoutOrNull(listenTimeoutMs(speech)) {
-                                    c.aiSpeech.listen(speech, inputConnection) { status = "Transcribing…" }
-                                }.orEmpty()
-                            },
-                            ask = { words ->
-                                val previous = session.messages.first().lastOrNull()?.id
-                                val turn = send(words)
-                                liveReplyText(session.messages, previous) {
-                                    turn.join()
-                                    session.error.first()?.let { throw AiProviderException(it) }
-                                }
-                            },
-                            speak = { text, onPlaying -> c.aiSpeech.speakStream(text, speech, outputConnection, onPlaying) },
-                            showStatus = { status = it },
-                        )
+                        SpeechAction.VOICE -> checkNotNull(talk).run()
                     }
                 }
             } catch (e: CancellationException) {
-                if (action == SpeechAction.CALL) stop()
+                if (action == SpeechAction.VOICE) stop()
                 throw e
             } catch (e: AiProviderException) {
+                if (action == SpeechAction.VOICE) stop()
                 error = e.message
             } catch (e: AiKeyException) {
                 error = e.message
@@ -137,6 +155,7 @@ internal fun ChatSpeechControls(
             } finally {
                 status = null
                 currentAction = null
+                voice = null
             }
         }
     }
@@ -157,10 +176,10 @@ internal fun ChatSpeechControls(
     val active = currentJob
     val activeChanged by rememberUpdatedState(onActiveChanged)
     // Reading aloud leaves the composer free: sending a new message stops the read.
-    LaunchedEffect(status != null && currentAction != SpeechAction.READ) { activeChanged(status != null && currentAction != SpeechAction.READ) }
-    val prompt by rememberUpdatedState(lastPromptId)
+    val blocksComposer = status != null && currentAction != SpeechAction.READ
+    LaunchedEffect(blocksComposer) { activeChanged(blocksComposer) }
     LaunchedEffect(lastPromptId) {
-        if (currentAction == SpeechAction.READ && currentJob?.isActive == true && prompt != null) currentJob?.cancel()
+        if (currentAction == SpeechAction.READ && currentJob?.isActive == true) currentJob?.cancel()
     }
     DisposableEffect(Unit) { onDispose { activeChanged(false) } }
     DisposableEffect(lifecycle, active) {
@@ -169,25 +188,80 @@ internal fun ChatSpeechControls(
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (status != null) {
-            Text(status.orEmpty(), color = Sw.TextDim)
-            TextButton(onClick = { currentJob?.cancel() }) { Text("Stop speech") }
-        } else {
+    val talk = voice
+    if (talk != null) {
+        val phase by talk.phase.collectAsStateWithLifecycle()
+        VoiceModeBar(
+            phase = phase,
+            onFinishTalking = talk::finishTalking,
+            onInterrupt = talk::interrupt,
+            onEnd = { currentJob?.cancel() },
+        )
+    } else if (status != null) {
+        SpeechStatusRow(
+            status = status.orEmpty(),
+            listening = currentAction == SpeechAction.DICTATE && status == "Listening…",
+            onFinishTalking = c.aiSpeech::finishListening,
+            onStop = { currentJob?.cancel() },
+        )
+    } else {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.Center) {
             if (speech.input != SpeechBackend.OFF) {
                 SpeechButton(Icons.Rounded.Mic, "Dictate", enabled = !busy) { request(SpeechAction.DICTATE) }
-            }
-            if (speech.input != SpeechBackend.OFF && speech.output != SpeechBackend.OFF) {
-                SpeechButton(Icons.Rounded.GraphicEq, "Voice call", enabled = !busy && connection != null) {
-                    request(SpeechAction.CALL)
-                }
             }
             if (speech.output != SpeechBackend.OFF && !reply.isNullOrBlank()) {
                 SpeechButton(Icons.AutoMirrored.Rounded.VolumeUp, "Read aloud", enabled = true) { start(SpeechAction.READ) }
             }
+            if (speech.input != SpeechBackend.OFF && speech.output != SpeechBackend.OFF) {
+                FilledTonalButton(enabled = !busy && connection != null, onClick = { request(SpeechAction.VOICE) }) {
+                    Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Voice mode")
+                }
+            }
         }
     }
     error?.let { Text(it, color = Sw.Danger) }
+}
+
+/** Dictation or a read in progress: what is happening and how to finish or stop it. */
+@Composable
+private fun SpeechStatusRow(status: String, listening: Boolean, onFinishTalking: () -> Unit, onStop: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (status == "Speaking…" || listening) {
+            Text(status, color = Sw.TextDim)
+            if (listening) TextButton(onClick = onFinishTalking) { Text("Done") }
+            TextButton(onClick = onStop) { Text("Stop speech") }
+        } else {
+            // Preparing speech or transcribing: the button shows the work; tapping it stops.
+            ProgressButton("Stop speech", onClick = onStop, running = true, runningLabel = status, onCancel = onStop)
+        }
+    }
+}
+
+/** Voice mode: who is talking, and the push-to-talk, interrupt and end controls. */
+@Composable
+internal fun VoiceModeBar(phase: VoicePhase, onFinishTalking: () -> Unit, onInterrupt: () -> Unit, onEnd: () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Voice mode", color = Sw.TextDim)
+            when (phase) {
+                VoicePhase.LISTENING -> Text(phase.label, color = Sw.Text)
+                VoicePhase.SPEAKING, VoicePhase.WAITING_FOR_APPROVAL -> Text(phase.label, color = Sw.Text)
+                VoicePhase.TRANSCRIBING, VoicePhase.THINKING ->
+                    ProgressButton(phase.label, onClick = {}, running = true, runningLabel = phase.label)
+                VoicePhase.IDLE -> Unit
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            when (phase) {
+                VoicePhase.LISTENING -> FilledTonalButton(onClick = onFinishTalking) { Text("Done talking") }
+                VoicePhase.THINKING, VoicePhase.SPEAKING -> FilledTonalButton(onClick = onInterrupt) { Text("Interrupt") }
+                else -> Unit
+            }
+            TextButton(onClick = onEnd) { Text("End voice mode") }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

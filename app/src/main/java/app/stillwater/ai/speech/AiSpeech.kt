@@ -29,6 +29,8 @@ import okhttp3.Response
 import java.io.IOException
 import java.text.BreakIterator
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -45,25 +47,50 @@ class AiSpeech internal constructor(
 ) {
     private val http = baseHttp.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
+    private val finishSignal = AtomicReference<(() -> Unit)?>(null)
+
+    /** Push to talk: ends the [listen] in progress now (its words are still recognised). */
+    fun finishListening() {
+        finishSignal.get()?.invoke()
+    }
+
     @android.annotation.SuppressLint("MissingPermission")
     suspend fun listen(settings: SpeechSettings, connection: AiConnectionEntity?, onTranscribing: () -> Unit = {}): String {
         if (settings.input != SpeechBackend.OFF && !context.hasMicrophonePermission()) {
             throw AiProviderException("Allow microphone access to use speech input.")
         }
+        val finish = AtomicBoolean(false)
+        val signal: () -> Unit = { finish.set(true) }
+        finishSignal.set(signal)
+        try {
+            return listenWith(settings, connection, finish, onTranscribing)
+        } finally {
+            finishSignal.set(null)
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private suspend fun listenWith(
+        settings: SpeechSettings,
+        connection: AiConnectionEntity?,
+        finish: AtomicBoolean,
+        onTranscribing: () -> Unit,
+    ): String {
         return when (settings.input) {
             SpeechBackend.OFF -> ""
-            SpeechBackend.ANDROID -> recognizeAndroidSpeech(context)
+            SpeechBackend.ANDROID -> recognizeAndroidSpeech(context) { stop -> finishSignal.set { finish.set(true); stop() } }
             SpeechBackend.SERVER -> {
                 val target = connection?.takeIf { it.providerType == AiProviderType.OPENAI_COMPATIBLE }
                     ?: throw AiProviderException("Choose an OpenAI-compatible connection for audio in Settings.")
                 val model = settings.transcriptionModel.trim()
                 if (model.isBlank()) throw AiProviderException("Enter a transcription model in Settings.")
-                val audio = recordSpeech() ?: return ""
+                val audio = recordSpeech(finish) ?: return ""
+                onTranscribing()
                 transcribe(target, model, audio)
             }
             SpeechBackend.ON_DEVICE -> {
                 val speech = onDevice ?: throw AiProviderException("Speech to text on this device isn't available.")
-                val audio = recordSpeech() ?: return ""
+                val audio = recordSpeech(finish) ?: return ""
                 onTranscribing()
                 speech.transcribeWav(audio)
             }

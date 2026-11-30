@@ -106,7 +106,7 @@ These need real devices on a real network:
   Check recognition quality and language detection, how long
   a spoken question and a long recording take, memory use, cancelling mid-transcription, the transcription
   notification, a job pausing while recording and resuming, and "On this device" speech to text in a
-  chat and a voice call.
+  chat and voice mode.
 
 Before a release, check by hand:
 
@@ -134,6 +134,10 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
 - **Streaming read-aloud** (`SpeechChunker`, `speakPipelined` are tested with fakes): on a phone, check the
   time to first sound while a reply streams, gaps between sentences, and that Stop, a new message and
   interrupting in voice mode silence it at once, with Kokoro, Android speech and a server voice.
+- **Voice mode** (`VoiceConversation` is tested with fake listen, ask and speak): on a phone, check the
+  round trip from the end of a question to the first sound, push to talk (**Done talking**), **Interrupt**
+  while speaking, the pause while an approval is pending, AI off, airplane mode with on-device speech and
+  chat, and battery use over a few minutes of conversation.
 
 - **Local chat** needs a device for native loading, model RAM, cancellation during generation, and
   Gemma and Qwen tool parsing. Check text streaming while offline, low-RAM errors, repeated replies,

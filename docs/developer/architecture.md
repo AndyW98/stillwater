@@ -464,6 +464,19 @@ engine, synthesis is the identity) and the server's `/audio/speech` (one request
 the caller cancels both sides: Kokoro's graph stops, the `AudioTrack`/`MediaPlayer`/TTS engine are
 released.
 
+### Voice mode
+
+`VoiceConversation` (`ai/speech`) owns the hands-free loop and exposes its `VoicePhase` as a `StateFlow`:
+listen (`AiSpeech.listen`, which ends on a pause or on `finishListening()` for push to talk: a flag in the
+`AudioRecord` loop, or `SpeechRecognizer.stopListening()`), send, speak the streamed reply through
+`speakStream`, and listen again. Its ports are plain lambdas, so tests drive it with fakes. `interrupt()`
+cancels the reply's coroutine (speech and synthesis) and calls `stopReply` (the chat's Stop). Before
+listening it waits while `approvalPending` is true, and while a reply waits for an approval the phase is
+`WAITING_FOR_APPROVAL`; approvals go through the normal `ChatSession` card. It ends with an
+`AiProviderException` when `aiEnabled` turns false (the request is also cancelled by `AiClient`). The chat
+panel's `ChatSpeechControls` builds it from the chat's connection and the speech settings and shows
+`VoiceModeBar`. Voice activity detection is still the simple level threshold in `recordSpeech`.
+
 ## Local chat (llama.cpp)
 
 The on-device connection type uses the normal provider, chat history and approval interfaces.

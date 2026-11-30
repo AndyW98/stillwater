@@ -24,6 +24,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 import java.nio.ByteOrder
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -33,7 +34,7 @@ private const val SAMPLE_RATE = 16_000
 private const val SAMPLES_PER_CHUNK = 320
 
 @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-internal suspend fun recordSpeech(): ByteArray? = withContext(Dispatchers.IO) {
+internal suspend fun recordSpeech(finish: AtomicBoolean = AtomicBoolean(false)): ByteArray? = withContext(Dispatchers.IO) {
     val minimum = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
     if (minimum <= 0) throw AiProviderException("The microphone doesn't support recording speech.")
     val recorder = AudioRecord(
@@ -57,7 +58,7 @@ internal suspend fun recordSpeech(): ByteArray? = withContext(Dispatchers.IO) {
                 quietSamples = 0
             } else quietSamples += read
             used += read
-            if (quietSamples >= SAMPLE_RATE * (if (heardSpeech) 1 else 8)) break
+            if (quietSamples >= SAMPLE_RATE * (if (heardSpeech) 1 else 8) || finish.get()) break
         }
         if (heardSpeech) encodeSpeechWav(samples, used) else null
     } finally {
@@ -79,7 +80,10 @@ internal fun encodeSpeechWav(samples: ShortArray, length: Int): ByteArray {
 }
 
 @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-internal suspend fun recognizeAndroidSpeech(context: Context): String = withContext(Dispatchers.Main.immediate) {
+internal suspend fun recognizeAndroidSpeech(
+    context: Context,
+    onStarted: (finish: () -> Unit) -> Unit = {},
+): String = withContext(Dispatchers.Main.immediate) {
     if (!SpeechRecognizer.isRecognitionAvailable(context)) throw AiProviderException("Android speech recognition is unavailable.")
     val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
     val result = CompletableDeferred<String>()
@@ -106,6 +110,8 @@ internal suspend fun recognizeAndroidSpeech(context: Context): String = withCont
         recognizer.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         })
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        onStarted { main.post { if (!result.isCompleted) recognizer.stopListening() } }
         result.await()
     } finally {
         recognizer.destroy()

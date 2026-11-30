@@ -76,7 +76,7 @@ up to four timestamped pictures. Remove any picture before sending or before you
 Only the frames shown in the tray when the turn starts are attached. Saved chats and exports
 record timestamps.
 
-## Speech and voice calls
+## Speech and voice mode
 
 In **Settings → AI → Speech**, choose a backend separately for **Speech to text** and **Text to
 speech**. Android uses the device's installed speech services and their privacy settings.
@@ -114,10 +114,22 @@ part of it), and each next sentence is prepared while the current one plays, so 
 whole answer. This works with every chat connection (on this device or a server) and every **Text to
 speech** choice. Tap **Read aloud** while a reply is still being written to follow it as it streams.
 Formatting, code blocks and web addresses are skipped; a link is read as its text. **Stop speech**,
-sending a new message, or interrupting in voice mode stops the speech at once. Enable both speech directions to use the waveform (**Voice call**).
-Allow microphone access when prompted.
-Stillwater listens for one turn, sends the transcript, and reads the reply before listening
-again. Choose **Stop speech** to end the call. Closing the chat or leaving Stillwater also ends it.
+sending a new message, or interrupting in voice mode stops the speech at once.
+
+### Voice mode
+
+With both **Speech to text** and **Text to speech** turned on, choose **Voice mode** under the chat to
+talk with the assistant hands-free (allow microphone access when prompted). Stillwater listens, sends what
+you said, reads the reply aloud as it streams in, and then listens again. It works with any connection; with
+**On this device** for both speech directions and an on-device chat connection it works without a network.
+
+- **Listening…**: speak, then pause; Stillwater notices the pause and sends. Tap **Done talking** to send
+  straight away (push to talk).
+- **Transcribing…** and **Thinking…**: your words are being recognised, then the reply is being written.
+- **Speaking…**: tap **Interrupt** to stop the reply (both the speech and the writing) and talk again.
+- **Waiting for your approval…**: when the assistant wants to run an action, the approval card shows as
+  usual and the microphone stays off until you decide.
+- **End voice mode** stops everything. Closing the chat, leaving Stillwater or turning AI off also ends it.
 
 ## Chat on this device
 
