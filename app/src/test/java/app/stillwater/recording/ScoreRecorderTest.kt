@@ -59,7 +59,7 @@ class ScoreRecorderTest {
         assertEquals(score.folderId, recording.folderId)
         assertEquals("${score.title} — recording 1970-01-01 00:00", recording.title)
         assertEquals(StorageMode.MANAGED, recording.storageMode)
-        assertEquals(FileKind.OTHER, recording.kind)
+        assertEquals(FileKind.VIDEO, recording.kind) // the same kind as its isolated parts
         assertTrue(microphone.output!!.isFile)
         lib.pipeline.process(recording.id)
         assertEquals(IngestStatus.READY, lib.library.get(recording.id)?.status)

@@ -97,7 +97,7 @@ class ScoreRecorder(
                 library.ingest(
                     IngestRequest.File(
                         session.file.toUri().toString(), keepInPlace = false, folderId = session.score.folderId,
-                        title = "${session.score.title} — recording $timestamp", expectedKind = FileKind.OTHER,
+                        title = "${session.score.title} — recording $timestamp", expectedKind = FileKind.VIDEO, // audio counts as video
                     ),
                     FileLinkTo(scoreId, "recording_of"),
                 )
