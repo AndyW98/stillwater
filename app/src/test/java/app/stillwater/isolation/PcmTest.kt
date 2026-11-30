@@ -57,13 +57,17 @@ class PcmTest {
     fun `crossfade requests chunks lazily and in order, holding at most two`() {
         val plan = ChunkPlan(25L * 32_000, 320_000, 32_000)
         val requested = ArrayList<Int>()
+        val emittedBeforeRequest = ArrayList<Int>()
         var outCalls = 0
         crossfade(plan, { i ->
             requested += i
-            assertTrue("chunk $i requested too early", requested.size - 1 <= outCalls + 1 + i)
+            emittedBeforeRequest += outCalls
             val r = plan.chunks[i]
             FloatArray((r.last - r.first + 1).toInt())
         }) { outCalls++ }
         assertEquals(listOf(0, 1, 2), requested)
+        // Each chunk after the first is requested only once the previous chunk's body (and overlap mix) went out:
+        // out() calls so far are 0, then body0 (1), then +mix0 +body1 (3). An eager fetch would record 0 for all.
+        assertEquals(listOf(0, 1, 3), emittedBeforeRequest)
     }
 }
