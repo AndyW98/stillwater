@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -32,6 +31,7 @@ import app.stillwater.ai.models.UseCase
 import app.stillwater.ai.models.formatModelSize
 import app.stillwater.ai.models.progressLabel
 import app.stillwater.ai.models.sizeLine
+import app.stillwater.ui.components.ModelSetupButton
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.launch
 
@@ -85,24 +85,15 @@ private fun UseCaseRow(store: ModelStore, useCase: UseCase) {
     if (selected) {
         Column(Modifier.fillMaxWidth().padding(start = 48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when (val s = state) {
-                ModelState.Missing -> FilledTonalButton(onClick = { store.setUp(useCase) }, shape = MaterialTheme.shapes.medium) {
-                    Text("Set up")
-                }
-                is ModelState.Downloading, is ModelState.Preparing -> {
-                    val progress = if (s is ModelState.Downloading) s.progress else (s as ModelState.Preparing).progress
-                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(progressLabel(s).orEmpty(), style = MaterialTheme.typography.bodySmall, color = Sw.TextDim, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { store.cancelSetup(useCase) }) { Text("Cancel") }
-                    }
-                }
+                ModelState.Missing, is ModelState.Downloading, is ModelState.Preparing ->
+                    ModelSetupButton(s, onSetUp = { store.setUp(useCase) }, onCancel = { store.cancelSetup(useCase) })
                 is ModelState.Ready -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Ready on this device", style = MaterialTheme.typography.bodySmall, color = Sw.Online, modifier = Modifier.weight(1f))
                     TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = Sw.Danger) }
                 }
                 is ModelState.Failed -> {
                     Text(s.message, style = MaterialTheme.typography.bodySmall, color = Sw.Danger)
-                    FilledTonalButton(onClick = { store.setUp(useCase) }, shape = MaterialTheme.shapes.medium) { Text("Try again") }
+                    ModelSetupButton(s, onSetUp = { store.setUp(useCase) }, label = "Try again")
                 }
             }
         }

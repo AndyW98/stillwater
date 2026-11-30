@@ -38,6 +38,8 @@ import app.stillwater.ai.models.formatModelSize
 import app.stillwater.isolation.isolationLabel
 import app.stillwater.isolation.suggestions
 import app.stillwater.ui.appContainer
+import app.stillwater.ui.components.ModelSetupButton
+import app.stillwater.ui.components.ProgressButton
 import app.stillwater.ui.player.ActionButton
 import app.stillwater.ui.theme.Sw
 
@@ -82,18 +84,20 @@ fun IsolatePartProgress(recordingId: String) {
     var dismissed by remember(recordingId) { mutableStateOf(emptySet<String>()) }
     val s = status ?: return
     if (s is IsolationStatus.Failed && s.workId in dismissed) return
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            isolationLabel(s),
-            color = if (s is IsolationStatus.Failed) Sw.Danger else Sw.TextDim,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
-        )
-        if (s is IsolationStatus.Failed) {
+    if (s is IsolationStatus.Failed) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(isolationLabel(s), color = Sw.Danger, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             TextButton(onClick = { dismissed = dismissed + s.workId }) { Text("Dismiss") }
-        } else {
-            TextButton(onClick = { container.partIsolation.cancel(recordingId) }) { Text("Cancel") }
         }
+    } else {
+        ProgressButton(
+            label = isolationLabel(s),
+            onClick = {},
+            modifier = Modifier.fillMaxWidth(),
+            running = true,
+            progress = (s as? IsolationStatus.Running)?.progress,
+            onCancel = { container.partIsolation.cancel(recordingId) },
+        )
     }
 }
 
@@ -137,13 +141,10 @@ fun IsolatePartSheet(
                 Text("Not available for this instrument", style = MaterialTheme.typography.bodySmall, color = Sw.Danger)
             }
             when (state) {
-                is ModelState.Ready -> Unit
-                is ModelState.Downloading -> Text("Downloading the model… ${(state.progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
-                is ModelState.Preparing -> Text("Preparing the model… ${(state.progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
+                is ModelState.Ready, is ModelState.Downloading, is ModelState.Preparing -> Unit
                 is ModelState.Failed -> Text(state.message, style = MaterialTheme.typography.bodySmall, color = Sw.Danger)
                 ModelState.Missing -> Unit
             }
-            val busy = state is ModelState.Downloading || state is ModelState.Preparing
             if (ready) {
                 Button(
                     onClick = { onStart(typed.trim()) },
@@ -153,12 +154,9 @@ fun IsolatePartSheet(
                 ) { Text("Start") }
             } else {
                 val size = formatModelSize(ModelRegistry.defaultFor(UseCase.ISOLATE_PART).downloadBytes)
-                Button(
-                    onClick = onSetUp,
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
-                ) { Text(if (busy) "Setting up…" else "Set up ($size download)") }
+                ModelSetupButton(
+                    state, onSetUp, Modifier.fillMaxWidth(), label = "Set up ($size download)",
+                )
             }
         }
     }

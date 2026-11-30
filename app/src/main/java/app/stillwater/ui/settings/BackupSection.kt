@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -38,6 +37,7 @@ import app.stillwater.backup.RestorePlan
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.components.formatBytes
+import app.stillwater.ui.components.ProgressButton
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -100,21 +100,25 @@ fun ColumnScope.BackupSection() {
                 "its library, so back up first.",
             style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
         )
-        if (running) {
-            val done = info?.progress?.getInt(BackupWorker.KEY_DONE, 0) ?: 0
-            val total = info?.progress?.getInt(BackupWorker.KEY_TOTAL, 0) ?: 0
-            val current = info?.progress?.getString(BackupWorker.KEY_CURRENT)
-            Text(if (total > 0) "Working… $done of $total" + (current?.let { " · $it" } ?: "") else "Working…", color = Sw.TextDim)
-            if (total > 0) LinearProgressIndicator(progress = { done / total.toFloat() }, modifier = Modifier.fillMaxWidth())
-            else LinearProgressIndicator(Modifier.fillMaxWidth())
-        } else {
+        if (!running) {
             info?.outputData?.getString(BackupWorker.KEY_SUMMARY)?.let {
                 Text(it, color = if (info.state == WorkInfo.State.FAILED) Sw.Danger else Sw.TextDim, style = MaterialTheme.typography.bodySmall)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-            FilledTonalButton(onClick = { askExport = true }, enabled = !running, shape = MaterialTheme.shapes.medium) { Text("Back up now") }
-            OutlinedButton(onClick = { restorePicker.launch(null) }, enabled = !running, shape = MaterialTheme.shapes.medium) { Text("Restore…") }
+        if (running) {
+            val done = info?.progress?.getInt(BackupWorker.KEY_DONE, 0) ?: 0
+            val total = info?.progress?.getInt(BackupWorker.KEY_TOTAL, 0) ?: 0
+            val current = info?.progress?.getString(BackupWorker.KEY_CURRENT)
+            ProgressButton(
+                label = "Back up now", onClick = {}, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), running = true,
+                progress = if (total > 0) done / total.toFloat() else null,
+                runningLabel = if (total > 0) "Working… $done of $total" + (current?.let { " · $it" } ?: "") else "Working…",
+            )
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                ProgressButton(label = "Back up now", onClick = { askExport = true })
+                OutlinedButton(onClick = { restorePicker.launch(null) }, shape = MaterialTheme.shapes.medium) { Text("Restore…") }
+            }
         }
     }
 

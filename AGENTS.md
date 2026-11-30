@@ -88,6 +88,7 @@ compileSdk 37.2 (`release(37) { minorApiLevel = 2 }`), minSdk 26, JDK 17+.
   `PeerProtocol.VERSION` on breaking changes.
 - **Every ingest goes through `IngestPipeline`.** The only per-origin branch is the `MediaAcquirer`.
 - UI colours come from `Sw.*` tokens (current `SwPalette`), never hard-coded theme colours.
+- Long-running actions use `ProgressButton` (progress fills the button), not a separate bar or spinner.
 - Read `StateFlow`s in Compose with `collectAsStateWithLifecycle()`, not `.value` (lint error).
 - Add tests with every behaviour change; prefer pure logic + Robolectric over device tests.
 

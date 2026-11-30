@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
+import app.stillwater.ui.components.ProgressButton
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.launch
 
@@ -55,9 +55,10 @@ fun ColumnScope.LinkDownloaderSection() {
             style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
         )
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-            FilledTonalButton(
-                enabled = !busy,
-                shape = MaterialTheme.shapes.medium,
+            ProgressButton(
+                label = "Update yt-dlp",
+                running = busy,
+                runningLabel = "Updating…",
                 onClick = {
                     busy = true
                     status = null
@@ -72,12 +73,7 @@ fun ColumnScope.LinkDownloaderSection() {
                         busy = false
                     }
                 },
-            ) {
-                if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                else Icon(Icons.Rounded.SystemUpdateAlt, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (busy) "Updating…" else "Update yt-dlp")
-            }
+            )
             status?.let { Text(it, color = Sw.TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 12.dp)) }
         }
     }

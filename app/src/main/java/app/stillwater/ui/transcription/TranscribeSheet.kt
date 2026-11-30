@@ -30,6 +30,8 @@ import app.stillwater.ai.models.formatModelSize
 import app.stillwater.ai.speech.TranscriptionStatus
 import app.stillwater.ai.speech.transcriptionLabel
 import app.stillwater.ui.appContainer
+import app.stillwater.ui.components.ModelSetupButton
+import app.stillwater.ui.components.ProgressButton
 import app.stillwater.ui.player.ActionButton
 import app.stillwater.ui.theme.Sw
 
@@ -71,18 +73,20 @@ fun TranscribeProgress(recordingId: String) {
     var dismissed by remember(recordingId) { mutableStateOf(emptySet<String>()) }
     val s = status ?: return
     if (s is TranscriptionStatus.Failed && s.workId in dismissed) return
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            transcriptionLabel(s),
-            color = if (s is TranscriptionStatus.Failed) Sw.Danger else Sw.TextDim,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
-        )
-        if (s is TranscriptionStatus.Failed) {
+    if (s is TranscriptionStatus.Failed) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(transcriptionLabel(s), color = Sw.Danger, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             TextButton(onClick = { dismissed = dismissed + s.workId }) { Text("Dismiss") }
-        } else {
-            TextButton(onClick = { container.transcription.cancel(recordingId) }) { Text("Cancel") }
         }
+    } else {
+        ProgressButton(
+            label = transcriptionLabel(s),
+            onClick = {},
+            modifier = Modifier.fillMaxWidth(),
+            running = true,
+            progress = (s as? TranscriptionStatus.Running)?.progress,
+            onCancel = { container.transcription.cancel(recordingId) },
+        )
     }
 }
 
@@ -106,22 +110,14 @@ fun TranscribeSheet(
                 style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
             )
             when (state) {
-                is ModelState.Ready, ModelState.Missing -> Unit
-                is ModelState.Downloading -> Text("Downloading the model… ${(state.progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
-                is ModelState.Preparing -> Text("Preparing the model… ${(state.progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
+                is ModelState.Ready, ModelState.Missing, is ModelState.Downloading, is ModelState.Preparing -> Unit
                 is ModelState.Failed -> Text(state.message, style = MaterialTheme.typography.bodySmall, color = Sw.Danger)
             }
             if (state is ModelState.Ready) {
                 Button(onClick = onStart, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) { Text("Start") }
             } else {
-                val busy = state is ModelState.Downloading || state is ModelState.Preparing
                 val size = formatModelSize(ModelRegistry.defaultFor(UseCase.TRANSCRIBE_RECORDINGS).downloadBytes)
-                Button(
-                    onClick = onSetUp,
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
-                ) { Text(if (busy) "Setting up…" else "Set up (about $size download)") }
+                ModelSetupButton(state, onSetUp, Modifier.fillMaxWidth(), label = "Set up (about $size download)")
             }
         }
     }
