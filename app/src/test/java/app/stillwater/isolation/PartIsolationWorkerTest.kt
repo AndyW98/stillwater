@@ -48,14 +48,12 @@ class PartIsolationWorkerTest {
         c.audioCodec = FakeCodec()
         c.partSeparator = { PassThroughSeparator() }
         c.aiSettings.setEnabled(true)
-        c.debugSettings.setEnabled(true)
     }
 
     @After fun tearDown() {
         c.audioCodec = originalCodec
         c.partSeparator = { PassThroughSeparator() }
         c.aiSettings.setEnabled(false)
-        c.debugSettings.setEnabled(false)
         File(context.cacheDir, "part-isolation").deleteRecursively()
     }
 
@@ -71,12 +69,11 @@ class PartIsolationWorkerTest {
 
     private fun workDir(id: String) = PartIsolationWorker.workDir(context.cacheDir, PartIsolationScheduler.workName(id, "Clarinet"), c.partSeparator())
 
-    @Test fun `gate stops without AI or debug, waits while recording, else runs`() {
-        assertEquals(JobGate.STOP, gate(aiOn = false, debugOn = true, recording = false))
-        assertEquals(JobGate.STOP, gate(aiOn = true, debugOn = false, recording = false))
-        assertEquals(JobGate.STOP, gate(aiOn = false, debugOn = false, recording = true))
-        assertEquals(JobGate.WAIT, gate(aiOn = true, debugOn = true, recording = true))
-        assertEquals(JobGate.RUN, gate(aiOn = true, debugOn = true, recording = false))
+    @Test fun `gate stops without AI, waits while recording, else runs`() {
+        assertEquals(JobGate.STOP, gate(aiOn = false, recording = false))
+        assertEquals(JobGate.STOP, gate(aiOn = false, recording = true))
+        assertEquals(JobGate.WAIT, gate(aiOn = true, recording = true))
+        assertEquals(JobGate.RUN, gate(aiOn = true, recording = false))
     }
 
     @Test fun `the work folder name carries the separator identity`() {

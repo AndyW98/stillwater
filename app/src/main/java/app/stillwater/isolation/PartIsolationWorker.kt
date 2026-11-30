@@ -28,9 +28,9 @@ import java.io.File
 
 enum class JobGate { RUN, WAIT, STOP }
 
-/** STOP if AI or debug mode is off, WAIT while a recording is in progress, else RUN. */
-fun gate(aiOn: Boolean, debugOn: Boolean, recording: Boolean): JobGate = when {
-    !aiOn || !debugOn -> JobGate.STOP
+/** STOP if AI is off, WAIT while a recording is in progress, else RUN. */
+fun gate(aiOn: Boolean, recording: Boolean): JobGate = when {
+    !aiOn -> JobGate.STOP
     recording -> JobGate.WAIT
     else -> JobGate.RUN
 }
@@ -61,7 +61,7 @@ class PartIsolationWorker(context: Context, params: WorkerParameters) : Coroutin
     private suspend fun isolate(c: AppContainer, recordingId: String, instrument: String, separator: PartSeparator): Result {
         val dir = workDir(applicationContext.cacheDir, PartIsolationScheduler.workName(recordingId, instrument), separator)
 
-        when (gate(c.aiSettings.enabled.value, c.debugSettings.enabled.value, c.scoreRecorder.state.value != null)) {
+        when (gate(c.aiSettings.enabled.value, c.scoreRecorder.state.value != null)) {
             JobGate.STOP -> { dir.deleteRecursively(); return Result.failure() }
             JobGate.WAIT -> return Result.retry()
             JobGate.RUN -> Unit

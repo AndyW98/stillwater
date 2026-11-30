@@ -336,9 +336,11 @@ private fun DetailsPanel(d: FileDetail, vm: PlayerViewModel, modifier: Modifier)
                 ActionButton(Icons.Rounded.Tag, "Tags") { editingTags = true }
                 ActionButton(Icons.Rounded.Edit, "Rename") { renaming = true }
                 if (d.card.status == IngestStatus.READY) ActionButton(Icons.Rounded.Refresh, "Re-index") { vm.reindex() }
+                if (d.card.status == IngestStatus.READY) app.stillwater.ui.isolation.IsolatePartEntry(d.card.id)
                 ActionButton(Icons.Rounded.Delete, "Delete", danger = true) { confirmDelete = true }
             }
         }
+        if (!vm.readOnly) app.stillwater.ui.isolation.IsolatePartProgress(d.card.id)
 
         Surface(color = Sw.Card, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

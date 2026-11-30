@@ -171,6 +171,8 @@ class AppContainer(context: Context) {
         return app.stillwater.isolation.GgufStemSeparator(file)
     }
 
+    val instrumentHistory = app.stillwater.isolation.InstrumentHistory(appContext)
+
     val partIsolation = app.stillwater.isolation.PartIsolationScheduler(appContext)
         .also { scheduler -> aiSettings.onDisabled { scheduler.cancelAll() } }
 
