@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.0](https://github.com/AndyW98/stillwater/compare/v1.11.0...v1.12.0) (2026-11-30)
+
+### Features
+
+* **ai:** add focused chat and visible message context ([90d1920](https://github.com/AndyW98/stillwater/commit/90d19204c0384d028c8bdc406d572978bd5bf25e))
+* **ai:** add searchable chat history and conversation branching ([2a6d47b](https://github.com/AndyW98/stillwater/commit/2a6d47b8755409fac1d950cc248a260d3ecd34e7))
+
 ## [1.11.0](https://github.com/AndyW98/stillwater/compare/v1.10.0...v1.11.0) (2026-11-30)
 
 ### Features
