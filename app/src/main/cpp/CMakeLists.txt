@@ -62,15 +62,26 @@ add_library(bs_roformer STATIC
 target_include_directories(bs_roformer PUBLIC ${BSR_DIR}/include PRIVATE ${BSR_DIR}/src)
 target_link_libraries(bs_roformer PUBLIC ggml ggml-cpu)
 
+# ---- Checkpoint converter (PyTorch .ckpt -> q8_0 GGUF, ggml's gguf writer) -----------------
+# Pure C++ on ggml; scripts/ckpt-to-gguf/ builds the same sources on the host to check them
+# against BSRoformer.cpp's Python converter.
+set(CONVERT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/convert)
+add_library(stillwater_convert STATIC
+    ${CONVERT_DIR}/torch_checkpoint.cpp
+    ${CONVERT_DIR}/bs_roformer_gguf.cpp
+)
+target_include_directories(stillwater_convert PUBLIC ${CONVERT_DIR})
+target_link_libraries(stillwater_convert PUBLIC ggml)
+
 # ---- JNI library ----------------------------------------------------------------------------
-# One bridge source per Kotlin class; the checkpoint converter (gguf writer, also from ggml)
-# adds its bridge to this list.
+# One bridge source per Kotlin class.
 set(STILLWATER_JNI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/jni/stem_engine_jni.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/jni/checkpoint_converter_jni.cpp
 )
 add_library(stillwater_stems SHARED ${STILLWATER_JNI_SOURCES})
 target_include_directories(stillwater_stems PRIVATE ${BSR_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/jni)
-target_link_libraries(stillwater_stems PRIVATE bs_roformer ggml log)
+target_link_libraries(stillwater_stems PRIVATE bs_roformer stillwater_convert ggml log)
 # Keep only the JNI entry points exported, and drop unused code.
 target_compile_options(stillwater_stems PRIVATE -fvisibility=hidden)
 target_link_options(stillwater_stems PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)

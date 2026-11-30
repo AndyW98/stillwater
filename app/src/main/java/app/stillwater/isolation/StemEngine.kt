@@ -71,19 +71,7 @@ class StemEngine private constructor(@Volatile private var handle: Long) : StemM
     private fun live(): Long = handle.also { check(it != 0L) { "stem engine is closed" } }
 
     companion object {
-        private const val LIBRARY = "stillwater_stems"
-        private const val UNSUPPORTED = "Part isolation isn't supported on this device"
-
-        private val loadError: Throwable? by lazy {
-            try {
-                System.loadLibrary(LIBRARY)
-                null
-            } catch (e: UnsatisfiedLinkError) {
-                e
-            } catch (e: SecurityException) {
-                e
-            }
-        }
+        private const val UNSUPPORTED = StemsLibrary.UNSUPPORTED
 
         /** Default compute threads: at most 4, so the phone stays responsive. */
         fun defaultThreads(): Int = minOf(4, Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
@@ -91,7 +79,7 @@ class StemEngine private constructor(@Volatile private var handle: Long) : StemM
         /** Loads the native library (once) and the model at [modelPath]; blocking. */
         @Throws(IOException::class)
         fun open(modelPath: String, threads: Int = defaultThreads()): StemEngine {
-            loadError?.let { throw IOException(UNSUPPORTED, it) }
+            StemsLibrary.requireLoaded()
             if (!nativeCpuSupported()) {
                 throw IOException("$UNSUPPORTED: its processor lacks the instructions the engine needs")
             }
