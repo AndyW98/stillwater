@@ -268,17 +268,26 @@ gated by the AI master switch only; turning AI off cancels its jobs and model se
   reads its zip and pickle, streams one tensor at a time and writes the `q8_0` GGUF the engine loads, so
   no converted file is hosted anywhere.
 - **Separation.** `GgufStemSeparator` implements `PartSeparator` over the engine; `MvsepStems` maps an
-  instrument name (with aliases) to one of the 53 stems. `PartIsolator` decodes to mono/stereo PCM through
-  the `AudioCodec` port, separates overlapping chunks into a work folder in the cache (so a stopped job
-  resumes), crossfades them and encodes AAC.
-- **Job.** `PartIsolationScheduler` enqueues unique work per recording and instrument and exposes
-  progress; `PartIsolationWorker` waits while a recording is in progress, runs as a foreground service
-  (media processing type on API 35+) and hands the result to `LocalLibrary.addPart`, which ingests it
-  through the normal pipeline with a `part_of` link to the recording. Without a ready model the worker
-  fails with "Set up Isolate your part first".
+  instrument name (with aliases) to one of the 53 stems, and the engine loads only that stem's mask
+  estimator (patch 6). `PartIsolator` decodes to mono PCM through the `AudioCodec` port (16-bit, float,
+  24-bit or 32-bit decoder output), separates overlapping chunks into a work folder in
+  `noBackupFilesDir/part-isolation/` (named for the job, the separator and the model file, so a stopped job
+  resumes and a changed model starts afresh), crossfades them and encodes AAC. It checks free space first
+  (about 3.5 x the decoded size) and deletes the decoded input once every chunk exists, and each chunk once
+  it is crossfaded.
+- **Job.** `PartIsolationScheduler` enqueues unique work per recording and instrument (linear back-off
+  of a minute) and exposes an `IsolationStatus` (running, waiting or the latest failure with its reason);
+  `PartIsolationWorker` runs one job at a time (a process-wide `Mutex`, so two models never load at once),
+  waits while a recording is in progress and, when one starts mid-job, cancels the separation and retries
+  later with its work folder kept. It runs as a foreground service (media processing type on API 35+) with
+  a determinate notification and hands the result to `LocalLibrary.addPart`, which ingests it through the
+  normal pipeline with a `part_of` link to the recording (an `added` marker in the work folder stops a
+  rerun after a kill from adding it twice). Failures are logged and returned as the work's `error` output.
+  Without a ready model the worker fails with "Set up Isolate your part first".
 - **UI.** `ui/isolation/IsolatePartSheet` (entry in the player for this device's ready files,
   suggestions from recent use (`InstrumentHistory`) and `MvsepStems.suggestions`, a **Set up** button
-  while the model is missing).
+  while the model is missing) and `IsolatePartProgress` (the line under the player, with Cancel or Dismiss).
+  "Delete all AI data" also deletes `filesDir/models/` and the instrument history.
 
 Speed and memory on real phones, library loading on each ABI and the notification flow need a device.
 
