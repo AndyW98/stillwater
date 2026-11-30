@@ -21,10 +21,8 @@ if(ANDROID_ABI STREQUAL "armeabi-v7a")
 endif()
 
 ExternalProject_Add(llama_cpp
-    URL https://codeload.github.com/ggml-org/llama.cpp/tar.gz/refs/tags/v1.1.0
-    URL_HASH SHA256=370603b8d973f4c02cd68ff2b815859c0f71878a57075cf2758015ceb7fc7990
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-    TLS_VERIFY ON
+    GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git
+    GIT_TAG bdda03620c7355b4779afa8f78cb86129e9bf408
     PREFIX ${LLAMA_PREFIX}
     BINARY_DIR ${LLAMA_BUILD}
     CMAKE_ARGS
