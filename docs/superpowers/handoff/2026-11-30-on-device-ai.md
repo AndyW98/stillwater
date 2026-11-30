@@ -22,8 +22,18 @@ listed below; the controller's private work log isn't committed, so this file ca
   isolated in the Kokoro JNI library and does not include eSpeak. The default 206,432,608-byte
   Kokoro Q8 GGUF is public and ships with built-in English phonemization. Chat and Markdown note
   playback, the voice picker, and the native build still need a phone check.
-- **Not started:** Phase 3 (on-device LLM, issue #35), Phase 4 (voice conversation), Settings as
-  tabbed pages, single-file backups (#37).
+- **Phase 3 — on-device LLM (#35), in progress:** the handoff snapshot is on
+  `wip/part-isolation-local-chat`, based on `0562c1a` on the feature branch. It adds the local
+  chat connection, the llama.cpp v1.1.0 JNI bridge, a RAM guard, and the existing approval flow
+  for local library actions. Google Gemma 4 E2B QAT Q4_0 and compact Qwen3.5 0.8B Q4_K_M both
+  returned GGUF headers in anonymous range requests. The registry pins both revisions and checksums.
+  This snapshot had 670 passing tests and zero lint errors in the XML, and strict MkDocs passed.
+  The arm64-v8a and armeabi-v7a native libraries linked. The x86_64 build was interrupted
+  by the handoff before it finished. Verify all ABI APKs and review the implementation before
+  making the phase commit. For armv7, disable the upstream optional llamafile kernels, which
+  use FP16 NEON instructions outside the ABI baseline. No native inference was run on a phone.
+- **Not started:** Phase 4 voice conversation (#41), tabbed Settings (#42), single-file
+  compressed backups (#37).
 
 ## Read these
 

@@ -54,11 +54,17 @@ class ModelRegistryTest {
         assertEquals(190_085_487L, transcribe.downloadBytes)
     }
 
-    @Test fun `use cases without an engine yet are listed but not offered`() {
-        assertEquals(
-            listOf(UseCase.ISOLATE_PART, UseCase.SPEAK_TO_ASSISTANT, UseCase.TRANSCRIBE_RECORDINGS, UseCase.READ_ALOUD),
-            UseCase.entries.filter { it.available },
-        )
+    @Test fun `local chat picks a compact checkpoint on lower memory phones`() {
+        assertEquals(ModelRegistry.compactChatModel, ModelRegistry.chatForMemory(4_000_000_000L))
+        assertEquals(ModelRegistry.chatModel, ModelRegistry.chatForMemory(6_000_000_000L))
+        listOf(ModelRegistry.chatModel, ModelRegistry.compactChatModel).forEach { spec ->
+            assertEquals(spec.installedBytes, spec.downloads.single().sizeBytes)
+            assertTrue(spec.downloads.single().sha256.orEmpty().matches(Regex("[0-9a-f]{64}")))
+        }
+    }
+
+    @Test fun `all use cases have engines and default model notices`() {
+        assertEquals(UseCase.entries.toList(), UseCase.entries.filter { it.available })
         assertEquals(UseCase.entries.size, ModelRegistry.all.size)
         assertTrue(ModelRegistry.all.all { it.licence.url.startsWith("https://") && it.sourceUrl.startsWith("https://") })
     }

@@ -6,7 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-enum class AiProviderType { OPENAI_COMPATIBLE }
+enum class AiProviderType { OPENAI_COMPATIBLE, ON_DEVICE }
 enum class AiRole { SYSTEM, USER, ASSISTANT, TOOL }
 enum class AiTier { ASK, ALLOW, NEVER }
 

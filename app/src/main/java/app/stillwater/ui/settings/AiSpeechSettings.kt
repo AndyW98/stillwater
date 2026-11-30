@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.IOException
 import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ai.models.ModelRegistry
 import app.stillwater.ai.models.ModelState
 import app.stillwater.ai.models.UseCase
@@ -159,7 +160,7 @@ private fun SpeechConnection(
         TextButton(enabled = enabled, onClick = { expanded = true }) { Text("$label · $name") }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text("Use chat connection") }, onClick = { onChange(null); expanded = false })
-            connections.forEach { option ->
+            connections.filter { it.providerType == AiProviderType.OPENAI_COMPATIBLE }.forEach { option ->
                 DropdownMenuItem(text = { Text(option.name) }, onClick = { onChange(option.id); expanded = false })
             }
         }

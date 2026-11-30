@@ -13,6 +13,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -34,7 +35,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.data.AiProviderType
+import app.stillwater.ai.models.ModelState
+import app.stillwater.ai.models.UseCase
+import app.stillwater.ai.models.progressLabel
+import app.stillwater.ai.models.sizeLine
+import app.stillwater.ui.appContainer
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.launch
 
@@ -45,6 +53,7 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
         id = connection?.id, name = connection?.name.orEmpty(), baseUrl = connection?.baseUrl.orEmpty(),
         model = connection?.model.orEmpty(), contextWindow = connection?.contextWindowTokens?.toString().orEmpty(), canSeeImages = connection?.canSeeImages ?: false,
         canUseTools = connection?.canUseTools ?: true, makeDefault = connection?.isDefault ?: false,
+        providerType = connection?.providerType ?: AiProviderType.OPENAI_COMPATIBLE,
     )) }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -84,70 +93,91 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(if (connection == null) "Add connection" else "Edit connection", style = MaterialTheme.typography.titleLarge)
+            val local = draft.providerType == AiProviderType.ON_DEVICE
+            if (connection == null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AiProviderType.entries.forEach { type ->
+                        FilterChip(
+                            selected = draft.providerType == type,
+                            onClick = {
+                                draft = draft.copy(providerType = type)
+                                error = null
+                                notice = null
+                            },
+                            enabled = !busy,
+                            label = { Text(if (type == AiProviderType.ON_DEVICE) "On this device" else "OpenAI-compatible") },
+                        )
+                    }
+                }
+            }
             OutlinedTextField(draft.name, { draft = draft.copy(name = it) }, Modifier.fillMaxWidth(),
                 enabled = !busy, label = { Text("Name") }, singleLine = true)
-            OutlinedTextField(draft.baseUrl, { draft = draft.copy(baseUrl = it) }, Modifier.fillMaxWidth(),
-                enabled = !busy, label = { Text("Server URL") }, placeholder = { Text("http://192.168.1.20:1234/v1") },
-                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-            if (hasKey && !draft.removeKey) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Key saved", Modifier.padding(top = 12.dp), color = Sw.TextDim)
-                    TextButton(enabled = !busy, onClick = { replaceKey = true }) { Text("Replace") }
-                    TextButton(enabled = !busy, onClick = {
-                        draft = draft.copy(newKey = "", removeKey = true)
-                        replaceKey = true
-                    }) { Text("Remove") }
-                }
-            }
-            if (replaceKey || !hasKey) {
-                OutlinedTextField(
-                    draft.newKey, { draft = draft.copy(newKey = it) }, Modifier.fillMaxWidth(), enabled = !busy,
-                    label = { Text("API key (optional)") }, visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true,
-                )
-            }
-            if (manualModel) {
-                OutlinedTextField(draft.model, { draft = draft.copy(model = it) }, Modifier.fillMaxWidth(),
-                    enabled = !busy, label = { Text("Model ID") }, singleLine = true)
+            if (local) {
+                LocalModelSetup()
             } else {
-                ExposedDropdownMenuBox(expanded = picker, onExpandedChange = { open ->
-                    if (!open) {
-                        picker = false
-                    } else if (!busy) {
-                        models = emptyList()
-                        picker = true
-                        perform({ vm.listModels(draft) }) { models = it }
+                OutlinedTextField(draft.baseUrl, { draft = draft.copy(baseUrl = it) }, Modifier.fillMaxWidth(),
+                    enabled = !busy, label = { Text("Server URL") }, placeholder = { Text("http://192.168.1.20:1234/v1") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                if (hasKey && !draft.removeKey) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Key saved", Modifier.padding(top = 12.dp), color = Sw.TextDim)
+                        TextButton(enabled = !busy, onClick = { replaceKey = true }) { Text("Replace") }
+                        TextButton(enabled = !busy, onClick = {
+                            draft = draft.copy(newKey = "", removeKey = true)
+                            replaceKey = true
+                        }) { Text("Remove") }
                     }
-                }) {
+                }
+                if (replaceKey || !hasKey) {
                     OutlinedTextField(
-                        value = draft.model, onValueChange = {}, readOnly = true,
-                        modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                        label = { Text("Model") }, placeholder = { Text("Select a model") }, singleLine = true,
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = picker) },
+                        draft.newKey, { draft = draft.copy(newKey = it) }, Modifier.fillMaxWidth(), enabled = !busy,
+                        label = { Text("API key (optional)") }, visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true,
                     )
-                    ExposedDropdownMenu(expanded = picker, onDismissRequest = { picker = false }) {
-                        if (models.isEmpty()) {
-                            val status = if (busy) "Loading models…" else error?.message ?: "No models listed"
-                            DropdownMenuItem(text = { Text(status) }, onClick = {}, enabled = false)
+                }
+                if (manualModel) {
+                    OutlinedTextField(draft.model, { draft = draft.copy(model = it) }, Modifier.fillMaxWidth(),
+                        enabled = !busy, label = { Text("Model ID") }, singleLine = true)
+                } else {
+                    ExposedDropdownMenuBox(expanded = picker, onExpandedChange = { open ->
+                        if (!open) {
+                            picker = false
+                        } else if (!busy) {
+                            models = emptyList()
+                            picker = true
+                            perform({ vm.listModels(draft) }) { models = it }
                         }
-                        models.forEach { model ->
-                            DropdownMenuItem(text = { Text(model) }, onClick = {
-                                draft = draft.copy(model = model)
-                                picker = false
-                            })
+                    }) {
+                        OutlinedTextField(
+                            value = draft.model, onValueChange = {}, readOnly = true,
+                            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                            label = { Text("Model") }, placeholder = { Text("Select a model") }, singleLine = true,
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = picker) },
+                        )
+                        ExposedDropdownMenu(expanded = picker, onDismissRequest = { picker = false }) {
+                            if (models.isEmpty()) {
+                                val status = if (busy) "Loading models…" else error?.message ?: "No models listed"
+                                DropdownMenuItem(text = { Text(status) }, onClick = {}, enabled = false)
+                            }
+                            models.forEach { model ->
+                                DropdownMenuItem(text = { Text(model) }, onClick = {
+                                    draft = draft.copy(model = model)
+                                    picker = false
+                                })
+                            }
                         }
                     }
                 }
+                TextButton(enabled = !busy, onClick = { manualModel = !manualModel }) {
+                    Text(if (manualModel) "Select from server" else "Enter model ID manually")
+                }
+                OutlinedTextField(
+                    draft.contextWindow, { draft = draft.copy(contextWindow = it) }, Modifier.fillMaxWidth(),
+                    enabled = !busy, label = { Text("Context window in tokens (optional)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                AiToggle("Can see images", draft.canSeeImages, enabled = !busy) { draft = draft.copy(canSeeImages = it) }
             }
-            TextButton(enabled = !busy, onClick = { manualModel = !manualModel }) {
-                Text(if (manualModel) "Select from server" else "Enter model ID manually")
-            }
-            OutlinedTextField(
-                draft.contextWindow, { draft = draft.copy(contextWindow = it) }, Modifier.fillMaxWidth(),
-                enabled = !busy, label = { Text("Context window in tokens (optional)") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-            AiToggle("Can see images", draft.canSeeImages, enabled = !busy) { draft = draft.copy(canSeeImages = it) }
             AiToggle("Can use tools", draft.canUseTools, enabled = !busy) { draft = draft.copy(canUseTools = it) }
             AiToggle("Make default", draft.makeDefault, enabled = !busy && !currentDefault) { draft = draft.copy(makeDefault = it) }
             error?.let { Text(it.message, color = Sw.Danger) }
@@ -183,5 +213,22 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
             containerColor = Sw.Sidebar,
         )
+    }
+}
+
+@Composable
+private fun LocalModelSetup() {
+    val store = appContainer().modelStore
+    val useCase = UseCase.CHAT_ON_DEVICE
+    val spec = store.defaultSpec(useCase)
+    val state by store.state(useCase).collectAsStateWithLifecycle()
+    Text(if ((state as? ModelState.Ready)?.isCustom == true) "Imported GGUF" else spec.name)
+    Text("Text chat runs on this phone.", color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall)
+    when (val current = state) {
+        is ModelState.Ready -> Unit
+        is ModelState.Downloading, is ModelState.Preparing -> Text(progressLabel(current).orEmpty(), color = Sw.TextDim)
+        is ModelState.Failed, ModelState.Missing -> TextButton(onClick = { store.setUp(useCase) }) {
+            Text("Set up ${spec.name} · ${sizeLine(spec)}")
+        }
     }
 }

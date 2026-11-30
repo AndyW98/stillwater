@@ -43,7 +43,8 @@ app/src/main/java/app/stillwater/
   ai/models           on-device model manager: UseCase + ModelRegistry (default model per use case, licence),
                       ModelStore (filesDir/models/), ModelSetupWorker, OnDeviceJobs (one at a time, gate)
   ai/speech           speech in the chat (AiSpeech, SpeechBackend incl. ON_DEVICE); WhisperEngine (JNI),
-                      RecordingTranscriber + TranscriptionWorker ("Transcribe recordings", transcript_of notes)
+                      KokoroEngine (read aloud), RecordingTranscriber + TranscriptionWorker (transcript_of notes)
+  ai/provider         HTTP and local text providers, including LlamaEngine (JNI)
   audio               shared Android codec port, PCM utilities and streaming resampling
   versions            Local and peer version metadata, content hashes and PDF ink layers
   recording           Reader microphone sessions and the MediaRecorder port
@@ -54,8 +55,8 @@ app/src/main/java/app/stillwater/
 app/src/main/cpp      native engines, one JNI library each with its own static ggml (hidden symbols, JNI-only
                       exports); top-level CMakeLists.txt adds stems/ (libstillwater_stems.so: BSRoformer.cpp,
                       vendored + patched in bsroformer/PATCHES.md, + checkpoint converter) and whisper/
-                      (libstillwater_whisper.so: whisper.cpp v1.9.6 as an ExternalProject); NDK 30.0.16248370 +
-                      CMake 3.31.6
+                      (libstillwater_whisper.so), kokoro/ (libstillwater_kokoro.so), and llama/
+                      (libstillwater_llama.so) as separate ExternalProjects; NDK 30.0.16248370 + CMake 3.31.6
 app/src/test/         JVM + Robolectric tests (testing/TestLibrary.kt is the shared fixture)
 docs/                 MkDocs Material site        scripts/  release + screenshot scripts
 ```

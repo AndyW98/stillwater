@@ -33,6 +33,8 @@ sealed interface AiEvent {
 class AiProviderException(message: String) : IOException(message)
 
 interface AiProvider {
+    fun allowsTool(name: String): Boolean = true
+
     /** Model ids the server offers; throws [AiProviderException]. */
     suspend fun listModels(): List<String>
 

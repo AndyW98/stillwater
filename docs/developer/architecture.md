@@ -356,7 +356,7 @@ engine checks those CPU features at run time before any ggml code runs.
 whisper.cpp is an `ExternalProject` (its own CMake run with the same toolchain, ABI and platform),
 because its bundled ggml defines the same target names as the stems engine's ggml; only its static
 `whisper`, `ggml`, `ggml-base` and `ggml-cpu` libraries are built and linked into the JNI library. Later
-Kokoro uses the same isolation. The local LLM follows this pattern.
+Kokoro and the local LLM use the same isolation.
 
 ## Speech to text (`ai/speech`, whisper.cpp)
 
@@ -447,3 +447,17 @@ with its built-in English phonemizer. The registry pins its revision, size and S
 and releases the `AudioTrack` and model when playback stops. Cancellation signals ggml to stop
 the current synthesis graph before freeing the runner. Markdown read aloud parses the displayed version
 locally and skips link destinations and fenced code.
+
+## Local chat (llama.cpp)
+
+The on-device connection type uses the normal provider, chat history and approval interfaces.
+`LocalModelProvider` passes requests through a JNI port backed by llama.cpp v1.1.0. The engine uses
+the model's Jinja template, streams parsed reply text and uses the upstream parser for tool calls.
+The connection offers only local library tools. Models without tool support receive a text prompt.
+The CPU context is limited to 4,096 tokens. Each request releases model memory when complete
+or cancelled. The memory guard checks available RAM against the file size before opening it.
+
+The device's total RAM selects the default chat model. Google's Gemma 4 E2B QAT model
+(3,349,516,256 bytes) and the compact Qwen3.5 0.8B model (532,517,120 bytes) are Apache-2.0.
+We verified both pinned URLs with anonymous byte-range requests. They are installed through
+the same app-private model store as the speech models.

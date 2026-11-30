@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stillwater.ai.agent.AiApprovals
 import app.stillwater.ai.browser.BrowserCapability
+import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.theme.Sw
@@ -126,7 +127,8 @@ private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boo
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(connection.name, style = MaterialTheme.typography.titleSmall)
-                    Text(connection.model, style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
+                    val details = if (connection.providerType == AiProviderType.ON_DEVICE) "On this device" else connection.model
+                    Text(details, style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
                 }
                 if (connection.isDefault) Badge(containerColor = Sw.AccentDeep, contentColor = Sw.Text) { Text("Default") }
             }

@@ -42,6 +42,7 @@ class ModelStore(
     val root: File,
     private val prefs: SharedPreferences,
     private val jobs: ModelSetupJobs,
+    private val chatDefault: ModelSpec = ModelRegistry.chatModel,
     private val openUri: (String) -> InputStream?,
 ) {
     private val states = UseCase.entries.associateWith { MutableStateFlow(initialState(it)) }
@@ -72,8 +73,11 @@ class ModelStore(
         UseCase.entries.filter { pending(it) }.forEach { jobs.enqueue(it, on, replace = true) }
     }
 
-    fun defaultFile(useCase: UseCase) = File(root, ModelRegistry.defaultFor(useCase).installedFileName)
-    fun customFile(useCase: UseCase) = File(root, "custom-${useCase.id}.${ModelRegistry.defaultFor(useCase).format.extension}")
+    fun defaultSpec(useCase: UseCase): ModelSpec =
+        if (useCase == UseCase.CHAT_ON_DEVICE) chatDefault else ModelRegistry.defaultFor(useCase)
+
+    fun defaultFile(useCase: UseCase) = File(root, defaultSpec(useCase).installedFileName)
+    fun customFile(useCase: UseCase) = File(root, "custom-${useCase.id}.${defaultSpec(useCase).format.extension}")
 
     /** Downloads in progress, kept between attempts so a download resumes (per use case, so cancelling one leaves others). */
     fun setupDir(useCase: UseCase) = File(root, ".setup-${useCase.id}")
@@ -111,7 +115,7 @@ class ModelStore(
         try {
             val input = openUri(uri) ?: return@withContext "Can't open that file"
             input.use { stream ->
-                val format = ModelRegistry.defaultFor(useCase).format
+                val format = defaultSpec(useCase).format
                 val head = ByteArray(GGUF_MAGIC.size)
                 val n = stream.readNBytesCompat(head)
                 if (!matches(format, head.copyOf(n))) return@withContext "That isn't a ${format.label} model file"
@@ -181,8 +185,8 @@ class ModelStore(
 
     /** Other use cases with the same default model see its file arrive or go. */
     private fun refreshSharing(useCase: UseCase) {
-        val file = ModelRegistry.defaultFor(useCase).installedFileName
-        UseCase.entries.filter { it != useCase && ModelRegistry.defaultFor(it).installedFileName == file && !pending(it) }
+        val file = defaultSpec(useCase).installedFileName
+        UseCase.entries.filter { it != useCase && defaultSpec(it).installedFileName == file && !pending(it) }
             .forEach { states.getValue(it).value = resolve(it) }
     }
 
@@ -206,7 +210,7 @@ class ModelStore(
     }
 
     private fun downloadedFraction(useCase: UseCase): Float {
-        val spec = ModelRegistry.defaultFor(useCase)
+        val spec = defaultSpec(useCase)
         val total = spec.downloadBytes
         if (total <= 0) return 0f
         return (downloadedBytes(spec, setupDir(useCase)).toFloat() / total).coerceIn(0f, 1f)

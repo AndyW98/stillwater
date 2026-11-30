@@ -21,6 +21,8 @@ import app.stillwater.ai.provider.AiEvent
 import app.stillwater.ai.provider.AiMessage
 import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.ai.provider.AiRequest
+import app.stillwater.ai.provider.LOCAL_CONTEXT_TOKENS
+import app.stillwater.ai.models.UseCase
 import app.stillwater.ai.useAiKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -41,6 +43,7 @@ internal data class AiConnectionDraft(
     val canSeeImages: Boolean = false,
     val canUseTools: Boolean = true,
     val makeDefault: Boolean = false,
+    val providerType: AiProviderType = AiProviderType.OPENAI_COMPATIBLE,
 ) {
     override fun toString(): String = "AiConnectionDraft(id=$id)"
 }
@@ -113,7 +116,8 @@ internal class AiSettingsViewModel(
 
     suspend fun save(draft: AiConnectionDraft) = enabledOperation {
         if (draft.name.isBlank()) throw AiProviderException("Enter a connection name.")
-        val contextWindow = draft.contextWindow.trim().takeIf(String::isNotEmpty)?.let {
+        val contextWindow = if (draft.providerType == AiProviderType.ON_DEVICE) LOCAL_CONTEXT_TOKENS
+            else draft.contextWindow.trim().takeIf(String::isNotEmpty)?.let {
             it.toIntOrNull()?.takeIf { tokens -> tokens > 0 }
                 ?: throw AiProviderException("Enter a positive context window in tokens.")
         }
@@ -143,12 +147,20 @@ internal class AiSettingsViewModel(
     }
 
     private suspend fun connection(draft: AiConnectionDraft, needsModel: Boolean): AiConnectionEntity {
+        val current = draft.id?.let { dao.getConnection(it) ?: throw AiProviderException("This connection was deleted.") }
+        val id = current?.id ?: UUID.randomUUID().toString()
+        val default = current?.isDefault == true
+        val createdAt = current?.createdAt ?: System.currentTimeMillis()
+        if (draft.providerType == AiProviderType.ON_DEVICE) {
+            return AiConnectionEntity(
+                id, draft.name.trim(), AiProviderType.ON_DEVICE, "", UseCase.CHAT_ON_DEVICE.id,
+                null, false, draft.canUseTools, default, createdAt, LOCAL_CONTEXT_TOKENS,
+            )
+        }
         val url = draft.baseUrl.trim().toHttpUrlOrNull()?.takeIf {
             it.encodedUsername.isEmpty() && it.encodedPassword.isEmpty() && it.query == null && it.fragment == null
         } ?: throw AiProviderException("Enter a valid HTTP or HTTPS server URL without credentials, a query, or a fragment.")
         if (needsModel && draft.model.isBlank()) throw AiProviderException("Choose or enter a model.")
-        val current = draft.id?.let { dao.getConnection(it) ?: throw AiProviderException("This connection was deleted.") }
-        val id = current?.id ?: UUID.randomUUID().toString()
         val plain = draft.newKey.trim()
         if (plain.any { it !in ' '..'~' }) throw AiProviderException("Enter an API key on one line.")
         val key = when {
@@ -158,8 +170,7 @@ internal class AiSettingsViewModel(
         }
         return AiConnectionEntity(
             id, draft.name.trim(), AiProviderType.OPENAI_COMPATIBLE, url.toString().trimEnd('/'),
-            draft.model.trim(), key, draft.canSeeImages, draft.canUseTools, current?.isDefault == true,
-            current?.createdAt ?: System.currentTimeMillis(),
+            draft.model.trim(), key, draft.canSeeImages, draft.canUseTools, default, createdAt,
         )
     }
 
