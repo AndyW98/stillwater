@@ -148,4 +148,21 @@ class LibraryServerTest {
         assertEquals("bytes */${bytes.size}", r.headers[HttpHeaders.ContentRange])
         assertEquals(HttpStatusCode.NotFound, client.get(PeerProtocol.streamPath("nope")).status)
     }
+
+    @Test fun `a version's ink is served as bytes, unknown versions and files 404`() {
+        val ink = tmp.newFile("v-1.ink").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+        val video = tmp.newFile("v.mp4").apply { writeBytes(bytes) }
+        val served = object : ServedLibrary by lib(video) {
+            override suspend fun versionInk(fileId: String, versionId: String): File? =
+                ink.takeIf { fileId == "p1" && versionId == "v-1" }
+        }
+        testApplication {
+            application { stillwaterPeerApi(served) { PeerInfoDto(PeerProtocol.VERSION, "me", "Pixel") } }
+            val r = client.get(PeerProtocol.versionInkPath("p1", "v-1"))
+            assertEquals(HttpStatusCode.OK, r.status)
+            assertArrayEquals(byteArrayOf(1, 2, 3, 4), r.bodyAsBytes())
+            assertEquals(HttpStatusCode.NotFound, client.get(PeerProtocol.versionInkPath("p1", "nope")).status)
+            assertEquals(HttpStatusCode.NotFound, client.get(PeerProtocol.versionInkPath("other", "v-1")).status)
+        }
+    }
 }

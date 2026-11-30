@@ -34,6 +34,7 @@ class LocalVersionsTest {
         val layers = HashMap<File, InkLayer<String>>()
         override fun save(path: File, layer: InkLayer<String>) { path.writeText("ink $layer"); layers[path] = layer }
         override fun load(path: File) = layers[path] ?: InkLayer()
+        override fun read(bytes: ByteArray) = InkLayer(mapOf(0 to listOf(bytes.decodeToString())))
     }
     private val ink = FakeInk()
     private lateinit var versions: LocalVersions<String>
@@ -143,5 +144,65 @@ class LocalVersionsTest {
         val e = runCatching { versions.save("no-such-file", null, InkLayer(mapOf(0 to listOf("a"))), null) }.exceptionOrNull()
         assertTrue(e != null)
         assertTrue(File(lib.storage.root, "versions").listFiles().orEmpty().isEmpty())
+    }
+
+    /** Another device's versions by content hash; ink "streams" from [payloads]. */
+    private class FakePeers(val nodes: Map<String, List<VersionNode>>) : PeerVersions {
+        val asked = mutableListOf<String>()
+        val fetched = mutableListOf<String>()
+        override fun observe(sha256: String) = kotlinx.coroutines.flow.flowOf(nodes[sha256].orEmpty().also { asked += sha256 })
+        override fun ink(node: VersionNode): ByteArray { fetched += node.id; return "ink of ${node.id}".toByteArray() }
+    }
+
+    private fun remote(id: String, at: Long, parent: VersionRef? = null) = VersionNode(
+        id, parent, null, "Tablet", at, available = true, local = false, peerId = "tab", remoteFileId = "p9",
+    )
+
+    private fun withPeers(peers: PeerVersions) = LocalVersions(
+        lib.db.versions(), lib.storage, ink, hashes = { hashCalls++; "hash-of-$it" }, deviceName = { "Pixel Fold" }, clock = { now++ },
+        peers = peers,
+    )
+
+    @Test fun `observe merges other devices' versions of the same content`() = runBlocking {
+        val peers = FakePeers(mapOf("hash-of-score" to listOf(remote("t1", 5)), "elsewhere" to listOf(remote("zz", 1))))
+        val v = withPeers(peers)
+        val mine = v.save("score", null, InkLayer(mapOf(0 to listOf("a"))), null)
+        val nodes = v.observe("score").first()
+        assertEquals(listOf(mine, "t1"), nodes.map { it.id })
+        assertEquals(listOf("hash-of-score"), peers.asked)
+        // A local copy of the same version (restored from a backup) wins over the peer's.
+        val dup = FakePeers(mapOf("hash-of-score" to listOf(remote(mine, 5))))
+        assertEquals(listOf(true), withPeers(dup).observe("score").first().map { it.local })
+    }
+
+    @Test fun `a file with no versions yet gets its hash on first observe, so peers' versions show`() = runBlocking {
+        val v = withPeers(FakePeers(mapOf("hash-of-score" to listOf(remote("t1", 5)))))
+        assertEquals(listOf("t1"), v.observe("score").first().map { it.id })
+        assertEquals("hash-of-score", lib.db.versions().hashOf("score"))
+        v.observe("score").first()
+        assertEquals(1, hashCalls) // stored, not computed again
+    }
+
+    @Test fun `a peer's version streams its ink into memory, never to a file`() = runBlocking {
+        val peers = FakePeers(emptyMap())
+        val v = withPeers(peers)
+        val node = remote("t1", 5)
+        assertNull(v.layerFile(node))
+        val layer = v.layer(node) as LayerStream
+        assertEquals("t1", layer.versionId)
+        assertEquals("ink of t1", layer.read().decodeToString())
+        assertEquals(listOf("t1"), peers.fetched)
+        assertTrue(File(lib.storage.root, "versions").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun `branching from another device's version records it as the remote parent`() = runBlocking {
+        val v = withPeers(FakePeers(mapOf("hash-of-score" to listOf(remote("t1", 5)))))
+        val parent = v.observe("score").first().single()
+        val id = v.save("score", parent.ref, InkLayer(mapOf(0 to listOf("mine"))), null)
+        val row = lib.db.versions().version(id)!!
+        assertEquals(Triple(null, "tab", "t1"), Triple(row.parentId, row.parentPeerId, row.parentVersionId))
+        val nodes = v.observe("score").first()
+        val child = nodes.single { it.id == id }
+        assertEquals(listOf("t1", id), VersionTree.chain(child, nodes)!!.map { it.id })
     }
 }
