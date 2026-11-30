@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.1](https://github.com/AndyW98/stillwater/compare/v2.1.0...v2.1.1) (2026-11-30)
+
+### Bug fixes
+
+* **ai:** verify Whisper downloads and release cancelled models ([e96a80a](https://github.com/AndyW98/stillwater/commit/e96a80a9f95b677b93ca3ffe8488fea543d9b15e))
+
 ## [2.1.0](https://github.com/AndyW98/stillwater/compare/v2.0.1...v2.1.0) (2026-11-30)
 
 ### Features
