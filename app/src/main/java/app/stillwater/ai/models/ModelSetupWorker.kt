@@ -49,7 +49,7 @@ class ModelSetupWorker(context: Context, params: WorkerParameters) : CoroutineWo
             // Foreground promotion can be refused (e.g. started from the background); carry on without it.
         }
         return try {
-            c.modelSetup.run(ModelRegistry.defaultFor(useCase), store.setupDir(useCase), store.defaultFile(useCase)) { state ->
+            c.modelSetup.run(store.defaultSpec(useCase), store.setupDir(useCase), store.defaultFile(useCase)) { state ->
                 store.report(useCase, state)
                 updateNotification(useCase, state)
             }

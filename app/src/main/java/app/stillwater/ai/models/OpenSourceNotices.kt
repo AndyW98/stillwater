@@ -15,6 +15,7 @@ object OpenSourceNotices {
             "Part isolation engine (vendored, with changes)",
         ),
         OpenSourceNotice("whisper.cpp", "MIT", "https://github.com/ggml-org/whisper.cpp", "Speech to text engine (v1.9.6)"),
+        OpenSourceNotice("llama.cpp", "MIT", "https://github.com/ggml-org/llama.cpp/blob/v1.1.0/LICENSE", "On-device chat engine (v1.1.0)"),
         OpenSourceNotice("TTS.cpp", "MIT", "https://github.com/mmwillet/TTS.cpp/blob/c04c77a/LICENSE", "Kokoro speech synthesis engine"),
     )
 
@@ -23,5 +24,7 @@ object OpenSourceNotices {
         .groupBy { ModelRegistry.defaultFor(it) }
         .map { (spec, uses) ->
             OpenSourceNotice(spec.name, spec.licence.name, spec.licence.url, "For: ${uses.joinToString { it.title }} · ${spec.sourceUrl}")
+        } + ModelRegistry.compactChatModel.let { spec ->
+            OpenSourceNotice(spec.name, spec.licence.name, spec.licence.url, "For: Chat on this device · ${spec.sourceUrl}")
         }
 }

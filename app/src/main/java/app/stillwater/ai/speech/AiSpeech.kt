@@ -2,6 +2,7 @@ package app.stillwater.ai.speech
 
 import android.content.Context
 import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ai.keys.AiKeyStore
 import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.ai.useAiKey
@@ -50,7 +51,8 @@ class AiSpeech(
             SpeechBackend.OFF -> ""
             SpeechBackend.ANDROID -> recognizeAndroidSpeech(context)
             SpeechBackend.SERVER -> {
-                val target = connection ?: throw AiProviderException("Choose a connection for audio in Settings.")
+                val target = connection?.takeIf { it.providerType == AiProviderType.OPENAI_COMPATIBLE }
+                    ?: throw AiProviderException("Choose an OpenAI-compatible connection for audio in Settings.")
                 val model = settings.transcriptionModel.trim()
                 if (model.isBlank()) throw AiProviderException("Enter a transcription model in Settings.")
                 val audio = recordSpeech() ?: return ""
@@ -70,7 +72,8 @@ class AiSpeech(
             SpeechBackend.OFF -> Unit
             SpeechBackend.ANDROID -> speakAndroidText(context, speechChunks(text))
             SpeechBackend.SERVER -> {
-                val target = connection ?: throw AiProviderException("Choose a connection for audio in Settings.")
+                val target = connection?.takeIf { it.providerType == AiProviderType.OPENAI_COMPATIBLE }
+                    ?: throw AiProviderException("Choose an OpenAI-compatible connection for audio in Settings.")
                 for (part in speechChunks(text)) {
                     playSpeech(synthesize(target, settings.speechModel.trim(), settings.voice.trim(), part))
                 }

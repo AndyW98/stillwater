@@ -88,7 +88,7 @@ class AppContainer(context: Context) {
         .followRedirects(true)
         .build()
 
-    val aiClient = AiClient(aiSettings, http, aiKeyStore)
+    val aiClient = AiClient(aiSettings, http, aiKeyStore, ::localChatProvider)
     val aiExportAuthority = "${appContext.packageName}.chat-exports"
     val aiExportDirectory = File(appContext.cacheDir, "ai-exports")
     internal val aiWorkspace = AiWorkspace(appContext, WebViewPythonRunner(appContext, aiSettings))
@@ -166,6 +166,7 @@ class AppContainer(context: Context) {
         root = File(appContext.filesDir, "models"),
         prefs = appContext.getSharedPreferences("models", Context.MODE_PRIVATE),
         jobs = app.stillwater.ai.models.WorkManagerModelSetupJobs(appContext),
+        chatDefault = app.stillwater.ai.models.ModelRegistry.chatForMemory(app.stillwater.ai.provider.modelMemory(appContext).totalMem),
         openUri = { uri -> appContext.contentResolver.openInputStream(Uri.parse(uri)) },
     ).also { store -> aiSettings.onDisabled { store.cancelAllSetups() } }
 
@@ -173,6 +174,27 @@ class AppContainer(context: Context) {
         http,
         preparers = mapOf(app.stillwater.ai.models.ModelPreparation.BS_ROFORMER_CHECKPOINT to app.stillwater.isolation.CheckpointConverter.preparer),
     )
+
+    /** The on-device chat model, kept loaded between replies; freed when the chat closes or AI turns off. */
+    internal val localChatModel = app.stillwater.ai.provider.LocalChatModel(
+        create = { file -> app.stillwater.ai.provider.LlamaEngine.create(file) },
+        checkMemory = { file ->
+            app.stillwater.ai.provider.ensureLocalModelMemory(app.stillwater.ai.provider.modelMemory(appContext), file.length())
+        },
+        scope = appScope,
+    ).also { model -> aiSettings.onDisabled { model.releaseNow() } }
+
+    private fun localChatProvider(): app.stillwater.ai.provider.AiProvider {
+        val useCase = app.stillwater.ai.models.UseCase.CHAT_ON_DEVICE
+        return app.stillwater.ai.provider.LocalModelProvider(
+            modelName = { modelStore.defaultSpec(useCase).name },
+            modelFile = {
+                modelStore.readyFile(useCase)
+                    ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(useCase))
+            },
+            model = localChatModel,
+        )
+    }
 
     /** The real separator once "Isolate your part" is set up; otherwise a [app.stillwater.ai.models.ModelNotReadyException]. */
     fun modelPartSeparator(): app.stillwater.isolation.PartSeparator {

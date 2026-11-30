@@ -113,6 +113,23 @@ internal fun ChatPanel(
         }
     }
     LaunchedEffect(vm) { vm.selectRecent() }
+    // An on-device model stays loaded only while the chat is open and the app is in the foreground.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val model = container.localChatModel
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> model.keep()
+                Lifecycle.Event.ON_STOP -> model.releaseSoon()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            model.releaseSoon()
+        }
+    }
 
     val openBrowser: (() -> Unit)? = onOpenBrowser.takeIf { browserSupported }
     val corner = app.stillwater.ui.shell.PanelCorner
