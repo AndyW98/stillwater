@@ -12,22 +12,31 @@ your library.
 
 1. Choose whether to **Include files** (the size is shown). Without them, the backup is
    small: folders, titles, links, tags, favourites, watch progress and last-read pages, subscriptions and your device list. Files that came from a link can then be downloaded again on restore.
-2. **Choose folder**: any folder you can pick, such as an SD card, a USB drive, or a folder your cloud
-   app syncs. Stillwater creates `Stillwater backup <date>` inside it:
+2. **Choose where to save**: the system file picker opens with the name
+   `stillwater-backup-<date>.zip`. Save it anywhere you can pick: an SD card, a USB drive, or a
+   folder your cloud app syncs. The backup is **one `.zip` file**, so it is easy to copy, move or share.
+
+Inside the zip:
 
 ```
-Stillwater backup 2026-11-28 0310/
-  stillwater-backup.json          everything except the files
+stillwater-backup-2026-11-28.zip
+  stillwater-backup.json          everything except the files (compressed)
   videos/Trips/Beach day.mp4      (if included) readable names, by folder
   files/Trips/Bach prelude.pdf    PDFs and other files go under files/
   videos/Unsorted/…
 ```
 
-Progress shows in Settings and in a notification. The last backup's date and place are shown there.
+Videos and PDFs are stored as they are (they are already compressed), so the zip is about as
+big as the files. It is written straight to the place you picked, with no temporary copy, so a
+large library doesn't need spare space on the phone. If a backup is stopped or fails, the
+unfinished file is deleted.
+
+Progress shows in Settings and in a notification. The last backup's date and file name are shown there.
 
 ## Restore
 
-**Settings → Backup → Restore…** and pick a `Stillwater backup …` folder. Before anything
+**Settings → Backup → Restore…**, then pick a backup `.zip`. Backups made by earlier versions
+were folders: choose **Old backup folder** and pick the `Stillwater backup …` folder to restore those. Before anything
 happens you see what will be done:
 
 - **copied from the backup**: files that are in the backup;
@@ -40,6 +49,10 @@ happens you see what will be done:
 Restored files keep their titles, dates, folders, tags, favourites and watch progress, and appear in
 **Downloads** while they're copied back in. Nothing already in your library is replaced, so
 restoring twice is harmless.
+
+When you restore from a zip, each file is unpacked into temporary app storage just before it is
+copied into your library, and that space is freed the next time you restore. Downloaded AI models
+are never part of a backup.
 
 ## Storage
 

@@ -55,7 +55,7 @@ class BackupExporter(
                     val folder = v.folderId?.let(folderNames::get)
                     val path = if (isVideo) BackupNames.videoPath(folder, v.title, src.extension, taken)
                     else BackupNames.filePath(folder, v.title, src.extension, taken)
-                    src.inputStream().use { input -> target.openOutput(path, v.mimeType ?: if (isVideo) "video/*" else "application/octet-stream").use { input.copyTo(it, 256 * 1024) } }
+                    target.writeMedia(path, src, v.mimeType ?: if (isVideo) "video/*" else "application/octet-stream")
                     copied++
                     bytes += src.length()
                     path

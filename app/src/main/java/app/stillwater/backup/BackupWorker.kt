@@ -15,9 +15,11 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.stillwater.StillwaterApp
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import android.provider.DocumentsContract
+import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** Runs a backup export or a restore in the foreground, reporting progress to the Settings screen. */
 class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -29,22 +31,40 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         return try {
             when (inputData.getString(KEY_MODE)) {
                 MODE_EXPORT -> {
-                    val stamp = SimpleDateFormat("yyyy-MM-dd HHmm", Locale.ROOT).format(Date())
-                    val target = DocumentTreeTarget.createIn(applicationContext, tree, "Stillwater backup $stamp")
-                    val r = c.backupExporter.export(target, inputData.getBoolean(KEY_FILES, false)) { done, total, current ->
-                        setProgress(workDataOf(KEY_DONE to done, KEY_TOTAL to total, KEY_CURRENT to current))
+                    val out = applicationContext.contentResolver.openOutputStream(tree, "wt")
+                        ?: throw java.io.FileNotFoundException("Can't write there")
+                    val name = DocumentFile.fromSingleUri(applicationContext, tree)?.name ?: "backup.zip"
+                    val target = ZipBackupTarget(name, out)
+                    try {
+                        val r = c.backupExporter.export(target, inputData.getBoolean(KEY_FILES, false)) { done, total, current ->
+                            setProgress(workDataOf(KEY_DONE to done, KEY_TOTAL to total, KEY_CURRENT to current))
+                        }
+                        target.close()
+                        c.backupInfo.recordBackup(name)
+                        Result.success(workDataOf(KEY_SUMMARY to exportSummary(r.videos, r.otherFiles, r.filesCopied)))
+                    } catch (e: Throwable) {
+                        // Failed or cancelled: don't leave a half-written zip behind.
+                        target.abort()
+                        withContext(NonCancellable) { runCatching { DocumentsContract.deleteDocument(applicationContext.contentResolver, tree) } }
+                        throw e
                     }
-                    c.backupInfo.recordBackup(target.displayName)
-                    Result.success(workDataOf(KEY_SUMMARY to exportSummary(r.videos, r.otherFiles, r.filesCopied)))
                 }
                 MODE_RESTORE -> {
-                    val target = DocumentTreeTarget.open(applicationContext, tree)
-                    val plan = c.planRestore(target, inputData.getBoolean(KEY_REDOWNLOAD, true))
-                    val r = c.backupRestorer.restore(target, plan)
-                    Result.success(workDataOf(KEY_SUMMARY to "Restoring ${r.queued} files (see Downloads)" + if (r.skipped > 0) ", ${r.skipped} skipped" else ""))
+                    val isZip = inputData.getBoolean(KEY_ZIP, false)
+                    ZipBackupSource.purgeStaging(applicationContext)
+                    val target = withContext(Dispatchers.IO) {
+                        if (isZip) ZipBackupSource.open(applicationContext, tree) else DocumentTreeTarget.open(applicationContext, tree)
+                    }
+                    target.use {
+                        val plan = c.planRestore(it, inputData.getBoolean(KEY_REDOWNLOAD, true))
+                        val r = c.backupRestorer.restore(it, plan)
+                        Result.success(workDataOf(KEY_SUMMARY to "Restoring ${r.queued} files (see Downloads)" + if (r.skipped > 0) ", ${r.skipped} skipped" else ""))
+                    }
                 }
                 else -> Result.failure()
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(workDataOf(KEY_SUMMARY to (e.message ?: "Backup failed")))
         }
@@ -70,19 +90,23 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             "Backed up $videos videos" + (if (otherFiles > 0) " and $otherFiles other files" else "") +
                 if (filesCopied > 0) " ($filesCopied copied)" else ""
 
+        fun backupFileName(date: String) = ZipBackupTarget.backupFileName(date)
+
         const val UNIQUE = "backup"
         const val KEY_MODE = "mode"; const val MODE_EXPORT = "export"; const val MODE_RESTORE = "restore"
-        const val KEY_TREE = "tree"; const val KEY_FILES = "files"; const val KEY_REDOWNLOAD = "redownload"
+        const val KEY_TREE = "tree"; const val KEY_ZIP = "zip"; const val KEY_FILES = "files"; const val KEY_REDOWNLOAD = "redownload"
         const val KEY_DONE = "done"; const val KEY_TOTAL = "total"; const val KEY_CURRENT = "current"; const val KEY_SUMMARY = "summary"
         private const val CHANNEL = "backup"
         private const val NOTIFICATION_ID = 900
 
-        fun export(context: Context, tree: Uri, includeFiles: Boolean) = enqueue(
-            context, workDataOf(KEY_MODE to MODE_EXPORT, KEY_TREE to tree.toString(), KEY_FILES to includeFiles),
+        /** [document] is the `.zip` the user created with the system file picker. */
+        fun export(context: Context, document: Uri, includeFiles: Boolean) = enqueue(
+            context, workDataOf(KEY_MODE to MODE_EXPORT, KEY_TREE to document.toString(), KEY_FILES to includeFiles),
         )
 
-        fun restore(context: Context, tree: Uri, redownload: Boolean) = enqueue(
-            context, workDataOf(KEY_MODE to MODE_RESTORE, KEY_TREE to tree.toString(), KEY_REDOWNLOAD to redownload),
+        /** [uri] is a picked `.zip` when [zip], otherwise a picked backup folder. */
+        fun restore(context: Context, uri: Uri, redownload: Boolean, zip: Boolean) = enqueue(
+            context, workDataOf(KEY_MODE to MODE_RESTORE, KEY_TREE to uri.toString(), KEY_ZIP to zip, KEY_REDOWNLOAD to redownload),
         )
 
         private fun enqueue(context: Context, data: androidx.work.Data) {

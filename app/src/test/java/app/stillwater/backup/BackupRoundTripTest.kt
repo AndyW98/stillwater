@@ -146,6 +146,41 @@ class BackupRoundTripTest {
         assertEquals(3, b.library.videos(FolderFilter.All).first().size)
     }
 
+    @Test fun `zip backup round trip restores the same rows and files`() = runTest {
+        val a = Lib(tmp.newFolder("a"))
+        val trips = a.library.createFolder("Trips")
+        val video = a.library.ingest(IngestRequest.Link("https://h/beach.mp4", folderId = trips)); a.drain()
+        val bytes = a.storage.resolve((a.library.get(video)!!.location as MediaLocation.Managed).relativePath).readBytes()
+        val pdfSrc = tmp.newFile("Manual.pdf").apply { writeText("%PDF-fake") }
+        val pdf = a.library.ingest(IngestRequest.File(Uri.fromFile(pdfSrc).toString(), keepInPlace = false)); a.drain()
+        a.library.setLastPage(pdf, 7)
+        a.library.setFavorite(video, true)
+        val layer = byteArrayOf(0x53, 0x57, 1, 2, 3)
+        a.storage.resolve("versions/ink1.ink").apply { parentFile?.mkdirs(); writeBytes(layer) }
+        a.db.versions().insertVersion(app.stillwater.versions.FileVersionEntity("ink1", pdf, null, null, null, "PDF_INK", "n", "Phone", 1, "versions/ink1.ink"))
+
+        val zipFile = tmp.newFile("backup.zip")
+        val out = ZipBackupTarget("backup.zip", zipFile.outputStream())
+        val result = BackupExporter(a.db, a.storage, "1.0", "Phone").export(out, includeFiles = true)
+        out.close()
+        assertEquals(2, result.filesCopied)
+
+        val b = Lib(tmp.newFolder("b"))
+        ZipBackupSource.open(zipFile, tmp.newFolder("staging")).use { target ->
+            val plan = RestorePlanner.plan(BackupRestorer.readManifest(target), b.db.localFiles().allIds().toSet(), target::exists, { false }, true)
+            assertEquals(2, plan.copies)
+            assertEquals(2, BackupRestorer(b.db, b.library, b.storage).restore(target, plan).queued)
+            b.drain()
+        }
+        val restored = b.library.get(video)!!
+        assertEquals(IngestStatus.READY, restored.status)
+        assertTrue(restored.favorite)
+        assertArrayEquals(bytes, b.storage.resolve((restored.location as MediaLocation.Managed).relativePath).readBytes())
+        assertEquals(7, b.library.get(pdf)!!.pdf!!.lastPage)
+        assertArrayEquals(layer, b.storage.resolve(b.db.versions().versionsOf(pdf).single().payloadPath).readBytes())
+        assertEquals("Trips", b.library.folderOverview().first().folders.single { it.id == restored.folderId }.name)
+    }
+
     @Test fun `the exported manifest excludes every AI table`() = runTest {
         val library = Lib(tmp.newFolder("library"))
         try {

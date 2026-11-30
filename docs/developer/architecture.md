@@ -217,16 +217,25 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
 | `IngestWorker` (one per item) | On demand | Passes through `DownloadGate` (simultaneous limit). Link downloads require a network (unmetered with *Wi-Fi only*); local copies don't. `PAUSED` items are skipped; pausing keeps partial data. |
 | `SubscriptionWorker` | Every 6 h | `SubscriptionManager.checkAll()` queues unseen entries. |
 | `WatchFolderWorker` | Every 6 h (+ app start) | `WatchFolders.scanAll()` queues unseen files (link or copy). |
-| `BackupWorker` | On demand | Export to / plan+restore from a SAF folder; foreground with progress. |
+| `BackupWorker` | On demand | Export to a SAF `.zip` / plan+restore from a `.zip` or an old folder; foreground with progress; deletes a partial zip on failure or cancel. |
 | `SharingService` | Opt-in | Foreground `specialUse` service; keeps `PeerNetworking` running after the app leaves the foreground, with Wi-Fi + partial wake locks. |
 
 ## Backup format
 
 `stillwater-backup.json` (`BackupManifest`, `format = 1`; unknown fields ignored, newer formats
-rejected) plus optional `videos/<Folder>/<Title>.<ext>` and `files/<Folder>/<Title>.<ext>` copies. Every item,
+rejected) (the manifest is the same whatever the container) plus optional `videos/<Folder>/<Title>.<ext>` and `files/<Folder>/<Title>.<ext>` copies. Every item,
 videos included, is one entry in the manifest's `files` list; a `videos` list from an earlier
 backup is still read on restore. `RestorePlanner` decides, per file, copy
 from backup / re-download from link / relink a still-readable reference / skip (with reason).
+
+Container: `BackupTarget` has three implementations. `ZipBackupTarget` writes the default
+single `.zip` (the manifest and layers DEFLATED, media STORED with a CRC first pass; streamed to the SAF
+document, no temp copy; written last so a zip with a manifest is complete). `ZipBackupSource` reads one
+(through `/proc/self/fd` for seekable providers, a cache copy otherwise), rejects archives with `..`,
+absolute or backslash entry names (`BackupPaths`), and stages a media entry in
+`noBackupFilesDir/backup-restore/` only when the restorer asks for its URI. `FileBackupTarget` /
+`DocumentTreeTarget` read the old folder layout (restore only from the UI). `filesDir/models/` is never
+exported because the exporter walks database rows, not directories.
 Restored items go through the normal pipeline with their **original ids** (`RestoreInfo`), so
 playback state, tags and favourites re-attach.
 

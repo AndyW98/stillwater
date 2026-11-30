@@ -23,7 +23,7 @@ Stillwater on the same home Wi-Fi show up as sources you can stream from: no clo
 | **Watch and read** | PDFs open in a built-in reader that remembers your page; other files open in the app you choose. Videos resume where you left off, *Continue watching*, double-tap skip, speed, subtitles, picture-in-picture, play next. |
 | **Organize** | Folders, favourites, tags, sort and filter, grid or list, multi-select, duplicate detection, watched folders. |
 | **Downloads** | A queue with pause/resume and Wi-Fi-only, subscriptions that add new uploads automatically, and **Share → Add to Stillwater** from any app. |
-| **Keep it safe** | Backup & restore to any folder, a storage overview, and an optional app lock. |
+| **Keep it safe** | Backup & restore as one .zip file, a storage overview, and an optional app lock. |
 | **Make it yours** | Seven colour themes, from dark slate to AMOLED black or a light Daylight theme. |
 | **Your devices** | Other installs you've added in Settings appear in the left rail with an online dot. Their videos stream and their PDFs open over your Wi-Fi; nothing is copied unless you tap **Download to this device**. Search all of them at once, and optionally keep a device sharing in the background. |
 

@@ -10,13 +10,22 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /** A backup folder: either one the user picked (SAF) or a plain directory (tests). */
-interface BackupTarget {
+interface BackupTarget : AutoCloseable {
     val displayName: String
     fun exists(path: String): Boolean
     fun openOutput(path: String, mimeType: String = "application/octet-stream"): OutputStream
     fun openInput(path: String): InputStream
     /** A URI the ingest pipeline can copy from. */
     fun uriFor(path: String): String
+    /**
+     * Writes [src] (already-compressed media) as entry [path]. Containers that compress by default
+     * (zip) store it as is; a folder just copies it.
+     */
+    fun writeMedia(path: String, src: File, mimeType: String) {
+        src.inputStream().use { input -> openOutput(path, mimeType).use { input.copyTo(it, 256 * 1024) } }
+    }
+    /** Releases what the target holds (finishes a zip being written). */
+    override fun close() {}
 }
 
 class FileBackupTarget(private val root: File) : BackupTarget {
@@ -55,13 +64,6 @@ class DocumentTreeTarget(private val context: Context, private val dir: Document
     override fun uriFor(path: String): String = find(path)?.uri?.toString() ?: throw FileNotFoundException(path)
 
     companion object {
-        /** Creates `Stillwater backup <stamp>` inside the picked folder. */
-        fun createIn(context: Context, tree: Uri, folderName: String): DocumentTreeTarget {
-            val root = DocumentFile.fromTreeUri(context, tree) ?: throw FileNotFoundException("Can't open that folder")
-            val dir = root.createDirectory(folderName) ?: throw FileNotFoundException("Can't create a folder there")
-            return DocumentTreeTarget(context, dir)
-        }
-
         /** Opens a picked backup folder (the one containing stillwater-backup.json). */
         fun open(context: Context, tree: Uri): DocumentTreeTarget {
             val root = DocumentFile.fromTreeUri(context, tree) ?: throw FileNotFoundException("Can't open that folder")
