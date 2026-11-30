@@ -21,6 +21,8 @@ fun versionCodeOf(v: String): Int {
 
 android {
     namespace = "app.stillwater"
+    // Native part-isolation engine (app/src/main/cpp): BSRoformer.cpp + ggml, built per ABI.
+    ndkVersion = "30.0.16248370"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
@@ -31,6 +33,21 @@ android {
         targetSdk = 37
         versionCode = versionCodeOf(appVersion).coerceAtLeast(1)
         versionName = appVersion
+
+        externalNativeBuild {
+            cmake {
+                // The ABIs come from the APK splits below (ndk.abiFilters can't be combined with them).
+                // Always optimised: a debug-built model would be far too slow to use.
+                arguments += listOf("-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_static")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.6"
+        }
     }
 
     // Release signing comes from the environment (CI secrets); without it, release APKs are
@@ -79,6 +96,8 @@ android {
         // youtubedl-android executes Python/ffmpeg from the extracted native library directory.
         jniLibs {
             useLegacyPackaging = true
+            // These are zip archives named .so, not ELF files; with an NDK configured, stripping them only logs errors.
+            keepDebugSymbols += setOf("**/libffmpeg.zip.so", "**/libpython.zip.so")
         }
         resources {
             excludes += setOf(

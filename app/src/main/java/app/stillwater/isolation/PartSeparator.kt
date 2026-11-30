@@ -20,6 +20,9 @@ interface PartSeparator {
 
     /** Returns the isolated part for [chunk]; the result must have the same length as [chunk]. */
     suspend fun separate(chunk: FloatArray): FloatArray
+
+    /** Frees the model; called once when the job ends, whatever the outcome. */
+    fun close() = Unit
 }
 
 /** Stand-in separator that returns every chunk unchanged. */

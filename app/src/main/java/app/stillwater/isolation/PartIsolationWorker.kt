@@ -16,6 +16,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import app.stillwater.AppContainer
 import app.stillwater.StillwaterApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,14 @@ class PartIsolationWorker(context: Context, params: WorkerParameters) : Coroutin
         val instrument = inputData.getString(KEY_INSTRUMENT) ?: return Result.failure()
         val c = (applicationContext as StillwaterApp).container
         val separator = c.partSeparator()
+        return try {
+            isolate(c, recordingId, instrument, separator)
+        } finally {
+            separator.close()
+        }
+    }
+
+    private suspend fun isolate(c: AppContainer, recordingId: String, instrument: String, separator: PartSeparator): Result {
         val dir = workDir(applicationContext.cacheDir, PartIsolationScheduler.workName(recordingId, instrument), separator)
 
         when (gate(c.aiSettings.enabled.value, c.debugSettings.enabled.value, c.scoreRecorder.state.value != null)) {

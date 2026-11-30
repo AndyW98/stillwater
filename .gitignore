@@ -20,3 +20,6 @@ captures/
 # Release tooling
 /node_modules/
 /dist/
+
+# Native build (CMake) outputs
+.cxx/
