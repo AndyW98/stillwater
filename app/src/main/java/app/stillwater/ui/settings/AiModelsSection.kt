@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.stillwater.ai.models.ModelRegistry
 import app.stillwater.ai.models.ModelState
 import app.stillwater.ai.models.ModelStore
 import app.stillwater.ai.models.UseCase
@@ -57,7 +56,7 @@ private val offeredUseCases get() = UseCase.entries.filter { it.available }
 private fun UseCaseRow(store: ModelStore, useCase: UseCase) {
     val selected by store.selected(useCase).collectAsStateWithLifecycle()
     val state by store.state(useCase).collectAsStateWithLifecycle()
-    val spec = ModelRegistry.defaultFor(useCase)
+    val spec = store.defaultSpec(useCase)
     var askDelete by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val hasFiles = state !is ModelState.Missing && state !is ModelState.Failed
@@ -168,7 +167,7 @@ private fun CustomModelRow(store: ModelStore, useCase: UseCase) {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(useCase.title, style = MaterialTheme.typography.bodyMedium)
         Text(
-            if (custom) "Model: a file from this device" else "Model: ${ModelRegistry.defaultFor(useCase).name} (default)",
+            if (custom) "Model: a file from this device" else "Model: ${store.defaultSpec(useCase).name} (default)",
             style = MaterialTheme.typography.bodySmall, color = Sw.TextDim,
         )
         if (custom) {

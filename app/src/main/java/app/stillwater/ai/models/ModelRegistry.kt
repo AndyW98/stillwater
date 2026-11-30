@@ -10,7 +10,7 @@ enum class UseCase(val id: String, val title: String, val available: Boolean = t
     SPEAK_TO_ASSISTANT("speak-to-assistant", "Speak to the assistant"),
     TRANSCRIBE_RECORDINGS("transcribe-recordings", "Transcribe recordings"),
     READ_ALOUD("read-aloud", "Read aloud"),
-    CHAT_ON_DEVICE("chat-on-device", "Chat on this device", available = false),
+    CHAT_ON_DEVICE("chat-on-device", "Chat on this device"),
 }
 
 /** One file to download: [sizeBytes] and [sha256] are checked when known (null skips the check). */
@@ -150,26 +150,46 @@ object ModelRegistry {
         sourceUrl = "https://huggingface.co/mmwillet2/Kokoro_GGUF",
     )
 
-    /**
-     * A small open-weight chat model (Apache-2.0, ungated). Provisional until the on-device chat phase checks
-     * which default downloads without an account; the use case isn't offered until then.
-     */
     val chatModel = ModelSpec(
-        id = "qwen3.5-2b-q4_k_m",
-        name = "Qwen3.5 2B (Q4_K_M)",
+        id = "gemma-4-e2b-it-qat-q4_0",
+        name = "Gemma 4 E2B (Q4_0)",
         downloads = listOf(
             ModelDownload(
-                "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf", "qwen3.5-2b-q4_k_m.gguf",
-                sizeBytes = null, sha256 = null,
+                "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf",
+                "gemma-4-e2b-q4_0.gguf",
+                sizeBytes = 3_349_516_256L,
+                sha256 = "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634",
             ),
         ),
         preparation = ModelPreparation.NONE,
-        installedFileName = "qwen3.5-2b-q4_k_m.gguf",
-        installedBytes = 1_200_000_000L,
+        installedFileName = "gemma-4-e2b-q4_0.gguf",
+        installedBytes = 3_349_516_256L,
         format = ModelFormat.GGUF,
-        licence = ModelLicence("Apache-2.0", "https://huggingface.co/Qwen"),
-        sourceUrl = "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF",
+        licence = ModelLicence("Apache-2.0", "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf"),
+        sourceUrl = "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf",
     )
+
+    val compactChatModel = ModelSpec(
+        id = "qwen3.5-0.8b-q4_k_m",
+        name = "Qwen3.5 0.8B (Q4_K_M)",
+        downloads = listOf(
+            ModelDownload(
+                "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/Qwen3.5-0.8B-Q4_K_M.gguf",
+                "qwen3.5-0.8b-q4_k_m.gguf",
+                sizeBytes = 532_517_120L,
+                sha256 = "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+            ),
+        ),
+        preparation = ModelPreparation.NONE,
+        installedFileName = "qwen3.5-0.8b-q4_k_m.gguf",
+        installedBytes = 532_517_120L,
+        format = ModelFormat.GGUF,
+        licence = ModelLicence("Apache-2.0", "https://huggingface.co/Qwen/Qwen3.5-0.8B"),
+        sourceUrl = "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF",
+    )
+
+    fun chatForMemory(totalBytes: Long): ModelSpec =
+        if (totalBytes >= 5_500_000_000L) chatModel else compactChatModel
 
     fun defaultFor(useCase: UseCase): ModelSpec = when (useCase) {
         UseCase.ISOLATE_PART -> isolatePart

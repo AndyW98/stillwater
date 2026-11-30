@@ -106,6 +106,21 @@ Allow microphone access when prompted.
 Stillwater listens for one turn, sends the transcript, and reads the reply before listening
 again. Choose **Stop speech** to end the call. Closing the chat or leaving Stillwater also ends it.
 
+## Chat on this device
+
+In **Settings → AI**, add an **On this device** connection and set up its model. The size is
+shown before download. Stillwater uses Gemma 4 E2B on phones with roughly 6 GB RAM or more
+and Qwen3.5 0.8B on smaller phones. **Customise models** also accepts a chat GGUF from the
+device. Models stay in Stillwater's private storage.
+
+Local chat supports text and approved local library actions when the model supports tools.
+The model is loaded with the first message, which can take a while for the larger model, and
+stays loaded while the chat is open; Stillwater frees its memory shortly after you close the chat
+or leave the app. Use **Stop** to cancel a reply. If the phone doesn't have enough free memory,
+the chat says how much the model needs: close other apps or choose a smaller model under
+**Customise models**. Replies are limited in length, and a long conversation can fill the
+model's context: start a new chat when it does.
+
 ## Approvals
 
 Connections that can use tools can offer the model a search of your library on this device.

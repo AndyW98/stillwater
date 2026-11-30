@@ -58,7 +58,7 @@ class AiAgent(
         val messages = history.toMutableList()
         repeat(maxRounds + 1) { round ->
             val offered = if (toolsEnabled) {
-                registry.actions.filter { isOffered(it) && offeredByTier(it) && (it !is BrowserAction || !it.imageOutput || canSeeImages) }
+                registry.actions.filter { provider.allowsTool(it.id) && isOffered(it) && offeredByTier(it) && (it !is BrowserAction || !it.imageOutput || canSeeImages) }
             } else emptyList()
             val requestMessages = if (
                 offered.any { it is BrowserAction } && approvals.capabilityTier(BrowserCapability.BROWSE) != AiTier.NEVER
@@ -98,7 +98,7 @@ class AiAgent(
             messages += AiMessage(AiRole.ASSISTANT, text.toString(), toolCalls = calls)
             val images = mutableListOf<ByteArray>()
             val results = calls.map { call ->
-                val registered = registry[call.name]
+                val registered = registry[call.name]?.takeIf { provider.allowsTool(it.id) }
                 val browser = registered is BrowserAction || call.name.startsWith("browser_")
                 val result = if (browser) {
                     val action = registered as? BrowserAction

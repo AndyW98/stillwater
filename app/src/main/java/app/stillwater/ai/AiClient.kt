@@ -1,8 +1,10 @@
 package app.stillwater.ai
 
 import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ai.keys.AiKeyStore
 import app.stillwater.ai.provider.AiProvider
+import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.ai.provider.OpenAiCompatibleProvider
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -15,9 +17,17 @@ import java.security.GeneralSecurityException
 
 /** Gates provider creation and owns the lifetime of every model request. */
 class AiClient(private val settings: AiSettings, private val buildProvider: (AiConnectionEntity) -> AiProvider) {
-    constructor(settings: AiSettings, http: OkHttpClient, keys: AiKeyStore) : this(settings, { connection ->
-        OpenAiCompatibleProvider(http, connection.baseUrl) {
-            connection.encryptedKey?.let { useAiKey { keys.decrypt(it, connection.id) } }
+    constructor(
+        settings: AiSettings,
+        http: OkHttpClient,
+        keys: AiKeyStore,
+        localProvider: () -> AiProvider = { throw AiProviderException("On-device chat is unavailable.") },
+    ) : this(settings, { connection ->
+        when (connection.providerType) {
+            AiProviderType.ON_DEVICE -> localProvider()
+            AiProviderType.OPENAI_COMPATIBLE -> OpenAiCompatibleProvider(http, connection.baseUrl) {
+                connection.encryptedKey?.let { useAiKey { keys.decrypt(it, connection.id) } }
+            }
         }
     })
 
