@@ -11,10 +11,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.io.IOException
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.models.ModelRegistry
 import app.stillwater.ai.models.ModelState
@@ -38,7 +40,12 @@ internal fun AiSpeechSettings(vm: AiSettingsViewModel, connections: List<AiConne
         SpeechChoice("Text to speech", speech.output, SpeechBackend.entries.filter { it.speaks }, !working) {
             vm.setSpeech(speech.copy(output = it))
         }
-        if (speech.input == SpeechBackend.ON_DEVICE) OnDeviceSpeechNote()
+        if (speech.input == SpeechBackend.ON_DEVICE) OnDeviceSpeechNote(UseCase.SPEAK_TO_ASSISTANT)
+        if (speech.output == SpeechBackend.ON_DEVICE) {
+            OnDeviceSpeechNote(UseCase.READ_ALOUD) {
+                KokoroVoiceChoice(speech.onDeviceVoice, !working) { vm.setSpeech(speech.copy(onDeviceVoice = it)) }
+            }
+        }
         if (serverInput) {
             SpeechConnection("Transcription connection", speech.inputConnectionId, connections, !working) {
                 vm.setSpeech(speech.copy(inputConnectionId = it))
@@ -82,25 +89,61 @@ private fun SpeechChoice(
     }
 }
 
-/** Speech to text on this device needs the "Speak to the assistant" model: say whether it's ready, offer Set up. */
+/** Shows the local model's state and offers setup before its controls can be used. */
 @Composable
-private fun OnDeviceSpeechNote() {
+private fun OnDeviceSpeechNote(useCase: UseCase, ready: @Composable () -> Unit = {}) {
     val store = appContainer().modelStore
-    val state by store.state(UseCase.SPEAK_TO_ASSISTANT).collectAsStateWithLifecycle()
+    val state by store.state(useCase).collectAsStateWithLifecycle()
     when (val s = state) {
-        is ModelState.Ready -> Text(
-            "Transcribed on this phone; nothing is sent anywhere.", color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall,
-        )
+        is ModelState.Ready -> {
+            val message = if (useCase == UseCase.READ_ALOUD) "Reads English aloud on this phone."
+                else "Transcribed on this phone."
+            Text(message, color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall)
+            ready()
+        }
         is ModelState.Downloading, is ModelState.Preparing -> Text(
-            "Setting up ${UseCase.SPEAK_TO_ASSISTANT.title}: ${progressLabel(s).orEmpty()}",
+            "Setting up ${useCase.title}: ${progressLabel(s).orEmpty()}",
             color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall,
         )
         is ModelState.Failed, ModelState.Missing -> {
             Text(
-                "Needs the ${UseCase.SPEAK_TO_ASSISTANT.title} model (${sizeLine(ModelRegistry.defaultFor(UseCase.SPEAK_TO_ASSISTANT))}).",
+                "Needs the ${useCase.title} model (${sizeLine(ModelRegistry.defaultFor(useCase))}).",
                 color = Sw.Warning, style = MaterialTheme.typography.bodySmall,
             )
-            TextButton(onClick = { store.setUp(UseCase.SPEAK_TO_ASSISTANT) }) { Text("Set up speech model") }
+            TextButton(onClick = { store.setUp(useCase) }) {
+                Text(if (useCase == UseCase.READ_ALOUD) "Set up Read aloud" else "Set up speech model")
+            }
+        }
+    }
+}
+
+@Composable
+private fun KokoroVoiceChoice(voice: String, enabled: Boolean, select: (String) -> Unit) {
+    val synth = appContainer().localReadAloud
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }, enabled = enabled) { Text("Voice · $voice") }
+        if (expanded) {
+            var voices by remember { mutableStateOf<List<String>?>(null) }
+            var error by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(synth) {
+                try {
+                    voices = synth.voices()
+                } catch (e: IOException) {
+                    error = e.message ?: "Couldn't load voices."
+                }
+            }
+            DropdownMenu(true, onDismissRequest = { expanded = false }) {
+                val options = voices
+                if (options.isNullOrEmpty()) {
+                    val message = error ?: if (options == null) "Loading voices…" else "No voices in this model"
+                    DropdownMenuItem(text = { Text(message) }, onClick = {}, enabled = false)
+                } else {
+                    options.forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = { expanded = false; select(option) })
+                    }
+                }
+            }
         }
     }
 }

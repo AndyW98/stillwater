@@ -6,8 +6,8 @@ enum class SpeechBackend(val label: String, val listens: Boolean = true, val spe
     ANDROID("Android speech services"),
     SERVER("OpenAI-compatible audio"),
 
-    /** whisper.cpp on the phone with the "Speak to the assistant" model; text to speech follows in a later phase. */
-    ON_DEVICE("On this device", speaks = false),
+    /** Whisper for recognition and Kokoro for speech output. */
+    ON_DEVICE("On this device"),
 }
 
 data class SpeechSettings(
@@ -18,6 +18,7 @@ data class SpeechSettings(
     val transcriptionModel: String = "whisper-1",
     val speechModel: String = "tts-1",
     val voice: String = "alloy",
+    val onDeviceVoice: String = DEFAULT_KOKORO_VOICE,
 )
 
 /** How long the chat waits for [listen][AiSpeech.listen]: on this device it also covers transcribing. */

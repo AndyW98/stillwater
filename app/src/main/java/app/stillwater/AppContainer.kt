@@ -89,9 +89,6 @@ class AppContainer(context: Context) {
         .build()
 
     val aiClient = AiClient(aiSettings, http, aiKeyStore)
-    val aiSpeech = app.stillwater.ai.speech.AiSpeech(
-        appContext, http, aiKeyStore, app.stillwater.ai.speech.OnDeviceSpeech { speechEngines.open(it) },
-    )
     val aiExportAuthority = "${appContext.packageName}.chat-exports"
     val aiExportDirectory = File(appContext.cacheDir, "ai-exports")
     internal val aiWorkspace = AiWorkspace(appContext, WebViewPythonRunner(appContext, aiSettings))
@@ -193,6 +190,18 @@ class AppContainer(context: Context) {
             ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(useCase))
         app.stillwater.ai.speech.WhisperEngine.open(file)
     }
+
+    internal val localReadAloud = app.stillwater.ai.speech.OnDeviceReadAloud(open = {
+        val useCase = app.stillwater.ai.models.UseCase.READ_ALOUD
+        if (!aiSettings.enabled.value) throw app.stillwater.ai.provider.AiProviderException("AI is off.")
+        val file = modelStore.readyFile(useCase)
+            ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(useCase))
+        app.stillwater.ai.speech.KokoroEngine.open(file)
+    })
+    val aiSpeech = app.stillwater.ai.speech.AiSpeech(
+        appContext, http, aiKeyStore, app.stillwater.ai.speech.OnDeviceSpeech { speechEngines.open(it) },
+        readOnDevice = { text, voice -> localReadAloud.speak(text, voice) },
+    )
 
     val instrumentHistory = app.stillwater.isolation.InstrumentHistory(appContext)
 

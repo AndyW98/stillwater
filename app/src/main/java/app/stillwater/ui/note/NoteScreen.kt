@@ -49,6 +49,7 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.stillwater.ai.speech.SpeechBackend
 import app.stillwater.source.OpenTarget
 import app.stillwater.source.SourceId
 import app.stillwater.ui.ai.ChatAction
@@ -130,6 +131,8 @@ private fun Note(
     val hasChanges by vm.hasChanges.collectAsStateWithLifecycle()
     val saving by vm.saving.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val aiEnabled by container.aiSettings.enabled.collectAsStateWithLifecycle()
+    val speech by container.aiSettings.speech.collectAsStateWithLifecycle()
     val alwaysWebPictures by container.noteSettings.webPictures.collectAsStateWithLifecycle()
     var webPicturesHere by rememberSaveable(fileId) { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
@@ -149,6 +152,10 @@ private fun Note(
             TextButton(onClick = { naming = true }, enabled = hasChanges && !saving) { Text("Save version") }
         } else {
             if (canEdit) IconButton(onClick = vm::startEditing) { Icon(Icons.Rounded.Edit, "Edit") }
+            val note = (state as? NoteState.Ready)?.text
+            if (aiEnabled && speech.output == SpeechBackend.ON_DEVICE && !note.isNullOrBlank()) {
+                NoteReadAloud(note, speech.onDeviceVoice, onMessage)
+            }
             actions()
             if (target.shareUri != null) {
                 Box {

@@ -9,7 +9,7 @@ enum class UseCase(val id: String, val title: String, val available: Boolean = t
     ISOLATE_PART("isolate-part", "Isolate your part in recordings"),
     SPEAK_TO_ASSISTANT("speak-to-assistant", "Speak to the assistant"),
     TRANSCRIBE_RECORDINGS("transcribe-recordings", "Transcribe recordings"),
-    READ_ALOUD("read-aloud", "Read aloud", available = false),
+    READ_ALOUD("read-aloud", "Read aloud"),
     CHAT_ON_DEVICE("chat-on-device", "Chat on this device", available = false),
 }
 
@@ -130,22 +130,21 @@ object ModelRegistry {
         sourceUrl = WHISPER_REPO,
     )
 
-    /**
-     * Kokoro-82M as a GGUF with built-in phonemisation (no espeak-ng). The file name is provisional until the
-     * text-to-speech phase checks the repository; the use case isn't offered until then.
-     */
+    /** Kokoro-82M Q8 with built-in English phonemization. */
     val kokoro = ModelSpec(
         id = "kokoro-no-espeak",
-        name = "Kokoro 82M (no espeak)",
+        name = "Kokoro 82M (Q8)",
         downloads = listOf(
             ModelDownload(
-                "https://huggingface.co/mmwillet2/Kokoro_GGUF/resolve/main/Kokoro_no_espeak.gguf", "kokoro-no-espeak.gguf",
-                sizeBytes = null, sha256 = null,
+                "https://huggingface.co/mmwillet2/Kokoro_GGUF/resolve/e9e81d8e813948353195c9db77ef065476335c8d/Kokoro_no_espeak_Q8.gguf",
+                "kokoro-no-espeak-q8.gguf",
+                sizeBytes = 206_432_608L,
+                sha256 = "b5f16905757e494f802cffa06f5726b738158e336ceabdc7d9101e7045df65fb",
             ),
         ),
         preparation = ModelPreparation.NONE,
-        installedFileName = "kokoro-no-espeak.gguf",
-        installedBytes = 350_000_000L,
+        installedFileName = "kokoro-no-espeak-q8.gguf",
+        installedBytes = 206_432_608L,
         format = ModelFormat.GGUF,
         licence = ModelLicence("Apache-2.0", "https://huggingface.co/hexgrad/Kokoro-82M"),
         sourceUrl = "https://huggingface.co/mmwillet2/Kokoro_GGUF",

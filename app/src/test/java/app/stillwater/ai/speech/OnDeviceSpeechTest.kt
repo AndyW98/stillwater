@@ -121,22 +121,19 @@ class OnDeviceSpeechTest {
         assertFalse(engine.entered.isCompleted)
     }
 
-    @Test fun `on this device listens but does not speak yet`() = runBlocking {
+    @Test fun `on this device listens and routes output to local synthesis`() = runBlocking {
         assertTrue(SpeechBackend.ON_DEVICE.listens)
-        assertFalse(SpeechBackend.ON_DEVICE.speaks)
+        assertTrue(SpeechBackend.ON_DEVICE.speaks)
         assertEquals("On this device", SpeechBackend.ON_DEVICE.label)
         assertEquals(120_000L, listenTimeoutMs(SpeechSettings(input = SpeechBackend.ON_DEVICE)))
         assertEquals(35_000L, listenTimeoutMs(SpeechSettings(input = SpeechBackend.SERVER)))
+        val read = mutableListOf<Pair<String, String>>()
         val speech = AiSpeech(ApplicationProvider.getApplicationContext<Context>(), OkHttpClient(), object : AiKeyStore {
             override fun encrypt(plain: String, connectionId: String): ByteArray = error("Unused")
             override fun decrypt(cipher: ByteArray, connectionId: String): String = error("Unused")
             override fun destroy() = Unit
-        })
-        try {
-            speech.speak("Hello", SpeechSettings(output = SpeechBackend.ON_DEVICE), null)
-            fail("expected an error")
-        } catch (e: AiProviderException) {
-            assertTrue(e.message!!.contains("isn't available yet"))
-        }
+        }, readOnDevice = { text, voice -> read += text to voice })
+        speech.speak("Hello", SpeechSettings(output = SpeechBackend.ON_DEVICE, onDeviceVoice = "am_adam"), null)
+        assertEquals(listOf("Hello" to "am_adam"), read)
     }
 }

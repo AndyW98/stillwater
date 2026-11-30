@@ -92,8 +92,13 @@ phone. It needs the **Speak to the assistant** model (Whisper *base*, about 60 M
 **Settings → AI → What do you want to use it for?**, or with **Set up speech model** right under the speech
 choice. Until it is ready, the microphone in the chat says to set it up in Settings → AI. The language is
 detected automatically. After you stop speaking, the chat shows **Transcribing…** for a moment (longer for a
-long question, and on older phones). Reading answers aloud on the phone comes later; for now choose Android
-or OpenAI-compatible audio for **Text to speech**.
+long question, and on older phones).
+
+### Read aloud on this device
+
+Choose **On this device** for **Text to speech** and set up **Read aloud** in **Settings → AI**. Kokoro
+downloads once (about 200 MB) and reads English on the phone. Choose a voice under **Speech**. In a
+Markdown note, the speaker reads the version you are viewing. Tap **Stop reading** to stop playback.
 
 In a chat, the microphone (**Dictate**) adds speech to the draft and the speaker (**Read aloud**)
 plays the latest answer. Enable both speech directions to use the waveform (**Voice call**).

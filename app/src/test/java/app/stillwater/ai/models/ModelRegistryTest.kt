@@ -56,7 +56,7 @@ class ModelRegistryTest {
 
     @Test fun `use cases without an engine yet are listed but not offered`() {
         assertEquals(
-            listOf(UseCase.ISOLATE_PART, UseCase.SPEAK_TO_ASSISTANT, UseCase.TRANSCRIBE_RECORDINGS),
+            listOf(UseCase.ISOLATE_PART, UseCase.SPEAK_TO_ASSISTANT, UseCase.TRANSCRIBE_RECORDINGS, UseCase.READ_ALOUD),
             UseCase.entries.filter { it.available },
         )
         assertEquals(UseCase.entries.size, ModelRegistry.all.size)

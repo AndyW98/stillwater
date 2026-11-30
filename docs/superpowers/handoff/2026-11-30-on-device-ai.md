@@ -5,8 +5,8 @@ listed below; the controller's private work log isn't committed, so this file ca
 
 ## Where things stand
 
-- **Branch:** `feat/part-isolation` (despite the name, it carries all current work; `main` is
-  fast-forwarded to it after each finished phase so the release workflow builds an APK).
+- **Branch:** `feat/part-isolation` carries all current work. The owner asked to fast-forward
+  `main` after the remaining issues are complete so the release workflow builds an APK.
 - **Shipped to `main`:** "Isolate your part" end to end (MVSep Mega 53 Stems, public MIT checkpoint
   downloaded from GitHub and converted to a q8_0 GGUF on the phone by our C++ converter — byte-identical
   to BSRoformer.cpp's Python converter on the real file; BSRoformer.cpp + ggml via NDK; worker,
@@ -16,9 +16,14 @@ listed below; the controller's private work log isn't committed, so this file ca
 - **Phase 0+1 — model groundwork and Whisper speech to text (#39):** implemented in commits from
   `29fff1a` onward. The review pass took the shared audio-code split from `wip/on-device-speech`,
   pinned both public Whisper downloads by revision, byte count and SHA-256, and made model loading
-  release the engine even if cancellation happens during the blocking open. Phone verification remains open.
-- **Not started:** Phase 2 (Kokoro via TTS.cpp), Phase 3 (on-device LLM, issue #35), Phase 4
-  (voice conversation), Settings as tabbed pages, single-file backups (#37).
+  release the engine even if cancellation happens during the blocking open. Shipped in v2.1.1.
+  Phone verification remains open.
+- **Phase 2 — Kokoro read aloud (#40):** TTS.cpp is MIT at `c04c77a`. Its pinned ggml fork is
+  isolated in the Kokoro JNI library and does not include eSpeak. The default 206,432,608-byte
+  Kokoro Q8 GGUF is public and ships with built-in English phonemization. Chat and Markdown note
+  playback, the voice picker, and the native build still need a phone check.
+- **Not started:** Phase 3 (on-device LLM, issue #35), Phase 4 (voice conversation), Settings as
+  tabbed pages, single-file backups (#37).
 
 ## Read these
 
@@ -35,8 +40,7 @@ listed below; the controller's private work log isn't committed, so this file ca
 - Build features fully and fix on the device afterwards; no more benchmarks or per-task review
   loops. Keep `./gradlew :app:testDebugUnitTest :app:lintDebug` green (release CI runs it). One
   review per phase, one fix wave, then merge to `main`.
-- Push after every commit (usage limits interrupt sessions). Merge each finished phase to `main`
-  so an APK release builds.
+- Push after every commit. The owner asked to merge the remaining work together at the end.
 - Default models: public downloads with no account, sign-up or gated terms; never self-hosted.
   Nothing leaves the phone. Everything behind the AI master switch (off by default).
 - Text to speech: TTS.cpp with Kokoro "no_espeak" (no GPL espeak-ng). LLM default: Gemma 4 E2B

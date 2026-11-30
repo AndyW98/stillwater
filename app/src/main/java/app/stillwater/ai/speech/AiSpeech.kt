@@ -23,18 +23,21 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
+import java.text.BreakIterator
+import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
  * Audio uses the selected connection's endpoint and encrypted credentials, Android's speech services, or
- * ([SpeechBackend.ON_DEVICE]) whisper.cpp on the phone through [onDevice].
+ * ([SpeechBackend.ON_DEVICE]) Whisper for recognition and Kokoro for speech output.
  */
 class AiSpeech(
     private val context: Context,
     baseHttp: OkHttpClient,
     private val keys: AiKeyStore,
     private val onDevice: OnDeviceSpeech? = null,
+    private val readOnDevice: (suspend (String, String) -> Unit)? = null,
 ) {
     private val http = baseHttp.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
@@ -63,17 +66,19 @@ class AiSpeech(
     }
 
     suspend fun speak(text: String, settings: SpeechSettings, connection: AiConnectionEntity?) {
-        val parts = speechChunks(text)
         when (settings.output) {
             SpeechBackend.OFF -> Unit
-            SpeechBackend.ANDROID -> speakAndroidText(context, parts)
+            SpeechBackend.ANDROID -> speakAndroidText(context, speechChunks(text))
             SpeechBackend.SERVER -> {
                 val target = connection ?: throw AiProviderException("Choose a connection for audio in Settings.")
-                for (part in parts) {
+                for (part in speechChunks(text)) {
                     playSpeech(synthesize(target, settings.speechModel.trim(), settings.voice.trim(), part))
                 }
             }
-            SpeechBackend.ON_DEVICE -> throw AiProviderException("Reading aloud on this device isn't available yet.")
+            SpeechBackend.ON_DEVICE -> {
+                val read = readOnDevice ?: throw AiProviderException("Reading aloud on this device isn't available.")
+                read(text, settings.onDeviceVoice)
+            }
         }
     }
 
@@ -134,12 +139,28 @@ class AiSpeech(
     }
 }
 
-internal fun speechChunks(text: String): List<String> {
+internal fun speechChunks(text: String, sentenceLimit: Int? = null): List<String> {
+    if (sentenceLimit != null) {
+        val boundaries = BreakIterator.getSentenceInstance(Locale.ROOT).apply { setText(text) }
+        return buildList {
+            var start = boundaries.first()
+            var end = boundaries.next()
+            while (end != BreakIterator.DONE) {
+                addAll(splitSpeech(text.substring(start, end), sentenceLimit))
+                start = end
+                end = boundaries.next()
+            }
+        }
+    }
+    return splitSpeech(text, 2_000)
+}
+
+private fun splitSpeech(text: String, maxLength: Int): List<String> {
     val pending = text.trim()
     return buildList {
         var start = 0
         while (start < pending.length) {
-            val limit = (start + 2_000).coerceAtMost(pending.length)
+            val limit = (start + maxLength).coerceAtMost(pending.length)
             val end = if (limit == pending.length) limit else {
                 val separator = pending.lastIndexOf(' ', limit)
                 if (separator > start) separator else pending.offsetByCodePoints(limit, if (pending[limit].isLowSurrogate()) -1 else 0)

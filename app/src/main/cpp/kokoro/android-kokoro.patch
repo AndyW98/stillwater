@@ -1,0 +1,244 @@
+diff --git a/include/common.h b/include/common.h
+index ec05861..9bf6b53 100644
+--- a/include/common.h
++++ b/include/common.h
+@@ -54,6 +54,7 @@ struct generation_configuration {
+     	float top_p = 1.0,
+     	bool sample = true): top_k(top_k), temperature(temperature), repetition_penalty(repetition_penalty), use_cross_attn(use_cross_attn), sample(sample), voice(voice), espeak_voice_id(espeak_voice_id), max_tokens(max_tokens), top_p(top_p) {};
+ 
++    float speed = 1.0f;
+     bool use_cross_attn;
+     float temperature;
+     float repetition_penalty;
+@@ -88,6 +89,7 @@ struct tts_generation_runner : tts_runner {
+ 
+     virtual void                assign_weight(const char * name, ggml_tensor & tensor) = 0;
+     virtual void                prepare_post_load()                                    = 0;
++    virtual void                cancel() {}
+     virtual vector<string_view> list_voices();
+     virtual void                update_conditional_prompt(const char * file_path, const char * prompt);
+     virtual void generate(const char * sentence, tts_response & output, const generation_configuration & config) = 0;
+diff --git a/src/models/kokoro/model.cpp b/src/models/kokoro/model.cpp
+index ceb23a8..f4dff6b 100644
+--- a/src/models/kokoro/model.cpp
++++ b/src/models/kokoro/model.cpp
+@@ -1,4 +1,8 @@
+ #include "model.h"
++#include <algorithm>
++#include <cmath>
++#include <stdexcept>
++#include "ggml-cpu.h"
+ 
+ static struct ggml_tensor * build_albert_attn_mask(ggml_context * ctx, struct kokoro_duration_context *kctx, const kokoro_ubatch & batch) {
+     kctx->attn_mask = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, (int64_t) batch.n_tokens, (int64_t) batch.n_tokens);
+@@ -1047,9 +1051,7 @@ struct ggml_cgraph * kokoro_duration_runner::build_kokoro_duration_graph(kokoro_
+ }
+ 
+ void kokoro_duration_runner::prepare_post_load() {
+-    auto batch = build_worst_case_batch();
+-    auto gf = build_kokoro_duration_graph(batch);
+-    kctx->prep_schedule(gf);
++    // Allocate for the actual sentence in run().
+ }
+ 
+ void kokoro_duration_runner::set_inputs(kokoro_ubatch & batch) {
+@@ -1107,11 +1109,15 @@ void kokoro_duration_runner::run(kokoro_ubatch & batch) {
+     struct ggml_tensor * lens = gf->nodes[gf->n_nodes - 1];
+     // the reused duration hidden states are computed before a node chunk which has a size that is sequence length dependent
+     struct ggml_tensor * hidden_states = gf->nodes[gf->n_nodes - 22 - 52 * batch.n_tokens];
+-    ggml_backend_sched_alloc_graph(kctx->sched, gf);
++    if (!ggml_backend_sched_alloc_graph(kctx->sched, gf)) {
++        throw std::runtime_error("Could not allocate the Kokoro speech graph");
++    }
+ 
+     set_inputs(batch);
+ 
+-    ggml_backend_sched_graph_compute_async(kctx->sched, gf);
++    if (ggml_backend_sched_graph_compute_async(kctx->sched, gf) != GGML_STATUS_SUCCESS) {
++        throw std::runtime_error("Could not run the Kokoro speech graph");
++    }
+ 
+     kctx->get_ggml_node_data(lens, batch.resp->lengths, batch.n_tokens*sizeof(float), kctx->buf_len_output);
+     kctx->get_ggml_node_data(hidden_states, batch.resp->hidden_states, batch.n_tokens*(model->duration_hidden_size+model->style_half_size)*sizeof(float));
+@@ -1245,10 +1251,7 @@ void kokoro_runner::prepare_post_load() {
+     propagate_voice_setting();
+ 	model->post_load_assign();
+ 	drunner->prepare_post_load();
+-    auto batch = build_worst_case_batch();
+-    auto gf = build_kokoro_graph(batch);
+-    kctx->prep_schedule(gf);
+-    free(batch.resp);
++    // Allocate for the actual sentence in run().
+ }
+ 
+ void kokoro_runner::set_inputs(kokoro_ubatch & batch, uint32_t total_size) {
+@@ -1275,15 +1278,17 @@ void kokoro_runner::set_inputs(kokoro_ubatch & batch, uint32_t total_size) {
+ }
+ 
+ void kokoro_runner::run(kokoro_ubatch & batch, tts_response & outputs) {
+-	batch.resp = new kokoro_duration_response;
+-	drunner->run(batch);
++    kokoro_duration_response duration{};
++    batch.resp = &duration;
++    drunner->run(batch);
+ 
+ 	ggml_backend_sched_reset(kctx->sched);
+ 
+     const size_t prev_size = kctx->buf_output ? ggml_backend_buffer_get_size(kctx->buf_output) : 0;
+     uint32_t total_length = 0;
+-    for (int i = 0; i < batch.resp->n_outputs; i++) {
+-    	total_length += (uint32_t) batch.resp->lengths[i];
++    for (size_t i = 0; i < duration.n_outputs; ++i) {
++        duration.lengths[i] = std::clamp(std::round(duration.lengths[i] / speed), 1.0f, 50.0f);
++        total_length += static_cast<uint32_t>(duration.lengths[i]);
+     }
+     const size_t new_size = total_length * model->up_sampling_factor * sizeof(float);
+ 
+@@ -1308,11 +1313,15 @@ void kokoro_runner::run(kokoro_ubatch & batch, tts_response & outputs) {
+     // the output is always the last tensor in the graph
+     struct ggml_tensor * output = gf->nodes[gf->n_nodes - 1];
+ 
+-    ggml_backend_sched_alloc_graph(kctx->sched, gf);
++    if (!ggml_backend_sched_alloc_graph(kctx->sched, gf)) {
++        throw std::runtime_error("Could not allocate the Kokoro speech graph");
++    }
+ 
+     set_inputs(batch, total_length);
+ 
+-    ggml_backend_sched_graph_compute_async(kctx->sched, gf);
++    if (ggml_backend_sched_graph_compute_async(kctx->sched, gf) != GGML_STATUS_SUCCESS) {
++        throw std::runtime_error("Could not run the Kokoro speech graph");
++    }
+ 
+     kctx->get_ggml_node_data(output, outputs.data, new_size);
+ 
+@@ -1320,7 +1329,7 @@ void kokoro_runner::run(kokoro_ubatch & batch, tts_response & outputs) {
+     // overlap with device computation.
+     ggml_backend_sched_reset(kctx->sched);
+     outputs.n_outputs = total_length*model->up_sampling_factor;
+-    free(batch.resp);
++    batch.resp = nullptr;
+     return;
+ }
+ 
+@@ -1389,7 +1398,8 @@ std::vector<std::vector<uint32_t>> kokoro_runner::tokenize_chunks(std::vector<st
+ 
+ void kokoro_runner::propagate_voice_setting() {
+     if (voice.empty()) {
+-        voice = "af_heart";
++        if (model->voices.empty()) throw std::runtime_error("No voices in the Kokoro model");
++        voice = model->voices.contains("af_heart") ? "af_heart" : model->voices.begin()->first;
+     }
+     if (!model->voices.contains(voice)) {
+         TTS_ABORT("Failed to find Kokoro voice '%s' aborting.\n", voice.c_str());
+@@ -1407,7 +1417,14 @@ void kokoro_runner::propagate_voice_setting() {
+ }
+ 
+ void kokoro_runner::generate(const char * prompt, tts_response & response, const generation_configuration & config) {
++    if (cancelled.load(std::memory_order_relaxed)) return;
++    const auto abort = [](void * flag) {
++        return static_cast<std::atomic<bool> *>(flag)->load(std::memory_order_relaxed);
++    };
++    ggml_backend_cpu_set_abort_callback(kctx->backend_cpu, abort, &cancelled);
++    ggml_backend_cpu_set_abort_callback(drunner->kctx->backend_cpu, abort, &cancelled);
+     voice = config.voice;
++    speed = config.speed;
+     espeak_voice_id = config.espeak_voice_id;
+     propagate_voice_setting();
+     // replace all non-sentence terminating characters with '--' which espeak will treat as a pause.
+@@ -1429,6 +1446,7 @@ void kokoro_runner::generate(const char * prompt, tts_response & response, const
+ 		tokens.push_back(model->bos_token_id);
+ 		tokenizer->tokenize(phonemized_prompt, tokens);
+ 		tokens.push_back(model->eos_token_id);
++        if (tokens.size() < 3) return;
+ 		kokoro_ubatch batch;
+ 		batch.n_tokens = tokens.size();
+ 		batch.input_tokens = tokens.data();
+@@ -1438,14 +1456,20 @@ void kokoro_runner::generate(const char * prompt, tts_response & response, const
+   		// This approach is likely to be slower than a batched approach, but given the already huge memory overhead of Kokoro's graph it
+   		// might be preferable to use this chunking approach.
+   		std::vector<std::string> clauses = split(phonemized_prompt, ".!?");
++        combined_output.clear();
+   		for (auto tokens : tokenize_chunks(clauses)) {
++            if (tokens.size() < 3) continue;
+ 			kokoro_ubatch batch;
+ 			batch.n_tokens = tokens.size();
+ 			batch.input_tokens = tokens.data();
+ 			tts_response partial{};
+ 			run(batch, partial);
+-			append_to_response(response, partial);
++            if (partial.n_outputs > 0) {
++                combined_output.insert(combined_output.end(), partial.data, partial.data + partial.n_outputs);
++            }
+ 		}
++        response.data = combined_output.data();
++        response.n_outputs = combined_output.size();
+   	}
+ }
+ 
+diff --git a/src/models/kokoro/model.h b/src/models/kokoro/model.h
+index 545e527..116bc8d 100644
+--- a/src/models/kokoro/model.h
++++ b/src/models/kokoro/model.h
+@@ -1,3 +1,4 @@
++#include <atomic>
+ #pragma once
+ 
+ #include <cstdlib>
+@@ -372,8 +373,7 @@ struct kokoro_duration_runner : tts_runner {
+         if (ctx) {
+             ggml_free(ctx);
+         }
+-        model->free();
+-        delete model;
++        // The enclosing Kokoro runner owns this model.
+         delete kctx;
+     }
+     struct single_pass_tokenizer * tokenizer;
+@@ -393,17 +393,6 @@ struct kokoro_duration_runner : tts_runner {
+ 
+ struct kokoro_context : runner_context {
+     kokoro_context(kokoro_model * model, int n_threads): runner_context(n_threads), model(model) {};
+-    ~kokoro_context() {
+-        ggml_backend_sched_free(sched);
+-        ggml_backend_free(backend_cpu);
+-        if (backend) {
+-            ggml_backend_free(backend);
+-        }
+-        if (buf_output) {
+-            ggml_backend_buffer_free(buf_output);
+-        }
+-    }
+-
+     std::string voice = "af_alloy";
+ 
+     struct kokoro_model * model;
+@@ -439,8 +428,9 @@ struct kokoro_runner : tts_generation_runner {
+             ggml_free(ctx);
+         }
+         delete drunner;
+-        model->free();
+         delete kctx;
++        model->free();
++        delete tokenizer;
+         delete phmzr;
+     }
+     struct single_pass_tokenizer * tokenizer;
+@@ -453,6 +443,7 @@ struct kokoro_runner : tts_generation_runner {
+         tts_runner::init_build(&kctx->buf_compute_meta);
+     }
+ 
++    void cancel() override { cancelled.store(true, std::memory_order_relaxed); }
+     std::vector<std::string_view> list_voices() override;
+     std::vector<std::vector<uint32_t>> tokenize_chunks(std::vector<std::string> clauses);
+     void assign_weight(const char * name, ggml_tensor & tensor);
+@@ -463,6 +454,9 @@ struct kokoro_runner : tts_generation_runner {
+     void run(kokoro_ubatch & batch, tts_response & outputs);
+     void generate(const char * prompt, tts_response & response, const generation_configuration & config);
+ private:
++    std::atomic<bool> cancelled{false};
++    std::vector<float> combined_output;
++    float speed = 1.0f;
+     string voice{};
+     string espeak_voice_id{};
+     void propagate_voice_setting();

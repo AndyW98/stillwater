@@ -125,3 +125,8 @@ Before a release, check by hand:
 
 Verified on device only: the Android Keystore master key behind the AI key store (`TinkAiKeyStore`).
 Robolectric has no Keystore, so tests exercise the same class through an in-memory Tink keyset.
+
+- **Kokoro** needs an Android device. Check the public Read aloud download, the voice menu, sound from
+  a chat and a Markdown note version, the time to first sound, and memory through repeated reads.
+  Stop mid-sentence, leave the screen, and turn off AI to check that playback stops and the model
+  is released. JVM tests use the synthesis and playback ports.

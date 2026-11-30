@@ -15,6 +15,7 @@ object OpenSourceNotices {
             "Part isolation engine (vendored, with changes)",
         ),
         OpenSourceNotice("whisper.cpp", "MIT", "https://github.com/ggml-org/whisper.cpp", "Speech to text engine (v1.9.6)"),
+        OpenSourceNotice("TTS.cpp", "MIT", "https://github.com/mmwillet/TTS.cpp/blob/c04c77a/LICENSE", "Kokoro speech synthesis engine"),
     )
 
     /** Downloadable default models, each once, with the use cases it serves. */

@@ -20,7 +20,7 @@ app.stillwater
 ├── source            LibrarySource seam: LocalLibrarySource, RemotePeerSource, SourceRegistry
 ├── peer              protocol, LAN server, NSD discovery, PeerManager, PeerNetworking
 ├── ai/models         on-device model manager: use cases, registry, store, set-up worker, job rules
-├── ai/speech         speech in the chat; whisper.cpp engine and "Transcribe recordings"
+├── ai/speech         speech in the chat, Whisper transcription and Kokoro read aloud
 ├── isolation         "Isolate your part": stem engine, checkpoint converter, worker
 └── ui                Compose: theme, adaptive shell, grid, add sheet, player, PDF reader, settings
 ```
@@ -356,7 +356,7 @@ engine checks those CPU features at run time before any ggml code runs.
 whisper.cpp is an `ExternalProject` (its own CMake run with the same toolchain, ABI and platform),
 because its bundled ggml defines the same target names as the stems engine's ggml; only its static
 `whisper`, `ggml`, `ggml-base` and `ggml-cpu` libraries are built and linked into the JNI library. Later
-engines (text to speech, an LLM) follow the same pattern.
+Kokoro uses the same isolation. The local LLM follows this pattern.
 
 ## Speech to text (`ai/speech`, whisper.cpp)
 
@@ -368,8 +368,7 @@ engines (text to speech, an LLM) follow the same pattern.
   and `close()`. Language `null` means auto-detect. `AppContainer.speechEngines` opens it with a use case's
   ready model, or throws `ModelNotReadyException`; tests swap in a fake engine. The JVM tests can't load the
   native library, so recognition itself is checked only on a device.
-- **Speak to the assistant.** `SpeechBackend.ON_DEVICE` ("On this device") is offered for speech to text
-  only (`listens`, not `speaks`, until text to speech arrives). `AiSpeech.listen` records with
+- **Speak to the assistant.** `SpeechBackend.ON_DEVICE` ("On this device") selects local speech to text. `AiSpeech.listen` records with
   `recordSpeech()` (16 kHz mono WAV), and `OnDeviceSpeech` converts it to floats and transcribes it with the
   `SPEAK_TO_ASSISTANT` model (loaded per question, freed afterwards; cancelling the chat cancels the engine).
   Without the model it raises an `AiProviderException` pointing to Settings → AI.
@@ -435,3 +434,16 @@ original files are excluded.
 - `PlayerViewModel` owns the `ExoPlayer`, so playback survives rotation.
 - The theme (`ui/theme/Theme.kt`) defines layered surfaces (rail < sidebar < content < card <
   elevated) and a single teal accent.
+
+## Read aloud (`ai/speech`, TTS.cpp)
+
+Kokoro uses TTS.cpp at `c04c77a` and its pinned ggml fork in `libstillwater_kokoro.so`.
+CMake builds it separately with the CPU backend and excludes eSpeak. The Android patch fixes
+upstream resource ownership, allocates graphs for the current sentence, and supports speed
+through predicted phoneme durations. The default model is the ungated Kokoro 82M Q8 GGUF
+with its built-in English phonemizer. The registry pins its revision, size and SHA-256.
+
+`OnDeviceReadAloud` owns one model per playback session. It synthesizes sentence-sized chunks
+and releases the `AudioTrack` and model when playback stops. Cancellation signals ggml to stop
+the current synthesis graph before freeing the runner. Markdown read aloud parses the displayed version
+locally and skips link destinations and fenced code.
