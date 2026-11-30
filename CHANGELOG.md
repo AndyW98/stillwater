@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.10.0](https://github.com/AndyW98/stillwater/compare/v1.9.0...v1.10.0) (2026-11-30)
+
+### Features
+
+* **ai:** open the browser on a configurable home page and keep its tab visible ([dcb4aed](https://github.com/AndyW98/stillwater/commit/dcb4aed94a460296a5a3f69e15f9954c8153f308)), closes [#17](https://github.com/AndyW98/stillwater/issues/17)
+
 ## [1.9.0](https://github.com/AndyW98/stillwater/compare/v1.8.0...v1.9.0) (2026-11-29)
 
 ### Features
