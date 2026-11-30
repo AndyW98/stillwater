@@ -51,3 +51,11 @@ All weights are still loaded (including the other stems' mask estimators); only 
   process and is wasteful on phones).
 - `RunInference`: a graph that can't be built or allocated throws `std::runtime_error` instead of returning
   silently (which made `Process()` return no stems).
+
+## 5. One chunk is both first and last
+
+- `src/inference.cpp` `ProcessOverlapAddPipelined`: the "last chunk" window adjustment is `if`, not
+  `else if`, so a call that fits in one chunk keeps full weight at its end instead of fading its last
+  10 % towards zero (upstream, and the Python `demix_track` it copies, zero the final sample then).
+  Only single-chunk calls change. The app calls `Process()` with one chunk per window (chunk size = the
+  window, overlap 1: see `jni/stem_engine_jni.cpp`), since it crossfades its own overlapping windows.

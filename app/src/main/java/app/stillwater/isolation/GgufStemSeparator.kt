@@ -14,7 +14,8 @@ import java.io.IOException
 /**
  * Separates one instrument with the 53-stem GGUF model in [modelFile] (see [MvsepStems]) on the CPU.
  * The model works on 44.1 kHz stereo: each mono window is duplicated to both channels and the stem
- * averaged back to mono. The model loads in [prepare]; [close] frees it.
+ * averaged back to mono. Each 22 s window (20 s + 2 s overlap) is one model pass: the engine doesn't split it
+ * again, and [PartIsolator]'s crossfade hides the seams. The model loads in [prepare]; [close] frees it.
  *
  * The real engine ([StemEngine]) only runs on a device; tests pass a fake through [open].
  */

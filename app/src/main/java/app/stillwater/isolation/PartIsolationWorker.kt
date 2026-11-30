@@ -45,7 +45,12 @@ class PartIsolationWorker(context: Context, params: WorkerParameters) : Coroutin
         val recordingId = inputData.getString(KEY_RECORDING) ?: return Result.failure()
         val instrument = inputData.getString(KEY_INSTRUMENT) ?: return Result.failure()
         val c = (applicationContext as StillwaterApp).container
-        val separator = c.partSeparator()
+        val separator = try {
+            c.partSeparator()
+        } catch (e: ModelNotReadyException) {
+            // No model yet: fail without touching the library (the sheet offers set-up instead).
+            return Result.failure(workDataOf(KEY_ERROR to e.message))
+        }
         return try {
             isolate(c, recordingId, instrument, separator)
         } finally {
@@ -120,6 +125,7 @@ class PartIsolationWorker(context: Context, params: WorkerParameters) : Coroutin
         const val KEY_RECORDING = "recordingId"
         const val KEY_INSTRUMENT = "instrument"
         const val KEY_PROGRESS = "progress"
+        const val KEY_ERROR = "error"
         const val ROOT = "part-isolation"
         private const val CHANNEL = "part-isolation"
 

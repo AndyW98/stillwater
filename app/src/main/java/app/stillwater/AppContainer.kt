@@ -152,7 +152,24 @@ class AppContainer(context: Context) {
 
     /** Overridable so tests can swap in fakes. */
     var audioCodec: app.stillwater.isolation.AudioCodec = app.stillwater.isolation.AndroidAudioCodec(appContext.contentResolver)
-    var partSeparator: () -> app.stillwater.isolation.PartSeparator = { app.stillwater.isolation.PassThroughSeparator() }
+    var partSeparator: () -> app.stillwater.isolation.PartSeparator = ::modelPartSeparator
+
+    /** On-device AI models (`filesDir/models/`), one per use case; setting up runs in [app.stillwater.isolation.ModelSetupWorker]. */
+    val modelStore = app.stillwater.isolation.ModelStore(
+        root = File(appContext.filesDir, "models"),
+        prefs = appContext.getSharedPreferences("models", Context.MODE_PRIVATE),
+        jobs = app.stillwater.isolation.WorkManagerModelSetupJobs(appContext),
+        openUri = { uri -> appContext.contentResolver.openInputStream(Uri.parse(uri)) },
+    ).also { store -> aiSettings.onDisabled { store.cancelAllSetups() } }
+
+    val modelSetup = app.stillwater.isolation.ModelSetup(http)
+
+    /** The real separator once "Isolate your part" is set up; otherwise a [app.stillwater.isolation.ModelNotReadyException]. */
+    fun modelPartSeparator(): app.stillwater.isolation.PartSeparator {
+        val file = modelStore.readyFile(app.stillwater.isolation.UseCase.ISOLATE_PART)
+            ?: throw app.stillwater.isolation.ModelNotReadyException(app.stillwater.isolation.SET_UP_ISOLATE_PART)
+        return app.stillwater.isolation.GgufStemSeparator(file)
+    }
 
     val partIsolation = app.stillwater.isolation.PartIsolationScheduler(appContext)
         .also { scheduler -> aiSettings.onDisabled { scheduler.cancelAll() } }

@@ -46,6 +46,7 @@ class PartIsolationWorkerTest {
     @Before fun setUp() {
         originalCodec
         c.audioCodec = FakeCodec()
+        c.partSeparator = { PassThroughSeparator() }
         c.aiSettings.setEnabled(true)
         c.debugSettings.setEnabled(true)
     }
@@ -115,6 +116,31 @@ class PartIsolationWorkerTest {
         assertEquals(app.stillwater.core.model.StorageMode.MANAGED, row.storageMode)
         assertTrue(c.storage.resolve(row.location!!).exists())
         assertTrue(c.storage.newRecordingInput().parentFile!!.listFiles { f -> f.extension == "m4a" && f.length() > 0 }.isNullOrEmpty())
+    }
+
+    @Test fun `without a set-up model the job fails cleanly and adds no part`() = runBlocking {
+        val id = recording()
+        c.modelStore.delete(UseCase.ISOLATE_PART)
+        c.partSeparator = c::modelPartSeparator
+        val before = c.db.localFiles().allIds().size
+        val result = worker(id).doWork()
+        assertTrue(result is ListenableWorker.Result.Failure)
+        assertEquals(SET_UP_ISOLATE_PART, (result as ListenableWorker.Result.Failure).outputData.getString(PartIsolationWorker.KEY_ERROR))
+        assertTrue(c.db.versions().linkedFrom(id, "part_of").isEmpty())
+        assertEquals(before, c.db.localFiles().allIds().size)
+    }
+
+    @Test fun `with a model in place the container hands out the real separator`() = runBlocking {
+        val picked = File(context.cacheDir, "picked.gguf").apply { writeBytes("GGUF".toByteArray() + ByteArray(16)) }
+        try {
+            assertEquals(null, c.modelStore.useCustom(UseCase.ISOLATE_PART, android.net.Uri.fromFile(picked).toString()))
+            val separator = c.modelPartSeparator()
+            assertTrue(separator is GgufStemSeparator)
+            assertFalse(separator.isPlaceholder)
+        } finally {
+            c.modelStore.delete(UseCase.ISOLATE_PART)
+            picked.delete()
+        }
     }
 
     @Test fun `the separator is closed once when the job ends, whether it worked or failed`() = runBlocking {

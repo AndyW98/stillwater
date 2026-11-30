@@ -669,7 +669,10 @@ std::vector<std::vector<float>> Inference::ProcessOverlapAddPipelined(const std:
         std::vector<float> window = window_base; // Copy
         if (i == 0) {
             for(int k=0; k<fade_size; ++k) window[k] = 1.0f;
-        } else if (i + step >= n_padded_samples) {
+        }
+        // Stillwater patch (PATCHES.md): `if`, not `else if`, so a single chunk that is both the
+        // first and the last keeps its tail instead of fading it to silence.
+        if (i + step >= n_padded_samples) {
             for(int k=0; k<fade_size; ++k) window[C - 1 - k] = 1.0f;
         }
         

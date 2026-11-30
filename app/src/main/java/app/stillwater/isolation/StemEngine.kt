@@ -19,9 +19,9 @@ interface StemModel : AutoCloseable {
 
 /**
  * BSRoformer.cpp + ggml (CPU backend) through JNI (`libstillwater_stems.so`, built from `app/src/main/cpp`,
- * patched as `bsroformer/PATCHES.md` describes). [separate] hands the whole buffer to the engine's `Process`,
- * which chunks it itself with the model's default chunk size and overlap and runs only the selected stem's
- * mask estimator.
+ * patched as `bsroformer/PATCHES.md` describes). [separate] hands the whole buffer to the engine's `Process`
+ * as one chunk (one model pass, no inner overlap: the caller windows and crossfades the recording itself) and
+ * runs only the selected stem's mask estimator.
  *
  * Never run in the build container (no device there): library loading, model loading, separation output,
  * speed, memory use, cancellation and the CPU feature check all still need checking on a real device. On a

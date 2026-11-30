@@ -3,6 +3,7 @@
 #include <jni.h>
 #include <android/log.h>
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <string>
@@ -93,9 +94,12 @@ Java_app_stillwater_isolation_StemEngine_nativeSeparate(JNIEnv* env, jclass, jlo
 
         Inference& inference = *engine->inference;
         inference.SetStem(stem);
-        // The model's own chunk size and overlap (from the GGUF), as the reference CLI uses them.
-        auto stems = inference.Process(input, inference.GetDefaultChunkSize(),
-                                       inference.GetDefaultNumOverlap(), nullptr,
+        // One model pass over the whole window (ruling R7): the caller already cuts the recording into
+        // overlapping windows and crossfades them, so the engine's own 2-way overlap would only double
+        // the work. Very short windows are zero-padded to one second so the STFT has enough samples.
+        const int frames = static_cast<int>(n / 2);
+        const int chunk = std::max(frames, inference.GetSampleRate());
+        auto stems = inference.Process(input, chunk, 1, nullptr,
                                        [engine]() { return engine->cancelled.load(); });
         if (stems.size() != 1 || stems[0].size() != input.size()) {
             stillwater::ThrowIo(env, "Separation returned " + std::to_string(stems.size()) +

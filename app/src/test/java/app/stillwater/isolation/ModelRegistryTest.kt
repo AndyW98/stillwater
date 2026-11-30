@@ -1,0 +1,38 @@
+package app.stillwater.isolation
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ModelRegistryTest {
+    @Test fun `isolating a part defaults to the public checkpoint converted on the phone`() {
+        val spec = ModelRegistry.defaultFor(UseCase.ISOLATE_PART)
+        assertEquals("Isolate your part in recordings", UseCase.ISOLATE_PART.title)
+        assertEquals(ModelPreparation.BS_ROFORMER_CHECKPOINT, spec.preparation)
+        val (ckpt, config) = spec.downloads
+        assertEquals(
+            "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.21/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt",
+            ckpt.url,
+        )
+        assertEquals(1_368_919_887L, ckpt.sizeBytes)
+        assertEquals("c62820893bbf86d4e734f966bd142d9157cfc8bb8e79e9d8f9ea553f3ff3519f", ckpt.sha256)
+        assertTrue(config.url.endsWith("/v1.0.21/mvsep_mega_model_bs_roformer_53_stems.yaml"))
+        assertNull(config.sizeBytes)
+        assertNull(config.sha256)
+        assertEquals("mvsep-53stems-q8_0.gguf", spec.installedFileName)
+        assertEquals(1_368_919_887L, spec.downloadBytes)
+    }
+
+    @Test fun `the size line reads in phone units`() {
+        assertEquals("1.4 GB download, about 730 MB on the phone", sizeLine(ModelRegistry.isolatePart))
+        assertEquals("2.0 GB", formatModelSize(2_000_000_000L))
+        assertEquals("50 MB", formatModelSize(55_000_000L))
+    }
+
+    @Test fun `every use case has a default model with distinct installed files`() {
+        val names = UseCase.entries.map { ModelRegistry.defaultFor(it).installedFileName }
+        assertEquals(names.size, names.toSet().size)
+        assertEquals(UseCase.entries.size, UseCase.entries.map { it.id }.toSet().size)
+    }
+}
