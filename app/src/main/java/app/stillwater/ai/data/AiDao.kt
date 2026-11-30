@@ -57,7 +57,7 @@ interface AiDao {
     }
 
     // Chats
-    @Query("SELECT * FROM ai_chats ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM ai_chats ORDER BY pinned DESC, updatedAt DESC, id")
     fun observeChats(): Flow<List<AiChatEntity>>
 
     @Query("""
@@ -66,7 +66,7 @@ interface AiDao {
             SELECT 1 FROM ai_messages AS message WHERE message.chatId = chat.id
                 AND message.role IN ('USER', 'ASSISTANT') AND instr(lower(message.content), lower(:term)) > 0
         )
-        ORDER BY chat.updatedAt DESC
+        ORDER BY chat.pinned DESC, chat.updatedAt DESC, chat.id
     """)
     fun searchChats(term: String): Flow<List<AiChatEntity>>
 
@@ -78,6 +78,12 @@ interface AiDao {
 
     @Query("UPDATE ai_chats SET title = :title, updatedAt = :at WHERE id = :id")
     suspend fun renameChat(id: String, title: String, at: Long)
+
+    @Query("UPDATE ai_chats SET pinned = :pinned WHERE id = :chatId")
+    suspend fun setPinned(chatId: String, pinned: Boolean)
+
+    @Query("UPDATE ai_chats SET collectionJson = :collection WHERE id = :chatId")
+    suspend fun setChatCollection(chatId: String, collection: String?)
 
     @Query("UPDATE ai_chats SET systemPrompt = :prompt WHERE id = :chatId")
     suspend fun setSystemPrompt(chatId: String, prompt: String?)

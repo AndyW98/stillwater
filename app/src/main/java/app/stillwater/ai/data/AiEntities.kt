@@ -1,6 +1,7 @@
 package app.stillwater.ai.data
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -52,6 +53,8 @@ data class AiChatEntity(
     val updatedAt: Long,
     /** Per-chat system prompt override; null uses the owner's custom instructions. */
     val systemPrompt: String? = null,
+    @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
+    val collectionJson: String? = null,
 )
 
 @Entity(

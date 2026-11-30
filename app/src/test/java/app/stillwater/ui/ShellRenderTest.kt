@@ -226,8 +226,15 @@ class ShellRenderTest {
                     "user", "chat", app.stillwater.ai.data.AiRole.USER, "Can you find my trip itinerary?", null, 1,
                 ))
                 dao.insertMessage(app.stillwater.ai.data.AiMessageEntity(
+                    "search", "chat", app.stillwater.ai.data.AiRole.ASSISTANT, "",
+                    """{"toolCalls":[{"id":"search","name":"search_library","argumentsJson":"{}"}]}""", 2,
+                ))
+                dao.insertMessage(app.stillwater.ai.data.AiMessageEntity(
+                    "result", "chat", app.stillwater.ai.data.AiRole.TOOL, "Trip itinerary found.", """{"toolCallId":"search"}""", 2,
+                ))
+                dao.insertMessage(app.stillwater.ai.data.AiMessageEntity(
                     "answer", "chat", app.stillwater.ai.data.AiRole.ASSISTANT,
-                    "I found **Trip itinerary**, a PDF in your library.", null, 2,
+                    "I found **Trip itinerary**, a PDF in your library.\n\n```text\nTrip itinerary.pdf\n```", null, 3,
                 ))
             }
             val left = compose.onNodeWithContentDescription("Collapse folders sidebar")
@@ -254,6 +261,15 @@ class ShellRenderTest {
             compose.onNodeWithText("Search chats").performTextInput("itinerary")
             compose.onNodeWithContentDescription("Open chat Library help").performClick()
             compose.onNodeWithContentDescription("Edit in new chat").assertExists()
+            compose.onNodeWithText("Message").performTextInput("Draft while reading")
+            compose.onNodeWithContentDescription("Full-screen chat").performClick()
+            compose.onNodeWithText("Draft while reading").assertExists()
+            compose.onNodeWithText("1 action").performClick()
+            compose.onNodeWithText("Trip itinerary found.").assertExists()
+            compose.onNodeWithText("1 action").performClick()
+            compose.onNodeWithContentDescription("Copy code").assertExists()
+            compose.onNodeWithContentDescription("Return to companion chat").performClick()
+            compose.onNodeWithText("Draft while reading").assertExists()
         }
         compose.onNodeWithContentDescription("Message options").performClick()
         compose.onNodeWithText("Branch in new chat").assertExists()
@@ -264,24 +280,29 @@ class ShellRenderTest {
     @Test fun phoneVideoContextControls() {
         compose.setContent {
             StillwaterTheme(Palettes.default) {
-                var frame by remember { mutableStateOf(true) }
+                var frames by remember { mutableStateOf(emptyList<app.stillwater.ui.ai.VideoFrame>()) }
                 var watch by remember { mutableStateOf(false) }
                 Surface(modifier = Modifier.fillMaxWidth(), color = Sw.Card, contentColor = Sw.Text) {
-                    app.stillwater.ui.ai.VideoContextControls(
-                        frame, watch,
-                        onAttachFrame = { frame = it; if (!it) watch = false },
-                        onWatching = { watch = it; if (it) frame = true },
-                    )
+                    androidx.compose.foundation.layout.Column {
+                        app.stillwater.ui.ai.VideoContextControls(
+                            watch, onCapture = { frames = listOf(app.stillwater.ui.ai.VideoFrame(2000, byteArrayOf())) },
+                            onWatching = { watch = it },
+                        )
+                        app.stillwater.ui.ai.ComposerAttachments(
+                            null, null, false, frames, true,
+                            onRemovePage = {}, onRemoveFrame = { id -> frames = frames.filterNot { it.positionMs == id } },
+                        )
+                    }
                 }
             }
         }
         val frame = compose.onNodeWithContentDescription("Send frame")
         val watch = compose.onNodeWithContentDescription("Watch together")
-        frame.assertIsOn()
         watch.assertIsOff().performClick().assertIsOn()
-        frame.performClick().assertIsOff()
-        watch.assertIsOff().performClick().assertIsOn()
-        frame.assertIsOn()
+        frame.performClick()
+        compose.onNodeWithContentDescription("Remove Frame 0:02").assertExists().performClick()
+        compose.onNodeWithContentDescription("Remove Frame 0:02").assertDoesNotExist()
+        watch.assertIsOn()
         compose.onNodeWithText("Send frame").assertDoesNotExist()
         compose.onNodeWithText("Watch together").assertDoesNotExist()
         val out = File("build/video-context-review.png")

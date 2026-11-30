@@ -29,6 +29,7 @@ enum class Decision { ALLOW_ONCE, ALWAYS_ALLOW, DENY }
 
 sealed interface AgentEvent {
     data class Text(val delta: String) : AgentEvent
+    data class Context(val images: Int, val tools: Int, val reportedTokens: Long? = null) : AgentEvent
     data class ActionStarted(val id: String) : AgentEvent
     data class ActionResult(val id: String, val text: String) : AgentEvent
     data class NeedsApproval(val approval: PendingApproval) : AgentEvent
@@ -70,6 +71,8 @@ class AiAgent(
             val text = StringBuilder()
             var calls = emptyList<AiToolCall>()
             var failure: String? = null
+            val context = AgentEvent.Context(requestMessages.sumOf { it.images.size }, offered.size)
+            emit(context)
             provider.chat(AiRequest(model, requestMessages, offered.map { it.toolSpec() })).collect { event ->
                 when (event) {
                     is AiEvent.Text -> {
@@ -77,6 +80,7 @@ class AiAgent(
                         emit(AgentEvent.Text(event.delta))
                     }
                     is AiEvent.ToolCalls -> calls = event.calls
+                    is AiEvent.InputUsage -> emit(context.copy(reportedTokens = event.tokens))
                     is AiEvent.Failed -> failure = event.message
                     AiEvent.Done -> Unit
                 }

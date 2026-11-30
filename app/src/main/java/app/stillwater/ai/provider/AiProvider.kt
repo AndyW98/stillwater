@@ -23,6 +23,7 @@ class AiRequest(val model: String, val messages: List<AiMessage>, val tools: Lis
 
 sealed interface AiEvent {
     data class Text(val delta: String) : AiEvent
+    data class InputUsage(val tokens: Long) : AiEvent
     data class ToolCalls(val calls: List<AiToolCall>) : AiEvent
     data object Done : AiEvent
     data class Failed(val message: String) : AiEvent

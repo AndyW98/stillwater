@@ -1,6 +1,6 @@
 # Stillwater assistant design review
 
-Research and proposed follow-up for owner sign-off, 2026-11-30.
+Research and follow-up approved by the owner, 2026-11-30.
 
 ## Patterns to borrow
 
@@ -15,7 +15,7 @@ accessibility labels and at least 48 dp touch targets. Its adaptive list–detai
 searchable chat history on a phone and side-by-side work on a tablet or unfolded device. Microsoft’s
 human–AI guidelines also support visible context and easy correction. [Android accessibility](https://developer.android.com/guide/topics/ui/accessibility/apps) · [Android list–detail layouts](https://developer.android.com/develop/adaptive-apps/guides/list-detail) · [Microsoft HAX guidelines](https://www.microsoft.com/en-us/haxtoolkit/ai-guidelines/)
 
-## Proposed improvements
+## Approved improvements
 
 | Priority | Where there is room for improvement | Proposed change and acceptance check |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ human–AI guidelines also support visible context and easy correction. [Android
 | 4 | Related chats can become hard to find once there are many files or branches. | Add pins and an optional file or folder association. Prototype a local library collection with an explicit list of files and instructions. Verify that switching collections cannot silently add context from the previous collection. |
 | 5 | Long structured answers, code, and repeated tool results compete for space in a narrow panel. | Evaluate copyable code blocks and a compact action history tied to each turn. Keep approval prompts visible when a response is waiting on the owner. Test at larger font sizes and with TalkBack. |
 
-Suggested order for sign-off is focused chat first, then attachment visibility and context accounting.
-Decide separately whether a collection belongs to a chat, a Stillwater folder, or a user-managed list.
-The app can keep library associations local and send file contents only through the existing
-attachment and approval flow.
+Collections are selected per chat and stored locally as file IDs. New requests resolve the current
+selection to library titles. Chat instructions provide optional guidance for that collection.
+File content remains subject to the attachment and approval flow. Context accounting preserves the
+full transcript and reports measured input usage when the compatible server supplies it.

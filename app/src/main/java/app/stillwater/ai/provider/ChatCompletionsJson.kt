@@ -102,15 +102,19 @@ internal class ToolCallAssembler {
         .mapIndexed { i, s -> AiToolCall(s.id ?: "call_$i", s.name, s.args.toString().ifBlank { "{}" }) }
 }
 
-internal class Chunk(val text: String?, val toolDeltas: List<JsonObject>, val hasError: Boolean = false)
+internal class Chunk(
+    val text: String?, val toolDeltas: List<JsonObject>, val hasError: Boolean = false, val inputTokens: Long? = null,
+)
 
 internal fun parseChunk(data: String): Chunk {
     val root = chatJson.parseToJsonElement(data).jsonObject
     val err = root["error"]
     if (err != null && err !is JsonNull) return Chunk(null, emptyList(), hasError = true)
+    val inputTokens = ((root["usage"] as? JsonObject)?.get("prompt_tokens") as? JsonPrimitive)
+        ?.contentOrNull?.toLongOrNull()?.takeIf { it >= 0 }
     val delta = (root["choices"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("delta") as? JsonObject
-        ?: return Chunk(null, emptyList())
+        ?: return Chunk(null, emptyList(), inputTokens = inputTokens)
     val text = (delta["content"] as? JsonPrimitive)?.contentOrNull
     val tools = (delta["tool_calls"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
-    return Chunk(text, tools)
+    return Chunk(text, tools, inputTokens = inputTokens)
 }

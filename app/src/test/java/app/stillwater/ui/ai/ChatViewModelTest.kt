@@ -46,6 +46,7 @@ class ChatViewModelTest {
         "http://localhost/v1", "model", null, isDefault = true, createdAt = 1)
     private val letFinish = CompletableDeferred<Unit>()
     private val requested = CompletableDeferred<AiRequest>()
+    private val sentRequests = java.util.concurrent.ConcurrentLinkedQueue<AiRequest>()
     private val ended = CompletableDeferred<Unit>()
 
     @Before fun setUp() {
@@ -56,6 +57,7 @@ class ChatViewModelTest {
             object : AiProvider {
                 override suspend fun listModels() = listOf("model")
                 override fun chat(request: AiRequest) = flow {
+                    sentRequests.add(request)
                     requested.complete(request)
                     try {
                         emit(AiEvent.Text("First "))
@@ -74,7 +76,9 @@ class ChatViewModelTest {
             dao.createChat(AiChatEntity("chat", "Chat", connection.id, 1, 1, "Chat instruction"))
         }
         settings.setCustomInstructions("Global instruction")
-        vm = ChatViewModel(dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao))) { "File metadata" }
+        vm = ChatViewModel(dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)),
+            collectionTitle = { id -> mapOf("notes" to "Trip notes", "score" to "Practice score")[id] },
+        ) { "File metadata" }
     }
 
     @After fun tearDown() {
@@ -146,6 +150,50 @@ class ChatViewModelTest {
         val buffer = (1L..5L).map { VideoFrame(it, byteArrayOf()) }
         assertEquals(listOf(3L, 4L, 5L, 6L),
             combineVideoFrames(buffer, VideoFrame(6, byteArrayOf())).map { it.positionMs })
+    }
+
+    @Test fun `send uses the staged frames without recapturing or restoring removed items`() = runBlocking {
+        db.ai().upsertConnection(connection.copy(canSeeImages = true))
+        val video = VideoAttachment { error("The send should only use the composer previews") }
+        val target = ChatTarget(app.stillwater.source.SourceId.ThisDevice, "clip", video = video)
+        val frames = listOf(VideoFrame(1000L, byteArrayOf(1)), VideoFrame(2000L, byteArrayOf(2)))
+        val job = vm.send(vm.sessionFor("chat"), "Look", target, bufferedFrames = frames.filterNot { it.positionMs == 1000L })
+        val request = withTimeout(5000) { requested.await() }
+        assertArrayEquals(byteArrayOf(2), request.messages.last().images.single())
+        assertFalse(request.messages.first().text.contains("1000"))
+        letFinish.complete(Unit)
+        withTimeout(5000) { job.join() }
+    }
+
+    @Test fun `changing the collection sends only the current selected titles and pinned chats stay first`() = runBlocking {
+        val dao = db.ai()
+        dao.createChat(AiChatEntity("other", "Pinned", connection.id, 2, 2))
+        vm.pin("other", true).join()
+        val session = vm.sessionFor("chat")
+        letFinish.complete(Unit)
+        vm.setCollection("chat", setOf("notes")).join()
+        withTimeout(5000) { vm.send(session, "First question").join() }
+        vm.setCollection("chat", setOf("score", "deleted")).join()
+        withTimeout(5000) { vm.send(session, "Second question").join() }
+        val systems = sentRequests.map { it.messages.first().text }
+        assertTrue(systems.first().contains("Trip notes"))
+        assertTrue(systems.last().contains("Practice score"))
+        assertFalse(systems.last().contains("Trip notes"))
+        assertFalse(systems.last().contains("deleted"))
+        assertEquals("other", vm.chats.first().first().id)
+    }
+
+    @Test fun `action result identifiers are matched within their own round`() {
+        val events = listOf("first" to "search_library", "second" to "open_file").flatMap { (id, name) ->
+            listOf(
+                AiMessageEntity(id, "chat", AiRole.ASSISTANT, "", """{"toolCalls":[{"id":"call_0","name":"$name","argumentsJson":"{}"}]}""", 1),
+                AiMessageEntity("$id-result", "chat", AiRole.TOOL, id, """{"toolCallId":"call_0"}""", 1),
+            )
+        }
+        val grouped = groupChatActions(events)
+        assertEquals(listOf(ChatActionResult("search_library", "first")), grouped.byMessage["first"])
+        assertEquals(listOf(ChatActionResult("open_file", "second")), grouped.byMessage["second"])
+        assertEquals(setOf("first-result", "second-result"), grouped.groupedResults)
     }
 
     @Test fun `search matches titles and conversation text literally`() = runBlocking {

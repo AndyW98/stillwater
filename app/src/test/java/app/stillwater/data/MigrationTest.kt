@@ -203,7 +203,22 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v13 chats start unpinned and without a collection`() {
+        helper.createDatabase(DB, 13).apply {
+            execSQL("INSERT INTO ai_chats (id, title, createdAt, updatedAt) VALUES ('chat', 'Saved', 0, 0)")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT title, pinned, collectionJson FROM ai_chats").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Saved", c.getString(0))
+                assertEquals(0, c.getInt(1))
+                assertTrue(c.isNull(2))
+            }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 13 }
+        const val LATEST = 14 }
 }
