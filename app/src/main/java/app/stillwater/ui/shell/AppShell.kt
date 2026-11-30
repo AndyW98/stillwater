@@ -315,7 +315,10 @@ fun StillwaterRoot(
                                                 } else null,
                                             )
                                         }
-                                        Screen.Settings -> SettingsScreen(onBack = { vm.back() }, onOpenStorage = { vm.open(Screen.Storage) })
+                                        is Screen.Settings -> SettingsScreen(
+                                            onBack = { vm.back() }, onOpenStorage = { vm.open(Screen.Storage) },
+                                            widthClass = widthClass, page = s.page,
+                                        )
                                         Screen.Storage -> app.stillwater.ui.storage.StorageScreen(onBack = { vm.back() })
                                         Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() }) {
                                             app.stillwater.ui.downloads.SubscriptionsList()
@@ -360,6 +363,7 @@ fun StillwaterRoot(
                     },
                     onDismiss = closeChat,
                     browserSupported = browserSupported, onOpenBrowser = openBrowser,
+                    onOpenSettings = { vm.open(Screen.Settings(app.stillwater.ui.settings.SettingsPage.Ai)) },
                 )
             }
         }
@@ -400,7 +404,7 @@ private fun SourceRail(vm: AppViewModel) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(sources, key = { it.id.toString() }) { entry ->
-                RailItem(entry, selected = entry.id == selected && screen != Screen.Settings) { vm.selectSource(entry.id) }
+                RailItem(entry, selected = entry.id == selected && screen !is Screen.Settings) { vm.selectSource(entry.id) }
                 if (entry.id == SourceId.ThisDevice) {
                     HorizontalDivider(Modifier.width(32.dp).padding(top = 10.dp), color = Sw.Hairline, thickness = 2.dp)
                 }
@@ -413,8 +417,8 @@ private fun SourceRail(vm: AppViewModel) {
             }
         }
         Spacer(Modifier.height(10.dp))
-        RailButton(Icons.Rounded.Settings, "Settings", active = screen == Screen.Settings) {
-            if (screen != Screen.Settings) vm.open(Screen.Settings)
+        RailButton(Icons.Rounded.Settings, "Settings", active = screen is Screen.Settings) {
+            if (screen !is Screen.Settings) vm.open(Screen.Settings())
         }
     }
 }
@@ -924,7 +928,7 @@ private fun CompactLibrary(vm: AppViewModel, onChat: (() -> Unit)?) {
                         Spacer(Modifier.weight(1f))
                         RailButton(Icons.Rounded.Settings, "Settings", active = false) {
                             scope.launch { drawer.close() }
-                            vm.open(Screen.Settings)
+                            vm.open(Screen.Settings())
                         }
                     }
                     Column(Modifier.weight(1f)) {

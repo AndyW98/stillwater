@@ -94,6 +94,7 @@ internal fun ChatPanel(
     onDismiss: () -> Unit,
     browserSupported: Boolean,
     onOpenBrowser: () -> Unit,
+    onOpenSettings: () -> Unit = {},
 ) {
     val container = appContainer()
     val vm: ChatViewModel = viewModel {
@@ -310,7 +311,7 @@ private fun ChatConversation(
                         }
                     }
                 } else {
-                    Text("Add a connection in Settings → AI.", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = onOpenSettings) { Text("Add a connection in Settings → AI.", style = MaterialTheme.typography.bodySmall) }
                 }
             }
             if (connection != null) {

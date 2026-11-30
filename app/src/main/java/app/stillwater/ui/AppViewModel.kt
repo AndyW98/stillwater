@@ -36,7 +36,8 @@ sealed interface Screen {
     data class Reader(val source: SourceId, val fileId: String) : Screen
     /** A Markdown note. */
     data class Note(val source: SourceId, val fileId: String) : Screen
-    data object Settings : Screen
+    /** Settings; [page] opens a specific page (null: the one last viewed). */
+    data class Settings(val page: app.stillwater.ui.settings.SettingsPage? = null) : Screen
     data object Downloads : Screen
     data object Storage : Screen
 }

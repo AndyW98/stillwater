@@ -332,7 +332,7 @@ class ShellRenderTest {
     @Test fun tabletPeer() = render("tablet-peer", WindowWidthSizeClass.Expanded) { it.selectSource(SourceId.Peer("a")) }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    @Test fun tabletSettings() = render("tablet-settings", WindowWidthSizeClass.Expanded, onlinePeer = false) { it.open(Screen.Settings) }
+    @Test fun tabletSettings() = render("tablet-settings", WindowWidthSizeClass.Expanded, onlinePeer = false) { it.open(Screen.Settings()) }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletDownloads() = render("tablet-downloads", WindowWidthSizeClass.Expanded) {
