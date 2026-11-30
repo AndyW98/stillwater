@@ -30,7 +30,7 @@ Above the files:
 - **Sort**: Newest, Oldest, Title A–Z, Longest, Shortest, Largest, Recently watched. Remembered.
 - **Filter**: Unwatched, In progress, Watched, Favourites, Under 5 min, Over 20 min. Videos still
   being added always stay visible.
-- **All / Videos / PDFs / Other**: chips above the grid, shown when the folder holds more than one kind of file.
+- **All / Videos / PDFs / Notes / Other**: chips above the grid, shown when the folder holds more than one kind of file.
 - **Grid / list**: the icon on the right switches to a compact list with dates. Remembered.
 
 ## Search
