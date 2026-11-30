@@ -93,10 +93,24 @@ threads; weights are CC BY-NC-SA. Ruled out.
 **Ruled out without testing: SAM Audio.** Its weights are gated behind Meta's terms and a Hugging
 Face account, which breaks the "average person" constraint above.
 
-**Next candidate:** MVSep "Mega 53 Stems" (BS-RoFormer, in ZFTurbo's Music-Source-Separation-Training
-repository), reported to have clarinet, flute, oboe, saxophone and bassoon stems. Licence, size and
-quality unverified; it is reported to need more than 12 GB of GPU memory, so phone feasibility is
-doubtful even if quality is good.
+**Candidate default: MVSep "Mega 53 Stems"** (BS-RoFormer, ZFTurbo's Music-Source-Separation-Training
+v1.0.21; MIT code and weights; anonymous GitHub download; 1.27 GiB, 682M parameters). Tested
+2026-11-30 on the owner's desktop: clarinet from the clean Bach10 quartet improved on all ten pieces
+(mean +7.3 dB), duets +8.9 to +12.8 dB, near-silent (−25 dB) when the clarinet is absent; the
+phone-style condition scored −3.1 dB (being re-checked: the reference kept the hall echo, and it
+ran 2 s chunks where the model's config uses 20 s). Speed: real-time factor ~3 on 4 desktop CPU
+threads (int8: ~2.2, −0.8 dB); ~4.5 GB peak RAM. A whole-model ONNX export failed on the complex STFT.
+
+**Owner decision (2026-11-30): speed may be traded away, but it must run on the phone.** So
+near-live (goal 6, iteration 4) is no longer a requirement for the first release: results ready
+later the same night or the next morning are acceptable. Adopting MVSep depends on:
+1. the phone-style re-check holding up;
+2. an ONNX export of the network with the STFT/iSTFT done outside it (in the app's own code, as
+   the pipeline already plans), running in ONNX Runtime on CPU, ideally int8;
+3. memory fitting a phone (a few GB at most), with chunk length tuned for memory;
+4. a test build on the Fold confirming speed, memory and heat.
+A 2-hour concert may need more than Android's 6 hours per 24 of `mediaProcessing` time; the job
+resumes from its last chunk the next day and says so.
 
 **What the winner decides** (iteration 2 settles these, nothing in iteration 1 depends on them):
 - the query: an instrument name, or an audio example;
