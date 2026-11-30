@@ -13,6 +13,7 @@ import app.stillwater.ai.plugins.AssistantPlugins
 import app.stillwater.ai.workspace.AiWorkspace
 import app.stillwater.ai.workspace.WebViewPythonRunner
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import app.stillwater.ai.actions.SearchLibraryAction
 import app.stillwater.ai.agent.AiAgent
 import app.stillwater.ai.agent.AiApprovals
@@ -185,6 +186,9 @@ class AppContainer(context: Context) {
     val scoreRecorder = app.stillwater.recording.ScoreRecorder(
         app.stillwater.recording.MediaRecorderRecorder(appContext), localLibrary, storage, appScope,
     )
+
+    /** True while the microphone records; part isolation steps aside meanwhile. Overridable for tests. */
+    var recordingInProgress: () -> kotlinx.coroutines.flow.Flow<Boolean> = { scoreRecorder.state.map { it != null } }
 
     /** Name this install advertises to peers and shows for "This device". */
     val deviceName: String =

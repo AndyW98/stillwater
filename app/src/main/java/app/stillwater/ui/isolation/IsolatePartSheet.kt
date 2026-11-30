@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -17,20 +18,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stillwater.isolation.IsolationStatus
 import app.stillwater.isolation.ModelRegistry
 import app.stillwater.isolation.ModelState
 import app.stillwater.isolation.MvsepStems
 import app.stillwater.isolation.UseCase
 import app.stillwater.isolation.formatModelSize
+import app.stillwater.isolation.isolationLabel
 import app.stillwater.isolation.suggestions
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.player.ActionButton
@@ -64,14 +69,32 @@ fun IsolatePartEntry(recordingId: String) {
     }
 }
 
-/** "Isolating clarinet… 35%" under the player while a job for [recordingId] runs. */
+/**
+ * Under the player: "Isolating clarinet… 35%" (or "Waiting to isolate clarinet…") with Cancel while a job for
+ * [recordingId] is queued or runs, and why the last one failed (with Dismiss).
+ */
 @Composable
 fun IsolatePartProgress(recordingId: String) {
     val container = appContainer()
     val aiOn by container.aiSettings.enabled.collectAsStateWithLifecycle()
     if (!aiOn) return
-    val progress by remember(recordingId) { container.partIsolation.progress(recordingId) }.collectAsStateWithLifecycle(null)
-    progress?.let { Text("Isolating a part… ${(it * 100).toInt()}%", color = Sw.TextDim, style = MaterialTheme.typography.bodyMedium) }
+    val status by remember(recordingId) { container.partIsolation.status(recordingId) }.collectAsStateWithLifecycle(null)
+    var dismissed by remember(recordingId) { mutableStateOf(emptySet<String>()) }
+    val s = status ?: return
+    if (s is IsolationStatus.Failed && s.workId in dismissed) return
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            isolationLabel(s),
+            color = if (s is IsolationStatus.Failed) Sw.Danger else Sw.TextDim,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        if (s is IsolationStatus.Failed) {
+            TextButton(onClick = { dismissed = dismissed + s.workId }) { Text("Dismiss") }
+        } else {
+            TextButton(onClick = { container.partIsolation.cancel(recordingId) }) { Text("Cancel") }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

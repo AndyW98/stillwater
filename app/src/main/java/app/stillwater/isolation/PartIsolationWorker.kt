@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
@@ -17,14 +19,26 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.stillwater.AppContainer
+import app.stillwater.R
 import app.stillwater.StillwaterApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 enum class JobGate { RUN, WAIT, STOP }
 
@@ -38,18 +52,69 @@ fun gate(aiOn: Boolean, recording: Boolean): JobGate = when {
 /** The work folder goes only when the app itself cancelled the job; a system stop will be retried and resumes from it. */
 fun shouldDeleteWorkFolder(cancelledByApp: Boolean): Boolean = cancelledByApp
 
-/** Isolates one instrument of one recording in the background; resumable via its work folder. */
+/**
+ * Runs [block] and cancels it as soon as [recording] reports a recording in progress. Returns null when it was
+ * cancelled for that reason (the caller retries later); other failures and outside cancellation propagate.
+ */
+suspend fun <T : Any> runUnlessRecording(recording: Flow<Boolean>, block: suspend () -> T): T? = coroutineScope {
+    var recordingStarted = false
+    val work = async { block() }
+    val watcher = launch {
+        recording.first { it }
+        recordingStarted = true
+        work.cancel()
+    }
+    try {
+        work.await()
+    } catch (e: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        if (recordingStarted) null else throw e
+    } finally {
+        watcher.cancel()
+    }
+}
+
+/**
+ * Isolates one instrument of one recording in the background; resumable via its work folder (in
+ * `noBackupFilesDir`). Jobs run one at a time ([isolating]) so two models never load at once, and a job steps aside
+ * (retrying later) whenever the owner starts recording.
+ */
 class PartIsolationWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    private var promoted = false
+    private var shownPercent = -1
 
     override suspend fun doWork(): Result {
         val recordingId = inputData.getString(KEY_RECORDING) ?: return Result.failure()
         val instrument = inputData.getString(KEY_INSTRUMENT) ?: return Result.failure()
         val c = (applicationContext as StillwaterApp).container
+        if (!isolating.tryLock()) {
+            setProgress(workDataOf(KEY_WAITING to true))
+            isolating.lock()
+        }
+        try {
+            return runLocked(c, recordingId, instrument)
+        } finally {
+            isolating.unlock()
+            if (promoted) runCatching { notificationManager().cancel(notificationId()) }
+        }
+    }
+
+    private suspend fun runLocked(c: AppContainer, recordingId: String, instrument: String): Result {
+        val workName = PartIsolationScheduler.workName(recordingId, instrument)
+        when (gate(c.aiSettings.enabled.value, c.recordingInProgress().first())) {
+            JobGate.STOP -> {
+                deleteWorkFolders(root(applicationContext), workName)
+                return Result.failure()
+            }
+            JobGate.WAIT -> return Result.retry()
+            JobGate.RUN -> Unit
+        }
         val separator = try {
             c.partSeparator()
         } catch (e: ModelNotReadyException) {
             // No model yet: fail without touching the library (the sheet offers set-up instead).
-            return Result.failure(workDataOf(KEY_ERROR to e.message))
+            return failure(instrument, e.message ?: SET_UP_ISOLATE_PART)
         }
         return try {
             isolate(c, recordingId, instrument, separator)
@@ -59,61 +124,75 @@ class PartIsolationWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 
     private suspend fun isolate(c: AppContainer, recordingId: String, instrument: String, separator: PartSeparator): Result {
-        val dir = workDir(applicationContext.cacheDir, PartIsolationScheduler.workName(recordingId, instrument), separator)
-
-        when (gate(c.aiSettings.enabled.value, c.scoreRecorder.state.value != null)) {
-            JobGate.STOP -> { dir.deleteRecursively(); return Result.failure() }
-            JobGate.WAIT -> return Result.retry()
-            JobGate.RUN -> Unit
+        val dir = workDir(root(applicationContext), PartIsolationScheduler.workName(recordingId, instrument), separator)
+        if (File(dir, ADDED_MARKER).exists()) {
+            // The part was added before the app was stopped; only the clean-up was left.
+            dir.deleteRecursively()
+            return Result.success()
         }
         try {
             setForeground(getForegroundInfo())
+            promoted = true
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             // Foreground promotion can be refused (e.g. started from the background); carry on without it.
         }
         return try {
-            val recording = c.localLibrary.get(recordingId) ?: run { dir.deleteRecursively(); return Result.failure() }
+            val recording = c.localLibrary.get(recordingId)
+                ?: return gone(dir, instrument, "The recording is no longer in your library")
             val (file, uri) = c.localLibrary.mediaFileOrUri(recording)
-            val source = file?.let { Uri.fromFile(it).toString() } ?: uri ?: run { dir.deleteRecursively(); return Result.failure() }
-            val output = withContext(Dispatchers.IO) {
-                PartIsolator(c.audioCodec, separator, dir).run(source, PartQuery.Instrument(instrument)) { p ->
-                    setProgressAsync(workDataOf(KEY_PROGRESS to p))
+            val source = file?.let { Uri.fromFile(it).toString() } ?: uri
+                ?: return gone(dir, instrument, "The recording's file is missing")
+            val output = runUnlessRecording(c.recordingInProgress()) {
+                withContext(Dispatchers.IO) {
+                    PartIsolator(c.audioCodec, separator, dir).run(source, PartQuery.Instrument(instrument), recording.video?.durationMs) { p ->
+                        setProgressAsync(workDataOf(KEY_PROGRESS to p))
+                        showProgress(instrument, p)
+                    }
                 }
-            }
+            } ?: return Result.retry() // a recording started: keep the work folder and resume afterwards
             val label = if (separator.isPlaceholder) "$instrument (test copy)" else instrument
-            c.localLibrary.addPart(recordingId, output, label)
+            withContext(NonCancellable) {
+                val partId = c.localLibrary.addPart(recordingId, output, label)
+                File(dir, ADDED_MARKER).writeText(partId) // a rerun after a kill here must not add it twice
+            }
             dir.deleteRecursively()
             Result.success()
         } catch (e: CancellationException) {
             // A system stop (timeout, preemption, quota) is rescheduled, so keep the chunks to resume from.
-            // Before API 31 the reason is unavailable: keep the folder (a re-run resumes from it; the cache can be reclaimed).
+            // Before API 31 the reason is unavailable: keep the folder (a re-run resumes from it).
             val byApp = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && stopReason == WorkInfo.STOP_REASON_CANCELLED_BY_APP
             if (shouldDeleteWorkFolder(byApp)) dir.deleteRecursively()
             throw e
         } catch (e: Exception) {
+            Log.e(LOG_TAG, "Isolating $instrument failed", e)
             dir.deleteRecursively()
-            Result.failure()
+            failure(instrument, e.message ?: e.javaClass.simpleName)
         }
     }
 
+    private fun gone(dir: File, instrument: String, message: String): Result {
+        dir.deleteRecursively()
+        return failure(instrument, message)
+    }
+
+    private fun failure(instrument: String, message: String): Result = Result.failure(
+        workDataOf(KEY_ERROR to message, KEY_INSTRUMENT to instrument, KEY_FAILED_AT to System.currentTimeMillis()),
+    )
+
+    /** Updates the foreground notification's progress bar, at most once per whole percent. */
+    private fun showProgress(instrument: String, progress: Float) {
+        if (!promoted) return // an un-promoted job has no notification; posting one would outlive the job
+        val percent = (progress * 100).roundToInt().coerceIn(0, 100)
+        if (percent == shownPercent) return
+        shownPercent = percent
+        runCatching { notificationManager().notify(notificationId(), notification(instrument, percent)) }
+    }
+
     override suspend fun getForegroundInfo(): ForegroundInfo {
-        val ctx = applicationContext
-        val instrument = inputData.getString(KEY_INSTRUMENT).orEmpty()
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Part isolation", NotificationManager.IMPORTANCE_LOW))
-        }
-        val cancel = WorkManager.getInstance(ctx).createCancelPendingIntent(id)
-        val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Isolating $instrument")
-            .setOngoing(true)
-            .setProgress(0, 0, true)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", cancel)
-            .build()
-        val notifId = 2000 + id.hashCode().mod(100_000)
+        val n = notification(inputData.getString(KEY_INSTRUMENT).orEmpty(), shownPercent.coerceAtLeast(0))
+        val notifId = notificationId()
         return when {
             Build.VERSION.SDK_INT >= 35 -> ForegroundInfo(notifId, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> ForegroundInfo(notifId, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -121,21 +200,75 @@ class PartIsolationWorker(context: Context, params: WorkerParameters) : Coroutin
         }
     }
 
+    private fun notificationManager(): NotificationManager = applicationContext.getSystemService(NotificationManager::class.java)
+
+    private fun notificationId() = 2000 + id.hashCode().mod(100_000)
+
+    private fun notification(instrument: String, percent: Int): android.app.Notification {
+        val ctx = applicationContext
+        val nm = notificationManager()
+        if (nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Part isolation", NotificationManager.IMPORTANCE_LOW))
+        }
+        val cancel = WorkManager.getInstance(ctx).createCancelPendingIntent(id)
+        return NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_isolate)
+            .setContentTitle("Isolating $instrument")
+            .setContentText("$percent%")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(100, percent, false)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", cancel)
+            .build()
+    }
+
     companion object {
         const val KEY_RECORDING = "recordingId"
         const val KEY_INSTRUMENT = "instrument"
         const val KEY_PROGRESS = "progress"
+        const val KEY_WAITING = "waiting"
         const val KEY_ERROR = "error"
+        const val KEY_FAILED_AT = "failedAt"
         const val ROOT = "part-isolation"
         private const val CHANNEL = "part-isolation"
+        private const val LOG_TAG = "PartIsolation"
 
-        /** Work folder named for the job and the separator, so a changed model never reuses stale chunks. */
-        fun workDir(cacheDir: File, workName: String, separator: PartSeparator): File {
+        /** Written once the part is in the library, so a rerun only cleans up. */
+        const val ADDED_MARKER = "added"
+
+        /** One isolation at a time in this process: each loads a large model. */
+        internal val isolating = Mutex()
+
+        /** Work folders live outside the cache (a 2-hour concert needs gigabytes) and outside backups. */
+        fun root(context: Context) = File(context.noBackupFilesDir, ROOT)
+
+        /** Work folder named for the job, the separator and its model, so a changed model never reuses stale chunks. */
+        fun workDir(root: File, workName: String, separator: PartSeparator): File {
             val kind = separator.javaClass.simpleName.ifEmpty { "separator" }
-            val key = "$kind-${separator.sampleRate}-${separator.chunkSeconds}-${separator.overlapSeconds}"
-            return File(File(cacheDir, ROOT), "$workName-$key")
+            val model = separator.modelKey.takeIf { it.isNotEmpty() }?.let { "-$it" }.orEmpty()
+            val key = "$kind-${separator.sampleRate}-${separator.chunkSeconds}-${separator.overlapSeconds}$model"
+            return File(root, "$workName-$key")
+        }
+
+        /** Deletes every work folder of [workName] (whatever separator made it). */
+        fun deleteWorkFolders(root: File, workName: String) {
+            root.listFiles { f -> f.name.startsWith("$workName-") }?.forEach { it.deleteRecursively() }
         }
     }
+}
+
+/** What the player shows about part isolation for one recording. */
+sealed interface IsolationStatus {
+    data class Waiting(val instrument: String) : IsolationStatus
+    data class Running(val instrument: String, val progress: Float) : IsolationStatus
+    data class Failed(val workId: String, val instrument: String, val message: String) : IsolationStatus
+}
+
+/** "Isolating clarinet… 35%", "Waiting to isolate clarinet…", "Couldn't isolate clarinet: …". */
+fun isolationLabel(status: IsolationStatus): String = when (status) {
+    is IsolationStatus.Running -> "Isolating ${status.instrument}… ${(status.progress * 100).toInt()}%"
+    is IsolationStatus.Waiting -> "Waiting to isolate ${status.instrument}…"
+    is IsolationStatus.Failed -> "Couldn't isolate ${status.instrument}: ${status.message}"
 }
 
 class PartIsolationScheduler(private val context: Context) {
@@ -145,31 +278,60 @@ class PartIsolationScheduler(private val context: Context) {
     fun enqueue(recordingId: String, instrument: String) {
         val req = OneTimeWorkRequestBuilder<PartIsolationWorker>()
             .setInputData(workDataOf(PartIsolationWorker.KEY_RECORDING to recordingId, PartIsolationWorker.KEY_INSTRUMENT to instrument))
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 1, TimeUnit.MINUTES) // waits for a recording to end
             .addTag(TAG)
             .addTag(recordTag(recordingId))
+            .addTag(instrumentTag(instrument))
             .build()
         work.enqueueUniqueWork(workName(recordingId, instrument), ExistingWorkPolicy.KEEP, req)
     }
 
-    /** Progress 0..1 of the running job for [recordingId]; null when none is running. */
-    fun progress(recordingId: String): Flow<Float?> =
-        work.getWorkInfosByTagFlow(recordTag(recordingId)).map { infos ->
-            infos.firstOrNull { it.state == WorkInfo.State.RUNNING }?.progress?.progressOrNull() ?: runningWithoutProgress(infos)
-        }.distinctUntilChanged()
+    /** What's happening with [recordingId]'s isolation jobs; null when nothing is queued, running or failed. */
+    fun status(recordingId: String): Flow<IsolationStatus?> =
+        work.getWorkInfosByTagFlow(recordTag(recordingId)).map(::statusOf).distinctUntilChanged()
 
-    private fun runningWithoutProgress(infos: List<WorkInfo>): Float? =
-        if (infos.any { it.state == WorkInfo.State.RUNNING }) 0f else null
-
-    private fun Data.progressOrNull(): Float? = if (keyValueMap.containsKey(PartIsolationWorker.KEY_PROGRESS)) getFloat(PartIsolationWorker.KEY_PROGRESS, 0f) else null
+    /** Stops [recordingId]'s queued and running jobs and deletes their work folders. */
+    fun cancel(recordingId: String) {
+        work.cancelAllWorkByTag(recordTag(recordingId))
+        PartIsolationWorker.root(context).listFiles { f -> f.name.startsWith("part-$recordingId-") }?.forEach { it.deleteRecursively() }
+    }
 
     fun cancelAll() {
         work.cancelAllWorkByTag(TAG)
-        File(context.cacheDir, PartIsolationWorker.ROOT).deleteRecursively()
+        PartIsolationWorker.root(context).deleteRecursively()
     }
 
     companion object {
         const val TAG = "part-isolation"
+        private const val INSTRUMENT_PREFIX = "instrument:"
         fun recordTag(recordingId: String) = "part-of-$recordingId"
+        fun instrumentTag(instrument: String) = "$INSTRUMENT_PREFIX$instrument"
         fun workName(recordingId: String, instrument: String) = "part-$recordingId-${instrument.lowercase()}"
+
+        /** A running job wins, then a queued one, then the most recent failure that says why. */
+        fun statusOf(infos: List<WorkInfo>): IsolationStatus? {
+            infos.firstOrNull { it.state == WorkInfo.State.RUNNING }?.let { info ->
+                val p = info.progress
+                return if (p.keyValueMap.containsKey(PartIsolationWorker.KEY_WAITING)) {
+                    IsolationStatus.Waiting(instrumentOf(info))
+                } else {
+                    IsolationStatus.Running(instrumentOf(info), p.progressOrNull() ?: 0f)
+                }
+            }
+            infos.firstOrNull { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }?.let {
+                return IsolationStatus.Waiting(instrumentOf(it))
+            }
+            return infos.filter { it.state == WorkInfo.State.FAILED && it.outputData.getString(PartIsolationWorker.KEY_ERROR) != null }
+                .maxByOrNull { it.outputData.getLong(PartIsolationWorker.KEY_FAILED_AT, 0L) }
+                ?.let { IsolationStatus.Failed(it.id.toString(), instrumentOf(it), it.outputData.getString(PartIsolationWorker.KEY_ERROR)!!) }
+        }
+
+        private fun instrumentOf(info: WorkInfo): String =
+            info.outputData.getString(PartIsolationWorker.KEY_INSTRUMENT)
+                ?: info.tags.firstOrNull { it.startsWith(INSTRUMENT_PREFIX) }?.removePrefix(INSTRUMENT_PREFIX)
+                ?: "a part"
+
+        private fun Data.progressOrNull(): Float? =
+            if (keyValueMap.containsKey(PartIsolationWorker.KEY_PROGRESS)) getFloat(PartIsolationWorker.KEY_PROGRESS, 0f) else null
     }
 }
