@@ -62,6 +62,7 @@ internal fun AiSection() {
         error?.let { Text(it.message, color = Sw.Danger) }
     }
     if (enabled) {
+        AiUseCases(c.modelStore)
         AiOptions(vm, working) { working = it }
     }
     if (disable && enabled) {
