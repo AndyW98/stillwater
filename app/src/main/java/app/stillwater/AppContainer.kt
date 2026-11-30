@@ -161,7 +161,7 @@ class AppContainer(context: Context) {
 
 
     /** Overridable so tests can swap in fakes. */
-    var audioCodec: app.stillwater.isolation.AudioCodec = app.stillwater.isolation.AndroidAudioCodec(appContext.contentResolver)
+    var audioCodec: app.stillwater.audio.AudioCodec = app.stillwater.audio.AndroidAudioCodec(appContext.contentResolver)
     var partSeparator: () -> app.stillwater.isolation.PartSeparator = ::modelPartSeparator
 
     /** On-device AI models (`filesDir/models/`), one per use case; setting up runs in [app.stillwater.ai.models.ModelSetupWorker]. */
