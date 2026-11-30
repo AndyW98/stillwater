@@ -94,4 +94,14 @@ class ZipBackupTest {
         }
         db.close()
     }
+
+    @Test fun `purging staging keeps recent files and removes stale ones`() {
+        val dir = tmp.newFolder("staging-purge")
+        val now = 10L * 24 * 60 * 60 * 1000
+        val fresh = File(dir, "fresh").apply { writeText("x"); setLastModified(now - 1000) }
+        val stale = File(dir, "stale").apply { writeText("x"); setLastModified(now - 8L * 24 * 60 * 60 * 1000) }
+        ZipBackupSource.purgeStaging(dir, now, 7L * 24 * 60 * 60 * 1000)
+        assertTrue(fresh.exists())
+        assertFalse(stale.exists())
+    }
 }

@@ -81,7 +81,7 @@ class AppContainer(context: Context) {
 
     /** App-specific external storage (no permission needed); falls back to internal. */
     val libraryRoot: File = appContext.getExternalFilesDir(null) ?: appContext.filesDir
-    val storage = LibraryStorage(libraryRoot)
+    val storage = LibraryStorage(libraryRoot, app.stillwater.backup.ZipBackupSource.stagingDir(appContext))
 
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)

@@ -48,4 +48,15 @@ class LibraryStorageTest {
         storage.deleteManaged("a", 1)
         assertEquals(listOf("ab.mp4"), storage.folderDir(1).list()!!.toList())
     }
+
+    @Test fun `media a zip restore staged is removed after ingest, other files are not`() {
+        val staging = tmp.newFolder("backup-restore")
+        val s = LibraryStorage(tmp.newFolder("lib"), staging)
+        val restored = File(staging, "r0-clip.mp4").apply { writeText("x") }
+        val elsewhere = tmp.newFile("clip.mp4")
+        s.deleteRecordingInput(restored.toURI().toString())
+        s.deleteRecordingInput(elsewhere.toURI().toString())
+        assertFalse(restored.exists())
+        assertTrue(elsewhere.exists())
+    }
 }

@@ -14,7 +14,11 @@ import java.net.URI
  * Paths stored in the DB are relative to [root], so the root can later move
  * (e.g. to a user-chosen SAF tree) without rewriting rows.
  */
-class LibraryStorage(val root: File) {
+class LibraryStorage(
+    val root: File,
+    /** Where a zip restore unpacks media for the ingest queue; each file is removed once ingested. */
+    private val restoreStaging: File? = null,
+) {
     private val libraryDir get() = File(root, "library")
     private val thumbsDir get() = File(root, "thumbnails")
     private val tmpDir get() = File(root, "tmp")
@@ -44,12 +48,18 @@ class LibraryStorage(val root: File) {
     fun newNoteInput(prefix: String): File =
         File.createTempFile("$prefix-", ".md", recordingInputs.apply { mkdirs() })
 
-    /** Only the app's own recording (and note) staging files may be removed after a managed ingest. */
+    /**
+     * Only the app's own staging files may be removed after a managed ingest: recordings and notes,
+     * and media a zip restore unpacked.
+     */
     fun deleteRecordingInput(uri: String) {
         if (!uri.startsWith("file:")) return
         runCatching {
             val file = File(URI(uri)).canonicalFile
-            if (file.parentFile == recordingInputs.canonicalFile && file.extension in STAGED_EXTENSIONS) file.delete()
+            val parent = file.parentFile
+            val ownRecording = parent == recordingInputs.canonicalFile && file.extension in STAGED_EXTENSIONS
+            val restored = restoreStaging != null && parent == restoreStaging.canonicalFile
+            if (ownRecording || restored) file.delete()
         }
     }
 

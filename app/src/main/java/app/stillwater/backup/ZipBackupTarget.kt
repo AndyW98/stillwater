@@ -113,8 +113,8 @@ class ZipBackupSource private constructor(
 
     override fun uriFor(path: String): String {
         staging.mkdirs()
-        // Staged under a counter, never under the entry's own name.
-        val dest = File(staging, "${staged++}-${BackupNames.sanitize(path.substringAfterLast('/'), 60)}")
+        // A unique name, never the entry's own: an earlier restore's files may still be queued here.
+        val dest = File.createTempFile("r${staged++}-", "-" + BackupNames.sanitize(path.substringAfterLast('/'), 60), staging)
         openInput(path).use { input -> dest.outputStream().use { input.copyTo(it, 256 * 1024) } }
         return Uri.fromFile(dest).toString()
     }
@@ -129,8 +129,17 @@ class ZipBackupSource private constructor(
         /** Folder under [Context.getNoBackupFilesDir] where restored media waits for the ingest queue. */
         fun stagingDir(context: Context) = File(context.noBackupFilesDir, "backup-restore")
 
-        /** Deletes media staged by an earlier restore. Call before starting a new one. */
-        fun purgeStaging(context: Context) { stagingDir(context).deleteRecursively() }
+        /**
+         * Deletes media an earlier restore staged more than [maxAgeMs] ago. Ingest removes each staged
+         * file once it's in the library, so this only clears leftovers from failed items; recent files
+         * may still be waiting in the queue (e.g. two restores back to back) and are kept.
+         */
+        fun purgeStaging(context: Context, now: Long = System.currentTimeMillis(), maxAgeMs: Long = 7L * 24 * 60 * 60 * 1000) =
+            purgeStaging(stagingDir(context), now, maxAgeMs)
+
+        internal fun purgeStaging(dir: File, now: Long, maxAgeMs: Long) {
+            dir.listFiles()?.filter { now - it.lastModified() > maxAgeMs }?.forEach { it.deleteRecursively() }
+        }
 
         fun open(file: File, staging: File, name: String = file.name): ZipBackupSource =
             ZipBackupSource(name, ZipFile(file), staging)
