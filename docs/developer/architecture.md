@@ -233,7 +233,8 @@ single `.zip` (the manifest and layers DEFLATED, media STORED with a CRC first p
 document, no temp copy; written last so a zip with a manifest is complete). `ZipBackupSource` reads one
 (through `/proc/self/fd` for seekable providers, a cache copy otherwise), rejects archives with `..`,
 absolute or backslash entry names (`BackupPaths`), and stages a media entry in
-`noBackupFilesDir/backup-restore/` only when the restorer asks for its URI. `FileBackupTarget` /
+`noBackupFilesDir/backup-restore/` only when the restorer asks for its URI; `LibraryStorage` deletes
+each staged file once it's ingested, and a restore purges leftovers older than a week. `FileBackupTarget` /
 `DocumentTreeTarget` read the old folder layout (restore only from the UI). `filesDir/models/` is never
 exported because the exporter walks database rows, not directories.
 Restored items go through the normal pipeline with their **original ids** (`RestoreInfo`), so
