@@ -222,7 +222,7 @@ class AppContainer(context: Context) {
     })
     val aiSpeech = app.stillwater.ai.speech.AiSpeech(
         appContext, http, aiKeyStore, app.stillwater.ai.speech.OnDeviceSpeech { speechEngines.open(it) },
-        readOnDevice = { text, voice -> localReadAloud.speak(text, voice) },
+        readOnDevice = localReadAloud,
     )
 
     val instrumentHistory = app.stillwater.isolation.InstrumentHistory(appContext)

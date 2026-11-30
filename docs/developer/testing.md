@@ -131,6 +131,10 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
   Stop mid-sentence, leave the screen, and turn off AI to check that playback stops and the model
   is released. JVM tests use the synthesis and playback ports.
 
+- **Streaming read-aloud** (`SpeechChunker`, `speakPipelined` are tested with fakes): on a phone, check the
+  time to first sound while a reply streams, gaps between sentences, and that Stop, a new message and
+  interrupting in voice mode silence it at once, with Kokoro, Android speech and a server voice.
+
 - **Local chat** needs a device for native loading, model RAM, cancellation during generation, and
   Gemma and Qwen tool parsing. Check text streaming while offline, low-RAM errors, repeated replies,
   the approval flow for opening a local file, and that the model is freed after closing the chat,

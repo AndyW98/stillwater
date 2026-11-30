@@ -132,8 +132,21 @@ class OnDeviceSpeechTest {
             override fun encrypt(plain: String, connectionId: String): ByteArray = error("Unused")
             override fun decrypt(cipher: ByteArray, connectionId: String): String = error("Unused")
             override fun destroy() = Unit
-        }, readOnDevice = { text, voice -> read += text to voice })
-        speech.speak("Hello", SpeechSettings(output = SpeechBackend.ON_DEVICE, onDeviceVoice = "am_adam"), null)
-        assertEquals(listOf("Hello" to "am_adam"), read)
+        }, readOnDevice = OnDeviceReadAloud(
+            open = {
+                object : TextToSpeechEngine {
+                    override fun stop() = Unit
+                    override fun voices() = listOf("af_heart", "am_adam")
+                    override fun synthesize(text: String, voice: String, speed: Float): FloatArray {
+                        read += text to voice
+                        return floatArrayOf(0.1f)
+                    }
+                    override fun close() = Unit
+                }
+            },
+            play = {},
+        ))
+        speech.speak("**Hello** there. Bye", SpeechSettings(output = SpeechBackend.ON_DEVICE, onDeviceVoice = "am_adam"), null)
+        assertEquals(listOf("Hello there." to "am_adam", "Bye." to "am_adam"), read)
     }
 }

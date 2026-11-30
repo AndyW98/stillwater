@@ -1,12 +1,16 @@
 package app.stillwater.ai.speech
 
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 
-/** Owns the order of a foreground audio conversation. Each turn waits for playback to finish. */
+/**
+ * Owns the order of a foreground audio conversation. The reply is spoken while it streams ([ask] returns it as
+ * whole-text emissions); the microphone starts again only once it has been heard.
+ */
 internal suspend fun runVoiceConversation(
     listen: suspend () -> String,
-    ask: suspend (String) -> String?,
-    speak: suspend (String) -> Unit,
+    ask: suspend (String) -> Flow<String>,
+    speak: suspend (Flow<String>, onPlaying: () -> Unit) -> Unit,
     showStatus: (String) -> Unit,
 ) {
     while (true) {
@@ -17,10 +21,6 @@ internal suspend fun runVoiceConversation(
             continue
         }
         showStatus("Waiting for reply…")
-        val reply = ask(words)
-        if (!reply.isNullOrBlank()) {
-            showStatus("Speaking…")
-            speak(reply)
-        }
+        speak(ask(words)) { showStatus("Speaking…") }
     }
 }

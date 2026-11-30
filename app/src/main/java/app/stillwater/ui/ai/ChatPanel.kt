@@ -412,6 +412,7 @@ private fun ChatConversation(
         }
         ChatSpeechControls(
             session, busy || (selectedPage != null && stagedPage == null), connection, connections, messages.lastOrNull { it.role == AiRole.ASSISTANT }?.content,
+            lastPromptId = messages.lastOrNull { it.role == AiRole.USER }?.id,
             onDictated = { words -> text = listOf(text, words).filter(String::isNotBlank).joinToString(" ") },
             sendVoiceTurn = { words -> sendMessage(words, clearDraft = false) },
             stopTurn = { vm.stop(session) },

@@ -3,6 +3,8 @@ package app.stillwater.ai.speech
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -25,9 +27,9 @@ class VoiceConversationTest {
                     events += "listen"
                     "  Hello  "
                 },
-                ask = { words -> events += "ask $words"; "Hi" },
-                speak = { reply ->
-                    events += "speak $reply"
+                ask = { words -> events += "ask $words"; flowOf("H", "Hi") },
+                speak = { reply, _ ->
+                    events += "speak ${reply.toList().last()}"
                     speaking.complete(Unit)
                     finishSpeaking.await()
                 },

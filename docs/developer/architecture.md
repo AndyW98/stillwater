@@ -448,6 +448,22 @@ and releases the `AudioTrack` and model when playback stops. Cancellation signal
 the current synthesis graph before freeing the runner. Markdown read aloud parses the displayed version
 locally and skips link destinations and fenced code.
 
+### Streaming read-aloud
+
+Chat speech goes through `AiSpeech.speakStream(text: Flow<String>, …)`, where each emission is the whole
+reply so far (`liveReplyText` follows the chat's messages after the prompt until the turn ends;
+`speak(text)` is the one-emission case). `SpeechChunker` (`StreamingSpeech.kt`) turns the growing text into
+speakable chunks: complete lines and sentence ends only (not `3.5`, `e.g.`, `Dr.`, list markers), a
+partial line only up to a point where its Markdown is complete, fenced code skipped, link targets, URLs,
+emphasis, headings, table pipes and HTML dropped, a line end becoming a pause. The first chunk may end at
+a clause so speech starts quickly; later chunks group the sentences already in, up to 220 characters.
+`speakPipelined` maps chunks through the backend's `synthesize` and a rendezvous buffer to `play`, so
+chunk N plays while N+1 is synthesised and nothing further is prepared. Backends: Kokoro
+(`OnDeviceReadAloud.speakStream`, one engine for the whole reply), Android TTS (`withAndroidSpeech`, one
+engine, synthesis is the identity) and the server's `/audio/speech` (one request per chunk). Cancelling
+the caller cancels both sides: Kokoro's graph stops, the `AudioTrack`/`MediaPlayer`/TTS engine are
+released.
+
 ## Local chat (llama.cpp)
 
 The on-device connection type uses the normal provider, chat history and approval interfaces.

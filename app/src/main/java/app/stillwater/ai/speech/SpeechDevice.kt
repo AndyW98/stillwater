@@ -115,13 +115,17 @@ internal suspend fun recognizeAndroidSpeech(context: Context): String = withCont
 internal fun Context.hasMicrophonePermission(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-internal suspend fun speakAndroidText(context: Context, parts: List<String>) = withContext(Dispatchers.Main.immediate) {
-    if (parts.isEmpty()) return@withContext
+/** One Android text-to-speech engine for a whole read; [block]'s `say` speaks one part and waits until it is heard. */
+internal suspend fun <T> withAndroidSpeech(
+    context: Context,
+    block: suspend (say: suspend (String) -> Unit) -> T,
+): T = withContext(Dispatchers.Main.immediate) {
     val initialized = CompletableDeferred<Int>()
     val engine = TextToSpeech(context) { initialized.complete(it) }
     try {
         if (initialized.await() != TextToSpeech.SUCCESS) throw AiProviderException("Android text-to-speech is unavailable.")
-        for ((index, part) in parts.withIndex()) {
+        var index = 0
+        block { part ->
             val done = CompletableDeferred<Unit>()
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) = Unit
@@ -130,7 +134,7 @@ internal suspend fun speakAndroidText(context: Context, parts: List<String>) = w
                     done.completeExceptionally(AiProviderException("Android text-to-speech couldn't play the reply."))
                 }
             })
-            if (engine.speak(part, TextToSpeech.QUEUE_FLUSH, null, index.toString()) == TextToSpeech.ERROR) {
+            if (engine.speak(part, TextToSpeech.QUEUE_FLUSH, null, (index++).toString()) == TextToSpeech.ERROR) {
                 throw AiProviderException("Android text-to-speech couldn't play the reply.")
             }
             done.await()

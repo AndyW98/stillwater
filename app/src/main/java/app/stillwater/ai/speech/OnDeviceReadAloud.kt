@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import java.io.IOException
@@ -33,20 +34,10 @@ internal class OnDeviceReadAloud(
         val chunks = withContext(Dispatchers.Default) { speechChunks(text, sentenceLimit = 180) }
         if (chunks.isEmpty()) return
         useEngine { engine ->
-            val voices = withContext(Dispatchers.IO) { engine.voices() }
-            val selected = voice.takeIf { it in voices } ?: DEFAULT_KOKORO_VOICE.takeIf { it in voices }
-                ?: voices.minOrNull() ?: throw AiProviderException("The speech model has no voices.")
+            val selected = selectVoice(engine, voice)
             var started = false
             for (chunk in chunks) {
-                val samples = coroutineScope {
-                    val work = async(Dispatchers.Default) { engine.synthesize(chunk, selected, speed) }
-                    try {
-                        work.await()
-                    } catch (e: CancellationException) {
-                        engine.stop()
-                        throw e
-                    }
-                }
+                val samples = synthesizeCancellable(engine, chunk, selected, speed)
                 if (samples.isNotEmpty()) {
                     if (!started) { started = true; onPlaying() }
                     play(samples)
@@ -54,6 +45,39 @@ internal class OnDeviceReadAloud(
             }
         }
     }
+
+    /**
+     * Reads [chunks] as they arrive (a streamed reply) with one engine for the whole read and one synthesis ahead
+     * of playback ([speakPipelined]).
+     */
+    suspend fun speakStream(chunks: Flow<String>, voice: String, speed: Float = 1f, onPlaying: () -> Unit = {}) {
+        useEngine { engine ->
+            val selected = selectVoice(engine, voice)
+            speakPipelined(
+                chunks,
+                synthesize = { chunk -> synthesizeCancellable(engine, chunk, selected, speed) },
+                play = { samples -> if (samples.isNotEmpty()) play(samples) },
+                onPlaying = onPlaying,
+            )
+        }
+    }
+
+    private suspend fun selectVoice(engine: TextToSpeechEngine, voice: String): String {
+        val voices = withContext(Dispatchers.IO) { engine.voices() }
+        return voice.takeIf { it in voices } ?: DEFAULT_KOKORO_VOICE.takeIf { it in voices }
+            ?: voices.minOrNull() ?: throw AiProviderException("The speech model has no voices.")
+    }
+
+    private suspend fun synthesizeCancellable(engine: TextToSpeechEngine, chunk: String, voice: String, speed: Float) =
+        coroutineScope {
+            val work = async(Dispatchers.Default) { engine.synthesize(chunk, voice, speed) }
+            try {
+                work.await()
+            } catch (e: CancellationException) {
+                engine.stop()
+                throw e
+            }
+        }
 
     private suspend fun <T> useEngine(block: suspend (TextToSpeechEngine) -> T): T {
         session.lock()

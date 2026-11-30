@@ -34,6 +34,7 @@ import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.ai.speech.SpeechBackend
 import app.stillwater.ai.speech.listenTimeoutMs
+import app.stillwater.ai.speech.liveReplyText
 import app.stillwater.ai.speech.hasMicrophonePermission
 import app.stillwater.ai.speech.runVoiceConversation
 import app.stillwater.ui.appContainer
@@ -53,6 +54,7 @@ internal fun ChatSpeechControls(
     connection: AiConnectionEntity?,
     connections: List<AiConnectionEntity>,
     reply: String?,
+    lastPromptId: String?,
     onDictated: (String) -> Unit,
     sendVoiceTurn: (String) -> Job,
     stopTurn: () -> Unit,
@@ -69,6 +71,7 @@ internal fun ChatSpeechControls(
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var currentJob by remember { mutableStateOf<Job?>(null) }
+    var currentAction by remember { mutableStateOf<SpeechAction?>(null) }
     var pending by remember { mutableStateOf<SpeechAction?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -81,13 +84,22 @@ internal fun ChatSpeechControls(
         error = null
         status = when (action) {
             SpeechAction.DICTATE, SpeechAction.CALL -> "Listening…"
-            SpeechAction.READ -> "Speaking…"
+            SpeechAction.READ -> "Preparing speech…"
         }
+        currentAction = action
+        val streaming = busy
         currentJob = scope.launch {
             try {
                 c.aiClient.request {
                     when (action) {
-                        SpeechAction.READ -> if (reply != null) c.aiSpeech.speak(reply, speech, outputConnection)
+                        SpeechAction.READ -> if (streaming) {
+                            // Follow the reply that is streaming in now, reading each sentence as it arrives.
+                            val prompt = session.messages.first().lastOrNull { it.role == AiRole.USER }?.id
+                            val live = liveReplyText(session.messages, prompt) { session.busy.first { !it } }
+                            c.aiSpeech.speakStream(live, speech, outputConnection) { status = "Speaking…" }
+                        } else if (reply != null) {
+                            c.aiSpeech.speak(reply, speech, outputConnection) { status = "Speaking…" }
+                        }
                         SpeechAction.DICTATE -> {
                             val words = withTimeoutOrNull(listenTimeoutMs(speech)) {
                                 c.aiSpeech.listen(speech, inputConnection) { status = "Transcribing…" }
@@ -102,13 +114,13 @@ internal fun ChatSpeechControls(
                             },
                             ask = { words ->
                                 val previous = session.messages.first().lastOrNull()?.id
-                                send(words).join()
-                                session.error.first()?.let { throw AiProviderException(it) }
-                                session.messages.first().lastOrNull()?.takeIf {
-                                    it.id != previous && it.role == AiRole.ASSISTANT && it.toolCallJson == null
-                                }?.content
+                                val turn = send(words)
+                                liveReplyText(session.messages, previous) {
+                                    turn.join()
+                                    session.error.first()?.let { throw AiProviderException(it) }
+                                }
                             },
-                            speak = { c.aiSpeech.speak(it, speech, outputConnection) },
+                            speak = { text, onPlaying -> c.aiSpeech.speakStream(text, speech, outputConnection, onPlaying) },
                             showStatus = { status = it },
                         )
                     }
@@ -124,6 +136,7 @@ internal fun ChatSpeechControls(
                 error = "Speech couldn't finish. Check your audio settings."
             } finally {
                 status = null
+                currentAction = null
             }
         }
     }
@@ -143,7 +156,12 @@ internal fun ChatSpeechControls(
     }
     val active = currentJob
     val activeChanged by rememberUpdatedState(onActiveChanged)
-    LaunchedEffect(status != null) { activeChanged(status != null) }
+    // Reading aloud leaves the composer free: sending a new message stops the read.
+    LaunchedEffect(status != null && currentAction != SpeechAction.READ) { activeChanged(status != null && currentAction != SpeechAction.READ) }
+    val prompt by rememberUpdatedState(lastPromptId)
+    LaunchedEffect(lastPromptId) {
+        if (currentAction == SpeechAction.READ && currentJob?.isActive == true && prompt != null) currentJob?.cancel()
+    }
     DisposableEffect(Unit) { onDispose { activeChanged(false) } }
     DisposableEffect(lifecycle, active) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) active?.cancel() }
@@ -165,7 +183,7 @@ internal fun ChatSpeechControls(
                 }
             }
             if (speech.output != SpeechBackend.OFF && !reply.isNullOrBlank()) {
-                SpeechButton(Icons.AutoMirrored.Rounded.VolumeUp, "Read aloud", enabled = !busy) { start(SpeechAction.READ) }
+                SpeechButton(Icons.AutoMirrored.Rounded.VolumeUp, "Read aloud", enabled = true) { start(SpeechAction.READ) }
             }
         }
     }

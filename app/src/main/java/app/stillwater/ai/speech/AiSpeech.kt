@@ -7,6 +7,9 @@ import app.stillwater.ai.keys.AiKeyStore
 import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.ai.useAiKey
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -33,12 +36,12 @@ import kotlin.coroutines.resumeWithException
  * Audio uses the selected connection's endpoint and encrypted credentials, Android's speech services, or
  * ([SpeechBackend.ON_DEVICE]) Whisper for recognition and Kokoro for speech output.
  */
-class AiSpeech(
+class AiSpeech internal constructor(
     private val context: Context,
     baseHttp: OkHttpClient,
     private val keys: AiKeyStore,
     private val onDevice: OnDeviceSpeech? = null,
-    private val readOnDevice: (suspend (String, String) -> Unit)? = null,
+    private val readOnDevice: OnDeviceReadAloud? = null,
 ) {
     private val http = baseHttp.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
@@ -67,20 +70,38 @@ class AiSpeech(
         }
     }
 
-    suspend fun speak(text: String, settings: SpeechSettings, connection: AiConnectionEntity?) {
+    /** Reads a whole [text] aloud (Markdown is not spoken), one synthesis ahead of playback. */
+    suspend fun speak(text: String, settings: SpeechSettings, connection: AiConnectionEntity?, onPlaying: () -> Unit = {}) =
+        speakStream(flowOf(text), settings, connection, onPlaying)
+
+    /**
+     * Reads a reply aloud while it streams: [text] emits the whole reply so far and completes when it is done.
+     * Each sentence is spoken as soon as it is complete, with the next one synthesised while it plays. Returns
+     * once everything has been heard; cancelling stops playback and pending synthesis immediately.
+     */
+    suspend fun speakStream(
+        text: Flow<String>,
+        settings: SpeechSettings,
+        connection: AiConnectionEntity?,
+        onPlaying: () -> Unit = {},
+    ) {
+        val chunks = text.speakableChunks().flowOn(Dispatchers.Default)
         when (settings.output) {
-            SpeechBackend.OFF -> Unit
-            SpeechBackend.ANDROID -> speakAndroidText(context, speechChunks(text))
+            SpeechBackend.OFF -> text.collect {}
+            SpeechBackend.ANDROID -> withAndroidSpeech(context) { say ->
+                speakPipelined(chunks, synthesize = { it }, play = say, onPlaying = onPlaying)
+            }
             SpeechBackend.SERVER -> {
                 val target = connection?.takeIf { it.providerType == AiProviderType.OPENAI_COMPATIBLE }
                     ?: throw AiProviderException("Choose an OpenAI-compatible connection for audio in Settings.")
-                for (part in speechChunks(text)) {
-                    playSpeech(synthesize(target, settings.speechModel.trim(), settings.voice.trim(), part))
-                }
+                val model = settings.speechModel.trim()
+                val voice = settings.voice.trim()
+                if (model.isBlank() || voice.isBlank()) throw AiProviderException("Enter a speech model and voice in Settings.")
+                speakPipelined(chunks, synthesize = { synthesize(target, model, voice, it) }, play = { playSpeech(it) }, onPlaying = onPlaying)
             }
             SpeechBackend.ON_DEVICE -> {
                 val read = readOnDevice ?: throw AiProviderException("Reading aloud on this device isn't available.")
-                read(text, settings.onDeviceVoice)
+                read.speakStream(chunks, settings.onDeviceVoice, onPlaying = onPlaying)
             }
         }
     }

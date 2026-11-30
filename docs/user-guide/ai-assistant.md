@@ -105,7 +105,16 @@ then the voices the model actually has. **Test** speaks a short sample with the 
 In a Markdown note, the speaker reads the version you are viewing. Tap **Stop reading** to stop playback.
 
 In a chat, the microphone (**Dictate**) adds speech to the draft and the speaker (**Read aloud**)
-plays the latest answer. Enable both speech directions to use the waveform (**Voice call**).
+plays the latest answer.
+
+### Reading replies aloud as they arrive
+
+Spoken replies start as soon as the assistant has written its first sentence (often just the first
+part of it), and each next sentence is prepared while the current one plays, so you don't wait for the
+whole answer. This works with every chat connection (on this device or a server) and every **Text to
+speech** choice. Tap **Read aloud** while a reply is still being written to follow it as it streams.
+Formatting, code blocks and web addresses are skipped; a link is read as its text. **Stop speech**,
+sending a new message, or interrupting in voice mode stops the speech at once. Enable both speech directions to use the waveform (**Voice call**).
 Allow microphone access when prompted.
 Stillwater listens for one turn, sends the transcript, and reads the reply before listening
 again. Choose **Stop speech** to end the call. Closing the chat or leaving Stillwater also ends it.
