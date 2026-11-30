@@ -63,6 +63,9 @@ AI master switch (#6), which defaults to off.
 - minSdk 26, targetSdk 37. UI colours come from `Sw.*` tokens. Read `StateFlow`s with
   `collectAsStateWithLifecycle()`. Tests come with every behaviour change.
 - The phone's CPU and memory are the real limits; the model test and iteration 2 measure them.
+- **Usable by an average person** (owner decision, 2026-11-30): the default model must download
+  with no account, sign-up, access request or gated terms. Gated models (such as SAM Audio) can
+  only ever be an optional "use a file from this device" choice, never the default.
 
 ## Approaches considered
 
@@ -83,9 +86,17 @@ another at all: no improvement on quartets or duets. It separated a clarinet fro
 very well (+20 dB) and was fast (real-time factor 0.175 on 4 CPU threads). Ruled out. Details:
 `scripts/separation-spike/README.md`.
 
-**Being tested next (on the owner's desktop, same test):** SAM Audio small/base (Meta, generative,
-advertised for instruments; licence, size and hallucination to check), and Banquet if its weights
-are available (separates by example, so his sound check could be the hint).
+**Tested: Banquet (separates by example), 2026-11-30, on the owner's desktop.** Clarinet from the
+quartet came out 14 dB *worse* than the untouched mix, at 4.7× slower than real time on 4 CPU
+threads; weights are CC BY-NC-SA. Ruled out.
+
+**Ruled out without testing: SAM Audio.** Its weights are gated behind Meta's terms and a Hugging
+Face account, which breaks the "average person" constraint above.
+
+**Next candidate:** MVSep "Mega 53 Stems" (BS-RoFormer, in ZFTurbo's Music-Source-Separation-Training
+repository), reported to have clarinet, flute, oboe, saxophone and bassoon stems. Licence, size and
+quality unverified; it is reported to need more than 12 GB of GPU memory, so phone feasibility is
+doubtful even if quality is good.
 
 **What the winner decides** (iteration 2 settles these, nothing in iteration 1 depends on them):
 - the query: an instrument name, or an audio example;
