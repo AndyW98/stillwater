@@ -30,14 +30,13 @@ listed below; the controller's private work log isn't committed, so this file ca
   (`LocalChatModel`) and frees it 15 s after the chat closes or the app is backgrounded, at once
   when AI turns off. Google Gemma 4 E2B QAT Q4_0 (ungated) and compact Qwen3.5 0.8B Q4_K_M are
   pinned by revision, size and SHA-256. armv7 disables the llamafile kernels (FP16 NEON).
-  **Native build not re-verified in the review session:** that container's proxy refused GitHub
-  source downloads (codeload.github.com, HTTP 403), so the Kokoro and llama ExternalProjects
-  couldn't fetch and `assembleDebug` stopped there. The snapshot had linked arm64-v8a and
-  armeabi-v7a, but the review's JNI change (separate load/chat, `nativeLoad`/`nativeReset`) and
-  x86_64 are uncompiled: run `./gradlew :app:assembleDebug` and check every APK contains the four
-  `libstillwater_*.so` libraries with JNI-only exports before merging. No inference ran on a phone.
-- **Not started:** Phase 4 voice conversation (#41), tabbed Settings (#42), single-file
-  compressed backups (#37).
+  Native build verified: every debug APK (arm64-v8a, armeabi-v7a, x86_64) contains the four
+  `libstillwater_*.so` libraries (sources fetched by `GIT_REPOSITORY` at pinned commits). No
+  inference ran on a phone.
+- **Done and merged to `main` together:** voice mode, streamed read-aloud and the waveform (#41, #47,
+  #46), the voice picker with Test and `ProgressButton` (#44), Settings pages (#42), and single-file
+  zip backups (#37). Each issue lists its remaining phone checks.
+- **Later:** a view of the app's sandbox files (#45).
 
 ## Read these
 
