@@ -1,14 +1,14 @@
 package app.stillwater.isolation
 
 import app.stillwater.ai.models.formatModelSize
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import app.stillwater.audio.AudioCodec
+import app.stillwater.audio.Pcm16
+import app.stillwater.storage.InsufficientSpaceException
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
-
-/** Not enough free storage to isolate a part; the message says how much is needed. */
-class InsufficientSpaceException(message: String) : IOException(message)
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * Isolates one part of a recording in a resumable work folder. Stages, each skipped on a rerun once done:

@@ -1,4 +1,4 @@
-package app.stillwater.isolation
+package app.stillwater.audio
 
 import android.content.ContentResolver
 import android.media.AudioFormat

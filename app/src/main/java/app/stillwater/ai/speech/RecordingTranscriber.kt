@@ -1,9 +1,9 @@
 package app.stillwater.ai.speech
 
 import app.stillwater.ai.models.formatModelSize
-import app.stillwater.isolation.AudioCodec
-import app.stillwater.isolation.InsufficientSpaceException
-import app.stillwater.isolation.Pcm16
+import app.stillwater.audio.AudioCodec
+import app.stillwater.storage.InsufficientSpaceException
+import app.stillwater.audio.Pcm16
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File

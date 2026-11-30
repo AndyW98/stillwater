@@ -12,8 +12,8 @@ import app.stillwater.StillwaterApp
 import app.stillwater.ai.models.UseCase
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.ingest.IngestRequest
-import app.stillwater.isolation.AudioCodec
-import app.stillwater.isolation.Pcm16
+import app.stillwater.audio.AudioCodec
+import app.stillwater.audio.Pcm16
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
