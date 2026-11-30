@@ -463,7 +463,8 @@ processing and generation. Before loading, the memory guard compares available R
 size plus working memory and refuses with a message that names both. The JNI library calls back
 through `LlamaEvents.emit`, which `proguard-rules.pro` keeps.
 
-The device's total RAM selects the default chat model. Google's Gemma 4 E2B QAT model
+The device's total RAM selects the default chat model: Gemma from 8 GB phones (about 7 GB
+reported), else Qwen, because Gemma needs about 4.1 GB free. Google's Gemma 4 E2B QAT model
 (3,349,516,256 bytes) and the compact Qwen3.5 0.8B model (532,517,120 bytes) are Apache-2.0.
 We verified both pinned URLs with anonymous byte-range requests. They are installed through
 the same app-private model store as the speech models.

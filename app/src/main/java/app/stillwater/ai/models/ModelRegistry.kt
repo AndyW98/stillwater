@@ -188,8 +188,12 @@ object ModelRegistry {
         sourceUrl = "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF",
     )
 
+    /**
+     * Gemma needs about 4.1 GB free, which a 6 GB phone rarely has. Phones sold as 8 GB report
+     * about 7.4 GB total, so the cut-off sits at 7 GB rather than 8.
+     */
     fun chatForMemory(totalBytes: Long): ModelSpec =
-        if (totalBytes >= 5_500_000_000L) chatModel else compactChatModel
+        if (totalBytes >= 7_000_000_000L) chatModel else compactChatModel
 
     fun defaultFor(useCase: UseCase): ModelSpec = when (useCase) {
         UseCase.ISOLATE_PART -> isolatePart
