@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.0.1](https://github.com/AndyW98/stillwater/compare/v2.0.0...v2.0.1) (2026-11-30)
+
+### Bug fixes
+
+* **isolation:** decode 24- and 32-bit audio for isolation ([5c59d21](https://github.com/AndyW98/stillwater/commit/5c59d21fb86b84f82af119bd8de394adb8590e52))
+* **isolation:** delete model data with the rest of the AI data ([9af8566](https://github.com/AndyW98/stillwater/commit/9af856677b493316292292843593939dc93dd188))
+* **isolation:** pause for recordings and isolate one part at a time ([e7febd0](https://github.com/AndyW98/stillwater/commit/e7febd07bd7397234a237bf0dc4c07c90315f141))
+* **isolation:** resume a short model download and check the config file ([00f6448](https://github.com/AndyW98/stillwater/commit/00f6448cf1d23490b674ca1f0d7908d16401e2ec))
+* **isolation:** update the set-up notification in place ([b580a09](https://github.com/AndyW98/stillwater/commit/b580a096d9909bf148ed6c9105678e26faa6c7c5))
+* **reader:** queue recordings as video like their parts ([0b43c97](https://github.com/AndyW98/stillwater/commit/0b43c97173bd2f36d0b9a0e7a81cfd195bb7048e))
+
+### Performance
+
+* **isolation:** load only the chosen instrument ([5ac1ecc](https://github.com/AndyW98/stillwater/commit/5ac1ecc2ae738c317adf90bc0338c274142a043c))
+
 ## [2.0.0](https://github.com/AndyW98/stillwater/compare/v1.15.0...v2.0.0) (2026-11-30)
 
 ### ⚠ BREAKING CHANGES
