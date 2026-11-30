@@ -2,23 +2,28 @@
 
 Open with the gear at the bottom of the rail (tablet) or in the drawer (phone).
 
-![Settings](../assets/screens/tablet-settings.png){ .screen }
+Settings is split into pages. On a phone the pages are a row of tabs you can scroll sideways; on a
+tablet or an unfolded foldable they're a list on the left with the page beside it. Settings
+reopens on the page you looked at last.
 
-| Section | What's there |
+![Settings on a tablet](../assets/screens/tablet-settings.png){ .screen }
+
+![Settings on a phone](../assets/screens/phone-settings.png){ .screen }
+
+| Page | What's there |
 |---|---|
-| **Appearance** | Colour theme (below). Applies instantly. |
-| **AI** | Assistant switch, model connections, custom instructions, browser home page, approvals and data deletion. See [AI assistant](ai-assistant.md). Also **What do you want to use it for?**: the on-device uses (**Isolate your part in recordings**, **Speak to the assistant**, **Transcribe recordings**, **Read aloud**, **Chat on this device**), each with its model's download size: set up (the button fills with the download progress), Wi-Fi-only downloads, use your own file (**Customise models**), delete (see [Isolate your part](isolate-your-part.md), [Speech to text on this device](ai-assistant.md#speech-to-text-on-this-device) and [Transcribe recordings](transcribe-recordings.md)). **Speech** chooses where speech to text and text to speech run, including **On this device** for both. |
-| **Your devices** | Devices you've added (online status, ⊖ to remove) and **Keep sharing in the background**. See [Your other devices](devices.md). |
-| **Add a device** | Stillwater installs found on your network, with **Add**. |
-| **Playback** | Play next automatically · Picture-in-picture · Double-tap skip (5/10/15/30 s). |
-| **Notes** | **Load web pictures** in Markdown notes (off by default). See [Markdown notes](notes.md#pictures-from-the-internet). |
-| **Downloads** | Simultaneous downloads · Wi-Fi only · Download subtitles · Default quality. See [Downloads](downloads.md). |
-| **Link downloader** | yt-dlp version and when it last checked for updates (it updates itself once a day on Wi-Fi). **Update yt-dlp** updates now. |
-| **Watched folders** | Folders whose new videos are added automatically (below). |
-| **Backup & restore** | See [Backup & storage](backup-and-storage.md). |
-| **Privacy** | App lock and Hide in recent apps (below). |
-| **Library storage** | Where files are kept, counts, and **Manage storage**. |
-| **About** | The app version, and **Open-source licences**: the engines built into the app (BSRoformer.cpp, ggml, whisper.cpp) and the on-device models it can download, each with its licence and a link. |
+| **General** | **Appearance**: colour theme (below), applies instantly. **Privacy**: App lock and Hide in recent apps (below). |
+| **Library & playback** | **Playback**: Play next automatically · Picture-in-picture · Double-tap skip (5/10/15/30 s). **Notes**: **Load web pictures** in Markdown notes (off by default), see [Markdown notes](notes.md#pictures-from-the-internet). **Watched folders**: folders whose new videos are added automatically (below). **Library storage**: where files are kept, counts, and **Manage storage**. |
+| **Devices** | **Your devices**: devices you've added (online status, ⊖ to remove) and **Keep sharing in the background**, see [Your other devices](devices.md). **Add a device**: Stillwater installs found on your network, with **Add**. |
+| **Downloads** | **Downloads**: Simultaneous downloads · Wi-Fi only · Download subtitles · Default quality, see [Downloads](downloads.md). **Link downloader**: yt-dlp version and when it last checked for updates (it updates itself once a day on Wi-Fi); **Update yt-dlp** updates now. |
+| **AI** | The **AI assistant** switch. With it off, this is the only thing on the page. With it on: model connections, custom instructions, browser home page, approvals and data deletion (see [AI assistant](ai-assistant.md)), plugins, and **What do you want to use it for?**: the on-device uses (**Isolate your part in recordings**, **Speak to the assistant**, **Transcribe recordings**, **Read aloud**, **Chat on this device**), each with its model's download size: set up (the button fills with the download progress), Wi-Fi-only downloads, use your own file (**Customise models**), delete (see [Isolate your part](isolate-your-part.md), [Speech to text on this device](ai-assistant.md#speech-to-text-on-this-device) and [Transcribe recordings](transcribe-recordings.md)). **Speech** chooses where speech to text and text to speech run, including **On this device** for both. |
+| **Backup** | **Backup & restore**, see [Backup & storage](backup-and-storage.md). |
+| **About** | The app version, and **Open-source licences**: the engines built into the app (BSRoformer.cpp, ggml, whisper.cpp) and the on-device models it can download, each with its licence and a link. Also **Debug mode** (see [Troubleshooting](#troubleshooting)). |
+
+![The AI page](../assets/screens/tablet-settings-ai.png){ .screen }
+
+Places that send you to Settings, such as "Add a connection in Settings → AI." in the assistant's
+chat, open the right page directly.
 
 ## Colour themes
 

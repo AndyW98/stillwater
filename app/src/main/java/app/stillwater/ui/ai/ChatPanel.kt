@@ -94,6 +94,7 @@ internal fun ChatPanel(
     onDismiss: () -> Unit,
     browserSupported: Boolean,
     onOpenBrowser: () -> Unit,
+    onOpenSettings: () -> Unit = {},
 ) {
     val container = appContainer()
     val vm: ChatViewModel = viewModel {
@@ -138,7 +139,7 @@ internal fun ChatPanel(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             ChatContents(
                 vm, target, onDismiss, Modifier.widthIn(max = 780.dp).fillMaxSize(),
-                openBrowser, docked && !focused, focused, onFocus,
+                openBrowser, docked && !focused, focused, onFocus, onOpenSettings,
             )
         }
     }
@@ -147,7 +148,7 @@ internal fun ChatPanel(
 @Composable
 private fun ChatContents(
     vm: ChatViewModel, target: ChatTarget?, onDismiss: () -> Unit, modifier: Modifier,
-    onOpenBrowser: (() -> Unit)?, docked: Boolean, focused: Boolean, onFocus: () -> Unit,
+    onOpenBrowser: (() -> Unit)?, docked: Boolean, focused: Boolean, onFocus: () -> Unit, onOpenSettings: () -> Unit,
 ) {
     val chats by vm.chats.collectAsStateWithLifecycle(emptyList())
     val session by vm.selected.collectAsStateWithLifecycle()
@@ -196,7 +197,7 @@ private fun ChatContents(
         HorizontalDivider(color = Sw.Hairline.copy(alpha = .6f))
         if (selected != null && chat != null) {
             chatState.SaveableStateProvider(chat.id) {
-                ChatConversation(vm, selected, chat, connections, connection, target, Modifier.weight(1f)) {
+                ChatConversation(vm, selected, chat, connections, connection, target, Modifier.weight(1f), onOpenSettings) {
                     chatState.removeState(chat.id)
                 }
             }
@@ -216,6 +217,7 @@ private fun ChatConversation(
     connection: AiConnectionEntity?,
     target: ChatTarget?,
     modifier: Modifier,
+    onOpenSettings: () -> Unit,
     onChatDeleted: () -> Unit,
 ) {
     val messages by session.messages.collectAsStateWithLifecycle(emptyList())
@@ -310,7 +312,7 @@ private fun ChatConversation(
                         }
                     }
                 } else {
-                    Text("Add a connection in Settings → AI.", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = onOpenSettings) { Text("Add a connection in Settings → AI.", style = MaterialTheme.typography.bodySmall) }
                 }
             }
             if (connection != null) {

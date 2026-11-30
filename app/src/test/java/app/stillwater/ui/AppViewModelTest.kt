@@ -76,10 +76,10 @@ class AppViewModelTest {
 
     @Test fun `navigation is a stack and the root cannot be popped`() {
         assertEquals(Screen.Library, vm.screen.value)
-        vm.open(Screen.Settings)
+        vm.open(Screen.Settings())
         vm.open(Screen.Player(SourceId.ThisDevice, "v"))
         assertTrue(vm.back())
-        assertEquals(Screen.Settings, vm.screen.value)
+        assertEquals(Screen.Settings(), vm.screen.value)
         assertTrue(vm.back())
         assertFalse(vm.back())
         assertEquals(Screen.Library, vm.screen.value)
@@ -90,7 +90,7 @@ class AppViewModelTest {
         c.sources.setRemote(listOf(SourceEntry(SourceId.Peer("p"), "Tablet", true) to local))
         vm.selectFolder(FolderFilter.Unsorted)
         vm.setQuery("beach")
-        vm.open(Screen.Settings)
+        vm.open(Screen.Settings())
 
         vm.selectSource(SourceId.Peer("p"))
         await { vm.selected.first { it == SourceId.Peer("p") } }
@@ -132,7 +132,7 @@ class AppViewModelTest {
         val local = c.sources.source(SourceId.ThisDevice)!!
         c.sources.setRemote(listOf(SourceEntry(SourceId.Peer("p"), "Tablet", true) to local))
         vm.selectSource(SourceId.Peer("p"))
-        vm.open(Screen.Settings)
+        vm.open(Screen.Settings())
         vm.handleSharedText("Great video https://youtu.be/abc")
         assertEquals("https://youtu.be/abc", vm.sharedLink.value)
         assertEquals(Screen.Library, vm.screen.value)

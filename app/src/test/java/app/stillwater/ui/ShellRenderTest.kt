@@ -46,6 +46,7 @@ import app.stillwater.source.SourceEntry
 import kotlinx.coroutines.flow.map
 import app.stillwater.source.SourceId
 import app.stillwater.ui.shell.StillwaterRoot
+import app.stillwater.ui.settings.SettingsPage
 import app.stillwater.ui.theme.Palettes
 import app.stillwater.ui.theme.StillwaterTheme
 import app.stillwater.ui.theme.Sw
@@ -332,7 +333,23 @@ class ShellRenderTest {
     @Test fun tabletPeer() = render("tablet-peer", WindowWidthSizeClass.Expanded) { it.selectSource(SourceId.Peer("a")) }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    @Test fun tabletSettings() = render("tablet-settings", WindowWidthSizeClass.Expanded, onlinePeer = false) { it.open(Screen.Settings) }
+    @Test fun tabletSettings() = render("tablet-settings", WindowWidthSizeClass.Expanded, onlinePeer = false) { it.open(Screen.Settings()) }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletSettingsDevices() = render("tablet-settings-devices", WindowWidthSizeClass.Expanded) {
+        it.open(Screen.Settings(SettingsPage.Devices))
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletSettingsAi() = render("tablet-settings-ai", WindowWidthSizeClass.Expanded, onlinePeer = false) {
+        c.aiSettings.setEnabled(true)
+        it.open(Screen.Settings(SettingsPage.Ai))
+    }
+
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneSettings() = render("phone-settings", WindowWidthSizeClass.Compact, onlinePeer = false) {
+        it.open(Screen.Settings(SettingsPage.Library))
+    }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletDownloads() = render("tablet-downloads", WindowWidthSizeClass.Expanded) {

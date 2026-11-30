@@ -243,7 +243,7 @@ includes `status`, `headers`, and `body`. Redirects are returned to the script a
 The sandbox accepts up to 64 KiB per request and 256 KiB per response body.
 
 Ask the assistant to create a plugin for a task you repeat. A plugin can combine built-in actions
-with a Python script. It first appears disabled in **Settings → Plugins**. Open **Review** to see
+with a Python script. It first appears disabled in **Settings → AI → Plugins**. Open **Review** to see
 the action permissions, arguments, and script before approving it. Enabled plugins appear as
 assistant tools. Each step still follows the approval setting for the built-in action it invokes.
 Plugins that use the workspace are available while the Python sandbox is on.

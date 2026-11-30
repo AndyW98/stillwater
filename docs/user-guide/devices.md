@@ -20,7 +20,7 @@ Their libraries appear in the source rail. Their videos **stream** to the device
    name**, the name set in Android under *Settings → About phone → Device name*.
 4. Tap **Add**.
 
-![Settings](../assets/screens/tablet-settings.png){ .screen }
+![Settings](../assets/screens/tablet-settings-devices.png){ .screen }
 
 The device moves to **Your devices** and appears in the rail. From then on it connects
 automatically whenever both are on the network; there's nothing to pair again. Do the same on

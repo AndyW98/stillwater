@@ -81,7 +81,7 @@ internal class AssistantPlugins(context: Context) {
                 require(stored.size < 20)
                 stored + plugin
             }
-            if (saved) "Created ${plugin.name} for review in Settings → Plugins." else "Couldn't save the plugin."
+            if (saved) "Created ${plugin.name} for review in Settings → AI → Plugins." else "Couldn't save the plugin."
         }
     }
 

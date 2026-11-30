@@ -8,7 +8,7 @@ your library.
 
 ## Back up
 
-**Settings → Backup & restore → Back up now**:
+**Settings → Backup → Back up now**:
 
 1. Choose whether to **Include files** (the size is shown). Without them, the backup is
    small: folders, titles, links, tags, favourites, watch progress and last-read pages, subscriptions and your device list. Files that came from a link can then be downloaded again on restore.
@@ -27,7 +27,7 @@ Progress shows in Settings and in a notification. The last backup's date and pla
 
 ## Restore
 
-**Settings → Backup & restore → Restore…** and pick a `Stillwater backup …` folder. Before anything
+**Settings → Backup → Restore…** and pick a `Stillwater backup …` folder. Before anything
 happens you see what will be done:
 
 - **copied from the backup**: files that are in the backup;
@@ -43,7 +43,7 @@ restoring twice is harmless.
 
 ## Storage
 
-**Settings → Library storage → Manage storage** shows:
+**Settings → Library & playback → Library storage → Manage storage** shows:
 
 - how much the library uses, next to other apps and free space on the device;
 - usage **by folder** and the **biggest files** (with 🗑 to delete);

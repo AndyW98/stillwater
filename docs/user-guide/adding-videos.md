@@ -65,7 +65,7 @@ shows the reason if that fails too.
 
 !!! tip "When a site stops working"
     Video sites change often, which breaks downloaders until they're updated. yt-dlp updates
-    itself once a day on Wi-Fi; to update now, go to **Settings → Link downloader → Update yt-dlp**,
+    itself once a day on Wi-Fi; to update now, go to **Settings → Downloads → Link downloader → Update yt-dlp**,
     then retry the failed video.
 
 !!! note
