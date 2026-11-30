@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.13.0](https://github.com/AndyW98/stillwater/compare/v1.12.0...v1.13.0) (2026-11-30)
+
+### Features
+
+* **isolation:** add isolated parts to the library, linked to their recording ([76c7069](https://github.com/AndyW98/stillwater/commit/76c7069630549546a8cf1ac97372596dbf1d4faf))
+* **isolation:** add PCM resampling, chunking and crossfade ([693764c](https://github.com/AndyW98/stillwater/commit/693764ce3e62fcfd3391818b3297335484b53324))
+* **isolation:** add resumable part isolation over separator and codec ports ([88117bd](https://github.com/AndyW98/stillwater/commit/88117bd4a42aeff87381965309d3849445f1706e))
+* **isolation:** decode and encode audio with Android media codecs ([ed92b46](https://github.com/AndyW98/stillwater/commit/ed92b462e07a2daf520c9e3b13e5b8eaa93ee3a6))
+* **isolation:** run part isolation as a resumable background job ([4d4e6b1](https://github.com/AndyW98/stillwater/commit/4d4e6b1082e9196f1ddbb2530027bd21d7afcbcc))
+
+### Bug fixes
+
+* **isolation:** keep resampled audio in sync across decoder buffers ([fb5d345](https://github.com/AndyW98/stillwater/commit/fb5d3454b04c3d8ad06e28f3e55303bd5428240d))
+* **isolation:** keep the isolated part until ingest copies it, and resume after system stops ([e6dcef3](https://github.com/AndyW98/stillwater/commit/e6dcef3ad1755e110b68f4f990e0f6fb66ec43db))
+
 ## [1.12.0](https://github.com/AndyW98/stillwater/compare/v1.11.0...v1.12.0) (2026-11-30)
 
 ### Features
