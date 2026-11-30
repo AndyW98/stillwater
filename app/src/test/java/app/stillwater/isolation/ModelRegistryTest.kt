@@ -1,7 +1,6 @@
 package app.stillwater.isolation
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,10 +17,10 @@ class ModelRegistryTest {
         assertEquals(1_368_919_887L, ckpt.sizeBytes)
         assertEquals("c62820893bbf86d4e734f966bd142d9157cfc8bb8e79e9d8f9ea553f3ff3519f", ckpt.sha256)
         assertTrue(config.url.endsWith("/v1.0.21/mvsep_mega_model_bs_roformer_53_stems.yaml"))
-        assertNull(config.sizeBytes)
-        assertNull(config.sha256)
+        assertEquals(4_184L, config.sizeBytes)
+        assertEquals("7e198062a251587088adb91215a4f44ab59e67bd62fcc805cf54d6e7dfc51103", config.sha256)
         assertEquals("mvsep-53stems-q8_0.gguf", spec.installedFileName)
-        assertEquals(1_368_919_887L, spec.downloadBytes)
+        assertEquals(1_368_919_887L + 4_184L, spec.downloadBytes)
     }
 
     @Test fun `the size line reads in phone units`() {

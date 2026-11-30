@@ -58,8 +58,8 @@ object ModelRegistry {
             ModelDownload(
                 url = "$MVSEP_RELEASE/mvsep_mega_model_bs_roformer_53_stems.yaml",
                 fileName = "mvsep-53stems.yaml",
-                sizeBytes = null,
-                sha256 = null,
+                sizeBytes = 4_184L,
+                sha256 = "7e198062a251587088adb91215a4f44ab59e67bd62fcc805cf54d6e7dfc51103",
             ),
         ),
         preparation = ModelPreparation.BS_ROFORMER_CHECKPOINT,

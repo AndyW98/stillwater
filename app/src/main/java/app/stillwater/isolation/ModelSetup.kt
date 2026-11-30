@@ -51,8 +51,12 @@ class ModelSetup(
                 download(d.url, part, d.sizeBytes) { bytes ->
                     report(ModelState.Downloading(((base + bytes).toFloat() / total).coerceIn(0f, 1f)))
                 }
-                if (d.sizeBytes != null && part.length() != d.sizeBytes) {
-                    part.delete()
+                if (d.sizeBytes != null && part.length() > d.sizeBytes) {
+                    part.delete() // not the expected file: start it again
+                    throw IOException("The download of ${d.fileName} is larger than expected")
+                }
+                if (d.sizeBytes != null && part.length() < d.sizeBytes) {
+                    // Keep the bytes: the retry resumes from them with a Range request.
                     throw IOException("The download of ${d.fileName} stopped early")
                 }
                 if (d.sha256 != null) {

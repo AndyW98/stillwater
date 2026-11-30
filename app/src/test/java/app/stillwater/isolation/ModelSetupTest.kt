@@ -59,7 +59,7 @@ class ModelSetupTest {
     @Test fun `free space covers the rest of the download plus the converted model`() {
         val spec = ModelRegistry.isolatePart
         val needed = requiredFreeBytes(spec, 0L)
-        assertEquals(1_368_919_887L + 733_000_000L + ModelSetup.FREE_SPACE_MARGIN, needed)
+        assertEquals(1_368_919_887L + 4_184L + 733_000_000L + ModelSetup.FREE_SPACE_MARGIN, needed)
         assertEquals(needed - 1_000_000L, requiredFreeBytes(spec, 1_000_000L))
         assertTrue(hasRoom(needed, needed))
         assertFalse(hasRoom(needed - 1, needed))
@@ -135,6 +135,21 @@ class ModelSetupTest {
             assertTrue(e.message!!.contains("damaged"))
         }
         assertFalse(File(dir, "t.ckpt.part").exists())
+    }
+
+    @Test fun `a download that ends early keeps its part file so the retry resumes`() = runBlocking {
+        val ckpt = "checkpoint".toByteArray()
+        server.enqueue(MockResponse.Builder().body(okio.Buffer().write(ckpt, 0, 4)).build())
+        val dir = File(tmp.root, "setup")
+        val setup = ModelSetup(OkHttpClient(), freeBytes = { Long.MAX_VALUE }, converter = { _, _, _, _, _ -> fail() })
+        try {
+            setup.run(spec(ckpt, sha(ckpt)), dir, File(tmp.root, "t.gguf")) {}
+            fail("expected a failure")
+        } catch (e: java.io.IOException) {
+            assertFalse(e is ModelSetupException) // retried, not shown as final
+            assertTrue(e.message!!.contains("stopped early"))
+        }
+        assertEquals("chec", File(dir, "t.ckpt.part").readText())
     }
 
     @Test fun `set-up stops before downloading when space is short`() = runBlocking {
