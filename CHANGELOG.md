@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.0](https://github.com/AndyW98/stillwater/compare/v1.13.0...v1.14.0) (2026-11-30)
+
+### Features
+
+* **isolation:** convert MVSep's public checkpoint to GGUF on the phone ([84a79df](https://github.com/AndyW98/stillwater/commit/84a79df19cb294c8b9f45c0cfa801176f7050ce3))
+* **isolation:** separate a part with MVSep on device ([2c87626](https://github.com/AndyW98/stillwater/commit/2c8762697725cf2dfc0692479a0dfba3538ea603))
+
 ## [1.13.0](https://github.com/AndyW98/stillwater/compare/v1.12.0...v1.13.0) (2026-11-30)
 
 ### Features
