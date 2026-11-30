@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.15.0](https://github.com/AndyW98/stillwater/compare/v1.14.0...v1.15.0) (2026-11-30)
+
+### Features
+
+* **ai:** set up on-device models from AI settings ([ceda092](https://github.com/AndyW98/stillwater/commit/ceda092ec131f56b6f869be54fd9405dc4796b1c))
+* **isolation:** isolate a part from the player ([13f8e73](https://github.com/AndyW98/stillwater/commit/13f8e731147ef6e3cbe547b567343f4f9476018a))
+* **isolation:** set up the separation model on the phone and use it ([6fb10b0](https://github.com/AndyW98/stillwater/commit/6fb10b024483abc33785baff9e83a6883e879d9a))
+
 ## [1.14.0](https://github.com/AndyW98/stillwater/compare/v1.13.0...v1.14.0) (2026-11-30)
 
 ### Features
