@@ -28,12 +28,18 @@ import app.stillwater.versions.VersionTree
 import java.text.DateFormat
 import java.util.Date
 
-/** "Original ▾" in the reader's top bar: the version tree, indented by parent; versions that can't be shown are greyed. */
+/**
+ * "Original ▾" in the reader's top bar: the version tree, indented by parent; versions that can't be shown are greyed.
+ * A PDF version needs every ancestor's ink ([needsAncestors]); a note's version holds its whole text, so only itself.
+ */
 @Composable
-fun VersionPicker(versions: List<VersionNode>, selected: VersionNode?, onSelect: (VersionNode?) -> Unit) {
+fun VersionPicker(
+    versions: List<VersionNode>, selected: VersionNode?, needsAncestors: Boolean = true, enabled: Boolean = true,
+    onSelect: (VersionNode?) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }) {
+        TextButton(onClick = { open = true }, enabled = enabled) {
             Text(
                 selected?.let(::versionTitle) ?: "Original", maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 180.dp),
@@ -45,9 +51,12 @@ fun VersionPicker(versions: List<VersionNode>, selected: VersionNode?, onSelect:
                 open = false; onSelect(null)
             }
             for ((node, depth) in VersionTree.indented(versions)) {
-                val drawable = VersionTree.chain(node, versions) != null
-                val detail = if (drawable) "${node.device} · ${formatTime(node.createdAt)}"
-                else "Needs " + (VersionTree.blocker(node, versions)?.device ?: "another device")
+                val drawable = if (needsAncestors) VersionTree.chain(node, versions) != null else node.available
+                val detail = when {
+                    drawable -> "${node.device} · ${formatTime(node.createdAt)}"
+                    needsAncestors -> "Needs " + (VersionTree.blocker(node, versions)?.device ?: "another device")
+                    else -> "Needs ${node.device}"
+                }
                 Entry(versionTitle(node), detail, depth + 1, checked = selected?.id == node.id, enabled = drawable) {
                     open = false; onSelect(node)
                 }

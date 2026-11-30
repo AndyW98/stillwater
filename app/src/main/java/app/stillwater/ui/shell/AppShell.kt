@@ -136,7 +136,7 @@ fun StillwaterRoot(
     val page by browser.active.collectAsStateWithLifecycle()
     val request by browser.visibilityRequests.collectAsStateWithLifecycle()
     var handledRequest by rememberSaveable { mutableLongStateOf(request) }
-    val chatScreen = screen == Screen.Library || screen is Screen.Player || screen is Screen.Reader
+    val chatScreen = screen == Screen.Library || screen is Screen.Player || screen is Screen.Reader || screen is Screen.Note
     val closeChat = {
         chatOpen = false
         chatCollapsed = false
@@ -205,6 +205,7 @@ fun StillwaterRoot(
         when (val current = screen) {
             is Screen.Player -> chatTarget?.takeIf { !showBrowser && it.source == current.source && it.fileId == current.videoId }
                 ?: ChatTarget(current.source, current.videoId)
+            is Screen.Note -> ChatTarget(current.source, current.fileId)
             is Screen.Reader -> chatTarget?.takeIf { it.source == current.source && it.fileId == current.fileId }
                 ?: ChatTarget(current.source, current.fileId)
             else -> null
@@ -265,6 +266,23 @@ fun StillwaterRoot(
                                                         }
                                                     }
                                                 } else null,
+                                            )
+                                        }
+                                        is Screen.Note -> androidx.compose.runtime.key(s.source, s.fileId) {
+                                            app.stillwater.ui.note.NoteScreen(
+                                                source = s.source, fileId = s.fileId, onBack = { vm.back() },
+                                                onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
+                                                onChat = if (aiEnabled) {
+                                                    {
+                                                        if (chatOpen) closeChat()
+                                                        else {
+                                                            chatTarget = ChatTarget(s.source, s.fileId)
+                                                            chatOpen = true
+                                                        }
+                                                    }
+                                                } else null,
+                                                onMessage = vm::showMessage,
+                                                handleSystemBack = !dockChat && !showBrowser,
                                             )
                                         }
                                         is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {

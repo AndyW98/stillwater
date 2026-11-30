@@ -34,6 +34,8 @@ sealed interface Screen {
     data class Player(val source: SourceId, val videoId: String, val queue: List<String> = emptyList()) : Screen
     /** The in-app PDF reader. */
     data class Reader(val source: SourceId, val fileId: String) : Screen
+    /** A Markdown note. */
+    data class Note(val source: SourceId, val fileId: String) : Screen
     data object Settings : Screen
     data object Downloads : Screen
     data object Storage : Screen
@@ -117,6 +119,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
                 _messages.send(if (card.status == IngestStatus.FAILED) "Couldn't add this file. Retry it from Downloads." else "This file is still being added")
             }
             card.kind == FileKind.PDF -> open(Screen.Reader(card.sourceId, card.id))
+            card.kind == FileKind.MARKDOWN -> open(Screen.Note(card.sourceId, card.id))
             else -> launchReporting {
                 when (val target = c.sources.source(card.sourceId)?.open(card.id)) {
                     is OpenTarget.External -> { _events.send(UiEvent.OpenExternal(target)); null }
