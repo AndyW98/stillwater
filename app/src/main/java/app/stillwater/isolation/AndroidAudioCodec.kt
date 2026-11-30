@@ -16,17 +16,15 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.roundToInt
 
 /**
  * [AudioCodec] on Android's `MediaExtractor`, `MediaCodec` and `MediaMuxer`.
  *
  * **Device-only.** Robolectric has no real codecs, so this class is not covered by JVM tests; check it on a device.
  *
- * [decodeMono] averages all channels to mono and resamples with one [StreamingResampler] per decode, which carries its
- * read position across decoder buffers so the output stays in sync with the source (a new one starts if the decoder
+ * [decodeMono] averages all channels to mono ([interleavedToMono]: 16-bit, float, 24-bit packed or 32-bit PCM) and
+ * resamples with one [StreamingResampler] per decode, which carries its read position across decoder buffers so the output stays in sync with the source (a new one starts if the decoder
  * reports a different sample rate mid-stream). [encodeAac] writes AAC-LC (mono, 96 kbps) into an MPEG-4 container.
  */
 class AndroidAudioCodec(private val resolver: ContentResolver) : AudioCodec {
@@ -96,9 +94,9 @@ class AndroidAudioCodec(private val resolver: ContentResolver) : AudioCodec {
                                 val buffer = checkNotNull(decoder.getOutputBuffer(outIndex))
                                 buffer.position(info.offset)
                                 buffer.limit(info.offset + info.size)
-                                val mono = toMono(buffer.slice().order(ByteOrder.nativeOrder()), channels, encoding)
+                                val mono = interleavedToMono(buffer.slice().order(ByteOrder.nativeOrder()), channels, encoding)
                                 val resampled = resampler.process(mono)
-                                sink.write(toPcm16(resampled))
+                                sink.write(Pcm16.encode(resampled))
                                 written += resampled.size
                             }
                             decoder.releaseOutputBuffer(outIndex, false)
@@ -110,11 +108,12 @@ class AndroidAudioCodec(private val resolver: ContentResolver) : AudioCodec {
             }
             written
         } finally {
+            // Each release on its own: one failing must not leak the others (or hide the real error).
             codec?.let { c ->
                 if (codecStarted) runCatching { c.stop() }
-                c.release()
+                runCatching { c.release() }
             }
-            extractor.release()
+            runCatching { extractor.release() }
             runCatching { descriptor?.close() }
         }
     }
@@ -201,12 +200,12 @@ class AndroidAudioCodec(private val resolver: ContentResolver) : AudioCodec {
         } finally {
             codec?.let { c ->
                 if (codecStarted) runCatching { c.stop() }
-                c.release()
+                runCatching { c.release() }
             }
             muxer?.let { m ->
                 // stop() finalises the MP4; it throws when nothing was written, so only call it after a clean run.
                 val stop = if (muxerStarted) runCatching { m.stop() } else Result.success(Unit)
-                m.release()
+                runCatching { m.release() }
                 if (succeeded) stop.getOrElse { throw IOException("Could not finalise ${out.name}", it) }
             }
             if (!succeeded) out.delete()
@@ -246,37 +245,6 @@ class AndroidAudioCodec(private val resolver: ContentResolver) : AudioCodec {
         const val AAC_BIT_RATE = 96_000
         const val MAX_INPUT_BYTES = 16 * 1024
         const val TIMEOUT_US = 10_000L
-
-        /** Averages interleaved [channels] of [pcm] (16-bit or float, native order) to mono floats in [-1, 1]. */
-        fun toMono(pcm: ByteBuffer, channels: Int, encoding: Int): FloatArray {
-            val ch = channels.coerceAtLeast(1)
-            return when (encoding) {
-                AudioFormat.ENCODING_PCM_16BIT -> {
-                    val shorts = pcm.asShortBuffer()
-                    FloatArray(shorts.remaining() / ch) { f ->
-                        var sum = 0f
-                        for (c in 0 until ch) sum += shorts.get(f * ch + c)
-                        sum / ch / 32768f
-                    }
-                }
-                AudioFormat.ENCODING_PCM_FLOAT -> {
-                    val floats = pcm.asFloatBuffer()
-                    FloatArray(floats.remaining() / ch) { f ->
-                        var sum = 0f
-                        for (c in 0 until ch) sum += floats.get(f * ch + c)
-                        sum / ch
-                    }
-                }
-                else -> throw IOException("Unsupported PCM encoding: $encoding")
-            }
-        }
-
-        /** PCM16 little-endian, clamped; the same conversion as [PartIsolator]. */
-        fun toPcm16(samples: FloatArray): ByteArray {
-            val b = ByteBuffer.allocate(samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
-            for (s in samples) b.putShort((s * 32768f).roundToInt().coerceIn(-32768, 32767).toShort())
-            return b.array()
-        }
 
         /** Reads until [want] bytes are in [into] or the stream ends; returns the number read. */
         fun readUpTo(input: InputStream, into: ByteArray, want: Int): Int {

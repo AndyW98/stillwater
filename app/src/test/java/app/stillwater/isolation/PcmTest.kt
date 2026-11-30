@@ -125,4 +125,49 @@ class PcmTest {
         val input = floatArrayOf(0.1f, -0.2f, 0.3f)
         assertSame(input, StreamingResampler(32_000, 32_000).process(input))
     }
+
+    private fun le(size: Int) = java.nio.ByteBuffer.allocate(size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+
+    @Test
+    fun `16-bit and float stereo average to mono`() {
+        val pcm16 = le(8).putShort(16384).putShort(0).putShort(-32768).putShort(-32768).flip() as java.nio.ByteBuffer
+        val mono16 = interleavedToMono(pcm16, 2, android.media.AudioFormat.ENCODING_PCM_16BIT)
+        assertEquals(listOf(0.25f, -1f), mono16.toList())
+        val pcmF = le(8).putFloat(0.5f).putFloat(0.25f).flip() as java.nio.ByteBuffer
+        assertEquals(listOf(0.375f), interleavedToMono(pcmF, 2, android.media.AudioFormat.ENCODING_PCM_FLOAT).toList())
+    }
+
+    @Test
+    fun `24-bit packed PCM is sign-extended and scaled`() {
+        // Two stereo frames: (+half, -half), (max, min) in little-endian 3-byte samples.
+        val bytes = byteArrayOf(
+            0x00, 0x00, 0x40, 0x00, 0x00, 0xC0.toByte(),
+            0xFF.toByte(), 0xFF.toByte(), 0x7F, 0x00, 0x00, 0x80.toByte(),
+        )
+        val buf = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val mono = interleavedToMono(buf, 2, android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED)
+        assertEquals(2, mono.size)
+        assertEquals(0f, mono[0], 1e-6f)
+        assertEquals((8_388_607f / 8_388_608f - 1f) / 2f, mono[1], 1e-6f)
+        val single = java.nio.ByteBuffer.wrap(byteArrayOf(0x00, 0x00, 0xC0.toByte())).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        assertEquals(-0.5f, interleavedToMono(single, 1, android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED)[0], 1e-6f)
+    }
+
+    @Test
+    fun `32-bit integer PCM is scaled to -1 to 1`() {
+        val buf = le(12).putInt(Int.MIN_VALUE).putInt(1 shl 30).putInt(0).flip() as java.nio.ByteBuffer
+        val mono = interleavedToMono(buf, 1, android.media.AudioFormat.ENCODING_PCM_32BIT)
+        assertEquals(listOf(-1f, 0.5f, 0f), mono.toList())
+    }
+
+    @Test(expected = java.io.IOException::class)
+    fun `an unknown encoding is refused`() {
+        interleavedToMono(le(4), 1, 12345)
+    }
+
+    @Test
+    fun `pcm16 round-trips and clamps`() {
+        val bytes = Pcm16.encode(floatArrayOf(0.5f, -1f, 2f))
+        assertEquals(listOf(0.5f, -1f, 32767f / 32768f), Pcm16.decode(bytes).toList())
+    }
 }
