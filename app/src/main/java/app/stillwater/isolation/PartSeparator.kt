@@ -1,0 +1,41 @@
+package app.stillwater.isolation
+
+import java.io.File
+
+/** What to pull out of a recording. */
+sealed interface PartQuery {
+    data class Instrument(val name: String) : PartQuery
+}
+
+/** Source separation model. Works on mono float PCM at [sampleRate], one window at a time. */
+interface PartSeparator {
+    val sampleRate: Int
+    val chunkSeconds: Int
+    val overlapSeconds: Int
+
+    /** True when the separator does no real separation (the output is only a stand-in). */
+    val isPlaceholder: Boolean
+
+    suspend fun prepare(query: PartQuery)
+
+    /** Returns the isolated part for [chunk]; the result must have the same length as [chunk]. */
+    suspend fun separate(chunk: FloatArray): FloatArray
+}
+
+/** Stand-in separator that returns every chunk unchanged. */
+class PassThroughSeparator : PartSeparator {
+    override val sampleRate = 32_000
+    override val chunkSeconds = 10
+    override val overlapSeconds = 1
+    override val isPlaceholder = true
+    override suspend fun prepare(query: PartQuery) = Unit
+    override suspend fun separate(chunk: FloatArray): FloatArray = chunk
+}
+
+/** Audio decode/encode port. PCM files are little-endian 16-bit mono. */
+interface AudioCodec {
+    /** Decodes [source] (a `file://` or `content://` URI) to mono PCM16 at [sampleRate] in [out]; returns the sample count. */
+    suspend fun decodeMono(source: String, sampleRate: Int, out: File): Long
+
+    suspend fun encodeAac(pcm: File, sampleRate: Int, out: File)
+}
