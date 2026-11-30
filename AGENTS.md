@@ -40,15 +40,21 @@ app/src/main/java/app/stillwater/
   peer                protocol, Ktor LAN server, NSD discovery, PeerManager, SharingService
   ai                  AI settings, encrypted keys, provider, action approvals and chat persistence
   ai/browser          BrowserPage port, clean WebView profiles and per-site policy
+  ai/models           on-device model manager: UseCase + ModelRegistry (default model per use case, licence),
+                      ModelStore (filesDir/models/), ModelSetupWorker, OnDeviceJobs (one at a time, gate)
+  ai/speech           speech in the chat (AiSpeech, SpeechBackend incl. ON_DEVICE); WhisperEngine (JNI),
+                      RecordingTranscriber + TranscriptionWorker ("Transcribe recordings", transcript_of notes)
   versions            Local and peer version metadata, content hashes and PDF ink layers
   recording           Reader microphone sessions and the MediaRecorder port
-  isolation           "Isolate your part": ModelStore (on-device models), CheckpointConverter, StemEngine (JNI),
-                      PartIsolator + PartIsolationWorker; native code in app/src/main/cpp (see below)
+  isolation           "Isolate your part": CheckpointConverter, StemEngine (JNI), PartIsolator + PartIsolationWorker
   playback downloads subscriptions watch backup lock
   ui                  Compose: theme (Palettes), shell, library, player, reader (PDF), note (Markdown), settings,
-                      downloads, storage
-app/src/main/cpp      native engine: BSRoformer.cpp (vendored, patched: bsroformer/PATCHES.md) + ggml + checkpoint
-                      converter, one libstillwater_stems.so; needs NDK 30.0.16248370 + CMake 3.31.6
+                      downloads, storage, isolation, transcription
+app/src/main/cpp      native engines, one JNI library each with its own static ggml (hidden symbols, JNI-only
+                      exports); top-level CMakeLists.txt adds stems/ (libstillwater_stems.so: BSRoformer.cpp,
+                      vendored + patched in bsroformer/PATCHES.md, + checkpoint converter) and whisper/
+                      (libstillwater_whisper.so: whisper.cpp v1.9.6 as an ExternalProject); NDK 30.0.16248370 +
+                      CMake 3.31.6
 app/src/test/         JVM + Robolectric tests (testing/TestLibrary.kt is the shared fixture)
 docs/                 MkDocs Material site        scripts/  release + screenshot scripts
 ```
@@ -108,6 +114,9 @@ compileSdk 37.2 (`release(37) { minorApiLevel = 2 }`), minSdk 26, JDK 17+.
 - Store API keys only through `AiKeyStore`. Test key storage with the injected ports on Robolectric.
 - yt-dlp runs only on Android; test extraction through the `LinkExtractor` port with fixtures in
   `app/src/test/resources/ytdlp/`.
+- The JVM tests can't load the native engines (`libstillwater_stems.so`, `libstillwater_whisper.so`): test
+  through the `StemModel`/`PartSeparator` and `SpeechToText` ports (`AppContainer.speechEngines`) with fakes.
+  Recognition and separation themselves need a device.
 
 ## Releasing
 

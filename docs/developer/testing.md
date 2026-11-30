@@ -100,6 +100,13 @@ These need real devices on a real network:
 - video frame capture from the Media3 surface during local and LAN playback;
 - microphone input, playback, and hands-free call timing with the device's Android speech
   services and a real OpenAI-compatible audio server.
+- whisper.cpp on a phone (`libstillwater_whisper.so`): the JVM tests can't load the native library, so
+  they use a fake `SpeechToText`. On a device, check for each ABI that the library loads and the CPU check
+  passes, that the default Whisper models download from Hugging Face (their sizes and SHA-256 aren't pinned
+  yet: fill them into `ModelRegistry` once verified), recognition quality and language detection, how long
+  a spoken question and a long recording take, memory use, cancelling mid-transcription, the transcription
+  notification, a job pausing while recording and resuming, and "On this device" speech to text in a
+  chat and a voice call.
 
 Before a release, check by hand:
 

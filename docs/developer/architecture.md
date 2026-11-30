@@ -19,6 +19,9 @@ app.stillwater
 ├── data/local        LocalLibrary facade, RoomIngestIndex, IngestWorker (WorkManager)
 ├── source            LibrarySource seam: LocalLibrarySource, RemotePeerSource, SourceRegistry
 ├── peer              protocol, LAN server, NSD discovery, PeerManager, PeerNetworking
+├── ai/models         on-device model manager: use cases, registry, store, set-up worker, job rules
+├── ai/speech         speech in the chat; whisper.cpp engine and "Transcribe recordings"
+├── isolation         "Isolate your part": stem engine, checkpoint converter, worker
 └── ui                Compose: theme, adaptive shell, grid, add sheet, player, PDF reader, settings
 ```
 
@@ -254,16 +257,14 @@ reader's open `PdfPages` document. The stored image attachment is represented by
 `isolation/` turns a recording into a new recording of one instrument, entirely on the phone. It is
 gated by the AI master switch only; turning AI off cancels its jobs and model set-ups.
 
-- **Native engine.** `app/src/main/cpp` builds one `libstillwater_stems.so` (NDK 30.0.16248370, CMake
-  3.31.6) from vendored BSRoformer.cpp plus ggml (CPU backend, fetched pinned by `FetchContent`) and a
+- **Native engine.** `app/src/main/cpp/stems` builds `libstillwater_stems.so` (see "Native engines" below)
+  from vendored BSRoformer.cpp plus ggml (CPU backend, fetched pinned by `FetchContent`) and a
   checkpoint converter. Our changes to the vendored engine (compute only the selected stem, cancellation
   and others) are listed in `cpp/bsroformer/PATCHES.md`, each marked `Stillwater patch` in the source.
   `StemEngine` is the JNI wrapper behind the `StemModel` port; it checks the CPU features first and fails
   with an `IOException` when the device can't run it.
-- **Model store.** `ModelStore` keeps one model per `UseCase` in `filesDir/models/` (app-private: never in
-  the library, peer catalogs or backups). `ModelRegistry` is the data (URLs, sizes, SHA-256);
-  `ModelSetupWorker` downloads (resumable, Wi-Fi only by default) and prepares it, and a user-supplied
-  `.gguf` can stand in. `ModelState` is Missing, Downloading, Preparing, Ready or Failed.
+- **Model.** Set up through the shared model manager (`ai/models`, below) as the `ISOLATE_PART` use case;
+  its preparation step is the checkpoint conversion.
 - **On-device conversion.** MVSep publishes a PyTorch `.ckpt`. `CheckpointConverter` (native, no PyTorch)
   reads its zip and pickle, streams one tensor at a time and writes the `q8_0` GGUF the engine loads, so
   no converted file is hosted anywhere.
@@ -277,7 +278,8 @@ gated by the AI master switch only; turning AI off cancels its jobs and model se
   it is crossfaded.
 - **Job.** `PartIsolationScheduler` enqueues unique work per recording and instrument (linear back-off
   of a minute) and exposes an `IsolationStatus` (running, waiting or the latest failure with its reason);
-  `PartIsolationWorker` runs one job at a time (a process-wide `Mutex`, so two models never load at once),
+  `PartIsolationWorker` runs one job at a time (`OnDeviceJobs.oneAtATime`, shared with transcription, so two
+  models never load at once),
   waits while a recording is in progress and, when one starts mid-job, cancels the separation and retries
   later with its work folder kept. It runs as a foreground service (media processing type on API 35+) with
   a determinate notification and hands the result to `LocalLibrary.addPart`, which ingests it through the
@@ -309,6 +311,77 @@ submit them directly. Download links use the separately approved `queue_download
 
 Browser tool responses label page content as untrusted. The transcript stores tool text and a
 screenshot marker. Image bytes stay in the live model request.
+
+## On-device models (`ai/models`)
+
+The model manager every on-device AI feature shares. All of it sits behind the AI master switch: turning
+AI off cancels set-ups and model jobs, and "Delete all AI data" deletes `filesDir/models/`.
+
+- **Use cases as data.** `UseCase` lists what the owner can ask for (`ISOLATE_PART`, `SPEAK_TO_ASSISTANT`,
+  `TRANSCRIBE_RECORDINGS`, `READ_ALOUD`, `CHAT_ON_DEVICE`); `available` is false until the app has the
+  engine (Settings offers only available ones). `ModelRegistry.defaultFor(useCase)` is each default
+  `ModelSpec`: downloads (URL, file name, nullable size and SHA-256, checked when known), a `ModelPreparation`
+  (`NONE`: the download is the model; or an engine-specific step such as the BS-RoFormer checkpoint
+  conversion, registered as a `ModelPreparer` in `AppContainer`), the installed file name, its `ModelFormat`
+  (GGUF or whisper.cpp ggml, checked by header for "Use a file from this device"), and its licence and
+  source for the licences screen. Defaults come only from public, ungated sources. Use cases with the same
+  default model share its installed file.
+- **Store and set-up.** `ModelStore` keeps each use case's state (`ModelState`: Missing, Downloading,
+  Preparing, Ready or Failed), its tick in Settings, an optional custom file, and Wi-Fi-only (on by
+  default), in `filesDir/models/` (app-private: never in the library, peer catalogs or backups).
+  `ModelSetupWorker` runs `ModelSetup` (resumable `Range` downloads, free-space check, SHA-256, preparation)
+  as unique work per use case. `setUpFirstMessage(useCase)` is the error a feature shows without its model.
+- **Jobs.** `OnDeviceJobs` holds the rules every model job follows: one at a time in the process
+  (`oneAtATime`), `gate()` (stop with AI off, wait while recording), `runUnlessRecording` and the
+  work-folder rule (only the app's own cancel deletes it; a system stop resumes).
+- **UI.** `ui/settings/AiModelsSection` ("What do you want to use it for?", "Customise models ›") and
+  Settings → About → **Open-source licences** (`ui/settings/LicencesSection`, engines plus every model in
+  the registry).
+
+## Native engines (`app/src/main/cpp`)
+
+One top-level `CMakeLists.txt` adds one subdirectory per engine, and each engine is its own JNI library
+with its own pinned ggml, linked statically with hidden symbols (`-fvisibility=hidden`,
+`--exclude-libs,ALL`): only `Java_*` entry points are exported, so engines that pin different ggml
+revisions never clash. Always Release (`-DCMAKE_BUILD_TYPE=Release`), `c++_static`, NDK 30.0.16248370,
+CMake 3.31.6; the ABIs (arm64-v8a, armeabi-v7a, x86_64) come from the APK splits. ggml is CPU-only, without
+OpenMP or host-specific code; arm64 is built for ARMv8.2-A with dot product, x86_64 for SSE4.2, and each
+engine checks those CPU features at run time before any ggml code runs.
+
+| Directory | Library | Engine |
+|---|---|---|
+| `stems/` (sources in `bsroformer/`, `convert/`, `jni/`) | `libstillwater_stems.so` | BSRoformer.cpp + checkpoint converter on ggml pinned by `FetchContent` |
+| `whisper/` | `libstillwater_whisper.so` | whisper.cpp `v1.9.6` with the ggml it bundles |
+
+whisper.cpp is an `ExternalProject` (its own CMake run with the same toolchain, ABI and platform),
+because its bundled ggml defines the same target names as the stems engine's ggml; only its static
+`whisper`, `ggml`, `ggml-base` and `ggml-cpu` libraries are built and linked into the JNI library. Later
+engines (text to speech, an LLM) follow the same pattern.
+
+## Speech to text (`ai/speech`, whisper.cpp)
+
+- **Engine.** `WhisperEngine` (JNI) implements the `SpeechToText` port: `open(model, threads)`,
+  `transcribe(pcm16kMono, language, prompt)` returning `TranscriptSegment`s (start and end in ms, text) with
+  whisper's own context carried between calls on one engine, a sticky `cancel()` (whisper's abort callback)
+  and `close()`. Language `null` means auto-detect. `AppContainer.speechEngines` opens it with a use case's
+  ready model, or throws `ModelNotReadyException`; tests swap in a fake engine. The JVM tests can't load the
+  native library, so recognition itself is checked only on a device.
+- **Speak to the assistant.** `SpeechBackend.ON_DEVICE` ("On this device") is offered for speech to text
+  only (`listens`, not `speaks`, until text to speech arrives). `AiSpeech.listen` records with
+  `recordSpeech()` (16 kHz mono WAV), and `OnDeviceSpeech` converts it to floats and transcribes it with the
+  `SPEAK_TO_ASSISTANT` model (loaded per question, freed afterwards; cancelling the chat cancels the engine).
+  Without the model it raises an `AiProviderException` pointing to Settings → AI.
+- **Transcribe recordings.** `TranscriptionScheduler` enqueues unique work per recording;
+  `TranscriptionWorker` follows the `OnDeviceJobs` rules, opens the `TRANSCRIBE_RECORDINGS` model and runs
+  `RecordingTranscriber`: decode through the `AudioCodec` port to 16 kHz mono in a work folder in
+  `noBackupFilesDir/transcription/` (named for the recording and the model file), then 30 s chunks (a short
+  tail joins the one before; silent chunks are skipped), each saved as `seg-<i>.tsv` with times from the
+  start of the recording, so a stopped job resumes after the last finished chunk (primed with the text
+  before it). `TranscriptNote.markdown` turns the segments into "‹title› — transcript" with `[mm:ss]`
+  (`[h:mm:ss]` from an hour) timestamps, and `LocalLibrary.addTranscript` ingests it through the pipeline as
+  a Markdown note linked `transcript_of` the recording (`VersionDao.observeRecordings` lists it under the
+  recording with the parts). `ui/transcription/TranscribeSheet` is the player entry (**Transcribe…**, AI on
+  only) and the progress line under the player.
 
 ## File versions and sheet music
 

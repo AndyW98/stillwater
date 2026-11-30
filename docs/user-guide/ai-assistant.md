@@ -84,6 +84,17 @@ OpenAI-compatible audio uses the selected connection. Set the transcription mode
 `/audio/transcriptions`, and the speech model and voice for `/audio/speech`. Audio connections
 can follow the current chat or use a different server.
 
+### Speech to text on this device
+
+Choose **On this device** for **Speech to text** to transcribe what you say on the phone itself, with
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp): no server is needed and your voice never leaves the
+phone. It needs the **Speak to the assistant** model (Whisper *base*, about 57 MB), set up once in
+**Settings → AI → What do you want to use it for?**, or with **Set up speech model** right under the speech
+choice. Until it is ready, the microphone in the chat says to set it up in Settings → AI. The language is
+detected automatically. After you stop speaking, the chat shows **Transcribing…** for a moment (longer for a
+long question, and on older phones). Reading answers aloud on the phone comes later; for now choose Android
+or OpenAI-compatible audio for **Text to speech**.
+
 In a chat, the microphone (**Dictate**) adds speech to the draft and the speaker (**Read aloud**)
 plays the latest answer. Enable both speech directions to use the waveform (**Voice call**).
 Allow microphone access when prompted.

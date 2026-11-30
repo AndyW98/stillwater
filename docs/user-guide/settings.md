@@ -7,7 +7,7 @@ Open with the gear at the bottom of the rail (tablet) or in the drawer (phone).
 | Section | What's there |
 |---|---|
 | **Appearance** | Colour theme (below). Applies instantly. |
-| **AI** | Assistant switch, model connections, custom instructions, browser home page, approvals and data deletion. See [AI assistant](ai-assistant.md). Also the on-device models: set up, Wi-Fi-only downloads, use your own file, delete (see [Isolate your part](isolate-your-part.md)). |
+| **AI** | Assistant switch, model connections, custom instructions, browser home page, approvals and data deletion. See [AI assistant](ai-assistant.md). Also **What do you want to use it for?**: the on-device uses (**Isolate your part in recordings**, **Speak to the assistant**, **Transcribe recordings**), each with its model's download size: set up, Wi-Fi-only downloads, use your own file (**Customise models**), delete (see [Isolate your part](isolate-your-part.md), [Speech to text on this device](ai-assistant.md#speech-to-text-on-this-device) and [Transcribe recordings](transcribe-recordings.md)). **Speech** chooses where speech to text and text to speech run, including **On this device** for speech to text. |
 | **Your devices** | Devices you've added (online status, ⊖ to remove) and **Keep sharing in the background**. See [Your other devices](devices.md). |
 | **Add a device** | Stillwater installs found on your network, with **Add**. |
 | **Playback** | Play next automatically · Picture-in-picture · Double-tap skip (5/10/15/30 s). |
@@ -18,6 +18,7 @@ Open with the gear at the bottom of the rail (tablet) or in the drawer (phone).
 | **Backup & restore** | See [Backup & storage](backup-and-storage.md). |
 | **Privacy** | App lock and Hide in recent apps (below). |
 | **Library storage** | Where files are kept, counts, and **Manage storage**. |
+| **About** | The app version, and **Open-source licences**: the engines built into the app (BSRoformer.cpp, ggml, whisper.cpp) and the on-device models it can download, each with its licence and a link. |
 
 ## Colour themes
 
