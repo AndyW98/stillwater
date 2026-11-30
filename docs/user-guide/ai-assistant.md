@@ -34,7 +34,7 @@ The chat header lets you switch connections or rename the conversation in **Chat
 Use the expand icon for **Full-screen chat**. Use the exit icon or Android Back to return to the
 companion panel with the same draft, conversation and attachments.
 Replies stream as they arrive. **Stop** saves the partial reply and cancels the request. Closing
-the panel leaves the conversation running and ends its browser session.
+the panel leaves the conversation and the browser running.
 
 Use the copy icon to copy a message. Below a reply, **Message options → Branch in new chat**
 starts a separate conversation with the transcript up to that reply. **Regenerate in new chat**
@@ -122,9 +122,14 @@ opens or collapses the assistant pane, which has its own collapse button (→|) 
 
 ## Browse the web
 
-Choose a connection with **Can use tools**, open the assistant, and ask it to visit a page.
-You can also use **Assistant options → Open browser** to start on a blank page. The address
-bar accepts a URL or searches DuckDuckGo when you enter search terms.
+While the assistant is on, **Files** and **Browser** tabs sit above the library, player and PDF
+reader. Select **Browser** (or **Assistant options → Open browser**) to start a session on your
+home page, with you in control. The home page is Google unless you set **Browser home page** in
+**Settings → AI**; leave that field empty to go back to Google. The address bar accepts a URL or
+searches DuckDuckGo when you enter search terms.
+
+To have the assistant browse, choose a connection with **Can use tools**, open the assistant, and
+ask it to visit a page.
 
 ![The Browser tab with its address bar and Take over control, beside the assistant on a tablet](../assets/screens/tablet-browser.png){ .screen }
 
@@ -144,7 +149,8 @@ subdomains. A parent site's **Never** takes precedence over any allowance for it
 For a browser approval, **Always allow on this site** saves a rule for the named site.
 
 Every browser session starts signed out. Use **End browser session** under **Browser options**
-or close the chat to clear its cookies and site data. Page text returned to the model stays in the chat
+to clear its cookies and site data. The session also ends when you turn the assistant off or
+leave the library, player and reader, for example to open Settings. Page text returned to the model stays in the chat
 history. A connection with **Can see images** can receive a screenshot, and the saved chat
 records that a screenshot was attached.
 

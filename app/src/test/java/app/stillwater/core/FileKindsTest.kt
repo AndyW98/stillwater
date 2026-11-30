@@ -46,4 +46,13 @@ class FileKindsTest {
         assertEquals(FileKind.OTHER, FileKinds.detect("text/plain", "a.txt"))
         assertEquals(FileKind.OTHER, FileKinds.detect("application/x-subrip", "c.srt"))
     }
+
+    @Test fun markdownByMimeOrExtension() {
+        assertEquals(FileKind.MARKDOWN, FileKinds.detect("text/markdown", "notes"))
+        assertEquals(FileKind.MARKDOWN, FileKinds.detect("text/x-markdown; charset=utf-8", null))
+        assertEquals(FileKind.MARKDOWN, FileKinds.detect(null, "README.md"))
+        assertEquals(FileKind.MARKDOWN, FileKinds.detect("text/plain", "Notes.Markdown"))
+        assertEquals(FileKind.MARKDOWN, FileKinds.detect("application/octet-stream", "a.md"))
+        assertEquals(FileKind.PDF, FileKinds.detect("application/pdf", "a.md"))
+    }
 }

@@ -140,7 +140,7 @@ class BackupRestorer(
     private suspend fun restoreVersions(target: BackupTarget, entry: BackupEntry) = withContext(Dispatchers.IO) {
         val dao = db.versions()
         for (v in entry.versions) {
-            val path = LocalVersions.payloadPath(v.id)
+            val path = LocalVersions.payloadPath(v.id, v.kind)
             require(v.id.matches(Regex("[A-Za-z0-9_-]{1,128}")) && v.payload == path) { "Invalid version payload path" }
             if (dao.version(v.id) != null) continue
             val row = FileVersionEntity(v.id, entry.id, v.parentId, v.parentPeerId, v.parentVersionId, v.kind,

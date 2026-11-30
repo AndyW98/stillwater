@@ -69,7 +69,7 @@ internal suspend fun DetailsDao.replaceFor(
     when (kind) {
         FileKind.VIDEO -> { deletePdf(id); upsertVideo(VideoDetailsEntity(id, durationMs, width, height)) }
         FileKind.PDF -> { deleteVideo(id); upsertPdf(PdfDetailsEntity(id, pageCount, lastPage = pdf(id)?.lastPage ?: 0)) }
-        FileKind.OTHER -> { deleteVideo(id); deletePdf(id) }
+        FileKind.MARKDOWN, FileKind.OTHER -> { deleteVideo(id); deletePdf(id) }
     }
 }
 

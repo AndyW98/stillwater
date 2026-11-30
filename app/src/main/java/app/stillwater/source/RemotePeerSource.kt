@@ -179,6 +179,7 @@ class RemotePeerSource(
                 val lastPage = playback?.get(app.stillwater.playback.PlaybackKeys.peer(installId, id))?.positionMs?.toInt() ?: 0
                 OpenTarget.Pdf(base + PeerProtocol.fileStreamPath(id), v.title, lastPage = lastPage.coerceAtLeast(0), isRemote = true)
             }
+            FileKind.MARKDOWN -> OpenTarget.Markdown(base + PeerProtocol.fileStreamPath(id), v.title, isRemote = true, shareUri = null)
             FileKind.OTHER -> OpenTarget.DownloadOnly
         }
     }
@@ -269,7 +270,7 @@ internal fun LibraryDto.toCatalog(peerId: String, now: Long): RemoteCatalog {
         },
         pdfDetails = rows.filter { it.second == FileKind.PDF }.map { (e, _) -> RemotePdfDetailsEntity(peerId, e.id, e.pageCount) },
         versions = entries.flatMap { file ->
-            file.versions.filter { it.kind == LocalVersions.KIND_PDF_INK }.map { version ->
+            file.versions.filter { it.kind in LocalVersions.KINDS }.map { version ->
                 RemoteFileVersionEntity(peerId, file.id, version.id, version.parentId, version.parentPeerId,
                     version.name, version.deviceName, version.createdAt)
             }

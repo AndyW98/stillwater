@@ -261,7 +261,7 @@ class WebViewBrowserPage(context: Context, private val profileName: String) : Br
         if (!stopped) view.requestFocus()
     }
 
-    fun ownerOpen(url: String) {
+    override fun ownerOpen(url: String) {
         if (!stopped && ownerInControl() && PageModel.navigation(url, null, ownerInControl = true) == Navigation.Allow) {
             download = null
             view.loadUrl(url)

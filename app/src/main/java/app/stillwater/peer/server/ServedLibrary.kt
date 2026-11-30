@@ -35,6 +35,7 @@ interface ServedLibrary {
     suspend fun subtitle(videoId: String, lang: String): File? = null
     /** The `/files` routes: any kind. */
     suspend fun openFile(id: String): MediaHandle? = openMedia(id)
+    /** A version's payload: a PDF ink layer, or a Markdown note's whole text. */
     suspend fun versionInk(fileId: String, versionId: String): File? = null
     suspend fun fileThumbnail(id: String): File? = thumbnail(id)
 }

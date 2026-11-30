@@ -141,19 +141,22 @@ fun StillwaterRoot(
     val page by browser.active.collectAsStateWithLifecycle()
     val request by browser.visibilityRequests.collectAsStateWithLifecycle()
     var handledRequest by rememberSaveable { mutableLongStateOf(request) }
-    val chatScreen = screen == Screen.Library || screen is Screen.Player || screen is Screen.Reader
+    val chatScreen = screen == Screen.Library || screen is Screen.Player || screen is Screen.Reader || screen is Screen.Note
     val closeChat = {
         chatOpen = false
         chatFocused = false
         chatCollapsed = false
-        browserSelected = false
         chatTarget = null
-        browser.end()
     }
-    LaunchedEffect(aiEnabled, screen, chatOpen, page != null) {
-        if (!aiEnabled || !chatScreen || (!chatOpen && page != null)) closeChat()
-        if (screen == Screen.Library) chatTarget = null
+    LaunchedEffect(aiEnabled, chatScreen) {
+        if (!aiEnabled || !chatScreen) {
+            closeChat()
+            browser.end()
+        }
     }
+    LaunchedEffect(screen) { if (screen == Screen.Library) chatTarget = null }
+    // The session ended (menu, AI off, the page died): go back to Files.
+    LaunchedEffect(page) { if (page == null) browserSelected = false }
     val openLibraryChat: (() -> Unit)? = if (aiEnabled) {
         { if (chatOpen) closeChat() else { chatTarget = null; chatOpen = true } }
     } else null
@@ -168,24 +171,25 @@ fun StillwaterRoot(
 
     val showChat = aiEnabled && chatOpen && chatScreen && !locked
     val dockChat = showChat && widthClass == WindowWidthSizeClass.Expanded && !fullscreen && chatScreen
-    val browserAvailable = showChat && chatScreen && !fullscreen
-    val showTabs = browserAvailable && page != null
-    val showBrowser = showTabs && browserSelected && !chatFocused
-    val phoneSheet = showChat && !dockChat && !fullscreen && (!chatCollapsed || !showTabs)
+    val browserSupported = remember(aiEnabled) { aiEnabled && browser.supported() }
+    // Files and Browser tabs stay up whenever the browser can run, chat open or not.
+    val showTabs = browserSupported && chatScreen && !fullscreen && !locked
+    val browsing = showTabs && page != null
+    val showBrowser = browsing && browserSelected && !chatFocused
+    val phoneSheet = showChat && !dockChat && !fullscreen && (!chatCollapsed || !browsing)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val fileState = rememberSaveableStateHolder()
-    val browserSupported = remember(aiEnabled, showChat) { aiEnabled && showChat && browser.supported() }
+    val homePage by appContainer().aiSettings.browserHomePage.collectAsStateWithLifecycle()
     val openBrowser = {
-        browser.start()?.let {
+        browser.startForOwner(homePage)?.let {
             chatFocused = false
-            browser.takeOver()
             browserSelected = true
-            chatCollapsed = !dockChat
+            chatCollapsed = showChat && !dockChat
         }
         Unit
     }
-    LaunchedEffect(request, showTabs) {
-        if (showTabs && request != handledRequest) {
+    LaunchedEffect(request, browsing) {
+        if (browsing && request != handledRequest) {
             handledRequest = request
             chatFocused = false
             browserSelected = true
@@ -209,6 +213,7 @@ fun StillwaterRoot(
         when (val current = screen) {
             is Screen.Player -> chatTarget?.takeIf { !showBrowser && it.source == current.source && it.fileId == current.videoId }
                 ?: ChatTarget(current.source, current.videoId)
+            is Screen.Note -> ChatTarget(current.source, current.fileId)
             is Screen.Reader -> chatTarget?.takeIf { it.source == current.source && it.fileId == current.fileId }
                 ?: ChatTarget(current.source, current.fileId)
             else -> null
@@ -232,9 +237,9 @@ fun StillwaterRoot(
                         .then(if (dockChat && !chatFocused) Modifier.clip(RoundedCornerShape(topEnd = PanelCorner)) else Modifier),
                 ) {
                     Column(Modifier.fillMaxSize()) {
-                        if (showTabs) CentreTabs(browserSelected) { selected ->
+                        if (showTabs) CentreTabs(browserSelected && page != null) { selected ->
                             if (!selected) browser.hide()
-                            browserSelected = selected
+                            if (selected && page == null) openBrowser() else browserSelected = selected
                         }
                         val activePage = page
                         if (showBrowser && activePage != null) {
@@ -276,12 +281,29 @@ fun StillwaterRoot(
                                                 } else null,
                                             )
                                         }
+                                        is Screen.Note -> androidx.compose.runtime.key(s.source, s.fileId) {
+                                            app.stillwater.ui.note.NoteScreen(
+                                                source = s.source, fileId = s.fileId, onBack = { vm.back() },
+                                                onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
+                                                onChat = if (aiEnabled) {
+                                                    {
+                                                        if (chatOpen) closeChat()
+                                                        else {
+                                                            chatTarget = ChatTarget(s.source, s.fileId)
+                                                            chatOpen = true
+                                                        }
+                                                    }
+                                                } else null,
+                                                onMessage = vm::showMessage,
+                                                handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
+                                            )
+                                        }
                                         is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {
                                             app.stillwater.ui.reader.PdfReaderScreen(
                                                 source = s.source, fileId = s.fileId, onBack = { vm.back() },
                                                 onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
                                                 onOpenRecording = { vm.openFile(it) },
-                                                handleSystemBack = !dockChat && !showBrowser,
+                                                handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
                                                 onChat = if (aiEnabled) {
                                                     { attachment ->
                                                         if (chatOpen) closeChat()
@@ -308,7 +330,7 @@ fun StillwaterRoot(
                     Spacer(Modifier.width(dockWidth))
                 }
             }
-            if (showTabs && chatCollapsed && !dockChat) {
+            if (showChat && browsing && chatCollapsed && !dockChat) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = Sw.Card, contentColor = Sw.Text,

@@ -62,7 +62,7 @@ class BackupExporter(
                 }
             } else null
             val versions = allVersions[v.id].orEmpty().map { layer ->
-                val path = LocalVersions.payloadPath(layer.id)
+                val path = LocalVersions.payloadPath(layer.id, layer.kind)
                 val src = storage.resolve(layer.payloadPath)
                 src.inputStream().use { input -> target.openOutput(path).use { input.copyTo(it) } }
                 bytes += src.length()

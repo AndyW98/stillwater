@@ -43,7 +43,7 @@ class LocalServedLibrary(
                 mimeType = f.mimeType, addedAt = f.addedAt, hasThumbnail = library.thumbnailFile(f) != null,
                 durationMs = f.video?.durationMs, width = f.video?.width, height = f.video?.height,
                 subtitles = subtitles, pageCount = f.pdf?.pageCount,
-                sha256 = if (f.kind == FileKind.PDF || f.id in layers) hashFor(f.id) else null,
+                sha256 = if (f.kind == FileKind.PDF || f.kind == FileKind.MARKDOWN || f.id in layers) hashFor(f.id) else null,
                 versions = layers[f.id].orEmpty().map {
                     VersionDto(it.id, it.parentVersionId ?: it.parentId, it.parentPeerId, it.name, it.deviceName, it.createdAt, it.kind)
                 },
@@ -76,6 +76,7 @@ class LocalServedLibrary(
         val mime = f.mimeType?.takeUnless { FileKinds.isGeneric(it) } ?: ext?.let(MediaTypes::mimeForExtension) ?: when (f.kind) {
             FileKind.VIDEO -> "video/*"
             FileKind.PDF -> "application/pdf"
+            FileKind.MARKDOWN -> "text/markdown"
             FileKind.OTHER -> null
         }
         val name = f.title.takeIf { it.isNotBlank() }?.let { t -> if (ext == null || t.endsWith(".$ext", ignoreCase = true)) t else "$t.$ext" }
@@ -100,7 +101,7 @@ class LocalServedLibrary(
 
     override suspend fun versionInk(fileId: String, versionId: String): File? {
         val row = versions?.version(versionId) ?: return null
-        if (row.fileId != fileId || row.kind != LocalVersions.KIND_PDF_INK) return null
+        if (row.fileId != fileId || row.kind !in LocalVersions.KINDS) return null
         if (library.get(fileId)?.status != IngestStatus.READY) return null
         return storage?.resolve(row.payloadPath)?.takeIf { it.isFile }
     }

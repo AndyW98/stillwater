@@ -43,7 +43,7 @@ internal object MediaTypes {
         "video/mp4" to "mp4", "video/webm" to "webm", "video/x-matroska" to "mkv",
         "video/quicktime" to "mov", "video/3gpp" to "3gp", "video/mp2t" to "ts",
         "video/x-msvideo" to "avi", "video/mpeg" to "mpg", "audio/mp4" to "m4a",
-        "application/pdf" to "pdf", "application/mp4" to "mp4",
+        "application/pdf" to "pdf", "application/mp4" to "mp4", "text/markdown" to "md",
     )
 
     /** Pages, not files: a link answering with these is scanned for a video instead. */
@@ -71,6 +71,7 @@ internal object MediaTypes {
             m != null && FileKinds.detect(m, null) == FileKind.VIDEO -> "mp4"
             expectedKind == FileKind.VIDEO -> "mp4"
             expectedKind == FileKind.PDF -> "pdf"
+            expectedKind == FileKind.MARKDOWN -> "md"
             else -> "bin"
         }
     }

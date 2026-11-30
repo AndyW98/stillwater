@@ -42,7 +42,31 @@ import org.robolectric.annotation.Config
 class BrowserUiTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun `tabs require AI and a session and the next action reveals the browser again`() {
+    @Test fun `with AI on the tabs are always there and Browser opens the home page`() {
+        val container = ApplicationProvider.getApplicationContext<StillwaterApp>().container
+        val fixture = BrowserFixture()
+        val vm = AppViewModel(container)
+        compose.setContent { StillwaterTheme(Palettes.default) { StillwaterRoot(vm, WindowWidthSizeClass.Expanded, fixture.session) } }
+        compose.onNodeWithText("Browser").assertDoesNotExist()
+        compose.runOnIdle {
+            container.aiSettings.setEnabled(true)
+            container.aiSettings.setBrowserHomePage("en.wikipedia.org")
+        }
+        compose.onNodeWithText("Files").assertIsSelected()
+        compose.onNodeWithText("Browser").performClick()
+        compose.onNodeWithText("Browser").assertIsSelected()
+        compose.runOnIdle {
+            assertEquals(listOf("https://en.wikipedia.org/"), fixture.page.ownerOpened)
+            assertTrue(fixture.session.ownerInControl.value)
+        }
+        compose.onNodeWithContentDescription("Browser options").performClick()
+        compose.onNodeWithText("End browser session").performClick()
+        compose.onNodeWithText("Files").assertIsSelected()
+        compose.runOnIdle { assertTrue(fixture.page.destroyed) }
+        compose.runOnIdle { container.aiSettings.setBrowserHomePage("") }
+    }
+
+    @Test fun `tabs follow AI and the lock and the next action reveals the browser again`() {
         val container = ApplicationProvider.getApplicationContext<StillwaterApp>().container
         val fixture = BrowserFixture()
         val vm = AppViewModel(container)
@@ -54,7 +78,7 @@ class BrowserUiTest {
         }
         compose.onNodeWithText("Browser").assertDoesNotExist()
         compose.runOnIdle { container.aiSettings.setEnabled(true) }
-        compose.onNodeWithText("Browser").assertDoesNotExist()
+        compose.onNodeWithText("Files").assertIsSelected()
         compose.onNodeWithContentDescription("AI assistant").performClick()
         compose.onNodeWithContentDescription("Assistant options").performClick()
         compose.onNodeWithText("Open browser").performClick()
@@ -73,7 +97,19 @@ class BrowserUiTest {
             CoroutineScope(Dispatchers.Main.immediate).launch { fixture.session.reveal(fixture.page) }
         }
         compose.onNodeWithText("Browser").assertIsSelected()
+        compose.onNodeWithContentDescription("Full-screen chat").performClick()
+        compose.onNodeWithContentDescription("Return to companion chat").assertExists()
+        compose.onNodeWithText("Take over").assertDoesNotExist()
+        compose.runOnIdle {
+            CoroutineScope(Dispatchers.Main.immediate).launch { fixture.session.reveal(fixture.page) }
+        }
+        compose.onNodeWithContentDescription("Return to companion chat").assertDoesNotExist()
+        compose.onNodeWithText("Browser").assertIsSelected()
+        compose.onNodeWithText("Take over").assertExists()
         compose.onNodeWithContentDescription("Collapse assistant sidebar").performClick()
+        compose.onNodeWithText("Browser").assertIsSelected()
+        compose.runOnIdle { assertFalse("closing the chat keeps the browser", fixture.page.destroyed) }
+        compose.runOnIdle { container.aiSettings.setEnabled(false) }
         compose.onNodeWithText("Browser").assertDoesNotExist()
         compose.runOnIdle {
             assertTrue(fixture.profiles.isEmpty())
@@ -140,6 +176,8 @@ internal class BrowserFixture {
         override var ownerInControl: () -> Boolean = { false }
         override var onStopped: () -> Unit = {}
         var destroyed = false
+        val ownerOpened = mutableListOf<String>()
+        override fun ownerOpen(url: String) { if (ownerInControl()) ownerOpened += url }
         override fun currentHost() = state.value?.url?.let(SiteRules::normalizeHost)
         override suspend fun open(url: String) = PageState(url, "Stillwater field guide", emptyList(), false).also { state.value = it }
         override suspend fun elements() = checkNotNull(state.value)

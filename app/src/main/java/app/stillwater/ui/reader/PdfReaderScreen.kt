@@ -145,7 +145,7 @@ fun PdfReaderScreen(
 
 /** Download, then "Downloading…" / "Downloaded" once this device has its own copy (as in the player). */
 @Composable
-private fun DownloadAction(peer: SourceId.Peer, fileId: String, onDownload: () -> Unit) {
+internal fun DownloadAction(peer: SourceId.Peer, fileId: String, onDownload: () -> Unit) {
     val container = appContainer()
     val copyFlow = remember(peer, fileId) { container.localLibrary.copyOf(PeerLinks.provenance(peer.peerId, fileId)) }
     val copy by copyFlow.collectAsStateWithLifecycle(initialValue = null)
@@ -287,7 +287,7 @@ internal fun <S> ReaderContent(
         onBack = leave,
         actions = {
             record()
-            if (vm.canDraw || versions.isNotEmpty()) VersionPicker(versions, selected, vm::select)
+            if (vm.canDraw || versions.isNotEmpty()) VersionPicker(versions, selected, onSelect = vm::select)
             if (ink != null && vm.canDraw) {
                 IconToggleButton(
                     checked = inkMode, enabled = needs == null,
@@ -385,7 +385,7 @@ private class PageInk<S>(val canvas: InkCanvas<S>, val input: Boolean, val finge
 
 /** Top bar in the player's style, then the content. */
 @Composable
-private fun ReaderFrame(
+internal fun ReaderFrame(
     title: String,
     pageLabel: String?,
     onBack: () -> Unit,

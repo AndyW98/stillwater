@@ -52,6 +52,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenStorage: () -> Unit = {}) {
                 if (assistantEnabled) PluginsSection()
                 PeersSection()
                 PlaybackSection()
+                NotesSection()
                 DownloadsSection()
                 LinkDownloaderSection()
                 WatchFoldersSection()

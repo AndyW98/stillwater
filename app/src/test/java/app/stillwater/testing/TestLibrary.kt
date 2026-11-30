@@ -62,7 +62,7 @@ class TestLibrary(root: File, private val payload: ByteArray = ByteArray(1024) {
             return ProbeResult(null, null, null, null, "application/pdf", wroteThumbnail = true, kind = FileKind.PDF, pageCount = pdfPageCount)
         }
     }
-    val probers: Map<FileKind, FileProber> = mapOf(FileKind.VIDEO to prober, FileKind.PDF to pdfProber, FileKind.OTHER to OtherProber())
+    val probers: Map<FileKind, FileProber> = mapOf(FileKind.VIDEO to prober, FileKind.PDF to pdfProber, FileKind.MARKDOWN to OtherProber(FileKind.MARKDOWN), FileKind.OTHER to OtherProber())
     val pipeline = IngestPipeline(
         RoomIngestIndex(db), storage,
         mapOf(Origin.REMOTE_LINK to acquirer, Origin.LOCAL_FILE to acquirer), probers,

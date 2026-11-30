@@ -7,10 +7,11 @@ Open with the gear at the bottom of the rail (tablet) or in the drawer (phone).
 | Section | What's there |
 |---|---|
 | **Appearance** | Colour theme (below). Applies instantly. |
-| **AI** | Assistant switch, model connections, custom instructions, approvals and data deletion. See [AI assistant](ai-assistant.md). |
+| **AI** | Assistant switch, model connections, custom instructions, browser home page, approvals and data deletion. See [AI assistant](ai-assistant.md). |
 | **Your devices** | Devices you've added (online status, ⊖ to remove) and **Keep sharing in the background**. See [Your other devices](devices.md). |
 | **Add a device** | Stillwater installs found on your network, with **Add**. |
 | **Playback** | Play next automatically · Picture-in-picture · Double-tap skip (5/10/15/30 s). |
+| **Notes** | **Load web pictures** in Markdown notes (off by default). See [Markdown notes](notes.md#pictures-from-the-internet). |
 | **Downloads** | Simultaneous downloads · Wi-Fi only · Download subtitles · Default quality. See [Downloads](downloads.md). |
 | **Link downloader** | yt-dlp version and when it last checked for updates (it updates itself once a day on Wi-Fi). **Update yt-dlp** updates now. |
 | **Watched folders** | Folders whose new videos are added automatically (below). |

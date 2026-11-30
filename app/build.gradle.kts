@@ -164,6 +164,7 @@ dependencies {
     implementation(libs.tink.android)
     implementation(libs.markdown.renderer)
     implementation(libs.markdown.renderer.m3)
+    implementation(libs.markdown.renderer.coil3)
 
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)

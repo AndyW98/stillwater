@@ -72,6 +72,7 @@ class AppContainer(context: Context) {
 
     val themeStore = app.stillwater.ui.theme.ThemeStore(appContext)
     val debugSettings = app.stillwater.debug.DebugSettings(appContext)
+    val noteSettings = app.stillwater.ui.note.NoteSettings(appContext)
     val viewPrefs = app.stillwater.ui.library.ViewPrefs(appContext)
     val playerPrefs = app.stillwater.playback.PlaybackPrefs(appContext)
     val appLock = app.stillwater.lock.AppLock(appContext)
@@ -107,6 +108,7 @@ class AppContainer(context: Context) {
     private val probers: Map<FileKind, app.stillwater.ingest.FileProber> = mapOf(
         FileKind.VIDEO to app.stillwater.ingest.VideoProber(appContext, storage),
         FileKind.PDF to app.stillwater.ingest.PdfProber(appContext, storage, app.stillwater.ingest.AndroidPdfPages()),
+        FileKind.MARKDOWN to app.stillwater.ingest.OtherProber(FileKind.MARKDOWN),
         FileKind.OTHER to app.stillwater.ingest.OtherProber(),
     )
 

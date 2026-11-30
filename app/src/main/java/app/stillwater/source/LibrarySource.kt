@@ -76,6 +76,12 @@ sealed interface OpenTarget {
     /** [uri] is file:// or content:// locally, http:// for a peer. */
     data class Pdf(val uri: String, val title: String, val lastPage: Int, val isRemote: Boolean) : OpenTarget
 
+    /**
+     * A Markdown note. [uri] is read into memory (file://, content://, or a peer's http://). [shareUri] lets another
+     * app open this device's file ("Open with another app"); null for a peer's note, which is never copied here.
+     */
+    data class Markdown(val uri: String, val title: String, val isRemote: Boolean, val shareUri: String?) : OpenTarget
+
     /** Handed to another app. */
     data class External(val uri: String, val mimeType: String?, val title: String) : OpenTarget
 

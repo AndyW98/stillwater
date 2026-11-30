@@ -34,4 +34,4 @@ sealed interface MediaLocation {
 }
 
 /** What a library file is, which decides how it is opened. */
-enum class FileKind { VIDEO, PDF, OTHER }
+enum class FileKind { VIDEO, PDF, MARKDOWN, OTHER }

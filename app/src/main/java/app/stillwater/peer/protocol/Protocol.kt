@@ -24,6 +24,7 @@ object PeerProtocol {
     fun fileStreamPath(id: String) = "/api/v1/files/$id/stream"
     fun fileThumbnailPath(id: String) = "/api/v1/files/$id/thumbnail"
 
+    /** A version's payload: ink for a PDF version, text for a Markdown one (the path predates notes). */
     fun versionInkPath(id: String, versionId: String) = "/api/v1/files/$id/versions/$versionId/ink"
 
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }

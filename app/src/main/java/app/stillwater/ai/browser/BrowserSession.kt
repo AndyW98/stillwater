@@ -93,6 +93,15 @@ class BrowserSession(private val profiles: WebProfiles, private val pageFactory:
         }
     }
 
+    /** The owner opening the browser: a new session starts at [homePage] with the owner in control. */
+    fun startForOwner(homePage: String): BrowserPage? {
+        val fresh = _active.value == null
+        val page = start() ?: return null
+        takeOver()
+        if (fresh) page.ownerOpen(homePage)
+        return page
+    }
+
     fun end() {
         hide()
         val page = _active.value

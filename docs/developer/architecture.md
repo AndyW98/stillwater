@@ -5,7 +5,7 @@ hand in `AppContainer` (one instance per process, owned by `StillwaterApp`).
 
 ```
 app.stillwater
-├── core/model        Origin (REMOTE_LINK | LOCAL_FILE), FileKind (VIDEO | PDF | OTHER), StorageMode, Provenance (LOCAL | PEER), MediaLocation
+├── core/model        Origin (REMOTE_LINK | LOCAL_FILE), FileKind (VIDEO | PDF | MARKDOWN | OTHER), StorageMode, Provenance (LOCAL | PEER), MediaLocation
 ├── ingest            the ingestion pipeline (shared by link paste and file pick)
 ├── extract           LinkExtractor port + yt-dlp implementation, JSON parsing, quality
 ├── storage           LibraryStorage: on-disk layout under the library root
@@ -279,6 +279,14 @@ metadata in `remote_file_versions`. The reader streams required peer layers into
 Peer catalogs serve local versions only. The reader pins its initial version selection when
 opening and autosaves drafts after two idle minutes, when leaving, or when going into the
 background.
+
+A Markdown note's version (`MARKDOWN_TEXT`) stores the note's whole text at `versions/<id>.md`,
+so a version needs no ancestors to be shown. `LocalVersions.notes` and `PeerVersions.notes` expose
+them as `NoteVersions`. Peers serve a version's payload of either kind from the same route
+(`/api/v1/files/{id}/versions/{versionId}/ink`); older apps skip version kinds they don't know.
+`NoteViewModel` never writes the original: an edit is saved as a new version on top of the one
+shown. The note screen reads the original into memory (at most 1 MB), including a peer's note, so
+viewing never stores a copy. Web pictures go through Coil only when the owner allows them.
 
 The print adapter flattens the selected branch through `PrintedPdfDocument`. It renders one
 bitmap per page and recycles it before requesting the next. `ScoreRecorder` uses the Android

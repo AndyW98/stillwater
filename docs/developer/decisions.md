@@ -43,7 +43,12 @@ These need explicit sign-off from the owner before they change.
   kotlinx.serialization, with `okhttp-sse` for streaming. Additional provider types can implement
   the same interface. The agent and its approval policy stay in Stillwater.
 - **Use public libraries for encryption and Markdown.** Tink encrypts API keys with a
-  Keystore-backed keyset. The multiplatform Markdown renderer formats streamed replies in Compose.
+  Keystore-backed keyset. The multiplatform Markdown renderer formats streamed replies in Compose
+  and renders Markdown notes; its Coil 3 module loads a note's web pictures.
+- **Markdown notes save edits as versions, not over the file.** A note's versions hold its whole
+  text (notes are small), so a version shows without its ancestors. Web pictures stay off unless
+  the owner allows them per note or in Settings. There are no preview tables for notes: cards
+  show an MD badge, which avoided a schema change.
 - **Keep AI optional and local to this install.** AI starts off. The configured endpoint receives
   conversation input and any attached context when the owner sends it. AI tables and key material
   stay outside the backup format and peer catalog.

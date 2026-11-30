@@ -29,7 +29,7 @@ entry points and requests behind the master switch. The switch defaults to off.
 ```
 app/src/main/java/app/stillwater/
   AppContainer.kt     manual DI graph (no Hilt)       StillwaterApp / MainActivity
-  core/model          Origin, StorageMode, Provenance, IngestStatus, FileKind (VIDEO|PDF|OTHER), MediaLocation
+  core/model          Origin, StorageMode, Provenance, IngestStatus, FileKind (VIDEO|PDF|MARKDOWN|OTHER), MediaLocation
   ingest              the ONE ingestion pipeline (link paste, file pick, peer download, restore);
                       per-kind probers (VideoProber, PdfProber, OtherProber)
   extract             LinkExtractor port + yt-dlp implementation (youtubedl-android)
@@ -43,7 +43,8 @@ app/src/main/java/app/stillwater/
   versions            Local and peer version metadata, content hashes and PDF ink layers
   recording           Reader microphone sessions and the MediaRecorder port
   playback downloads subscriptions watch backup lock
-  ui                  Compose: theme (Palettes), shell, library, player, reader (PDF), settings, downloads, storage
+  ui                  Compose: theme (Palettes), shell, library, player, reader (PDF), note (Markdown), settings,
+                      downloads, storage
 app/src/test/         JVM + Robolectric tests (testing/TestLibrary.kt is the shared fixture)
 docs/                 MkDocs Material site        scripts/  release + screenshot scripts
 ```

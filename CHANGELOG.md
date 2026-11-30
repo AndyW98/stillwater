@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.11.0](https://github.com/AndyW98/stillwater/compare/v1.10.0...v1.11.0) (2026-11-30)
+
+### Features
+
+* add Markdown notes as a file kind with text versions ([34897af](https://github.com/AndyW98/stillwater/commit/34897af5bc1a394f2d2453ea19061054e89c1a0b)), closes [#7](https://github.com/AndyW98/stillwater/issues/7)
+* view and edit Markdown notes, saving each edit as a version ([dba2261](https://github.com/AndyW98/stillwater/commit/dba226137e320ca06f71d143699a33391d9a8627)), closes [#4](https://github.com/AndyW98/stillwater/issues/4) [#3](https://github.com/AndyW98/stillwater/issues/3) [#7](https://github.com/AndyW98/stillwater/issues/7)
+
+## [1.10.0](https://github.com/AndyW98/stillwater/compare/v1.9.0...v1.10.0) (2026-11-30)
+
+### Features
+
+* **ai:** open the browser on a configurable home page and keep its tab visible ([dcb4aed](https://github.com/AndyW98/stillwater/commit/dcb4aed94a460296a5a3f69e15f9954c8153f308)), closes [#17](https://github.com/AndyW98/stillwater/issues/17)
+
 ## [1.9.0](https://github.com/AndyW98/stillwater/compare/v1.8.0...v1.9.0) (2026-11-29)
 
 ### Features

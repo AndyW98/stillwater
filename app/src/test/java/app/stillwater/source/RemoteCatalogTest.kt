@@ -67,6 +67,15 @@ class RemoteCatalogTest {
         assertEquals(dto, roundTrip)
     }
 
+    @Test fun `Markdown notes and their text versions come through, unknown version kinds don't`() {
+        val c = parse("""{"installId":"b","folders":[],"videos":[],"files":[{
+            "id":"todo","title":"Todo","kind":"MARKDOWN","versions":[
+            {"id":"v1","deviceName":"Tablet","createdAt":7,"kind":"MARKDOWN_TEXT"},
+            {"id":"v2","deviceName":"Tablet","createdAt":8,"kind":"SOMETHING_NEW"}]}]}""").toCatalog("b", 0)
+        assertEquals(FileKind.MARKDOWN, c.files.single().kind)
+        assertEquals(listOf("v1"), c.versions.map { it.versionId })
+    }
+
     @Test fun `a peer with an empty typed catalog reads as empty`() {
         val c = parse("""{"installId":"b","folders":[],"videos":[],"files":[]}""").toCatalog("b", 0)
         assertEquals(emptyList<Any>(), c.files)

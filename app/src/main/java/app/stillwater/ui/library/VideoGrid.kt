@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Star
@@ -241,6 +242,7 @@ private fun ThumbPlaceholder(file: FileCard) {
         val icon = when (file.kind) {
             FileKind.VIDEO -> Icons.Rounded.Movie
             FileKind.PDF -> Icons.Rounded.PictureAsPdf
+            FileKind.MARKDOWN -> Icons.Rounded.Description
             FileKind.OTHER -> Icons.Rounded.InsertDriveFile
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -286,6 +288,7 @@ private fun StatusOverlay(video: FileCard) {
 internal fun cornerBadge(file: FileCard): String? = when (file.kind) {
     FileKind.VIDEO -> formatDuration(file.durationMs)
     FileKind.PDF -> "PDF"
+    FileKind.MARKDOWN -> "MD"
     FileKind.OTHER -> file.extension?.uppercase()
 }
 
