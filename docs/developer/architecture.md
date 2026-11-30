@@ -31,7 +31,7 @@ implementations exist:
 | Source | Provenance | Writable | Playback URI |
 |---|---|---|---|
 | `LocalLibrarySource` | `LOCAL` | yes | `file://…` (managed) or `content://…` (linked) |
-| `RemotePeerSource` | `PEER` | no | `http://<peer>/api/v1/videos/<id>/stream` (videos), `/api/v1/files/<id>/stream` (PDF copy, download) |
+| `RemotePeerSource` | `PEER` | no | `http://<peer>/api/v1/files/<id>/stream` (video, PDF copy, download) |
 
 ### Opening a file: `OpenTarget`
 
@@ -220,8 +220,9 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
 ## Backup format
 
 `stillwater-backup.json` (`BackupManifest`, `format = 1`; unknown fields ignored, newer formats
-rejected) plus optional `videos/<Folder>/<Title>.<ext>` and `files/<Folder>/<Title>.<ext>` (PDFs and other
-files; the manifest's `files` list, which older backups lack). `RestorePlanner` decides, per file, copy
+rejected) plus optional `videos/<Folder>/<Title>.<ext>` and `files/<Folder>/<Title>.<ext>` copies. Every item,
+videos included, is one entry in the manifest's `files` list; a `videos` list from an earlier
+backup is still read on restore. `RestorePlanner` decides, per file, copy
 from backup / re-download from link / relink a still-readable reference / skip (with reason).
 Restored items go through the normal pipeline with their **original ids** (`RestoreInfo`), so
 playback state, tags and favourites re-attach.

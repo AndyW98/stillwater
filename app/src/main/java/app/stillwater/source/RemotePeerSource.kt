@@ -13,7 +13,6 @@ import app.stillwater.data.local.FolderOverview
 import app.stillwater.data.local.FolderSummary
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.peer.PeerState
-import app.stillwater.peer.protocol.FileDto
 import app.stillwater.peer.protocol.LibraryDto
 import app.stillwater.peer.protocol.PeerProtocol
 import app.stillwater.versions.LocalVersions
@@ -111,14 +110,7 @@ class RemotePeerSource(
         if (dto.installId != installId) throw IOException("Unexpected device at $baseUrl")
         val c = dto.toCatalog(installId, clock())
         dao.replaceCatalog(installId, c.folders, c.files, c.videoDetails, c.pdfDetails, c.versions)
-        typedCatalog = c.typed
     }
-
-    /**
-     * Whether the peer's last catalog was the typed one (so it serves the `/files` routes); null
-     * until it has been fetched in this process. Only decides which URL a video downloads from.
-     */
-    @Volatile private var typedCatalog: Boolean? = null
 
     override fun folders(): Flow<FolderOverview> = combine(
         dao.observeFolders(installId), dao.observeFiles(installId, true, null, ""), onlineBase,
@@ -172,8 +164,8 @@ class RemotePeerSource(
         val v = row.file
         return when (v.kind) {
             FileKind.VIDEO -> {
-                val subs = row.video?.subtitleLangs.orEmpty().split(',').filter { it.isNotBlank() }.associateWith { base + PeerProtocol.subtitlePath(id, it) }
-                OpenTarget.Video(base + PeerProtocol.streamPath(id), v.mimeType, v.title, subs)
+                val subs = row.video?.subtitleLangs.orEmpty().split(',').filter { it.isNotBlank() }.associateWith { base + PeerProtocol.fileSubtitlePath(id, it) }
+                OpenTarget.Video(base + PeerProtocol.fileStreamPath(id), v.mimeType, v.title, subs)
             }
             FileKind.PDF -> {
                 val lastPage = playback?.get(app.stillwater.playback.PlaybackKeys.peer(installId, id))?.positionMs?.toInt() ?: 0
@@ -186,22 +178,17 @@ class RemotePeerSource(
 
     /**
      * The explicit "Download to this device" request for [id]: the shared pipeline fetches it from
-     * the `/files` route (an older peer's videos from `/videos`), recording a stable provenance
+     * the `/files` route, recording a stable provenance
      * and the kind the peer reported. Null while the peer is offline or the file is unknown.
      */
     override suspend fun downloadRequest(id: String): IngestRequest.Link? {
         val base = peer.value?.takeIf { it.online }?.baseUrl ?: return null
         val row = dao.file(installId, id)?.file ?: return null
-        val path = if (row.kind == FileKind.VIDEO && typedCatalog != true) PeerProtocol.streamPath(id) else PeerProtocol.fileStreamPath(id)
         return IngestRequest.Link(
-            url = base + path, title = row.title,
+            url = base + PeerProtocol.fileStreamPath(id), title = row.title,
             provenanceUrl = PeerLinks.provenance(installId, id), expectedKind = row.kind,
         )
     }
-
-    /** Videos keep the route every Stillwater version serves; other kinds only exist on `/files`. */
-    private fun thumbnailPath(kind: FileKind, id: String) =
-        if (kind == FileKind.VIDEO) PeerProtocol.thumbnailPath(id) else PeerProtocol.fileThumbnailPath(id)
 
     private companion object {
         const val MAX_INK_BYTES = 64L * 1024 * 1024
@@ -217,7 +204,7 @@ class RemotePeerSource(
             title = f.title,
             kind = f.kind,
             durationMs = video?.durationMs,
-            thumbnail = if (f.hasThumbnail && base != null) base + thumbnailPath(f.kind, remoteId) else null,
+            thumbnail = if (f.hasThumbnail && base != null) base + PeerProtocol.fileThumbnailPath(remoteId) else null,
             sizeBytes = f.sizeBytes,
             addedAt = f.addedAt,
             watchFraction = ps?.fraction,
@@ -231,9 +218,8 @@ class RemotePeerSource(
     }
 }
 
-/** A peer's catalog as rows for [RemoteDao.replaceCatalog]. [typed]: it came from [LibraryDto.files]. */
+/** A peer's catalog as rows for [RemoteDao.replaceCatalog]. */
 internal data class RemoteCatalog(
-    val typed: Boolean,
     val folders: List<RemoteFolderEntity>,
     val files: List<RemoteFileEntity>,
     val videoDetails: List<RemoteVideoDetailsEntity>,
@@ -241,23 +227,12 @@ internal data class RemoteCatalog(
     val versions: List<RemoteFileVersionEntity>,
 )
 
-/**
- * Reads [LibraryDto.files] when the peer sent any, else its [LibraryDto.videos] (an older peer,
- * or one with no files at all), never both. Kind names this version doesn't know become OTHER.
- */
+/** Reads [LibraryDto.files]. Kind names this version doesn't know become OTHER. */
 internal fun LibraryDto.toCatalog(peerId: String, now: Long): RemoteCatalog {
-    val typed = files.isNotEmpty()
-    val entries = if (typed) files else videos.map {
-        FileDto(
-            id = it.id, title = it.title, kind = FileKind.VIDEO.name, folderId = it.folderId, sizeBytes = it.sizeBytes,
-            mimeType = it.mimeType, addedAt = it.addedAt, hasThumbnail = it.hasThumbnail,
-            durationMs = it.durationMs, width = it.width, height = it.height, subtitles = it.subtitles,
-        )
-    }
+    val entries = files
     val kinds = entries.map { e -> FileKind.entries.firstOrNull { it.name == e.kind } ?: FileKind.OTHER }
     val rows = entries.zip(kinds)
     return RemoteCatalog(
-        typed = typed,
         folders = folders.map { RemoteFolderEntity(peerId, it.id, it.name) },
         files = rows.map { (e, kind) ->
             RemoteFileEntity(

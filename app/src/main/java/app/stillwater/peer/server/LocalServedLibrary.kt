@@ -14,7 +14,6 @@ import app.stillwater.ingest.MediaTypes
 import app.stillwater.peer.protocol.FileDto
 import app.stillwater.peer.protocol.FolderDto
 import app.stillwater.peer.protocol.LibraryDto
-import app.stillwater.peer.protocol.VideoDto
 import app.stillwater.peer.protocol.VersionDto
 import app.stillwater.storage.LibraryStorage
 import app.stillwater.versions.LocalVersions
@@ -49,22 +48,8 @@ class LocalServedLibrary(
                 },
             )
         }
-        // `videos` stays video-only: an older peer would try to play anything listed there.
-        val videos = files.filter { it.kind == FileKind.VIDEO.name }.map { v ->
-            VideoDto(
-                id = v.id, title = v.title, folderId = v.folderId, durationMs = v.durationMs,
-                sizeBytes = v.sizeBytes, mimeType = v.mimeType, width = v.width, height = v.height,
-                addedAt = v.addedAt, hasThumbnail = v.hasThumbnail, subtitles = v.subtitles,
-            )
-        }
-        return LibraryDto(installId, folders, videos, files)
+        return LibraryDto(installId, folders, files)
     }
-
-    /** A file this install serves on the `/videos` routes: a video, present in the library. */
-    private suspend fun servedVideo(id: String): LocalFile? = library.get(id)?.takeIf { it.kind == FileKind.VIDEO }
-
-    override suspend fun openMedia(videoId: String): MediaHandle? =
-        servedVideo(videoId)?.let { handle(it, it.mimeType, fileName = null) }
 
     /** Any kind. A generic type is replaced by the kind's, and the name carries the stored extension. */
     override suspend fun openFile(id: String): MediaHandle? {
@@ -93,11 +78,8 @@ class LocalServedLibrary(
         }
     }
 
-    override suspend fun subtitle(videoId: String, lang: String): File? =
-        servedVideo(videoId)?.let { library.subtitles(it.id)[lang] }
-
-    override suspend fun thumbnail(videoId: String): File? =
-        servedVideo(videoId)?.let { library.thumbnailFile(it) }
+    override suspend fun subtitle(id: String, lang: String): File? =
+        library.get(id)?.takeIf { it.kind == FileKind.VIDEO }?.let { library.subtitles(it.id)[lang] }
 
     override suspend fun versionInk(fileId: String, versionId: String): File? {
         val row = versions?.version(versionId) ?: return null

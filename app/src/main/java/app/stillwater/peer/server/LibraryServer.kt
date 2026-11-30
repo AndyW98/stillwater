@@ -32,19 +32,10 @@ fun Application.stillwaterPeerApi(library: ServedLibrary, identity: () -> PeerIn
         get(PeerProtocol.PATH_LIBRARY) {
             call.respondText(json.encodeToString(app.stillwater.peer.protocol.LibraryDto.serializer(), library.snapshot()), ContentType.Application.Json)
         }
-        get("/api/v1/videos/{id}/thumbnail") {
-            val f = call.parameters["id"]?.let { library.thumbnail(it) }
-            if (f == null || !f.exists()) call.respond(HttpStatusCode.NotFound) else call.respondFile(f)
-        }
-        get("/api/v1/videos/{id}/subtitles/{lang}") {
+        get("/api/v1/files/{id}/subtitles/{lang}") {
             val f = call.parameters["id"]?.let { id -> call.parameters["lang"]?.let { library.subtitle(id, it) } }
             if (f == null || !f.exists()) call.respond(HttpStatusCode.NotFound)
             else call.respondText(f.readText(), ContentType.parse("application/x-subrip"))
-        }
-        get("/api/v1/videos/{id}/stream") {
-            val media = call.parameters["id"]?.let { library.openMedia(it) }
-            // Only videos are served here, so a generic type (some providers report octet-stream) says video.
-            if (media == null) call.respond(HttpStatusCode.NotFound) else streamRange(call, media, ContentType.Video.Any)
         }
         get("/api/v1/files/{id}/thumbnail") {
             val f = call.parameters["id"]?.let { library.fileThumbnail(it) }
