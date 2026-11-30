@@ -1,21 +1,15 @@
-# Hear just my part: on-device instrument isolation (design draft)
+# Hear just my part: on-device instrument isolation (design)
 
 GitHub #34 (isolate instruments or voice), building on #22 (concert and live recording) and the
-model manager idea in #36. **Status: draft for the owner's review.**
-
-> **Update 2026-11-30, iteration 0 result:** AudioSep **cannot** separate one instrument from
-> another (Bach10 quartet and duets: no improvement), though it separates music from noise very
-> well and is fast (real-time factor 0.175 on 4 CPU threads). See `scripts/separation-spike/`.
-> The model choice below is being re-evaluated (SAM Audio small next); the rest of the design
-> (pipeline, defaults per use case, iterations) stands with another model in the `PartSeparator`
-> slot. The owner also asked for **near-live** results, as close as possible.
+model manager idea in #36. **Status: for the owner's approval.** The separation model is still
+open: iteration 1 (everything that doesn't depend on it) is built now, while the model test runs.
 
 ## Intent
 
 The owner's partner plays clarinet and most of the wind instruments, and records his concerts with
 Stillwater. After a concert he wants to **listen back to just his own part**, to judge how he
-played. The instrument changes from concert to concert, so the feature must work for any
-instrument he names, not a fixed list.
+played, as close to live as the phone allows. The instrument changes from concert to concert, so
+the feature must work for any instrument, not a fixed list.
 
 Everything runs on the phone: the recording never leaves the device. AI features stay behind the
 AI master switch (#6), which defaults to off.
@@ -24,39 +18,41 @@ AI master switch (#6), which defaults to off.
 
 ## Goals
 
-1. On a recording in the library: **Isolate a part…** → type or pick the instrument ("clarinet") →
-   a new library file, "‹recording title› — clarinet", holding just that part.
-2. Any instrument, described in words. The last instruments used are offered first.
-3. Runs on device, in the background, with progress and cancel. A two-hour concert must not run
-   out of memory.
+1. On a recording in the library: **Isolate a part…** → say which instrument → a new library file,
+   "‹recording title› — clarinet", holding just that part.
+2. Any instrument. How he says which one depends on the model (see "The model is open"): by name,
+   or by a short sample of his instrument such as his sound check.
+3. Runs on device, in the background, with progress and cancel. A two-hour concert must not run out
+   of memory.
 4. The result is linked to its recording and opens in the normal player. The original is never
    changed.
 5. **Defaults first, minimal setup** (owner decision): turning AI on asks which uses he wants, and
    ticking "Isolate your part" downloads its default model. No model picking is needed. Changing the
    file, or choosing another model from Hugging Face, is optional under **Customise models**.
+6. **As near-live as possible** (owner decision): the part should be ready as soon after the
+   concert as the phone allows. How close depends on the model's speed (iteration 4).
 
 ## Non-goals (later, or other issues)
 
-- Real-time isolation while recording or playing.
 - Isolating a part of **another device's** recording. Download it to this device first (locked
   decision 2: nothing is copied from a peer without an explicit download).
-- Generative separators (SAM Audio) and using his sound check as the hint instead of words. The
-  design leaves a slot for them.
-- Removing a part ("everything except me"). It's a small step on top of this, kept out to keep the
-  first version small.
+- Removing a part ("everything except me"): a small step on top of this, kept out of the first
+  version.
 - The Hugging Face browser itself (#36). This design builds the use-case and default-model frame
   #36 plugs into, with "use a file from this device" as the first customisation.
-- Demucs and other fixed-part models. They put clarinet, flute and saxophone into "other", so they
-  wouldn't help him.
+- Fixed-part models (Demucs and similar). They put clarinet, flute and saxophone into "other".
+- Separating from a PDF score (score-informed separation). It's the most reliable approach in the
+  research, but needs the score as notes (MIDI/MusicXML); a later design if the models fall short.
 
 ## Anti-goals
 
 - Changing or deleting the original recording.
 - Audio leaving the device, or a model download he didn't start.
 - Running out of memory or being killed on a long concert recording, losing the work.
-- A separator that invents notes he didn't play. A mask-based model can only keep or remove what's
-  in the recording, which is why it comes first.
-- Draining the battery during a concert: separation never starts while a recording is running.
+- **A separator that invents notes he didn't play.** A generative model is only acceptable if it
+  passes the hallucination check (near silence when his instrument isn't in the mix).
+- Putting the recording at risk during a concert: separation never competes with a running
+  recording on the same phone unless iteration 4 shows it's safe (heat, battery, CPU).
 
 ## Constraints
 
@@ -66,53 +62,42 @@ AI master switch (#6), which defaults to off.
   (`LocalLibrary` submits a staged file and links it with `file_links`).
 - minSdk 26, targetSdk 37. UI colours come from `Sw.*` tokens. Read `StateFlow`s with
   `collectAsStateWithLifecycle()`. Tests come with every behaviour change.
-- The phone's CPU and memory are the real limits, and nobody has measured them for this use case.
-  The iterations below put measuring early.
-
-## How text-prompted isolation works (for the reader)
-
-AudioSep ([paper](https://arxiv.org/pdf/2308.05037), [code](https://github.com/Audio-AGI/AudioSep)),
-about 239M parameters at 32 kHz:
-
-1. A text encoder (CLAP) turns the prompt ("clarinet") into an embedding. Once per prompt.
-2. The audio is cut into chunks and turned into spectrograms (STFT).
-3. A separation network (ResUNet), conditioned on the embedding, predicts a mask: how much of each
-   time-frequency point belongs to the clarinet.
-4. Mask × mixture, then inverse STFT, gives the part. The chunks are joined with overlap-add.
-
-It can't add sound that isn't in the recording. Its weakness is bleed: other instruments playing
-the same notes leak through.
+- The phone's CPU and memory are the real limits; the model test and iteration 2 measure them.
 
 ## Approaches considered
 
 | | Approach | Trade-off | Outcome |
 |---|---|---|---|
-| 1 | Measure candidate models on his real recordings first, then build | Safest; delays anything in the app | Not chosen |
-| 2 | **Text-prompted model, built straight into the app** | Fastest to a usable feature; the model could turn out too slow or poor, which iteration 2 checks early | **Chosen by the owner** |
-| 3 | Pipeline with Demucs first, then a text-prompted model | Proven model first, but Demucs doesn't cover his instruments | Rejected |
+| 1 | Measure candidate models first, then build | Safest; delays anything in the app | Not chosen |
+| 2 | **Build straight into the app, with a model slot** | Fastest to a usable feature; the model could turn out too slow or poor | **Chosen by the owner** |
+| 3 | Pipeline with Demucs first, then a text-prompted model | Demucs doesn't cover his instruments | Rejected |
 
-**Model files (found 2026-11-30):** the ailia-models collection publishes AudioSep already converted
-to ONNX ([folder](https://github.com/ailia-ai/ailia-models/tree/master/audio_processing/audiosep),
-MIT licence credited to AudioSep's author), on public storage:
+After the first model failed (below), the owner chose to build the model-independent part now
+(iteration 1) while a second model test runs, then plug in the winner.
 
-| File | Role | Size |
-|---|---|---|
-| `https://storage.googleapis.com/ailia-models/audiosep/audiosep_resunet.onnx` | separator | 102,583,411 bytes |
-| `https://storage.googleapis.com/ailia-models/audiosep/audiosep_text.onnx` | text encoder (CLAP-based) | 501,433,356 bytes |
+## The model is open
 
-So no conversion of our own is needed and nothing is re-hosted by us. The ailia collection notes that
-individual models may carry extra terms, and the CLAP text encoder's own licence is still to
-confirm (iteration 0). The ONNX files probably leave the STFT/iSTFT to the caller (their Python
-script does it), which this design already plans.
+**Tested: AudioSep (text-prompted mask model), 2026-11-30.** On Bach10 (Bach chorales by violin,
+clarinet, saxophone and bassoon, with separate tracks), it did not separate one instrument from
+another at all: no improvement on quartets or duets. It separated a clarinet from non-musical noise
+very well (+20 dB) and was fast (real-time factor 0.175 on 4 CPU threads). Ruled out. Details:
+`scripts/separation-spike/README.md`.
 
-**Runtime (my call):** ONNX Runtime for Android (`com.microsoft.onnxruntime:onnxruntime-android`;
-1.27.0 was the newest found on Maven Central, so check before pinning), with AudioSep exported to
-ONNX ahead of time. It's a public library with a Kotlin/Java API: no NDK build, no C++ of our own,
-and its JVM artifact can run a tiny test model in unit tests (verify). Rejected:
-- a ggml/C++ port: none exists for AudioSep, so we'd write and maintain one;
-- PyTorch on the phone: much larger, and no lighter path was found.
+**Being tested next (on the owner's desktop, same test):** SAM Audio small/base (Meta, generative,
+advertised for instruments; licence, size and hallucination to check), and Banquet if its weights
+are available (separates by example, so his sound check could be the hint).
 
-llama.cpp (#35) stays a separate, later piece.
+**What the winner decides** (iteration 2 settles these, nothing in iteration 1 depends on them):
+- the query: an instrument name, or an audio example;
+- sample rate, chunk length and overlap;
+- the runtime: ONNX Runtime for Android (`com.microsoft.onnxruntime:onnxruntime-android`; 1.27.0
+  was the newest found, so check before pinning) is the default choice, being a public library
+  with no NDK build of our own; another runtime only if the winner can't run on it;
+- the default model's files, URLs, sizes and checksums;
+- how near to live it can get.
+
+If no candidate is good enough, iteration 1 stays behind Debug mode, and the owner decides between
+waiting for better models and a score-informed design.
 
 ## Design
 
@@ -120,23 +105,25 @@ llama.cpp (#35) stays a separate, later piece.
 
 ```
 Recording (local m4a/mp3/wav/video)
-  → AudioDecoder      MediaExtractor + MediaCodec → PCM, mixed to mono, resampled to 32 kHz
-  → Chunker           overlapping chunks (e.g. 10 s, 1 s overlap), streamed: never the whole file in memory
-  → PartSeparator     port: separate(chunk, prompt) → chunk   (OnnxAudioSep implements it; FakeSeparator in tests)
+  → AudioDecoder      MediaExtractor + MediaCodec → PCM, mixed to mono, resampled to the separator's rate
+  → Chunker           overlapping chunks (length and overlap from the separator), streamed: never the whole file in memory
+  → PartSeparator     port: prepare(query) once per job, then separate(chunk) → chunk
   → OverlapAdd        crossfaded stitching
   → AudioEncoder      MediaCodec AAC + MediaMuxer → .m4a in a staging file
-  → LocalLibrary.addPart(recordingId, stagedFile, prompt)  → IngestPipeline + file_links(part, recording, 'part_of')
+  → LocalLibrary.addPart(recordingId, stagedFile, label)  → IngestPipeline + file_links(part, recording, 'part_of')
 ```
 
-- **`PartSeparator`** is the slot for later models (generative, or a sound-check hint). It reports
-  which prompts it supports: "any text" for AudioSep.
-- **Embeddings** for a prompt are computed once per job and reused for every chunk.
-- **Output** is mono AAC at the model's rate (32 kHz). That's fine for listening back; the original
-  stays for anything else. Whether to upsample to 44.1/48 kHz is left to the builder.
+- **`PartSeparator`** is the model slot. It declares its sample rate, its chunk length and overlap,
+  and which **query** it takes: `PartQuery.Instrument(name)` or `PartQuery.Example(audioFile)`.
+  Iteration 1 builds `Instrument` only and a pass-through separator; `Example` arrives with a model
+  that needs it.
+- **`prepare(query)`** does the per-job work once (for example turning a name into an embedding).
+- **Output** is mono AAC at the separator's rate. That's fine for listening back; the original stays
+  for anything else.
 
 ### Running it
 
-- A WorkManager job (`PartIsolationWorker`), one at a time, unique per recording and prompt.
+- A WorkManager job (`PartIsolationWorker`), one at a time, unique per recording and query.
   Long-running, with a progress notification and **Cancel**.
   - Foreground type `mediaProcessing` on Android 15+ (6 hours per 24, then `onTimeout`;
     [docs](https://developer.android.com/about/versions/15/changes/foreground-service-types)).
@@ -145,6 +132,7 @@ Recording (local m4a/mp3/wav/video)
   chunk, not from the start. Finished chunks are kept in a work folder until the job completes or
   is cancelled.
 - It doesn't start while `ScoreRecorder` is recording; a queued job waits until recording stops.
+  (Iteration 4 may relax this for near-live.)
 - Turning AI off cancels running jobs and hides the entry points. Existing parts stay, as ordinary
   files.
 
@@ -158,9 +146,9 @@ Recording (local m4a/mp3/wav/video)
   ```
   AI assistant                                  [ on ]
     What do you want to use it for?
-    [x] Isolate your part in recordings     103 MB · on this device
+    [x] Isolate your part in recordings     ___ MB · on this device
     [ ] Chat with a server                  (add a connection)
-    Downloads on Wi-Fi · 103 MB             [ Download ]
+    Downloads on Wi-Fi · ___ MB             [ Download ]
     Customise models ›
   ```
 
@@ -172,17 +160,7 @@ Recording (local m4a/mp3/wav/video)
   (#36). A file without a known checksum is accepted with a warning.
 - Model files live in the app's own storage, outside the library. They're never in the library,
   in peer catalogs or in backups.
-
-**The isolation use case's default (my call):**
-- It downloads only the **separator** (103 MB).
-- The prompt fingerprints for a built-in instrument list (clarinet, bass clarinet, E-flat clarinet,
-  flute, piccolo, oboe, cor anglais, bassoon, soprano/alto/tenor/baritone saxophone, trumpet, horn,
-  trombone, tuba, voice, piano, violin, viola, cello, double bass, guitar, …) are computed once on
-  a computer with the text encoder and shipped in the app as small files. A script in `scripts/`
-  regenerates them.
-- Typing an instrument that isn't on the list offers a one-time extra download of the text encoder
-  (501 MB). After that, any wording works.
-- This keeps the default download small for the common case, and still lets him name anything.
+- Iteration 2 builds this, once the default model is known.
 
 ### Which files, and where parts appear (my call)
 
@@ -199,10 +177,12 @@ Recording (local m4a/mp3/wav/video)
   **Isolate a part…** (only when AI is on).
 - A sheet with an instrument field. Suggestions: the instruments used before, then common ones
   (clarinet, bass clarinet, flute, oboe, bassoon, saxophone, trumpet, horn, voice, piano, violin…).
-  Plus how long it's expected to take, based on the last job's measured speed on this phone.
-- If the use case isn't set up yet, the sheet's only button is **Set up (103 MB)**, which ticks the
+  Plus how long it's expected to take, based on the last job's measured speed on this phone. (If
+  the winning model takes an example instead, the sheet asks for one: for instance his sound check
+  from that concert.)
+- If the use case isn't set up yet, the sheet's only button is **Set up (size)**, which ticks the
   use case and starts the default download.
-- While running: a progress notification and a "Isolating clarinet… 35%" row on the recording.
+- While running: a progress notification and an "Isolating clarinet… 35%" row on the recording.
 - When done: the new file appears next to the recording, titled "‹recording› — clarinet". The
   recording's details list its parts, and the part links back to its recording.
 - In the player, a **Compare** toggle switches between the recording and the part at the same
@@ -210,31 +190,31 @@ Recording (local m4a/mp3/wav/video)
 
 ## Iterations
 
-Each iteration ends in something testable, merged to `main` behind the AI switch.
+Each iteration ends in something testable, merged to `main`.
 
-0. **Model check, off-device (a day or so).** Confirm the CLAP text encoder's licence. Run the
-   ailia ONNX files with ONNX Runtime on a computer, on a clarinet-in-ensemble recording, listen,
-   and time it. Generate the built-in instrument fingerprints. **Stop and report** if the licence
-   or the quality rules it out: the rest of the design is unchanged with another model in the slot.
-1. **Audio plumbing with a fake separator.** Decoder, chunker, overlap-add and encoder; the worker
-   with progress, cancel and resume; parts linked through `IngestPipeline`; the sheet and entry
-   points. The fake "separator" passes the audio through, so the whole flow can be tried on a phone
-   before any model exists. Hidden behind **Debug mode** until iteration 3.
-2. **Use cases, default download and the ONNX separator.** The use-case checkboxes when AI is on;
-   the default model download; **Customise models ›** with "use a file from this device"; ONNX
-   Runtime; `OnnxAudioSep` with the built-in fingerprints and the optional text encoder. Measure speed and memory on the Fold (minutes of processing per minute
-   of audio) and record them in the docs.
+0. **Model test, off-device.** AudioSep done (ruled out). SAM Audio and Banquet running on the
+   owner's desktop with the same test (`scripts/separation-spike/`). Ends in a model choice, or a
+   decision to stop.
+1. **Audio plumbing with a pass-through separator (now).** Decoder, resampler, chunker, overlap-add
+   and encoder; `PartSeparator` with `PartQuery.Instrument`; the worker with progress, cancel and
+   resume; parts linked through `IngestPipeline`; the sheet and entry points. Hidden behind **Debug
+   mode** (and the AI switch), so on a phone the whole flow can be tried, producing an unchanged copy
+   labelled as a test.
+2. **The chosen model, use cases and default download.** The model's `PartSeparator` on its runtime;
+   the use-case checkboxes when AI is on; the default model download; **Customise models ›** with
+   "use a file from this device". Measure speed and memory on the Fold and record them in the docs.
 3. **Release it.** Remove the debug gate. Estimates from measured speed. Instrument suggestions and
    history. User guide page.
-4. **Next (separate designs):** Compare toggle in the player if it slipped; "everything except my
-   part"; a generative model in the same slot; using his sound check as the hint; choosing models from
-   Hugging Face (#36).
+4. **Near-live.** Depending on measured speed and heat: start isolating the moment recording stops,
+   piece by piece, or process chunks while recording if it proves safe.
+5. **Later (separate designs):** Compare toggle if it slipped; "everything except my part";
+   score-informed separation; choosing models from Hugging Face (#36).
 
 ## Left to the builder
 
-Chunk length and overlap; window function; the resampling method (a small polyphase or linear
-resampler, or a public library); exact ONNX export settings (fp16 or int8 quantisation if they keep
-quality); where the work folder lives; the notification's wording; the sheet layout within `Sw.*`.
+Window function; the resampling method (a small polyphase or linear resampler, or a public
+library); where the work folder lives; the notification's wording; the sheet layout within `Sw.*`;
+pass-through chunk length for iteration 1 (e.g. 10 s with 1 s overlap).
 
 ## Testing
 
@@ -242,8 +222,6 @@ quality); where the work folder lives; the notification's wording; the sheet lay
   rounding); resampling; the resume bookkeeping; the instrument history.
 - **Robolectric:** the worker with a fake separator and fake codecs (progress, cancel, resume after
   a kill, AI off cancels, no start during recording); the part linked to its recording; the sheet
-  and entry points hidden when AI is off.
-- **ONNX on the JVM:** if ONNX Runtime's JVM artifact works in unit tests, run a tiny identity model
-  through `OnnxAudioSep` to test tensor shapes and the prompt path.
-- **Device only (say so):** real decoding of his recordings, separation quality, speed and memory on
-  the Fold, behaviour under battery management and the foreground-service time limit.
+  and entry points hidden when AI or Debug mode is off.
+- **Device only (say so):** real decoding and encoding of his recordings, separation quality, speed
+  and memory on the Fold, behaviour under battery management and the foreground-service time limit.
