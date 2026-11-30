@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.0.0](https://github.com/AndyW98/stillwater/compare/v1.15.0...v2.0.0) (2026-11-30)
+
+### ⚠ BREAKING CHANGES
+
+* **peer:** update Stillwater on every device together.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011PQ9DUX4c4xstPYnRhDMrx
+
+### Refactoring
+
+* **peer:** drop the legacy video API and old-peer fallbacks ([9e35f53](https://github.com/AndyW98/stillwater/commit/9e35f53e408265801a13d3eaba2750267561f54c))
+
 ## [1.15.0](https://github.com/AndyW98/stillwater/compare/v1.14.0...v1.15.0) (2026-11-30)
 
 ### Features
