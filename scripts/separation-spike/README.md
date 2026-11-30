@@ -118,3 +118,90 @@ The three local 32 kHz float WAVs are in `D:\AI\stillwater-benchmark\out` as
 five times the clip length on the desktop CPU. These results do not support pursuing this
 configuration for near-live playback. Phone performance is unmeasured. GPU performance,
 phone-condition mixes, other chorales and instruments, duets, and thunder/rain are unrun.
+
+## Results: MVSep
+
+Mega 53 Stems is the BS-RoFormer from ZFTurbo's v1.0.21 release, source revision
+`ea7eb9c20ea0e3f94368a30fc1654b51cdd55789`. The checkpoint and config downloaded anonymously
+from GitHub with no access request or terms gate. The checkpoint is
+1,368,919,887 bytes (1.27 GiB), SHA-256
+`c62820893bbf86d4e734f966bd142d9157cfc8bb8e79e9d8f9ea553f3ff3519f`.
+The loaded model has **681,662,892 parameters**.
+[Release](https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21) ·
+[Checkpoint download](https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.21/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt) ·
+[Config download](https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.21/mvsep_mega_model_bs_roformer_53_stems.yaml)
+
+The code and weights are both MIT. The checkpoint author confirms the weight license
+separately and disclaims warranties regarding the training data.
+[Code license](https://github.com/ZFTurbo/Music-Source-Separation-Training/blob/v1.0.21/LICENSE) ·
+[Weight license confirmation](https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245)
+
+The pretrained model list and community submissions yielded no smaller qualifying checkpoint.
+The community MDX23C orchestra candidates mention clarinet and saxophone in their training
+data. Their published config defines only `inst` and `orch` outputs.
+[Pretrained model list](https://github.com/ZFTurbo/Music-Source-Separation-Training/blob/main/docs/pretrained_models.md) ·
+[Community submissions](https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/1) ·
+[Community MDX23C config](https://drive.google.com/file/d/1OTuF3534Ax5SJSsk08e2QLgoxiljqelH/view)
+
+Run `python scripts/separation-spike/mvsep_bach10.py <root> --mode fp32 --results <results.json>`.
+Reuse the Banquet environment and Bach10 layout, with FFmpeg on PATH and PyYAML,
+beartype 0.14.1, rotary-embedding-torch 0.3.5, einops 0.8.1, and ONNX 1.17.0 for export.
+Put the v1.0.21 source at `<root>/mvsep/upstream`, the release assets at
+`<root>/mvsep/config.yaml` and `<root>/mvsep/model.ckpt`, and create `<root>/out`.
+Modes `int8` and `fp16` use piece 1 clean for the precision comparison, and `onnx`
+attempts a fixed-length waveform-to-clarinet export.
+
+The Windows Ryzen 5 5600X run used four CPU threads, PyTorch 2.5.1, seed 42, a batch of one,
+2 s chunks and 0.5 s linear overlap. The upstream config specifies 20 s inference chunks.
+The run uses the official model's `active_stem_ids` to evaluate only scored stems, with
+the full checkpoint loaded and attention using the CPU math path. Mono is duplicated to
+stereo at 44.1 kHz and the two output channels are averaged and resampled to 32 kHz.
+The end is trimmed to the input length. The score uses zero sample offset. The clean
+piece 1 cross-correlation peak was at zero lag within ±100 ms. Wall-clock
+timing covers inference and overlap-add and excludes loading, one warmup chunk,
+resampling, scoring, and file writes. Peak RAM is the Windows process working set,
+including checkpoint load.
+
+| Test | SI-SDR mix → output | Change |
+|---|---:|---:|
+| Clarinet, 10 clean quartets (mean) | −4.8 → +2.6 dB | +7.3 dB |
+| Clarinet, first 4 phone-condition quartets (mean) | −1.7 → −4.8 dB | −3.1 dB |
+| Piece 1 clean clarinet | −4.8 → +4.6 dB | +9.3 dB |
+| Piece 1 clean saxophone | −4.8 → −2.6 dB | +2.2 dB |
+| Piece 1 clean bassoon | −5.0 → +1.6 dB | +6.6 dB |
+| Piece 1 clean violin | −4.6 → +4.7 dB | +9.3 dB |
+| Piece 1 clarinet with saxophone | 0.0 → +8.9 dB | +8.9 dB |
+| Piece 1 clarinet with bassoon | 0.0 → +11.2 dB | +11.3 dB |
+| Piece 1 clarinet with violin | 0.0 → +12.8 dB | +12.8 dB |
+
+The clean clarinet SI-SDR improved on all ten pieces. With clarinet absent from the piece 1
+trio, the unnormalised output was **−25.16 dB** relative to mix RMS, about 5.5% of mix RMS.
+FP32 real-time factor was **2.95** over the ten clean pieces and **2.91** over the four
+phone simulations. Peak process working set was **4.49 GB**.
+
+The three clean piece 1 clips are in `D:\AI\stillwater-benchmark\out` as
+`mvsep-piece1-mix.wav`, `mvsep-piece1-isolated.wav`, and `mvsep-piece1-real-clarinet.wav`.
+All use the same 32 kHz float format and preserve their relative levels.
+
+| Piece 1 clean precision | Output SI-SDR | Real-time factor | Peak process working set |
+|---|---:|---:|---:|
+| FP32 | +4.57 dB | 2.99 | 4.49 GB |
+| Dynamic INT8 linear layers (FBGEMM) | +3.80 dB | 2.17 | 4.86 GB |
+| FP16 | First chunk failed. CPU reflection padding rejected half precision. | — | — |
+
+Dynamic INT8 quantised 6,754 linear modules and lost **0.77 dB** on clean piece 1.
+It cut wall time by 27% on that piece. The host peak includes checkpoint loading and
+in-process conversion to INT8. INT8 quality in the phone simulation was unmeasured.
+
+The end-to-end clarinet ONNX export failed. PyTorch 2.5.1's legacy exporter at opset 18
+rejected the model's complex-valued STFT. No ONNX Runtime benchmark was possible from
+that attempt.
+
+**Conclusion:** MVSep isolated clarinet from the clean Bach10 quartet and duets at the
+tested chunk length. It left some signal in the clarinet-absent case and made the phone
+simulations worse on average. On a 12–16 GB flagship phone, a comparable 4.5–4.9 GB
+process could plausibly fit if enough RAM is available and a compatible runtime is ported.
+At half to equal the desktop's sustained throughput, a minute of audio would take
+**3–6 minutes in FP32** or **2.2–4.3 minutes in INT8**. This is a throughput scenario,
+with no Android execution, memory, or thermal measurements. The phone-condition quality
+and measured speed give no basis for choosing this configuration as Stillwater's default.
