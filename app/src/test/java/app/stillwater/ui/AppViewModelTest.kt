@@ -1,5 +1,9 @@
 package app.stillwater.ui
 
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.StillwaterApp
 import app.stillwater.data.local.FolderFilter
@@ -30,13 +34,20 @@ import org.robolectric.annotation.Config
 class AppViewModelTest {
     private val c get() = ApplicationProvider.getApplicationContext<StillwaterApp>().container
     private lateinit var vm: AppViewModel
+    private val viewModels = ViewModelStore()
 
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        vm = AppViewModel(c)
+        vm = ViewModelProvider.create(viewModels, viewModelFactory { initializer { AppViewModel(c) } })[AppViewModel::class]
     }
 
-    @After fun tearDown() = Dispatchers.resetMain()
+    // Clear the view model first: its Eagerly-started flows otherwise keep collecting after the test, and when
+    // Room's executor threads resume them on Dispatchers.Main while a later test calls setMain, setMain fails
+    // with "Dispatchers.Main is used concurrently with setting it".
+    @After fun tearDown() {
+        viewModels.clear()
+        Dispatchers.resetMain()
+    }
 
     private fun <T> await(block: suspend () -> T) = runBlocking { withTimeout(5_000) { block() } }
 
