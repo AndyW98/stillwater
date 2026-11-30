@@ -28,13 +28,15 @@ internal class OnDeviceReadAloud(
 
     suspend fun voices(): List<String> = useEngine { it.voices().sorted() }
 
-    suspend fun speak(text: String, voice: String, speed: Float = 1f) {
+    /** [onPlaying] is called once, when the first audio is about to play (loading and synthesis are done). */
+    suspend fun speak(text: String, voice: String, speed: Float = 1f, onPlaying: () -> Unit = {}) {
         val chunks = withContext(Dispatchers.Default) { speechChunks(text, sentenceLimit = 180) }
         if (chunks.isEmpty()) return
         useEngine { engine ->
             val voices = withContext(Dispatchers.IO) { engine.voices() }
             val selected = voice.takeIf { it in voices } ?: DEFAULT_KOKORO_VOICE.takeIf { it in voices }
                 ?: voices.minOrNull() ?: throw AiProviderException("The speech model has no voices.")
+            var started = false
             for (chunk in chunks) {
                 val samples = coroutineScope {
                     val work = async(Dispatchers.Default) { engine.synthesize(chunk, selected, speed) }
@@ -45,7 +47,10 @@ internal class OnDeviceReadAloud(
                         throw e
                     }
                 }
-                if (samples.isNotEmpty()) play(samples)
+                if (samples.isNotEmpty()) {
+                    if (!started) { started = true; onPlaying() }
+                    play(samples)
+                }
             }
         }
     }

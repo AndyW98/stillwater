@@ -97,8 +97,12 @@ long question, and on older phones).
 ### Read aloud on this device
 
 Choose **On this device** for **Text to speech** and set up **Read aloud** in **Settings → AI**. Kokoro
-downloads once (about 200 MB) and reads English on the phone. Choose a voice under **Speech**. In a
-Markdown note, the speaker reads the version you are viewing. Tap **Stop reading** to stop playback.
+downloads once (about 200 MB) and reads English on the phone. While it sets up, the **Set up** button itself fills with the download
+progress; tap it to cancel. Choose a voice from the **Voice** drop-down under **Speech**. It lists readable names
+such as "Michael · American English, male", and shows Kokoro's usual voices until the model is set up,
+then the voices the model actually has. **Test** speaks a short sample with the chosen voice (it shows
+**Loading…**, then **Speaking…**; tap it to stop). Until the model is set up, the button offers **Set up** instead.
+In a Markdown note, the speaker reads the version you are viewing. Tap **Stop reading** to stop playback.
 
 In a chat, the microphone (**Dictate**) adds speech to the draft and the speaker (**Read aloud**)
 plays the latest answer. Enable both speech directions to use the waveform (**Voice call**).

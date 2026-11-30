@@ -11,20 +11,29 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ai.models.ModelRegistry
 import app.stillwater.ai.models.ModelState
 import app.stillwater.ai.models.UseCase
-import app.stillwater.ai.models.progressLabel
 import app.stillwater.ai.models.sizeLine
+import app.stillwater.ai.speech.KokoroVoice
 import app.stillwater.ai.speech.SpeechBackend
+import app.stillwater.ai.speech.parseKokoroVoice
+import app.stillwater.ai.speech.voiceChoices
+import app.stillwater.ai.speech.voiceTestSample
+import app.stillwater.ui.components.ModelSetupButton
+import app.stillwater.ui.components.ProgressButton
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.theme.Sw
 
@@ -43,8 +52,18 @@ internal fun AiSpeechSettings(vm: AiSettingsViewModel, connections: List<AiConne
         }
         if (speech.input == SpeechBackend.ON_DEVICE) OnDeviceSpeechNote(UseCase.SPEAK_TO_ASSISTANT)
         if (speech.output == SpeechBackend.ON_DEVICE) {
-            OnDeviceSpeechNote(UseCase.READ_ALOUD) {
-                KokoroVoiceChoice(speech.onDeviceVoice, !working) { vm.setSpeech(speech.copy(onDeviceVoice = it)) }
+            val c = appContainer()
+            OnDeviceSpeechNote(UseCase.READ_ALOUD) { state ->
+                OnDeviceVoicePicker(
+                    voice = speech.onDeviceVoice,
+                    enabled = !working,
+                    state = state,
+                    loadVoices = { c.localReadAloud.voices() },
+                    speak = { text, voice, onPlaying -> c.localReadAloud.speak(text, voice, onPlaying = onPlaying) },
+                    onSetUp = { c.modelStore.setUp(UseCase.READ_ALOUD) },
+                    onCancelSetup = { c.modelStore.cancelSetup(UseCase.READ_ALOUD) },
+                    onSelect = { vm.setSpeech(speech.copy(onDeviceVoice = it)) },
+                )
             }
         }
         if (serverInput) {
@@ -90,62 +109,109 @@ private fun SpeechChoice(
     }
 }
 
-/** Shows the local model's state and offers setup before its controls can be used. */
+/**
+ * Shows the local model's state. With [action] (the voice picker), the action owns the set-up button and
+ * progress; otherwise a plain Set up button is shown.
+ */
 @Composable
-private fun OnDeviceSpeechNote(useCase: UseCase, ready: @Composable () -> Unit = {}) {
+private fun OnDeviceSpeechNote(useCase: UseCase, action: (@Composable (ModelState) -> Unit)? = null) {
     val store = appContainer().modelStore
     val state by store.state(useCase).collectAsStateWithLifecycle()
+    val setUpLabel = if (useCase == UseCase.READ_ALOUD) "Set up Read aloud" else "Set up speech model"
     when (val s = state) {
         is ModelState.Ready -> {
             val message = if (useCase == UseCase.READ_ALOUD) "Reads English aloud on this phone."
                 else "Transcribed on this phone."
             Text(message, color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall)
-            ready()
+            action?.invoke(s)
         }
-        is ModelState.Downloading, is ModelState.Preparing -> Text(
-            "Setting up ${useCase.title}: ${progressLabel(s).orEmpty()}",
-            color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall,
-        )
+        is ModelState.Downloading, is ModelState.Preparing -> {
+            if (action != null) action(s) else ModelSetupButton(s, { store.setUp(useCase) }, label = setUpLabel, onCancel = { store.cancelSetup(useCase) })
+        }
         is ModelState.Failed, ModelState.Missing -> {
             Text(
                 "Needs the ${useCase.title} model (${sizeLine(ModelRegistry.defaultFor(useCase))}).",
                 color = Sw.Warning, style = MaterialTheme.typography.bodySmall,
             )
-            TextButton(onClick = { store.setUp(useCase) }) {
-                Text(if (useCase == UseCase.READ_ALOUD) "Set up Read aloud" else "Set up speech model")
-            }
+            if (action != null) action(s) else ModelSetupButton(s, { store.setUp(useCase) }, label = setUpLabel)
         }
     }
 }
 
+/** One row per voice, by its readable name. */
 @Composable
-private fun KokoroVoiceChoice(voice: String, enabled: Boolean, select: (String) -> Unit) {
-    val synth = appContainer().localReadAloud
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { expanded = true }, enabled = enabled) { Text("Voice · $voice") }
-        if (expanded) {
-            var voices by remember { mutableStateOf<List<String>?>(null) }
-            var error by remember { mutableStateOf<String?>(null) }
-            LaunchedEffect(synth) {
-                try {
-                    voices = synth.voices()
-                } catch (e: IOException) {
-                    error = e.message ?: "Couldn't load voices."
-                }
+internal fun VoiceMenuItems(choices: List<KokoroVoice>, onPick: (String) -> Unit) {
+    choices.forEach { option -> DropdownMenuItem(text = { Text(option.label) }, onClick = { onPick(option.id) }) }
+}
+
+private enum class VoiceTest { Idle, Loading, Speaking }
+
+/**
+ * The on-device voice drop-down (readable names) and a Test button that speaks a short sample. Until the
+ * model is set up it lists Kokoro's known voices and the button offers Set up instead.
+ */
+@Composable
+internal fun OnDeviceVoicePicker(
+    voice: String,
+    enabled: Boolean,
+    state: ModelState,
+    loadVoices: suspend () -> List<String>,
+    speak: suspend (text: String, voice: String, onPlaying: () -> Unit) -> Unit,
+    onSetUp: () -> Unit,
+    onCancelSetup: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    val ready = state is ModelState.Ready
+    var modelVoices by remember { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(ready) {
+        modelVoices = if (ready) {
+            try {
+                loadVoices()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null // keep the known list
             }
-            DropdownMenu(true, onDismissRequest = { expanded = false }) {
-                val options = voices
-                if (options.isNullOrEmpty()) {
-                    val message = error ?: if (options == null) "Loading voices…" else "No voices in this model"
-                    DropdownMenuItem(text = { Text(message) }, onClick = {}, enabled = false)
-                } else {
-                    options.forEach { option ->
-                        DropdownMenuItem(text = { Text(option) }, onClick = { expanded = false; select(option) })
+        } else null
+    }
+    var expanded by remember { mutableStateOf(false) }
+    var test by remember { mutableStateOf(VoiceTest.Idle) }
+    var testError by remember { mutableStateOf<String?>(null) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+    DisposableEffect(Unit) { onDispose { job?.cancel() } }
+
+    Box {
+        TextButton(onClick = { expanded = true }, enabled = enabled) { Text("Voice · ${parseKokoroVoice(voice).label}") }
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            VoiceMenuItems(voiceChoices(modelVoices)) { expanded = false; onSelect(it) }
+        }
+    }
+    if (ready) {
+        ProgressButton(
+            label = "Test",
+            running = test != VoiceTest.Idle,
+            runningLabel = if (test == VoiceTest.Loading) "Loading…" else "Speaking…",
+            onCancel = { job?.cancel() },
+            onClick = {
+                testError = null
+                test = VoiceTest.Loading
+                job = scope.launch {
+                    try {
+                        speak(voiceTestSample(voice), voice) { test = VoiceTest.Speaking }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        testError = e.message ?: "Couldn't play the sample."
+                    } finally {
+                        test = VoiceTest.Idle
                     }
                 }
-            }
-        }
+            },
+        )
+        testError?.let { Text(it, color = Sw.Danger, style = MaterialTheme.typography.bodySmall) }
+    } else {
+        ModelSetupButton(state, onSetUp, label = "Set up Read aloud", onCancel = onCancelSetup)
     }
 }
 
