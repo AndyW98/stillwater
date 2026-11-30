@@ -140,14 +140,17 @@ fun StillwaterRoot(
     val closeChat = {
         chatOpen = false
         chatCollapsed = false
-        browserSelected = false
         chatTarget = null
-        browser.end()
     }
-    LaunchedEffect(aiEnabled, screen, chatOpen, page != null) {
-        if (!aiEnabled || !chatScreen || (!chatOpen && page != null)) closeChat()
-        if (screen == Screen.Library) chatTarget = null
+    LaunchedEffect(aiEnabled, chatScreen) {
+        if (!aiEnabled || !chatScreen) {
+            closeChat()
+            browser.end()
+        }
     }
+    LaunchedEffect(screen) { if (screen == Screen.Library) chatTarget = null }
+    // The session ended (menu, AI off, the page died): go back to Files.
+    LaunchedEffect(page) { if (page == null) browserSelected = false }
     val openLibraryChat: (() -> Unit)? = if (aiEnabled) {
         { if (chatOpen) closeChat() else { chatTarget = null; chatOpen = true } }
     } else null
@@ -162,23 +165,24 @@ fun StillwaterRoot(
 
     val showChat = aiEnabled && chatOpen && chatScreen && !locked
     val dockChat = showChat && widthClass == WindowWidthSizeClass.Expanded && !fullscreen && chatScreen
-    val browserAvailable = showChat && chatScreen && !fullscreen
-    val showTabs = browserAvailable && page != null
-    val showBrowser = showTabs && browserSelected
-    val phoneSheet = showChat && !dockChat && !fullscreen && (!chatCollapsed || !showTabs)
+    val browserSupported = remember(aiEnabled) { aiEnabled && browser.supported() }
+    // Files and Browser tabs stay up whenever the browser can run, chat open or not.
+    val showTabs = browserSupported && chatScreen && !fullscreen && !locked
+    val showBrowser = showTabs && browserSelected && page != null
+    val browsing = showTabs && page != null
+    val phoneSheet = showChat && !dockChat && !fullscreen && (!chatCollapsed || !browsing)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val fileState = rememberSaveableStateHolder()
-    val browserSupported = remember(aiEnabled, showChat) { aiEnabled && showChat && browser.supported() }
+    val homePage by appContainer().aiSettings.browserHomePage.collectAsStateWithLifecycle()
     val openBrowser = {
-        browser.start()?.let {
-            browser.takeOver()
+        browser.startForOwner(homePage)?.let {
             browserSelected = true
-            chatCollapsed = !dockChat
+            chatCollapsed = showChat && !dockChat
         }
         Unit
     }
-    LaunchedEffect(request, showTabs) {
-        if (showTabs && request != handledRequest) {
+    LaunchedEffect(request, browsing) {
+        if (browsing && request != handledRequest) {
             handledRequest = request
             browserSelected = true
             chatCollapsed = !dockChat
@@ -219,9 +223,9 @@ fun StillwaterRoot(
                         .then(if (dockChat) Modifier.clip(RoundedCornerShape(topEnd = PanelCorner)) else Modifier),
                 ) {
                     Column(Modifier.fillMaxSize()) {
-                        if (showTabs) CentreTabs(browserSelected) { selected ->
+                        if (showTabs) CentreTabs(browserSelected && page != null) { selected ->
                             if (!selected) browser.hide()
-                            browserSelected = selected
+                            if (selected && page == null) openBrowser() else browserSelected = selected
                         }
                         val activePage = page
                         if (showBrowser && activePage != null) {
@@ -300,7 +304,7 @@ fun StillwaterRoot(
                     }
                 }
             }
-            if (showTabs && chatCollapsed && !dockChat) {
+            if (showChat && browsing && chatCollapsed && !dockChat) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = Sw.Card, contentColor = Sw.Text,

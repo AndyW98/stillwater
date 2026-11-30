@@ -23,6 +23,9 @@ interface BrowserPage {
 
     fun ownerTookOver() = Unit
 
+    /** Loads [url] for the owner (no gate) while they're in control; ignored otherwise. */
+    fun ownerOpen(url: String) = Unit
+
     /** Host of the committed document, from the WebView (any thread); null before the first page. */
     fun currentHost(): String?
     fun currentDocument(): String? = null

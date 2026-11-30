@@ -79,6 +79,7 @@ internal class AiSettingsViewModel(
         withContext(Dispatchers.IO + NonCancellable) {
             wiper.wipe()
             settings.setCustomInstructions("")
+            settings.setBrowserHomePage("")
             settings.setSpeech(app.stillwater.ai.speech.SpeechSettings())
         }
     }

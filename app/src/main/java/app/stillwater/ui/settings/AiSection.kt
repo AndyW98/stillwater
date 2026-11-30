@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -134,6 +135,7 @@ private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boo
             value = instructions, onValueChange = vm::setInstructions, label = { Text("Custom instructions") },
             enabled = !working, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth(),
         )
+        BrowserHomePage(container.aiSettings, enabled = !working)
         TextButton(enabled = !working, onClick = { showApprovals = !showApprovals }) { Text("Approvals") }
         if (showApprovals) {
             BrowserCapability.entries.forEach { capability ->
@@ -207,4 +209,24 @@ internal fun AiToggle(
         }
         Switch(checked, onChange, enabled = enabled, modifier = Modifier.semantics { contentDescription = label })
     }
+}
+
+/** Settings → AI → Browser home page: saved on Done or when the field loses focus. */
+@Composable
+private fun BrowserHomePage(settings: app.stillwater.ai.AiSettings, enabled: Boolean) {
+    val saved by settings.browserHomePage.collectAsStateWithLifecycle()
+    var text by remember(saved) { mutableStateOf(saved) }
+    var bad by remember { mutableStateOf(false) }
+    val save = { bad = !settings.setBrowserHomePage(text) }
+    OutlinedTextField(
+        value = text, onValueChange = { text = it; bad = false }, label = { Text("Browser home page") },
+        enabled = enabled, singleLine = true, isError = bad,
+        supportingText = { Text(if (bad) "Enter a web address (http or https)" else "Where the browser starts. Leave empty for Google.") },
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+            imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+        ),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
+        modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && text != saved) save() },
+    )
 }

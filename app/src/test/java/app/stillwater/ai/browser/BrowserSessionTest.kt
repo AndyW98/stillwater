@@ -39,6 +39,8 @@ class BrowserSessionTest {
         override suspend fun scroll(up: Boolean) = error("unused")
         override suspend fun screenshot(): ByteArray? = null
         override fun destroy() { destroyed = true }
+        val ownerOpened = mutableListOf<String>()
+        override fun ownerOpen(url: String) { if (ownerInControl()) ownerOpened += url }
     }
 
     private val pages = mutableListOf<FakePage>()
@@ -134,5 +136,15 @@ class BrowserSessionTest {
         assertTrue(page.ownerInControl())
         session.ownerInControl.value = false
         assertFalse(page.ownerInControl())
+    }
+
+    @Test fun `the owner's new session starts at the home page under their control`() {
+        val session = session(FakeProfiles())
+        val page = session.startForOwner("https://www.google.com/")
+        assertSame(pages.single(), page)
+        assertTrue(session.ownerInControl.value)
+        assertEquals(listOf("https://www.google.com/"), pages.single().ownerOpened)
+        session.startForOwner("https://www.google.com/")
+        assertEquals("a running session keeps its page", 1, pages.single().ownerOpened.size)
     }
 }
