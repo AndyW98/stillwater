@@ -117,12 +117,21 @@ class LocalLibrary(
     /**
      * Adds an isolated [encoded] part of [recordingId]: a copy in the recording's folder, titled
      * "recording title — label", linked `part_of` the recording. Returns the new file id.
+     *
+     * Takes ownership of [encoded]: it is moved into the recording staging area (the same one the score
+     * recorder uses) because the copy into the library happens later, in the ingest job; the pipeline deletes
+     * the staged file once the managed copy exists. The caller may therefore delete its own work folder.
      */
     suspend fun addPart(recordingId: String, encoded: File, label: String): String {
         val recording = videos.get(recordingId)?.file ?: throw IllegalArgumentException("No such recording: $recordingId")
+        val staged = storage.newRecordingInput()
+        if (!encoded.renameTo(staged)) {
+            encoded.copyTo(staged, overwrite = true)
+            encoded.delete()
+        }
         return ingest(
             IngestRequest.File(
-                encoded.toURI().toString(), keepInPlace = false, folderId = recording.folderId,
+                staged.toURI().toString(), keepInPlace = false, folderId = recording.folderId,
                 title = "${recording.title} \u2014 $label", expectedKind = FileKind.VIDEO,
             ),
             FileLinkTo(recordingId, "part_of"),

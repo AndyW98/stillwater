@@ -34,6 +34,9 @@ fun gate(aiOn: Boolean, debugOn: Boolean, recording: Boolean): JobGate = when {
     else -> JobGate.RUN
 }
 
+/** The work folder goes only when the app itself cancelled the job; a system stop will be retried and resumes from it. */
+fun shouldDeleteWorkFolder(cancelledByApp: Boolean): Boolean = cancelledByApp
+
 /** Isolates one instrument of one recording in the background; resumable via its work folder. */
 class PartIsolationWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
@@ -49,7 +52,13 @@ class PartIsolationWorker(context: Context, params: WorkerParameters) : Coroutin
             JobGate.WAIT -> return Result.retry()
             JobGate.RUN -> Unit
         }
-        runCatching { setForeground(getForegroundInfo()) }
+        try {
+            setForeground(getForegroundInfo())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Foreground promotion can be refused (e.g. started from the background); carry on without it.
+        }
         return try {
             val recording = c.localLibrary.get(recordingId) ?: run { dir.deleteRecursively(); return Result.failure() }
             val (file, uri) = c.localLibrary.mediaFileOrUri(recording)
@@ -64,7 +73,10 @@ class PartIsolationWorker(context: Context, params: WorkerParameters) : Coroutin
             dir.deleteRecursively()
             Result.success()
         } catch (e: CancellationException) {
-            dir.deleteRecursively()
+            // A system stop (timeout, preemption, quota) is rescheduled, so keep the chunks to resume from.
+            // Before API 31 the reason is unavailable: keep the folder (a re-run resumes from it; the cache can be reclaimed).
+            val byApp = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && stopReason == WorkInfo.STOP_REASON_CANCELLED_BY_APP
+            if (shouldDeleteWorkFolder(byApp)) dir.deleteRecursively()
             throw e
         } catch (e: Exception) {
             dir.deleteRecursively()

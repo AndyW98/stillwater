@@ -68,7 +68,7 @@ class PartIsolationWorkerTest {
     private fun worker(id: String) = TestListenableWorkerBuilder<PartIsolationWorker>(context)
         .setInputData(workDataOf("recordingId" to id, "instrument" to "Clarinet")).build()
 
-    private fun workDir(id: String) = PartIsolationWorker.workDir(context.cacheDir, PartIsolationScheduler.workName(id, "Clarinet"), PassThroughSeparator())
+    private fun workDir(id: String) = PartIsolationWorker.workDir(context.cacheDir, PartIsolationScheduler.workName(id, "Clarinet"), c.partSeparator())
 
     @Test fun `gate stops without AI or debug, waits while recording, else runs`() {
         assertEquals(JobGate.STOP, gate(aiOn = false, debugOn = true, recording = false))
@@ -103,6 +103,18 @@ class PartIsolationWorkerTest {
         assertEquals(1, parts.size)
         assertTrue(c.db.localFiles().get(parts.single())!!.file.title.endsWith("(test copy)"))
         assertFalse(workDir(id).exists())
+        // The ingest job copies the staged file later; it must still be there, and end up managed and READY.
+        // (the test WorkManager runs the enqueued IngestWorker itself; wait for it rather than racing it)
+        withTimeout(20_000) {
+            while (c.db.localFiles().get(parts.single())!!.file.status.let { it != app.stillwater.core.model.IngestStatus.READY && it != app.stillwater.core.model.IngestStatus.FAILED }) {
+                kotlinx.coroutines.delay(50)
+            }
+        }
+        val row = c.db.localFiles().get(parts.single())!!.file
+        assertEquals(row.error, app.stillwater.core.model.IngestStatus.READY, row.status)
+        assertEquals(app.stillwater.core.model.StorageMode.MANAGED, row.storageMode)
+        assertTrue(c.storage.resolve(row.location!!).exists())
+        assertTrue(c.storage.newRecordingInput().parentFile!!.listFiles { f -> f.extension == "m4a" && f.length() > 0 }.isNullOrEmpty())
     }
 
     @Test fun `a job that cannot run because AI is off leaves nothing behind`() = runBlocking {
@@ -127,8 +139,10 @@ class PartIsolationWorkerTest {
                 }
             }
         }
-        val job = launch(Dispatchers.Default) { worker(id).doWork() }
+        val w = worker(id)
+        val job = launch(Dispatchers.Default) { w.doWork() }
         withTimeout(20_000) { entered.await() }
+        w.stop(WorkInfo.STOP_REASON_CANCELLED_BY_APP)
         job.cancel()
         withTimeout(20_000) { job.join() }
         assertFalse(workDir(id).exists())
@@ -136,14 +150,50 @@ class PartIsolationWorkerTest {
         assertEquals(before, c.db.localFiles().allIds().size)
     }
 
+    @Test fun `a system stop keeps the work folder so the retry can resume`() = runBlocking {
+        val id = recording()
+        val entered = CompletableDeferred<Unit>()
+        c.partSeparator = {
+            object : PartSeparator by PassThroughSeparator() {
+                override suspend fun separate(chunk: FloatArray): FloatArray {
+                    entered.complete(Unit)
+                    kotlinx.coroutines.awaitCancellation()
+                }
+            }
+        }
+        val w = worker(id)
+        val job = launch(Dispatchers.Default) { w.doWork() }
+        withTimeout(20_000) { entered.await() }
+        w.stop(WorkInfo.STOP_REASON_PREEMPT)
+        job.cancel()
+        withTimeout(20_000) { job.join() }
+        assertTrue(File(workDir(id), "input.pcm").exists())
+        assertTrue(c.db.versions().linkedFrom(id, "part_of").isEmpty())
+    }
+
+    @Test fun `only an app cancellation deletes the work folder`() {
+        assertTrue(shouldDeleteWorkFolder(cancelledByApp = true))
+        assertFalse(shouldDeleteWorkFolder(cancelledByApp = false))
+    }
+
     @Test fun `turning AI off cancels queued jobs and clears work folders`() {
-        val scheduler = PartIsolationScheduler(context)
-        c.partIsolation.enqueue("rec9", "Flute")
+        // An initial delay holds the job ENQUEUED so only the AI switch can end it.
+        val req = androidx.work.OneTimeWorkRequestBuilder<PartIsolationWorker>()
+            .setInputData(workDataOf("recordingId" to "rec9", "instrument" to "Flute"))
+            .setInitialDelay(1, java.util.concurrent.TimeUnit.DAYS)
+            .addTag(PartIsolationScheduler.TAG)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork("part-rec9-flute", androidx.work.ExistingWorkPolicy.KEEP, req)
         File(context.cacheDir, "part-isolation/leftover").mkdirs()
+        val before = WorkManager.getInstance(context).getWorkInfosByTag("part-isolation").get()
+        assertTrue(before.isNotEmpty())
+        assertTrue(before.all { it.state == WorkInfo.State.ENQUEUED })
+
         c.aiSettings.setEnabled(false)
-        val infos = WorkManager.getInstance(context).getWorkInfosByTag("part-isolation").get()
-        assertTrue(infos.all { it.state == WorkInfo.State.CANCELLED || it.state.isFinished })
+
+        val after = WorkManager.getInstance(context).getWorkInfosByTag("part-isolation").get()
+        assertTrue(after.isNotEmpty())
+        assertTrue(after.all { it.state == WorkInfo.State.CANCELLED })
         assertFalse(File(context.cacheDir, "part-isolation/leftover").exists())
-        scheduler.cancelAll()
     }
 }
