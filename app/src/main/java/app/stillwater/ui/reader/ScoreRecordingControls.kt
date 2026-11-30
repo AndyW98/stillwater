@@ -94,7 +94,10 @@ internal fun ScoreRecordingsDialog(
             if (recordings.isEmpty()) Text("No recordings yet.")
             else LazyColumn(Modifier.heightIn(max = 320.dp)) {
                 items(recordings, key = { it.id }) { recording ->
-                    TextButton(onClick = { onDismiss(); onOpen(recording.id) }) { Text(recording.title) }
+                    TextButton(
+                        onClick = { onDismiss(); onOpen(recording.id) },
+                        modifier = if (recording.partOf != null) Modifier.padding(start = 24.dp) else Modifier,
+                    ) { Text(recording.title) }
                 }
             }
         },

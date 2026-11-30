@@ -185,4 +185,49 @@ class LocalLibraryTest {
         assertTrue(dup is FolderNameException)
         assertTrue(runCatching { library.createFolder("   ") }.exceptionOrNull() is FolderNameException)
     }
+
+    @Test fun `a part is copied in, titled after its recording and linked part_of`() = runTest {
+        val folder = library.createFolder("Rehearsals")
+        val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = false, folderId = folder, title = "Concert"))
+        val m4a = tmp.newFile("clarinet.m4a").apply { writeText("audio") }
+
+        val part = library.addPart(recording, m4a, "clarinet")
+        pipeline.process(part)
+
+        val row = db.localFiles().get(part)!!.file
+        assertEquals("Concert \u2014 clarinet", row.title)
+        assertEquals(folder, row.folderId)
+        assertEquals(StorageMode.MANAGED, row.storageMode)
+        assertEquals(listOf(part), db.versions().linkedFrom(recording, "part_of"))
+    }
+
+    @Test fun `adding a part leaves a linked recording's location unchanged`() = runTest {
+        val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = true, title = "Concert"))
+        val before = db.localFiles().get(recording)!!.file.location
+        val m4a = tmp.newFile("flute.m4a").apply { writeText("audio") }
+
+        pipeline.process(library.addPart(recording, m4a, "flute"))
+
+        assertEquals("content://docs/rec", before)
+        assertEquals(before, db.localFiles().get(recording)!!.file.location)
+        assertEquals(StorageMode.REFERENCE, db.localFiles().get(recording)!!.file.storageMode)
+    }
+
+    @Test fun `a score's recordings list their parts beneath them`() = runTest {
+        val score = ingestReady(IngestRequest.File("content://docs/score.pdf", keepInPlace = false, title = "Score"))
+        val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = false, title = "Rec"))
+        db.versions().link(app.stillwater.versions.FileLinkEntity(recording, score, "recording_of"))
+        val part = library.addPart(recording, tmp.newFile("oboe.m4a").apply { writeText("a") }, "oboe")
+        pipeline.process(part)
+
+        val entries = db.versions().observeRecordings(score).first()
+
+        assertEquals(
+            listOf(
+                app.stillwater.versions.ScoreRecordingEntry(recording, "Rec", null),
+                app.stillwater.versions.ScoreRecordingEntry(part, "Rec \u2014 oboe", recording),
+            ),
+            entries,
+        )
+    }
 }

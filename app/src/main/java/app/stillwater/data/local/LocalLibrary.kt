@@ -106,12 +106,27 @@ class LocalLibrary(
     // ---- ingest ----
 
     /** Single entry point for both link paste and file pick. Returns the new video id. */
-    suspend fun ingest(request: IngestRequest, recordingOf: String? = null): String {
-        val id = if (recordingOf == null) pipeline.submit(request) else db.withTransaction {
-            pipeline.submit(request).also { db.versions().link(FileLinkEntity(it, recordingOf, "recording_of")) }
+    suspend fun ingest(request: IngestRequest, link: FileLinkTo? = null): String {
+        val id = if (link == null) pipeline.submit(request) else db.withTransaction {
+            pipeline.submit(request).also { db.versions().link(FileLinkEntity(it, link.toId, link.relation)) }
         }
         scheduler.enqueue(id, needsNetwork = request is IngestRequest.Link)
         return id
+    }
+
+    /**
+     * Adds an isolated [encoded] part of [recordingId]: a copy in the recording's folder, titled
+     * "recording title — label", linked `part_of` the recording. Returns the new file id.
+     */
+    suspend fun addPart(recordingId: String, encoded: File, label: String): String {
+        val recording = videos.get(recordingId)?.file ?: throw IllegalArgumentException("No such recording: $recordingId")
+        return ingest(
+            IngestRequest.File(
+                encoded.toURI().toString(), keepInPlace = false, folderId = recording.folderId,
+                title = "${recording.title} \u2014 $label", expectedKind = FileKind.VIDEO,
+            ),
+            FileLinkTo(recordingId, "part_of"),
+        )
     }
 
     private suspend fun schedule(id: String) {
@@ -365,3 +380,6 @@ private fun LocalFileEntity.toDomain(video: VideoInfo?, pdf: PdfInfo?) = LocalFi
     folderId = folderId, sizeBytes = sizeBytes, mimeType = mimeType, thumbnailPath = thumbnailPath, addedAt = addedAt,
     status = status, progress = progress, error = error, favorite = favorite, kind = kind, video = video, pdf = pdf,
 )
+
+/** A link to create from a newly ingested file to [toId], in the same transaction as the ingest. */
+data class FileLinkTo(val toId: String, val relation: String)

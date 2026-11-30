@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import app.stillwater.core.model.FileKind
 import app.stillwater.data.local.LocalFile
 import app.stillwater.data.local.LocalLibrary
+import app.stillwater.data.local.FileLinkTo
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.storage.LibraryStorage
 import kotlinx.coroutines.CancellationException
@@ -98,7 +99,7 @@ class ScoreRecorder(
                         session.file.toUri().toString(), keepInPlace = false, folderId = session.score.folderId,
                         title = "${session.score.title} — recording $timestamp", expectedKind = FileKind.OTHER,
                     ),
-                    recordingOf = scoreId,
+                    FileLinkTo(scoreId, "recording_of"),
                 )
             } catch (e: CancellationException) {
                 throw e
