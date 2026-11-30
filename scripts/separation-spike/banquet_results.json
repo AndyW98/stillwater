@@ -1,0 +1,43 @@
+{
+  "checkpoint": "ev-pre-aug.ckpt",
+  "checkpoint_bytes": 645470187,
+  "checkpoint_md5": "4dfb91d6d27c2dfd4992a15070915541",
+  "upstream_commit": "79ed5bb75e5c3a40cd319d9d990cee913fc65c26",
+  "query_piece": "02-AchLiebenChristen",
+  "query_seconds": 10,
+  "seed": 42,
+  "device": "cpu",
+  "torch": "2.5.1+cpu",
+  "precision": "float32",
+  "threads": 4,
+  "sample_rate": 44100,
+  "scoring_rate": 32000,
+  "chunk_seconds": 6.0,
+  "overlap_seconds": 3.0,
+  "batch_size": 1,
+  "load_seconds": 2.629503400006797,
+  "peak_host_rss_bytes": 1826648064,
+  "peak_gpu_allocated_bytes": null,
+  "rows": [
+    {
+      "piece": "01-AchGottundHerr",
+      "condition": "clean",
+      "query_instrument": "clarinet",
+      "audio_seconds": 25.22665625,
+      "processing_seconds": 119.45919170000707,
+      "real_time_factor": 4.735435030158111,
+      "mix_sisdr": -4.759574679380027,
+      "output_sisdr": -19.122870047215812,
+      "improvement": -14.363295367835786
+    },
+    {
+      "piece": "01-AchGottundHerr",
+      "condition": "clarinet_absent",
+      "query_instrument": "clarinet",
+      "audio_seconds": 25.22665625,
+      "processing_seconds": 114.25050039999769,
+      "real_time_factor": 4.528959338398155,
+      "output_mix_rms_db": -6.936280972790476
+    }
+  ]
+}

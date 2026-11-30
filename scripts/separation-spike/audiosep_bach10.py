@@ -143,4 +143,5 @@ def main():
     print(json.dumps(summary, indent=1))
     json.dump({"rows": rows, "summary": summary}, open(f"{OUT}/results.json", "w"), indent=1)
 
-main()
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,11 @@
-import sys, numpy as np, librosa
-src=open(__file__.replace('audiosep_diagnose.py','audiosep_bach10.py')).read().replace('\nmain()\n','\n'); exec(src)
+import glob, os, numpy as np, librosa
+import runpy
+from transformers import RobertaTokenizer
+
+baseline = runpy.run_path(__file__.replace("audiosep_diagnose.py", "audiosep_bach10.py"))
+DL, SR = baseline["DL"], baseline["SR"]
+session = baseline["session"]
+separate_chunked, si_sdr = baseline["separate_chunked"], baseline["si_sdr"]
 tok = RobertaTokenizer(f"{DL}/tokenizer/vocab.json", f"{DL}/tokenizer/merges.txt")
 text=session("audiosep_text.onnx"); sep=session("audiosep_resunet.onnx")
 def q(p):
