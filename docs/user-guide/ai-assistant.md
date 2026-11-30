@@ -131,6 +131,13 @@ you said, reads the reply aloud as it streams in, and then listens again. It wor
   usual and the microphone stays off until you decide.
 - **End voice mode** stops everything. Closing the chat, leaving Stillwater or turning AI off also ends it.
 
+A small waveform shows who is talking. While Stillwater listens (in voice mode or when you **Dictate**), the
+bars move with your voice, in the accent colour, so you can see that the microphone hears you. While the
+assistant speaks, they move with its voice. While your words are transcribed or the reply is being written,
+they breathe slowly. With animations turned off in Android's settings, the waiting bars stay still. Screen
+readers announce "Listening", "Speaking" or "Thinking". With a server voice, the speaking bars follow the
+sound only where Android allows it; otherwise they move gently.
+
 ## Chat on this device
 
 In **Settings → AI**, add an **On this device** connection and set up its model. The size is

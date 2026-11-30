@@ -477,6 +477,20 @@ listening it waits while `approvalPending` is true, and while a reply waits for 
 panel's `ChatSpeechControls` builds it from the chat's connection and the speech settings and shows
 `VoiceModeBar`. Voice activity detection is still the simple level threshold in `recordSpeech`.
 
+### Voice waveform
+
+`SpeechLevels` (owned by `AppContainer`, exposed as `AiSpeech.levels`) holds two `StateFlow<Float>` levels,
+`input` and `output`, 0..1. `audioLevel` (pure, `SpeechLevels.kt`) is the RMS of a buffer in dBFS mapped
+linearly from -50 dB. Sources: `recordSpeech` measures each 20 ms `AudioRecord` read; Android recognition
+maps `onRmsChanged`; Kokoro's `playKokoroPcm` measures the 50 ms of samples at the `AudioTrack` play head;
+Android TTS measures `onAudioAvailable` PCM (slightly ahead of what is heard); the server's `MediaPlayer`
+uses a `Visualizer` on its session when microphone permission is granted, else no level. Each source resets
+to 0 when it stops. `ui/ai/VoiceWaveform` draws seven bars from `waveformBars(mode, level, phase,
+reducedMotion)` (pure): `LISTENING` (`Sw.Accent`) and `SPEAKING` (`Sw.Text`) follow the level with a small
+ripple, `WAITING` (`Sw.TextMuted`) is a slow wave; with animations off (`rememberReducedMotion`) there is
+no ripple or idle motion. The canvas's content description is the mode ("Listening", "Speaking",
+"Thinking"). It is used by dictation, reading aloud and `VoiceModeBar`.
+
 ## Local chat (llama.cpp)
 
 The on-device connection type uses the normal provider, chat history and approval interfaces.

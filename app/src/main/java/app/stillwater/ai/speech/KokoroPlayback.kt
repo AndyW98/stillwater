@@ -8,8 +8,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+/** About 50 ms of Kokoro audio: the window the playback level is measured over. */
+private const val LEVEL_WINDOW = KOKORO_SAMPLE_RATE / 20
+
 /** Plays one sentence and releases its audio immediately when the read is stopped. */
-internal suspend fun playKokoroPcm(samples: FloatArray) = withContext(Dispatchers.IO) {
+internal suspend fun playKokoroPcm(samples: FloatArray, onLevel: (Float) -> Unit = {}) = withContext(Dispatchers.IO) {
     val track = try {
         AudioTrack.Builder()
             .setAudioAttributes(
@@ -32,13 +35,17 @@ internal suspend fun playKokoroPcm(samples: FloatArray) = withContext(Dispatcher
         }
         track.play()
         val finishedBy = android.os.SystemClock.elapsedRealtime() + samples.size * 1_000L / KOKORO_SAMPLE_RATE + 2_000
-        while (track.playbackHeadPosition < samples.size) {
+        while (true) {
+            val head = track.playbackHeadPosition
+            if (head >= samples.size) break
             if (android.os.SystemClock.elapsedRealtime() >= finishedBy) {
                 throw AiProviderException("Speech playback didn't finish.")
             }
+            onLevel(audioLevel(samples, head, head + LEVEL_WINDOW))
             delay(30)
         }
     } finally {
+        onLevel(0f)
         track.release()
     }
 }

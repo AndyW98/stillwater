@@ -9,6 +9,7 @@ import android.media.AudioRecord
 import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.media.audiofx.Visualizer
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -34,7 +35,10 @@ private const val SAMPLE_RATE = 16_000
 private const val SAMPLES_PER_CHUNK = 320
 
 @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-internal suspend fun recordSpeech(finish: AtomicBoolean = AtomicBoolean(false)): ByteArray? = withContext(Dispatchers.IO) {
+internal suspend fun recordSpeech(
+    finish: AtomicBoolean = AtomicBoolean(false),
+    onLevel: (Float) -> Unit = {},
+): ByteArray? = withContext(Dispatchers.IO) {
     val minimum = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
     if (minimum <= 0) throw AiProviderException("The microphone doesn't support recording speech.")
     val recorder = AudioRecord(
@@ -53,6 +57,7 @@ internal suspend fun recordSpeech(finish: AtomicBoolean = AtomicBoolean(false)):
             val read = recorder.read(samples, used, minOf(SAMPLES_PER_CHUNK, samples.size - used), AudioRecord.READ_BLOCKING)
             if (read <= 0) throw AiProviderException("Couldn't read from the microphone.")
             val level = (used until used + read).sumOf { abs(samples[it].toInt()) } / read
+            onLevel(audioLevel(samples, used, used + read))
             if (level >= 200) {
                 heardSpeech = true
                 quietSamples = 0
@@ -62,6 +67,7 @@ internal suspend fun recordSpeech(finish: AtomicBoolean = AtomicBoolean(false)):
         }
         if (heardSpeech) encodeSpeechWav(samples, used) else null
     } finally {
+        onLevel(0f)
         try {
             if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
         } finally {
@@ -83,6 +89,7 @@ internal fun encodeSpeechWav(samples: ShortArray, length: Int): ByteArray {
 internal suspend fun recognizeAndroidSpeech(
     context: Context,
     onStarted: (finish: () -> Unit) -> Unit = {},
+    onLevel: (Float) -> Unit = {},
 ): String = withContext(Dispatchers.Main.immediate) {
     if (!SpeechRecognizer.isRecognitionAvailable(context)) throw AiProviderException("Android speech recognition is unavailable.")
     val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
@@ -91,7 +98,7 @@ internal suspend fun recognizeAndroidSpeech(
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onRmsChanged(rmsdB: Float) = onLevel(recognizerLevel(rmsdB))
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() = Unit
             override fun onPartialResults(partialResults: Bundle?) = Unit
@@ -114,6 +121,7 @@ internal suspend fun recognizeAndroidSpeech(
         onStarted { main.post { if (!result.isCompleted) recognizer.stopListening() } }
         result.await()
     } finally {
+        onLevel(0f)
         recognizer.destroy()
     }
 }
@@ -124,6 +132,7 @@ internal fun Context.hasMicrophonePermission(): Boolean =
 /** One Android text-to-speech engine for a whole read; [block]'s `say` speaks one part and waits until it is heard. */
 internal suspend fun <T> withAndroidSpeech(
     context: Context,
+    onLevel: (Float) -> Unit = {},
     block: suspend (say: suspend (String) -> Unit) -> T,
 ): T = withContext(Dispatchers.Main.immediate) {
     val initialized = CompletableDeferred<Int>()
@@ -135,7 +144,11 @@ internal suspend fun <T> withAndroidSpeech(
             val done = CompletableDeferred<Unit>()
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) = Unit
-                override fun onDone(utteranceId: String?) { done.complete(Unit) }
+                // The synthesised audio as it is produced: close to, but a little ahead of, what is heard.
+                override fun onAudioAvailable(utteranceId: String?, audio: ByteArray?) {
+                    if (audio != null) onLevel(audioLevelOfPcm16(audio))
+                }
+                override fun onDone(utteranceId: String?) { onLevel(0f); done.complete(Unit) }
                 override fun onError(utteranceId: String?) {
                     done.completeExceptionally(AiProviderException("Android text-to-speech couldn't play the reply."))
                 }
@@ -146,16 +159,24 @@ internal suspend fun <T> withAndroidSpeech(
             done.await()
         }
     } finally {
+        onLevel(0f)
         engine.stop()
         engine.shutdown()
     }
 }
 
-internal suspend fun playSpeech(audio: ByteArray) = withContext(Dispatchers.Main.immediate) {
+/** Plays a server's audio reply; with [onLevel] (needs microphone permission) it reports the playback level. */
+internal suspend fun playSpeech(audio: ByteArray, onLevel: ((Float) -> Unit)? = null) = withContext(Dispatchers.Main.immediate) {
     val player = MediaPlayer()
+    var visualizer: Visualizer? = null
     try {
         suspendCancellableCoroutine { result ->
-            player.setOnPreparedListener { if (result.isActive) it.start() }
+            player.setOnPreparedListener {
+                if (result.isActive) {
+                    if (onLevel != null) visualizer = levelVisualizer(it.audioSessionId, onLevel)
+                    it.start()
+                }
+            }
             player.setOnCompletionListener { if (result.isActive) result.resume(Unit) }
             player.setOnErrorListener { _, _, _ ->
                 if (result.isActive) result.resumeWithException(AiProviderException("Couldn't play the audio reply."))
@@ -176,6 +197,24 @@ internal suspend fun playSpeech(audio: ByteArray) = withContext(Dispatchers.Main
             player.prepareAsync()
         }
     } finally {
+        visualizer?.release()
+        onLevel?.invoke(0f)
         player.release()
     }
+}
+
+/** A waveform tap on one playback session, or null where the device refuses one (the waveform then idles). */
+private fun levelVisualizer(session: Int, onLevel: (Float) -> Unit): Visualizer? = try {
+    Visualizer(session).apply {
+        captureSize = Visualizer.getCaptureSizeRange()[0].coerceAtLeast(128)
+        setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
+            override fun onWaveFormDataCapture(visualizer: Visualizer?, waveform: ByteArray?, samplingRate: Int) {
+                if (waveform != null) onLevel(audioLevelOfUnsigned8(waveform))
+            }
+            override fun onFftDataCapture(visualizer: Visualizer?, fft: ByteArray?, samplingRate: Int) = Unit
+        }, Visualizer.getMaxCaptureRate() / 2, true, false)
+        enabled = true
+    }
+} catch (_: RuntimeException) {
+    null
 }

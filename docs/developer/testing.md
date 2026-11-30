@@ -138,6 +138,10 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
   round trip from the end of a question to the first sound, push to talk (**Done talking**), **Interrupt**
   while speaking, the pause while an approval is pending, AI off, airplane mode with on-device speech and
   chat, and battery use over a few minutes of conversation.
+- **Voice waveform** (`audioLevel` and `waveformBars` are pure; `VoiceWaveformTest` checks the states on
+  Robolectric): on a phone, check that the bars follow the microphone and each backend's playback (Kokoro,
+  Android, server; the server needs `Visualizer`, which some devices refuse), that they return to rest, and
+  that they stay still with animations off.
 
 - **Local chat** needs a device for native loading, model RAM, cancellation during generation, and
   Gemma and Qwen tool parsing. Check text streaming while offline, low-RAM errors, repeated replies,

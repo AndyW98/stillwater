@@ -44,6 +44,8 @@ class AiSpeech internal constructor(
     private val keys: AiKeyStore,
     private val onDevice: OnDeviceSpeech? = null,
     private val readOnDevice: OnDeviceReadAloud? = null,
+    /** Microphone and playback levels for the waveform. On this device, Kokoro's player reports into it too. */
+    val levels: SpeechLevels = SpeechLevels(),
 ) {
     private val http = baseHttp.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
@@ -78,19 +80,21 @@ class AiSpeech internal constructor(
     ): String {
         return when (settings.input) {
             SpeechBackend.OFF -> ""
-            SpeechBackend.ANDROID -> recognizeAndroidSpeech(context) { stop -> finishSignal.set { finish.set(true); stop() } }
+            SpeechBackend.ANDROID -> recognizeAndroidSpeech(
+                context, onStarted = { stop -> finishSignal.set { finish.set(true); stop() } }, onLevel = levels::input,
+            )
             SpeechBackend.SERVER -> {
                 val target = connection?.takeIf { it.providerType == AiProviderType.OPENAI_COMPATIBLE }
                     ?: throw AiProviderException("Choose an OpenAI-compatible connection for audio in Settings.")
                 val model = settings.transcriptionModel.trim()
                 if (model.isBlank()) throw AiProviderException("Enter a transcription model in Settings.")
-                val audio = recordSpeech(finish) ?: return ""
+                val audio = recordSpeech(finish, levels::input) ?: return ""
                 onTranscribing()
                 transcribe(target, model, audio)
             }
             SpeechBackend.ON_DEVICE -> {
                 val speech = onDevice ?: throw AiProviderException("Speech to text on this device isn't available.")
-                val audio = recordSpeech(finish) ?: return ""
+                val audio = recordSpeech(finish, levels::input) ?: return ""
                 onTranscribing()
                 speech.transcribeWav(audio)
             }
@@ -115,7 +119,7 @@ class AiSpeech internal constructor(
         val chunks = text.speakableChunks().flowOn(Dispatchers.Default)
         when (settings.output) {
             SpeechBackend.OFF -> text.collect {}
-            SpeechBackend.ANDROID -> withAndroidSpeech(context) { say ->
+            SpeechBackend.ANDROID -> withAndroidSpeech(context, levels::output) { say ->
                 speakPipelined(chunks, synthesize = { it }, play = say, onPlaying = onPlaying)
             }
             SpeechBackend.SERVER -> {
@@ -124,7 +128,10 @@ class AiSpeech internal constructor(
                 val model = settings.speechModel.trim()
                 val voice = settings.voice.trim()
                 if (model.isBlank() || voice.isBlank()) throw AiProviderException("Enter a speech model and voice in Settings.")
-                speakPipelined(chunks, synthesize = { synthesize(target, model, voice, it) }, play = { playSpeech(it) }, onPlaying = onPlaying)
+                speakPipelined(chunks, synthesize = { synthesize(target, model, voice, it) }, play = { audio ->
+                    val onLevel: ((Float) -> Unit)? = if (context.hasMicrophonePermission()) levels::output else null
+                    playSpeech(audio, onLevel)
+                }, onPlaying = onPlaying)
             }
             SpeechBackend.ON_DEVICE -> {
                 val read = readOnDevice ?: throw AiProviderException("Reading aloud on this device isn't available.")

@@ -213,7 +213,12 @@ class AppContainer(context: Context) {
         app.stillwater.ai.speech.WhisperEngine.open(file)
     }
 
-    internal val localReadAloud = app.stillwater.ai.speech.OnDeviceReadAloud(open = {
+    /** Microphone and playback levels shared by chat speech and Kokoro playback (the voice waveform). */
+    val speechLevels = app.stillwater.ai.speech.SpeechLevels()
+
+    internal val localReadAloud = app.stillwater.ai.speech.OnDeviceReadAloud(play = { samples ->
+        app.stillwater.ai.speech.playKokoroPcm(samples, speechLevels::output)
+    }, open = {
         val useCase = app.stillwater.ai.models.UseCase.READ_ALOUD
         if (!aiSettings.enabled.value) throw app.stillwater.ai.provider.AiProviderException("AI is off.")
         val file = modelStore.readyFile(useCase)
@@ -222,7 +227,7 @@ class AppContainer(context: Context) {
     })
     val aiSpeech = app.stillwater.ai.speech.AiSpeech(
         appContext, http, aiKeyStore, app.stillwater.ai.speech.OnDeviceSpeech { speechEngines.open(it) },
-        readOnDevice = localReadAloud,
+        readOnDevice = localReadAloud, levels = speechLevels,
     )
 
     val instrumentHistory = app.stillwater.isolation.InstrumentHistory(appContext)

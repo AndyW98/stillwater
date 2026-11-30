@@ -189,10 +189,14 @@ internal fun ChatSpeechControls(
     }
 
     val talk = voice
+    val inputLevel by c.aiSpeech.levels.input.collectAsStateWithLifecycle()
+    val outputLevel by c.aiSpeech.levels.output.collectAsStateWithLifecycle()
     if (talk != null) {
         val phase by talk.phase.collectAsStateWithLifecycle()
         VoiceModeBar(
             phase = phase,
+            inputLevel = inputLevel,
+            outputLevel = outputLevel,
             onFinishTalking = talk::finishTalking,
             onInterrupt = talk::interrupt,
             onEnd = { currentJob?.cancel() },
@@ -201,6 +205,7 @@ internal fun ChatSpeechControls(
         SpeechStatusRow(
             status = status.orEmpty(),
             listening = currentAction == SpeechAction.DICTATE && status == "Listening…",
+            level = if (status == "Speaking…") outputLevel else inputLevel,
             onFinishTalking = c.aiSpeech::finishListening,
             onStop = { currentJob?.cancel() },
         )
@@ -226,9 +231,16 @@ internal fun ChatSpeechControls(
 
 /** Dictation or a read in progress: what is happening and how to finish or stop it. */
 @Composable
-private fun SpeechStatusRow(status: String, listening: Boolean, onFinishTalking: () -> Unit, onStop: () -> Unit) {
+private fun SpeechStatusRow(
+    status: String,
+    listening: Boolean,
+    level: Float,
+    onFinishTalking: () -> Unit,
+    onStop: () -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (status == "Speaking…" || listening) {
+            VoiceWaveform(if (listening) WaveMode.LISTENING else WaveMode.SPEAKING, level)
             Text(status, color = Sw.TextDim)
             if (listening) TextButton(onClick = onFinishTalking) { Text("Done") }
             TextButton(onClick = onStop) { Text("Stop speech") }
@@ -241,16 +253,27 @@ private fun SpeechStatusRow(status: String, listening: Boolean, onFinishTalking:
 
 /** Voice mode: who is talking, and the push-to-talk, interrupt and end controls. */
 @Composable
-internal fun VoiceModeBar(phase: VoicePhase, onFinishTalking: () -> Unit, onInterrupt: () -> Unit, onEnd: () -> Unit) {
+internal fun VoiceModeBar(
+    phase: VoicePhase,
+    inputLevel: Float,
+    outputLevel: Float,
+    onFinishTalking: () -> Unit,
+    onInterrupt: () -> Unit,
+    onEnd: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Voice mode", color = Sw.TextDim)
             when (phase) {
-                VoicePhase.LISTENING -> Text(phase.label, color = Sw.Text)
-                VoicePhase.SPEAKING, VoicePhase.WAITING_FOR_APPROVAL -> Text(phase.label, color = Sw.Text)
+                VoicePhase.LISTENING -> VoiceWaveform(WaveMode.LISTENING, inputLevel)
+                VoicePhase.SPEAKING -> VoiceWaveform(WaveMode.SPEAKING, outputLevel)
+                VoicePhase.TRANSCRIBING, VoicePhase.THINKING -> VoiceWaveform(WaveMode.WAITING, 0f)
+                VoicePhase.WAITING_FOR_APPROVAL, VoicePhase.IDLE -> Unit
+            }
+            when (phase) {
                 VoicePhase.TRANSCRIBING, VoicePhase.THINKING ->
                     ProgressButton(phase.label, onClick = {}, running = true, runningLabel = phase.label)
-                VoicePhase.IDLE -> Unit
+                VoicePhase.IDLE -> Text("Voice mode", color = Sw.TextDim)
+                else -> Text(phase.label, color = Sw.Text)
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
