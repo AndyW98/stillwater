@@ -1,0 +1,66 @@
+# Handoff: on-device AI (isolation shipped; speech and LLM in progress) — 2026-11-30
+
+For whoever continues (Codex or Claude). Everything you need is in the repo and the GitHub issues
+listed below; the controller's private work log isn't committed, so this file carries its state.
+
+## Where things stand
+
+- **Branch:** `feat/part-isolation` (despite the name, it carries all current work; `main` is
+  fast-forwarded to it after each finished phase so the release workflow builds an APK).
+- **Shipped to `main`:** "Isolate your part" end to end (MVSep Mega 53 Stems, public MIT checkpoint
+  downloaded from GitHub and converted to a q8_0 GGUF on the phone by our C++ converter — byte-identical
+  to BSRoformer.cpp's Python converter on the real file; BSRoformer.cpp + ggml via NDK; worker,
+  player entry, Settings use case), its final-review fix wave, and the legacy-compatibility removal
+  (peer protocol v2, backups write one `files` list). Releases 1.13–1.15 built on CI with the NDK;
+  the compat change ships as 2.0.0.
+- **In progress — Phase 0+1 (issue: "On-device: Whisper speech to text…"):** commits on
+  `feat/part-isolation` from `29fff1a` onward (e.g. `7853ef2 build(ai): build whisper.cpp with the NDK`);
+  uncommitted work may exist in the last snapshot branch `wip/on-device-speech` (a commit on top of
+  the branch; diff it against `feat/part-isolation`, review, keep what's sound).
+- **Not started:** Phase 2 (Kokoro via TTS.cpp), Phase 3 (on-device LLM, issue #35), Phase 4
+  (voice conversation), Settings as tabbed pages, single-file backups (#37).
+
+## Read these
+
+- Roadmap and owner decisions: `docs/superpowers/specs/2026-11-30-on-device-speech-and-llm-roadmap.md`
+- Phases plan (exact versions, URLs, use cases): `docs/superpowers/plans/2026-11-30-on-device-speech-and-llm.md`
+- Isolation design and plans: `docs/superpowers/specs/2026-11-30-part-isolation-design.md`,
+  `docs/superpowers/plans/2026-11-30-part-isolation-iteration-{1,2}.md`, benchmarks in
+  `scripts/separation-spike/README.md`, engine patches in `app/src/main/cpp/bsroformer/PATCHES.md`.
+- `AGENTS.md` (conventions, gotchas, native build), `docs/developer/building.md` (NDK 30.0.16248370,
+  CMake 3.31.6).
+
+## Owner direction (standing)
+
+- Build features fully and fix on the device afterwards; no more benchmarks or per-task review
+  loops. Keep `./gradlew :app:testDebugUnitTest :app:lintDebug` green (release CI runs it). One
+  review per phase, one fix wave, then merge to `main`.
+- Push after every commit (usage limits interrupt sessions). Merge each finished phase to `main`
+  so an APK release builds.
+- Default models: public downloads with no account, sign-up or gated terms; never self-hosted.
+  Nothing leaves the phone. Everything behind the AI master switch (off by default).
+- Text to speech: TTS.cpp with Kokoro "no_espeak" (no GPL espeak-ng). LLM default: Gemma 4 E2B
+  (QAT Q4_0, Google's repo) only if ungated, else Qwen3.5-2B; Qwen3.5-0.8B on phones under ~6 GB RAM.
+- Backward compatibility with older installs isn't needed while the owner is the only user — but
+  keep Room migrations (the installed database needs them).
+
+## Rulings made by the controller (check them; each says what it costs if wrong)
+
+1. R1–R6 (isolation iteration 1): cancellation test lives with the worker; codec/separator
+   overridable on the container for tests; full suite before every commit; work-folder name includes
+   the separator's identity (and, after the fix wave, the model file); per-chunk `ensureActive`;
+   a vacuous AI-off test was promoted to a required fix.
+2. R7: `GgufStemSeparator` runs one model window per 22 s segment (engine patch 5) instead of the
+   model's two-window default — halves the work; seams handled by our crossfade.
+3. R8: compat removal — peer protocol v2 without `/api/v1/videos/*`; backups write only `files` but
+   still READ old backups' `videos` list (owner's data).
+4. R9: the isolation fix wave was merged without a scoped re-review (owner direction); it carried
+   its own tests (626 green ×4).
+
+## Known gaps (device-only; owner to check)
+
+Real separation speed, memory and heat on the Fold; that the single-stem load (patch 6) sounds the
+same as the full model; set-up download resume and on-phone conversion; notifications; a recording
+started mid-job pauses separation; arm64 phones without dot-product (pre-2018) may crash at load; a
+malformed custom `.gguf` can abort the process (upstream asserts). Whisper/Kokoro/LLM native code has
+never run on a device either.
