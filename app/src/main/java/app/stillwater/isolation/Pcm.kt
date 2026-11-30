@@ -23,6 +23,42 @@ object Resampler {
 }
 
 /**
+ * Linear-interpolation resampler for a stream of mono float buffers (e.g. one per decoder output buffer).
+ * It carries the fractional read position and the previous buffer's last sample, so feeding a signal in pieces gives
+ * the same samples as one [process] call over the whole signal (within float rounding). Output sample j sits at input
+ * position j * fromRate / toRate, tracked in exact integer arithmetic. Same-rate buffers are returned unchanged.
+ */
+class StreamingResampler(private val fromRate: Int, private val toRate: Int) {
+    init {
+        require(fromRate > 0 && toRate > 0) { "rates must be positive" }
+    }
+
+    /** Next output position relative to the current buffer's first sample, times [toRate]; in (-toRate, 0] between calls. */
+    private var position = 0L
+    private var previous = 0f
+
+    fun process(input: FloatArray): FloatArray {
+        if (fromRate == toRate || input.isEmpty()) return input
+        val n = input.size
+        val to = toRate.toLong()
+        val lastPosition = (n - 1) * to // positions past the last sample need the next buffer
+        val count = if (position > lastPosition) 0 else ((lastPosition - position) / fromRate + 1).toInt()
+        val out = FloatArray(count)
+        var p = position
+        for (j in 0 until count) {
+            val idx = Math.floorDiv(p, to).toInt()
+            val frac = (p - idx * to).toFloat() / toRate
+            val a = if (idx < 0) previous else input[idx]
+            out[j] = if (frac == 0f) a else a + (input[idx + 1] - a) * frac
+            p += fromRate
+        }
+        position = p - n * to
+        previous = input[n - 1]
+        return out
+    }
+}
+
+/**
  * Splits [totalSamples] into windows of [chunkSamples] + [overlapSamples] that start every [chunkSamples],
  * so neighbouring windows share [overlapSamples] samples. The last window is dropped when it would only
  * repeat the previous window's overlap.

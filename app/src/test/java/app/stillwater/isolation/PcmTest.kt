@@ -70,4 +70,59 @@ class PcmTest {
         // out() calls so far are 0, then body0 (1), then +mix0 +body1 (3). An eager fetch would record 0 for all.
         assertEquals(listOf(0, 1, 3), emittedBeforeRequest)
     }
+
+    private fun feed(r: StreamingResampler, input: FloatArray, bufferSize: Int): FloatArray {
+        val parts = ArrayList<FloatArray>()
+        var start = 0
+        while (start < input.size) {
+            val end = minOf(start + bufferSize, input.size)
+            parts += r.process(input.copyOfRange(start, end))
+            start = end
+        }
+        val out = FloatArray(parts.sumOf { it.size })
+        var at = 0
+        for (p in parts) { p.copyInto(out, at); at += p.size }
+        return out
+    }
+
+    private fun sine(rate: Int, seconds: Int) =
+        FloatArray(rate * seconds) { sin(2.0 * PI * 440.0 * it / rate).toFloat() }
+
+    @Test
+    fun `streaming resampling over many buffers matches one-shot length`() {
+        val input = sine(44_100, 60)
+        val out = feed(StreamingResampler(44_100, 32_000), input, 1152)
+        val expected = input.size.toLong() * 32_000 / 44_100
+        assertTrue("length ${out.size} vs $expected", abs(out.size - expected) <= 1)
+        var crossings = 0
+        for (i in 1 until out.size) if ((out[i - 1] < 0f) != (out[i] < 0f)) crossings++
+        assertTrue("zero crossings: $crossings", abs(crossings - 880 * 60) <= 2 * 60)
+    }
+
+    @Test
+    fun `streaming resampling of 48 kHz decoder buffers keeps its length`() {
+        val input = sine(48_000, 60)
+        val out = feed(StreamingResampler(48_000, 32_000), input, 1024)
+        val expected = input.size.toLong() * 32_000 / 48_000
+        assertTrue("length ${out.size} vs $expected", abs(out.size - expected) <= 1)
+    }
+
+    @Test
+    fun `streaming resampling is seamless across buffers`() {
+        val input = FloatArray(20_000) { sin(it * 0.37).toFloat() * 0.8f }
+        val whole = StreamingResampler(44_100, 32_000).process(input)
+        val streamed = feed(StreamingResampler(44_100, 32_000), input, 1152)
+        assertEquals(whole.size, streamed.size)
+        for (i in whole.indices) assertEquals("sample $i", whole[i], streamed[i], 1e-4f)
+        val upWhole = StreamingResampler(22_050, 32_000).process(input)
+        val upStreamed = feed(StreamingResampler(22_050, 32_000), input, 333)
+        assertEquals(upWhole.size, upStreamed.size)
+        for (i in upWhole.indices) assertEquals("up sample $i", upWhole[i], upStreamed[i], 1e-4f)
+    }
+
+    @Test
+    fun `streaming resampling at the same rate passes buffers through`() {
+        val input = floatArrayOf(0.1f, -0.2f, 0.3f)
+        assertSame(input, StreamingResampler(32_000, 32_000).process(input))
+    }
 }

@@ -25,9 +25,9 @@ import kotlin.math.roundToInt
  *
  * **Device-only.** Robolectric has no real codecs, so this class is not covered by JVM tests; check it on a device.
  *
- * [decodeMono] averages all channels to mono and resamples each decoded buffer on its own with [Resampler.linear],
- * carrying no state across buffers. That can leave a tiny discontinuity (and a sample of drift) at buffer boundaries,
- * which is acceptable for iteration 1. [encodeAac] writes AAC-LC (mono, 96 kbps) into an MPEG-4 container.
+ * [decodeMono] averages all channels to mono and resamples with one [StreamingResampler] per decode, which carries its
+ * read position across decoder buffers so the output stays in sync with the source (a new one starts if the decoder
+ * reports a different sample rate mid-stream). [encodeAac] writes AAC-LC (mono, 96 kbps) into an MPEG-4 container.
  */
 class AndroidAudioCodec(private val resolver: ContentResolver) : AudioCodec {
 
@@ -49,6 +49,7 @@ class AndroidAudioCodec(private val resolver: ContentResolver) : AudioCodec {
             var channels = trackFormat.intOr(MediaFormat.KEY_CHANNEL_COUNT, 1)
             var inputRate = trackFormat.intOr(MediaFormat.KEY_SAMPLE_RATE, sampleRate)
             var encoding = trackFormat.intOr(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+            var resampler = StreamingResampler(inputRate, sampleRate)
 
             val decoder = MediaCodec.createDecoderByType(mime)
             codec = decoder
@@ -83,7 +84,11 @@ class AndroidAudioCodec(private val resolver: ContentResolver) : AudioCodec {
                         outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             val format = decoder.outputFormat
                             channels = format.intOr(MediaFormat.KEY_CHANNEL_COUNT, channels)
-                            inputRate = format.intOr(MediaFormat.KEY_SAMPLE_RATE, inputRate)
+                            val newRate = format.intOr(MediaFormat.KEY_SAMPLE_RATE, inputRate)
+                            if (newRate != inputRate) {
+                                inputRate = newRate
+                                resampler = StreamingResampler(inputRate, sampleRate)
+                            }
                             encoding = format.intOr(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
                         }
                         outIndex >= 0 -> {
@@ -92,7 +97,7 @@ class AndroidAudioCodec(private val resolver: ContentResolver) : AudioCodec {
                                 buffer.position(info.offset)
                                 buffer.limit(info.offset + info.size)
                                 val mono = toMono(buffer.slice().order(ByteOrder.nativeOrder()), channels, encoding)
-                                val resampled = Resampler.linear(mono, inputRate, sampleRate)
+                                val resampled = resampler.process(mono)
                                 sink.write(toPcm16(resampled))
                                 written += resampled.size
                             }
