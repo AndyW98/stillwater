@@ -93,12 +93,18 @@ class AppContainer(context: Context) {
     val aiExportDirectory = File(appContext.cacheDir, "ai-exports")
     internal val aiWorkspace = AiWorkspace(appContext, WebViewPythonRunner(appContext, aiSettings))
     internal val assistantPlugins = AssistantPlugins(appContext)
-    val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient) {
+    val aiDataWiper = AiDataWiper(db.ai(), aiKeyStore, aiClient) { deleteLocalAiData() }
+
+    /** The on-device part of "Delete all AI data" (the wiper deletes the database rows and keys). */
+    internal fun deleteLocalAiData() {
         aiExportDirectory.deleteRecursively()
         aiWorkspace.clear()
         assistantPlugins.clear()
         aiSettings.setSandboxNetworkEnabled(false)
         aiSettings.setSandboxEnabled(false)
+        partIsolation.cancelAll()
+        modelStore.deleteAll()
+        instrumentHistory.clear()
     }
 
     /** Temporary copies of peers' PDFs for the reader (cache, never the library). */

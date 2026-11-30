@@ -19,6 +19,12 @@ class InstrumentHistory(context: Context) {
         _recent.value = next
     }
 
+    /** Forgets every instrument ("Delete all AI data"). */
+    fun clear() {
+        prefs.edit().clear().apply()
+        _recent.value = emptyList()
+    }
+
     private fun load(): List<String> = prefs.getString(KEY, null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
 
     companion object {

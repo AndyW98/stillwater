@@ -135,4 +135,21 @@ class ModelStoreTest {
         assertFalse(store.customFile(u).exists())
         assertEquals(ModelState.Missing, store.state(u).value)
     }
+
+    @Test fun `deleting all AI data removes every model file, download and choice`() = runBlocking {
+        val store = store()
+        store.setUp(u)
+        store.setupDir(u).apply { mkdirs(); File(this, "m.ckpt.part").writeText("partial") }
+        store.defaultFile(u).writeText("GGUF")
+        store.setWifiOnly(false)
+        store.deleteAll()
+        assertFalse(root.exists())
+        assertEquals(1, jobs.cancelled)
+        assertEquals(ModelState.Missing, store.state(u).value)
+        assertFalse(store.selected(u).value)
+        assertTrue(store.wifiOnly.value)
+        val again = store()
+        assertFalse(again.pending(u))
+        assertFalse(again.selected(u).value)
+    }
 }

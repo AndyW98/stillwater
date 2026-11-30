@@ -62,7 +62,10 @@ private fun UseCaseRow(store: ModelStore, useCase: UseCase) {
         when {
             on -> store.setSelected(useCase, true)
             hasFiles -> askDelete = true
-            else -> store.setSelected(useCase, false)
+            else -> {
+                store.cancelSetup(useCase) // a failed set-up still holds its partial downloads
+                store.setSelected(useCase, false)
+            }
         }
     }
 

@@ -148,6 +148,18 @@ class ModelStore(
         states.getValue(useCase).value = ModelState.Missing
     }
 
+    /** "Delete all AI data": stops every set-up and deletes every model file and choice made here. */
+    fun deleteAll() {
+        UseCase.entries.forEach(jobs::cancel)
+        prefs.edit().clear().apply()
+        root.deleteRecursively()
+        _wifiOnly.value = true
+        UseCase.entries.forEach {
+            selections.getValue(it).value = false
+            states.getValue(it).value = ModelState.Missing
+        }
+    }
+
     /** The ready model file of [useCase], or null. */
     fun readyFile(useCase: UseCase): File? = (states.getValue(useCase).value as? ModelState.Ready)?.file
 

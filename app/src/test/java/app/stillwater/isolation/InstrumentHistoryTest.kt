@@ -29,6 +29,14 @@ class InstrumentHistoryTest {
         assertEquals(h.recent.value, InstrumentHistory(context).recent.value)
     }
 
+    @Test fun `clearing forgets every instrument, also for a new instance`() {
+        val h = InstrumentHistory(context)
+        h.used("Clarinet")
+        h.clear()
+        assertEquals(emptyList<String>(), h.recent.value)
+        assertEquals(emptyList<String>(), InstrumentHistory(context).recent.value)
+    }
+
     @Test fun `suggestions put recent first and filter by what is typed`() {
         assertEquals("alto sax", suggestions(listOf("alto sax"), "").first())
         assertEquals(listOf("Clarinet"), suggestions(emptyList(), "cl"))
