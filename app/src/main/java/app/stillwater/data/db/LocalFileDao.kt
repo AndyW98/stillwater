@@ -136,6 +136,12 @@ interface LocalFileDao {
     @Query("UPDATE local_files SET thumbnailPath = :thumbnailPath, sizeBytes = COALESCE(:sizeBytes, sizeBytes) WHERE id = :id")
     suspend fun updateProbe(id: String, thumbnailPath: String?, sizeBytes: Long?): Int
 
+    @Query("SELECT * FROM local_files WHERE status = 'READY' AND kind = 'OTHER'")
+    suspend fun readyOther(): List<LocalFileEntity>
+
+    @Query("UPDATE local_files SET kind = :kind WHERE id = :id AND kind = 'OTHER'")
+    suspend fun reclassifyOther(id: String, kind: FileKind): Int
+
     @Query("DELETE FROM local_files WHERE id = :id")
     suspend fun delete(id: String)
 }

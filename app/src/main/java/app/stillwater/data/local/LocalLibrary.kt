@@ -2,6 +2,7 @@ package app.stillwater.data.local
 
 import androidx.room.withTransaction
 import app.stillwater.core.model.FileKind
+import app.stillwater.core.model.FileKinds
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.core.model.MediaLocation
 import app.stillwater.core.model.Origin
@@ -147,6 +148,16 @@ class LocalLibrary(
 
     suspend fun retryAllFailed() = videos.failedIds().forEach { retry(it) }
     suspend fun clearFailed() = videos.failedIds().forEach { deleteVideo(it) }
+
+    /**
+     * Files added as OTHER before Markdown was its own kind (1.11.0) keep that kind, so they'd still open in another
+     * app. Marks those whose type or name says Markdown as notes; returns how many changed. Notes need no probing.
+     */
+    suspend fun reclassifyNotes(): Int = videos.readyOther().count { f ->
+        val names = listOfNotNull(f.location, f.title)
+        names.any { FileKinds.detect(f.mimeType, it) == FileKind.MARKDOWN } &&
+            videos.reclassifyOther(f.id, FileKind.MARKDOWN) > 0
+    }
 
     /** Re-queues rows left unfinished by process death (WorkManager normally resumes them itself). */
     suspend fun resumeUnfinished() = videos.unfinished().forEach { schedule(it.file.id) }

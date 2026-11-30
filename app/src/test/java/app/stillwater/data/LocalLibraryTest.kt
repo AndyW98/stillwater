@@ -185,4 +185,29 @@ class LocalLibraryTest {
         assertTrue(dup is FolderNameException)
         assertTrue(runCatching { library.createFolder("   ") }.exceptionOrNull() is FolderNameException)
     }
+
+    @Test fun `Markdown files added before notes existed become notes`() = kotlinx.coroutines.runBlocking {
+        fun row(id: String, location: String?, mime: String?, kind: FileKind = FileKind.OTHER, status: IngestStatus = IngestStatus.READY) =
+            app.stillwater.data.db.LocalFileEntity(
+                id = id, title = id, titleIsExplicit = true, origin = app.stillwater.core.model.Origin.LOCAL_FILE,
+                storageMode = app.stillwater.core.model.StorageMode.MANAGED, input = "", sourceUrl = null, location = location,
+                folderId = null, sizeBytes = 1, mimeType = mime, thumbnailPath = null, addedAt = 0, status = status,
+                progress = null, error = null, kind = kind,
+            )
+        val dao = db.localFiles()
+        dao.insert(row("managed", "library/unsorted/todo.md", "text/plain"))
+        dao.insert(row("linked", "content://docs/document/primary%3ANotes%2FPlan.Markdown", null))
+        dao.insert(row("by-type", "content://media/file/12", "text/markdown"))
+        dao.insert(row("zip", "library/unsorted/a.zip", "application/zip"))
+        dao.insert(row("arriving", "library/unsorted/b.md", null, status = IngestStatus.PROBING))
+        dao.insert(row("pdf", "library/unsorted/c.md", "application/pdf", kind = FileKind.PDF))
+
+        assertEquals(3, library.reclassifyNotes())
+        val kinds = listOf("managed", "linked", "by-type", "zip", "arriving", "pdf").map { dao.get(it)!!.file.kind }
+        assertEquals(
+            listOf(FileKind.MARKDOWN, FileKind.MARKDOWN, FileKind.MARKDOWN, FileKind.OTHER, FileKind.OTHER, FileKind.PDF),
+            kinds,
+        )
+        assertEquals("running it again changes nothing", 0, library.reclassifyNotes())
+    }
 }
