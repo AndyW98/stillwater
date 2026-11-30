@@ -56,7 +56,8 @@ class ModelRegistryTest {
 
     @Test fun `local chat picks a compact checkpoint on lower memory phones`() {
         assertEquals(ModelRegistry.compactChatModel, ModelRegistry.chatForMemory(4_000_000_000L))
-        assertEquals(ModelRegistry.chatModel, ModelRegistry.chatForMemory(6_000_000_000L))
+        assertEquals(ModelRegistry.chatModel, ModelRegistry.chatForMemory(7_400_000_000L))
+        assertEquals(ModelRegistry.compactChatModel, ModelRegistry.chatForMemory(6_000_000_000L))
         listOf(ModelRegistry.chatModel, ModelRegistry.compactChatModel).forEach { spec ->
             assertEquals(spec.installedBytes, spec.downloads.single().sizeBytes)
             assertTrue(spec.downloads.single().sha256.orEmpty().matches(Regex("[0-9a-f]{64}")))

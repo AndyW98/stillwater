@@ -109,7 +109,7 @@ again. Choose **Stop speech** to end the call. Closing the chat or leaving Still
 ## Chat on this device
 
 In **Settings → AI**, add an **On this device** connection and set up its model. The size is
-shown before download. Stillwater uses Gemma 4 E2B on phones with roughly 6 GB RAM or more
+shown before download. Stillwater uses Gemma 4 E2B on phones with 8 GB RAM or more
 and Qwen3.5 0.8B on smaller phones. **Customise models** also accepts a chat GGUF from the
 device. Models stay in Stillwater's private storage.
 

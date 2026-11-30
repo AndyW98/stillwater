@@ -15,10 +15,8 @@ set(TTS_LIBRARIES
 # This ggml commit is the submodule recorded by TTS.cpp at the revision below.
 set(TTS_GGML_SOURCE ${TTS_PREFIX}/ggml)
 ExternalProject_Add(tts_ggml
-    URL https://codeload.github.com/mmwillet/ggml/tar.gz/70ba16054447fb613d7c4fba76eeaf9ec0bfbeab
-    URL_HASH SHA256=7ed169ae145eb4b60c4c0f36526a3a19984aa4517bca5e8422a9619064da759b
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-    TLS_VERIFY ON
+    GIT_REPOSITORY https://github.com/mmwillet/ggml.git
+    GIT_TAG 70ba16054447fb613d7c4fba76eeaf9ec0bfbeab
     PREFIX ${TTS_PREFIX}/ggml-download
     SOURCE_DIR ${TTS_GGML_SOURCE}
     CONFIGURE_COMMAND ""
@@ -27,10 +25,9 @@ ExternalProject_Add(tts_ggml
 )
 
 ExternalProject_Add(tts_cpp
-    URL https://codeload.github.com/mmwillet/TTS.cpp/tar.gz/c04c77ab7575adf48c8af5a16e3bea179cba7dbb
-    URL_HASH SHA256=e34d9e2a8cb011a60cb656d476eded480733cbe83c79dc08b19302b62f641fc0
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-    TLS_VERIFY ON
+    GIT_REPOSITORY https://github.com/mmwillet/TTS.cpp.git
+    GIT_TAG c04c77ab7575adf48c8af5a16e3bea179cba7dbb
+    GIT_SUBMODULES ""
     DEPENDS tts_ggml
     PATCH_COMMAND ${CMAKE_COMMAND} -E copy_directory ${TTS_GGML_SOURCE} <SOURCE_DIR>/ggml
     COMMAND ${CMAKE_COMMAND} -E env GIT_CEILING_DIRECTORIES=${TTS_PREFIX}/src
