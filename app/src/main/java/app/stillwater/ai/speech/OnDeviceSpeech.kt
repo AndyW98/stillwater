@@ -1,0 +1,87 @@
+package app.stillwater.ai.speech
+
+import app.stillwater.ai.models.ModelNotReadyException
+import app.stillwater.ai.models.UseCase
+import app.stillwater.ai.provider.AiProviderException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** Opens the speech engine for [UseCase]'s ready model; throws [ModelNotReadyException] when there is none. */
+fun interface SpeechEngines {
+    @Throws(IOException::class)
+    fun open(useCase: UseCase): SpeechToText
+}
+
+/**
+ * Speech to text in the chat without a server ([SpeechBackend.ON_DEVICE]): the recorded WAV goes to whisper.cpp
+ * with the [UseCase.SPEAK_TO_ASSISTANT] model. Nothing leaves the phone. The engine is loaded for each question
+ * and freed afterwards, so the model only takes memory while it listens.
+ */
+class OnDeviceSpeech(private val engines: SpeechEngines) {
+
+    /** The words in [wav] (16 kHz mono 16-bit, as `recordSpeech` writes it), or "" when nothing was recognised. */
+    suspend fun transcribeWav(wav: ByteArray): String {
+        val pcm = wavToFloats(wav)
+        val engine = try {
+            withContext(Dispatchers.IO) { engines.open(UseCase.SPEAK_TO_ASSISTANT) }
+        } catch (e: ModelNotReadyException) {
+            throw AiProviderException(e.message ?: "Set up ${UseCase.SPEAK_TO_ASSISTANT.title} in Settings → AI first")
+        } catch (e: IOException) {
+            throw AiProviderException(e.message ?: WhisperEngine.UNSUPPORTED)
+        }
+        try {
+            return joinSegments(transcribeCancellable(engine, pcm))
+        } catch (e: IOException) {
+            throw AiProviderException(e.message ?: "Speech recognition failed")
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { engine.close() }
+        }
+    }
+}
+
+/**
+ * Runs [SpeechToText.transcribe] off the main thread; cancelling the caller cancels the engine (which then
+ * returns early) instead of waiting for a long transcription to finish.
+ */
+suspend fun transcribeCancellable(
+    engine: SpeechToText,
+    pcm16kMono: FloatArray,
+    language: String? = null,
+    prompt: String? = null,
+): List<TranscriptSegment> = coroutineScope {
+    val work = async(Dispatchers.Default) {
+        try {
+            engine.transcribe(pcm16kMono, language, prompt)
+        } catch (e: TranscriptionCancelledException) {
+            // The engine stopping because we cancelled it is a cancellation, not a failure that would replace it.
+            throw CancellationException("Transcription cancelled").apply { initCause(e) }
+        }
+    }
+    try {
+        work.await()
+    } catch (e: CancellationException) {
+        engine.cancel()
+        throw e
+    }
+}
+
+/** The segments' text as one line ("Hello there. How are you?"). */
+fun joinSegments(segments: List<TranscriptSegment>): String =
+    segments.joinToString(" ") { it.text.trim() }.replace(Regex("\\s+"), " ").trim()
+
+/**
+ * 16-bit PCM samples of a canonical WAV (44-byte header, as `encodeSpeechWav` writes) as floats in [-1, 1].
+ * Bytes without a RIFF header are read as raw little-endian PCM.
+ */
+fun wavToFloats(wav: ByteArray): FloatArray {
+    val start = if (wav.size >= 44 && wav.copyOfRange(0, 4).decodeToString() == "RIFF") 44 else 0
+    val buffer = ByteBuffer.wrap(wav, start, wav.size - start).order(ByteOrder.LITTLE_ENDIAN)
+    return FloatArray((wav.size - start) / 2) { buffer.short / 32768f }
+}

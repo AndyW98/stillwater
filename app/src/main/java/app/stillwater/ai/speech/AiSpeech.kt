@@ -26,12 +26,20 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Audio uses the selected connection's endpoint and encrypted credentials. */
-class AiSpeech(private val context: Context, baseHttp: OkHttpClient, private val keys: AiKeyStore) {
+/**
+ * Audio uses the selected connection's endpoint and encrypted credentials, Android's speech services, or
+ * ([SpeechBackend.ON_DEVICE]) whisper.cpp on the phone through [onDevice].
+ */
+class AiSpeech(
+    private val context: Context,
+    baseHttp: OkHttpClient,
+    private val keys: AiKeyStore,
+    private val onDevice: OnDeviceSpeech? = null,
+) {
     private val http = baseHttp.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
     @android.annotation.SuppressLint("MissingPermission")
-    suspend fun listen(settings: SpeechSettings, connection: AiConnectionEntity?): String {
+    suspend fun listen(settings: SpeechSettings, connection: AiConnectionEntity?, onTranscribing: () -> Unit = {}): String {
         if (settings.input != SpeechBackend.OFF && !context.hasMicrophonePermission()) {
             throw AiProviderException("Allow microphone access to use speech input.")
         }
@@ -44,6 +52,12 @@ class AiSpeech(private val context: Context, baseHttp: OkHttpClient, private val
                 if (model.isBlank()) throw AiProviderException("Enter a transcription model in Settings.")
                 val audio = recordSpeech() ?: return ""
                 transcribe(target, model, audio)
+            }
+            SpeechBackend.ON_DEVICE -> {
+                val speech = onDevice ?: throw AiProviderException("Speech to text on this device isn't available.")
+                val audio = recordSpeech() ?: return ""
+                onTranscribing()
+                speech.transcribeWav(audio)
             }
         }
     }
@@ -59,6 +73,7 @@ class AiSpeech(private val context: Context, baseHttp: OkHttpClient, private val
                     playSpeech(synthesize(target, settings.speechModel.trim(), settings.voice.trim(), part))
                 }
             }
+            SpeechBackend.ON_DEVICE -> throw AiProviderException("Reading aloud on this device isn't available yet.")
         }
     }
 

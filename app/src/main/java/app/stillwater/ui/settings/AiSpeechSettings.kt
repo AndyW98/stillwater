@@ -16,7 +16,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.models.ModelRegistry
+import app.stillwater.ai.models.ModelState
+import app.stillwater.ai.models.UseCase
+import app.stillwater.ai.models.progressLabel
+import app.stillwater.ai.models.sizeLine
 import app.stillwater.ai.speech.SpeechBackend
+import app.stillwater.ui.appContainer
 import app.stillwater.ui.theme.Sw
 
 @Composable
@@ -26,8 +32,13 @@ internal fun AiSpeechSettings(vm: AiSettingsViewModel, connections: List<AiConne
     val serverOutput = speech.output == SpeechBackend.SERVER
     SettingsCard {
         Text("Speech", style = MaterialTheme.typography.titleSmall)
-        SpeechChoice("Speech to text", speech.input, !working) { vm.setSpeech(speech.copy(input = it)) }
-        SpeechChoice("Text to speech", speech.output, !working) { vm.setSpeech(speech.copy(output = it)) }
+        SpeechChoice("Speech to text", speech.input, SpeechBackend.entries.filter { it.listens }, !working) {
+            vm.setSpeech(speech.copy(input = it))
+        }
+        SpeechChoice("Text to speech", speech.output, SpeechBackend.entries.filter { it.speaks }, !working) {
+            vm.setSpeech(speech.copy(output = it))
+        }
+        if (speech.input == SpeechBackend.ON_DEVICE) OnDeviceSpeechNote()
         if (serverInput) {
             SpeechConnection("Transcription connection", speech.inputConnectionId, connections, !working) {
                 vm.setSpeech(speech.copy(inputConnectionId = it))
@@ -57,18 +68,42 @@ internal fun AiSpeechSettings(vm: AiSettingsViewModel, connections: List<AiConne
 }
 
 @Composable
-private fun SpeechChoice(label: String, selected: SpeechBackend, enabled: Boolean, onChange: (SpeechBackend) -> Unit) {
+private fun SpeechChoice(
+    label: String, selected: SpeechBackend, options: List<SpeechBackend>, enabled: Boolean, onChange: (SpeechBackend) -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         TextButton(enabled = enabled, onClick = { expanded = true }) { Text("$label · ${selected.label}") }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            SpeechBackend.entries.forEach { backend ->
+            options.forEach { backend ->
                 DropdownMenuItem(text = { Text(backend.label) }, onClick = { expanded = false; onChange(backend) })
             }
         }
     }
 }
 
+/** Speech to text on this device needs the "Speak to the assistant" model: say whether it's ready, offer Set up. */
+@Composable
+private fun OnDeviceSpeechNote() {
+    val store = appContainer().modelStore
+    val state by store.state(UseCase.SPEAK_TO_ASSISTANT).collectAsStateWithLifecycle()
+    when (val s = state) {
+        is ModelState.Ready -> Text(
+            "Transcribed on this phone; nothing is sent anywhere.", color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall,
+        )
+        is ModelState.Downloading, is ModelState.Preparing -> Text(
+            "Setting up ${UseCase.SPEAK_TO_ASSISTANT.title}: ${progressLabel(s).orEmpty()}",
+            color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall,
+        )
+        is ModelState.Failed, ModelState.Missing -> {
+            Text(
+                "Needs the ${UseCase.SPEAK_TO_ASSISTANT.title} model (${sizeLine(ModelRegistry.defaultFor(UseCase.SPEAK_TO_ASSISTANT))}).",
+                color = Sw.Warning, style = MaterialTheme.typography.bodySmall,
+            )
+            TextButton(onClick = { store.setUp(UseCase.SPEAK_TO_ASSISTANT) }) { Text("Set up speech model") }
+        }
+    }
+}
 
 @Composable
 private fun SpeechConnection(

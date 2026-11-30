@@ -1,7 +1,13 @@
 package app.stillwater.ai.speech
 
-enum class SpeechBackend(val label: String) {
-    OFF("Off"), ANDROID("Android speech services"), SERVER("OpenAI-compatible audio")
+/** Where speech is recognised or spoken. [speaks] is false for a backend that only listens (so far). */
+enum class SpeechBackend(val label: String, val listens: Boolean = true, val speaks: Boolean = true) {
+    OFF("Off"),
+    ANDROID("Android speech services"),
+    SERVER("OpenAI-compatible audio"),
+
+    /** whisper.cpp on the phone with the "Speak to the assistant" model; text to speech follows in a later phase. */
+    ON_DEVICE("On this device", speaks = false),
 }
 
 data class SpeechSettings(
@@ -13,3 +19,6 @@ data class SpeechSettings(
     val speechModel: String = "tts-1",
     val voice: String = "alloy",
 )
+
+/** How long the chat waits for [listen][AiSpeech.listen]: on this device it also covers transcribing. */
+fun listenTimeoutMs(settings: SpeechSettings): Long = if (settings.input == SpeechBackend.ON_DEVICE) 120_000L else 35_000L

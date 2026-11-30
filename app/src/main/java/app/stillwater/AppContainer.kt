@@ -89,7 +89,9 @@ class AppContainer(context: Context) {
         .build()
 
     val aiClient = AiClient(aiSettings, http, aiKeyStore)
-    val aiSpeech = app.stillwater.ai.speech.AiSpeech(appContext, http, aiKeyStore)
+    val aiSpeech = app.stillwater.ai.speech.AiSpeech(
+        appContext, http, aiKeyStore, app.stillwater.ai.speech.OnDeviceSpeech { speechEngines.open(it) },
+    )
     val aiExportAuthority = "${appContext.packageName}.chat-exports"
     val aiExportDirectory = File(appContext.cacheDir, "ai-exports")
     internal val aiWorkspace = AiWorkspace(appContext, WebViewPythonRunner(appContext, aiSettings))
@@ -179,6 +181,16 @@ class AppContainer(context: Context) {
         val file = modelStore.readyFile(app.stillwater.ai.models.UseCase.ISOLATE_PART)
             ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.isolation.SET_UP_ISOLATE_PART)
         return app.stillwater.isolation.GgufStemSeparator(file)
+    }
+
+    /**
+     * whisper.cpp with a use case's ready model (a [app.stillwater.ai.models.ModelNotReadyException] when it has
+     * none). Overridable so tests can swap in a fake engine.
+     */
+    var speechEngines = app.stillwater.ai.speech.SpeechEngines { useCase ->
+        val file = modelStore.readyFile(useCase)
+            ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(useCase))
+        app.stillwater.ai.speech.WhisperEngine.open(file)
     }
 
     val instrumentHistory = app.stillwater.isolation.InstrumentHistory(appContext)

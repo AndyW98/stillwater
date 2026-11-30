@@ -33,6 +33,7 @@ import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.ai.speech.SpeechBackend
+import app.stillwater.ai.speech.listenTimeoutMs
 import app.stillwater.ai.speech.hasMicrophonePermission
 import app.stillwater.ai.speech.runVoiceConversation
 import app.stillwater.ui.appContainer
@@ -88,11 +89,17 @@ internal fun ChatSpeechControls(
                     when (action) {
                         SpeechAction.READ -> if (reply != null) c.aiSpeech.speak(reply, speech, outputConnection)
                         SpeechAction.DICTATE -> {
-                            val words = withTimeoutOrNull(35_000) { c.aiSpeech.listen(speech, inputConnection) }.orEmpty().trim()
+                            val words = withTimeoutOrNull(listenTimeoutMs(speech)) {
+                                c.aiSpeech.listen(speech, inputConnection) { status = "Transcribing…" }
+                            }.orEmpty().trim()
                             if (words.isEmpty()) error = "No speech detected." else dictated(words)
                         }
                         SpeechAction.CALL -> runVoiceConversation(
-                            listen = { withTimeoutOrNull(35_000) { c.aiSpeech.listen(speech, inputConnection) }.orEmpty() },
+                            listen = {
+                                withTimeoutOrNull(listenTimeoutMs(speech)) {
+                                    c.aiSpeech.listen(speech, inputConnection) { status = "Transcribing…" }
+                                }.orEmpty()
+                            },
                             ask = { words ->
                                 val previous = session.messages.first().lastOrNull()?.id
                                 send(words).join()
