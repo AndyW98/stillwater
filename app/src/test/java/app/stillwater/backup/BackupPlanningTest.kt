@@ -73,10 +73,19 @@ class BackupPlanningTest {
     @Test fun `manifest without a files key still loads and files plan like videos`() {
         val old = """{"format":1,"exportedAt":5,"appVersion":"1","device":"d","videos":[]}"""
         assertTrue(BackupManifest.json.decodeFromString(BackupManifest.serializer(), old).files.isEmpty())
-        val f = BackupFile("p", "Doc", null, "REMOTE_LINK", "MANAGED", "https://h/d.pdf", null, null, null, 1, null, kind = "PDF", lastPage = 3)
+        val f = BackupFile("p", "Doc", null, "REMOTE_LINK", "MANAGED", "https://h/d.pdf", addedAt = 1, kind = "PDF", lastPage = 3)
         val m = BackupManifest(exportedAt = 0, appVersion = "1", device = "d", files = listOf(f))
         val plan = RestorePlanner.plan(m, emptySet(), { false }, { false }, redownload = true)
         assertEquals(RestoreAction.Redownload("https://h/d.pdf"), plan.items.single().action)
         assertEquals("files/Unsorted/Doc.pdf", BackupNames.filePath(null, "Doc", "pdf", mutableSetOf()))
+    }
+
+    @Test fun `a backup with a legacy videos list still plans its videos`() {
+        val old = """{"format":1,"exportedAt":5,"appVersion":"1","device":"d","videos":[{"id":"a","title":"A","origin":"REMOTE_LINK","storageMode":"MANAGED","sourceUrl":"https://h/a.mp4","addedAt":1}],"files":[{"id":"p","title":"P","origin":"LOCAL_FILE","storageMode":"MANAGED","addedAt":1,"kind":"PDF","file":"files/P.pdf"}]}"""
+        val m = BackupManifest.json.decodeFromString(BackupManifest.serializer(), old)
+        val plan = RestorePlanner.plan(m, emptySet(), { it == "files/P.pdf" }, { false }, redownload = true)
+        assertEquals(listOf("a", "p"), plan.items.map { it.video.id })
+        assertEquals(RestoreAction.Redownload("https://h/a.mp4"), plan.items[0].action)
+        assertEquals(RestoreAction.CopyFile("files/P.pdf"), plan.items[1].action)
     }
 }

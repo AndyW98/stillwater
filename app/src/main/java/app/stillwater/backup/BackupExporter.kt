@@ -43,8 +43,8 @@ class BackupExporter(
         var copied = 0
         var bytes = 0L
 
-        val videos = mutableListOf<BackupVideo>()
-        val others = mutableListOf<BackupFile>()
+        val entries = mutableListOf<BackupFile>()
+        var videoCount = 0
         rows.forEachIndexed { i, row ->
             val v = row.file
             currentCoroutineContext().ensureActive()
@@ -70,28 +70,20 @@ class BackupExporter(
                     layer.name, layer.deviceName, layer.createdAt, path)
             }
             val reference = if (v.storageMode == StorageMode.REFERENCE) v.location else null
-            if (isVideo) {
-                videos += BackupVideo(
-                    id = v.id, title = v.title, folderId = v.folderId, origin = v.origin.name, storageMode = v.storageMode.name,
-                    sourceUrl = v.sourceUrl, referenceUri = reference,
-                    durationMs = row.video?.durationMs, sizeBytes = v.sizeBytes, mimeType = v.mimeType, width = row.video?.width, height = row.video?.height,
-                    addedAt = v.addedAt, file = file, favorite = v.favorite, tagIds = tagLinks[v.id].orEmpty(), versions = versions,
-                )
-            } else {
-                others += BackupFile(
-                    id = v.id, title = v.title, folderId = v.folderId, origin = v.origin.name, storageMode = v.storageMode.name,
-                    sourceUrl = v.sourceUrl, referenceUri = reference, sizeBytes = v.sizeBytes, mimeType = v.mimeType,
-                    addedAt = v.addedAt, file = file, kind = v.kind.name, pageCount = row.pdf?.pageCount, lastPage = row.pdf?.lastPage ?: 0,
-                    favorite = v.favorite, tagIds = tagLinks[v.id].orEmpty(), versions = versions,
-                )
-            }
+            if (isVideo) videoCount++
+            entries += BackupFile(
+                id = v.id, title = v.title, folderId = v.folderId, origin = v.origin.name, storageMode = v.storageMode.name,
+                sourceUrl = v.sourceUrl, referenceUri = reference, sizeBytes = v.sizeBytes, mimeType = v.mimeType,
+                durationMs = row.video?.durationMs, width = row.video?.width, height = row.video?.height,
+                addedAt = v.addedAt, file = file, kind = v.kind.name, pageCount = row.pdf?.pageCount, lastPage = row.pdf?.lastPage ?: 0,
+                favorite = v.favorite, tagIds = tagLinks[v.id].orEmpty(), versions = versions,
+            )
         }
         val manifest = extend(
             BackupManifest(
                 exportedAt = clock(), appVersion = appVersion, device = device,
                 folders = folders.map { BackupFolder(it.id, it.name) },
-                videos = videos,
-                files = others,
+                files = entries,
                 playback = db.playback().all().map { BackupPlayback(it.key, it.positionMs, it.durationMs, it.watched, it.updatedAt) },
                 peers = db.peers().all().map { BackupPeer(it.installId, it.name) },
                 tags = db.tags().all().map { BackupTag(it.id, it.name) },
@@ -103,6 +95,6 @@ class BackupExporter(
             it.write(BackupManifest.json.encodeToString(BackupManifest.serializer(), manifest).toByteArray())
         }
         onProgress(rows.size, rows.size, null)
-        ExportResult(videos.size, copied, bytes, others.size)
+        ExportResult(videoCount, copied, bytes, entries.size - videoCount)
     }
 }
