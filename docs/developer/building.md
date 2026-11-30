@@ -6,6 +6,7 @@
 |---|---|
 | JDK | 17 or newer (CI uses 21) |
 | Android SDK | `platforms;android-37.2`, `build-tools;37.0.0` |
+| NDK / CMake | `ndk;30.0.16248370`, `cmake;3.31.6` (builds the native separation engine; the first build also fetches ggml with `FetchContent`) |
 | Gradle | 9.9.3 (via the wrapper; no install needed) |
 | Android Gradle Plugin | 9.5.3 (built-in Kotlin) |
 | Kotlin | 2.4.21 |
@@ -17,7 +18,7 @@ Point Gradle at the SDK with `ANDROID_HOME`, or a `local.properties` file contai
 Installing the SDK pieces with the command-line tools:
 
 ```sh
-sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"
+sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "platform-tools" "ndk;30.0.16248370" "cmake;3.31.6"
 ```
 
 ## Common tasks

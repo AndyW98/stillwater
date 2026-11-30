@@ -57,6 +57,7 @@ nav:
       - Backup & storage: user-guide/backup-and-storage.md
       - Settings: user-guide/settings.md
       - AI assistant: user-guide/ai-assistant.md
+      - Isolate your part: user-guide/isolate-your-part.md
       - Troubleshooting & FAQ: user-guide/troubleshooting.md
   - Developer guide:
       - Architecture: developer/architecture.md

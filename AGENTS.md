@@ -42,9 +42,13 @@ app/src/main/java/app/stillwater/
   ai/browser          BrowserPage port, clean WebView profiles and per-site policy
   versions            Local and peer version metadata, content hashes and PDF ink layers
   recording           Reader microphone sessions and the MediaRecorder port
+  isolation           "Isolate your part": ModelStore (on-device models), CheckpointConverter, StemEngine (JNI),
+                      PartIsolator + PartIsolationWorker; native code in app/src/main/cpp (see below)
   playback downloads subscriptions watch backup lock
   ui                  Compose: theme (Palettes), shell, library, player, reader (PDF), note (Markdown), settings,
                       downloads, storage
+app/src/main/cpp      native engine: BSRoformer.cpp (vendored, patched: bsroformer/PATCHES.md) + ggml + checkpoint
+                      converter, one libstillwater_stems.so; needs NDK 30.0.16248370 + CMake 3.31.6
 app/src/test/         JVM + Robolectric tests (testing/TestLibrary.kt is the shared fixture)
 docs/                 MkDocs Material site        scripts/  release + screenshot scripts
 ```

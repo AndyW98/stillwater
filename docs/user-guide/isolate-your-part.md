@@ -1,0 +1,48 @@
+# Isolate your part
+
+**Isolate a part…** makes a new recording that contains one instrument from a recording of a
+rehearsal or concert (a clarinet, a violin, the voices), so you can practise along with just that part
+or listen to it alone. It is part of the optional [AI features](ai-assistant.md) and is off until you
+turn AI on.
+
+## It runs on your phone
+
+Nothing is sent anywhere. The separation model runs on the phone's processor, so it works offline and
+your recordings never leave the device. The price is speed: **it is slow**. Expect several minutes of
+waiting for every minute of music on most phones. The exact speed depends on your phone and hasn't
+been measured, so treat that as a rough guide, and plan to let a long recording run while the phone is
+charging.
+
+## One-time setup
+
+The first time, you set up the model. This downloads about **1.4 GB** (on Wi-Fi only, unless you change
+that in **Settings → AI**) and then converts it on the phone into the form the app uses. The download
+can be paused by leaving the app and resumes if interrupted. Setup needs room for the download plus the converted model (about 730 MB). The
+model is kept in the app's private storage, not in your library. You can start the setup from **Settings → AI**
+or straight from the **Isolate a part…** sheet, where the button reads **Set up (1.4 GB download)** until
+the model is ready.
+
+## Isolating a part
+
+1. Open a recording that is on this device and ready (a video or audio recording in your library).
+2. Choose **Isolate a part…** in the actions below the player.
+3. Type the instrument or tap a suggestion: recent choices come first, then common instruments.
+   If the model has no part for what you typed, the sheet says **Not available for this instrument**
+   and **Start** stays disabled.
+4. Tap **Start**.
+
+While it works, a line under the player shows the percentage, and a notification (with **Cancel**)
+keeps the job alive in the background. It waits while a recording is being made, and carries on from
+where it was if Android stops it. When it finishes, the part appears in your library, in the same
+folder as the recording and linked to it, named after the recording and the instrument. Only the part
+is added; the original is not changed.
+
+Turning AI off in Settings cancels any running isolation. Models already on the phone stay until you
+delete them in **Settings → AI**.
+
+## Things to know
+
+- Results depend on the recording; a part that is quiet or buried in a loud ensemble comes out rougher.
+- Only recordings on this device get the entry, not files you are streaming from another device.
+- If your phone's processor is too old for the model, the job fails and says part isolation isn't
+  supported on this device.

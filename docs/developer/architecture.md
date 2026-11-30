@@ -248,6 +248,39 @@ results to the model, and limits each user turn to eight tool rounds. The first 
 the local library index. Chat context uses source metadata, with an optional JPEG from the
 reader's open `PdfPages` document. The stored image attachment is represented by its page number.
 
+## Isolate your part (on-device separation)
+
+`isolation/` turns a recording into a new recording of one instrument, entirely on the phone. It is
+gated by the AI master switch only; turning AI off cancels its jobs and model set-ups.
+
+- **Native engine.** `app/src/main/cpp` builds one `libstillwater_stems.so` (NDK 30.0.16248370, CMake
+  3.31.6) from vendored BSRoformer.cpp plus ggml (CPU backend, fetched pinned by `FetchContent`) and a
+  checkpoint converter. Our changes to the vendored engine (compute only the selected stem, cancellation
+  and others) are listed in `cpp/bsroformer/PATCHES.md`, each marked `Stillwater patch` in the source.
+  `StemEngine` is the JNI wrapper behind the `StemModel` port; it checks the CPU features first and fails
+  with an `IOException` when the device can't run it.
+- **Model store.** `ModelStore` keeps one model per `UseCase` in `filesDir/models/` (app-private: never in
+  the library, peer catalogs or backups). `ModelRegistry` is the data (URLs, sizes, SHA-256);
+  `ModelSetupWorker` downloads (resumable, Wi-Fi only by default) and prepares it, and a user-supplied
+  `.gguf` can stand in. `ModelState` is Missing, Downloading, Preparing, Ready or Failed.
+- **On-device conversion.** MVSep publishes a PyTorch `.ckpt`. `CheckpointConverter` (native, no PyTorch)
+  reads its zip and pickle, streams one tensor at a time and writes the `q8_0` GGUF the engine loads, so
+  no converted file is hosted anywhere.
+- **Separation.** `GgufStemSeparator` implements `PartSeparator` over the engine; `MvsepStems` maps an
+  instrument name (with aliases) to one of the 53 stems. `PartIsolator` decodes to mono/stereo PCM through
+  the `AudioCodec` port, separates overlapping chunks into a work folder in the cache (so a stopped job
+  resumes), crossfades them and encodes AAC.
+- **Job.** `PartIsolationScheduler` enqueues unique work per recording and instrument and exposes
+  progress; `PartIsolationWorker` waits while a recording is in progress, runs as a foreground service
+  (media processing type on API 35+) and hands the result to `LocalLibrary.addPart`, which ingests it
+  through the normal pipeline with a `part_of` link to the recording. Without a ready model the worker
+  fails with "Set up Isolate your part first".
+- **UI.** `ui/isolation/IsolatePartSheet` (entry in the player for this device's ready files,
+  suggestions from recent use (`InstrumentHistory`) and `MvsepStems.suggestions`, a **Set up** button
+  while the model is missing).
+
+Speed and memory on real phones, library loading on each ABI and the notification flow need a device.
+
 ### Assistant browser
 
 `ai/browser` exposes eight tools over the `BrowserPage` port. `WebViewBrowserPage` uses Android

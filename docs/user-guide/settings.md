@@ -7,7 +7,7 @@ Open with the gear at the bottom of the rail (tablet) or in the drawer (phone).
 | Section | What's there |
 |---|---|
 | **Appearance** | Colour theme (below). Applies instantly. |
-| **AI** | Assistant switch, model connections, custom instructions, browser home page, approvals and data deletion. See [AI assistant](ai-assistant.md). |
+| **AI** | Assistant switch, model connections, custom instructions, browser home page, approvals and data deletion. See [AI assistant](ai-assistant.md). Also the on-device models: set up, Wi-Fi-only downloads, use your own file, delete (see [Isolate your part](isolate-your-part.md)). |
 | **Your devices** | Devices you've added (online status, ⊖ to remove) and **Keep sharing in the background**. See [Your other devices](devices.md). |
 | **Add a device** | Stillwater installs found on your network, with **Add**. |
 | **Playback** | Play next automatically · Picture-in-picture · Double-tap skip (5/10/15/30 s). |
