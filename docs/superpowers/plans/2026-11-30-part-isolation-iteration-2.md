@@ -27,10 +27,13 @@ via BSRoformer.cpp + GGUF; defaults first; no accounts or gated downloads).
   tambourine, timpani, toms, triangle, trombone, trumpet, tuba, ukulele, viola, violin, vocal,
   wind, wind-chimes, woodwind` (clarinet = 10).
 - Default model file: GGUF `q8_0` converted with BSRoformer.cpp's `scripts/convert_to_gguf.py --arch bs
-  --dtype q8_0` from the v1.0.21 release checkpoint. Hosted by the owner as a GitHub Release asset:
-  `https://github.com/AndyW98/stillwater/releases/download/models-v1/mvsep-53stems-q8_0.gguf`.
-  Size and SHA-256 are filled in once uploaded; until then the size shown is "about 350 MB" and the
-  checksum check is skipped (a nullable field in the model registry).
+  --dtype q8_0` from the v1.0.21 release checkpoint. Hosted by the owner in a public Hugging Face
+  repository (downloads need no account):
+  `https://huggingface.co/AndyW98/stillwater-models/resolve/main/mvsep-53stems-q8_0.gguf`
+  (owner decision 2026-11-30; the URL lives only in the model registry data). Size and SHA-256 are
+  filled in later; until then the size shown is "about 350 MB" and the checksum check is skipped
+  (nullable fields in the model registry). Downloads follow redirects (Hugging Face redirects
+  `resolve/` to a CDN).
 
 ## Tasks
 
@@ -86,5 +89,5 @@ via BSRoformer.cpp + GGUF; defaults first; no accounts or gated downloads).
 
 ### Finish
 Whole-branch review (most capable model), fix wave, merge to `main` (owner's standing approval).
-Owner to-do after merge: upload the q8_0 GGUF to the `models-v1` release (Codex has converted one
-on the desktop), then send the size and SHA-256 so the app checks it.
+Owner to-do after merge: upload the q8_0 GGUF to the Hugging Face repository above (Codex has
+converted one on the desktop); size and SHA-256 can be added to the registry later.
