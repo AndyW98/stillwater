@@ -3,6 +3,13 @@
 GitHub #34 (isolate instruments or voice), building on #22 (concert and live recording) and the
 model manager idea in #36. **Status: draft for the owner's review.**
 
+> **Update 2026-11-30, iteration 0 result:** AudioSep **cannot** separate one instrument from
+> another (Bach10 quartet and duets: no improvement), though it separates music from noise very
+> well and is fast (real-time factor 0.175 on 4 CPU threads). See `scripts/separation-spike/`.
+> The model choice below is being re-evaluated (SAM Audio small next); the rest of the design
+> (pipeline, defaults per use case, iterations) stands with another model in the `PartSeparator`
+> slot. The owner also asked for **near-live** results, as close as possible.
+
 ## Intent
 
 The owner's partner plays clarinet and most of the wind instruments, and records his concerts with

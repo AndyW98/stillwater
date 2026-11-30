@@ -1,0 +1,154 @@
+{
+ "rows": [
+  {
+   "piece": "01-AchGottundHerr",
+   "cond": "clean",
+   "seconds": 25.2,
+   "proc_s": 5.78,
+   "mix_sisdr": -4.8,
+   "clarinet_sisdr": -4.5,
+   "improvement": 0.3
+  },
+  {
+   "piece": "01-AchGottundHerr",
+   "cond": "phone",
+   "seconds": 25.2,
+   "proc_s": 4.6,
+   "mix_sisdr": -1.1,
+   "clarinet_sisdr": -0.2,
+   "improvement": 0.9
+  },
+  {
+   "piece": "02-AchLiebenChristen",
+   "cond": "clean",
+   "seconds": 40.5,
+   "proc_s": 7.17,
+   "mix_sisdr": -4.7,
+   "clarinet_sisdr": -4.8,
+   "improvement": -0.1
+  },
+  {
+   "piece": "02-AchLiebenChristen",
+   "cond": "phone",
+   "seconds": 40.5,
+   "proc_s": 7.1,
+   "mix_sisdr": -5.1,
+   "clarinet_sisdr": -4.8,
+   "improvement": 0.3
+  },
+  {
+   "piece": "03-ChristederdubistTagundLicht",
+   "cond": "clean",
+   "seconds": 25.4,
+   "proc_s": 4.5,
+   "mix_sisdr": -4.8,
+   "clarinet_sisdr": -5.0,
+   "improvement": -0.2
+  },
+  {
+   "piece": "03-ChristederdubistTagundLicht",
+   "cond": "phone",
+   "seconds": 25.4,
+   "proc_s": 4.25,
+   "mix_sisdr": 0.4,
+   "clarinet_sisdr": 1.0,
+   "improvement": 0.6
+  },
+  {
+   "piece": "04-ChristeDuBeistand",
+   "cond": "clean",
+   "seconds": 41.7,
+   "proc_s": 7.34,
+   "mix_sisdr": -4.9,
+   "clarinet_sisdr": -4.8,
+   "improvement": 0.1
+  },
+  {
+   "piece": "04-ChristeDuBeistand",
+   "cond": "phone",
+   "seconds": 41.7,
+   "proc_s": 7.62,
+   "mix_sisdr": -1.2,
+   "clarinet_sisdr": -1.0,
+   "improvement": 0.2
+  },
+  {
+   "piece": "05-DieNacht",
+   "cond": "clean",
+   "seconds": 35.8,
+   "proc_s": 6.27,
+   "mix_sisdr": -4.6,
+   "clarinet_sisdr": -4.4,
+   "improvement": 0.2
+  },
+  {
+   "piece": "06-DieSonne",
+   "cond": "clean",
+   "seconds": 33.3,
+   "proc_s": 5.59,
+   "mix_sisdr": -4.7,
+   "clarinet_sisdr": -5.0,
+   "improvement": -0.3
+  },
+  {
+   "piece": "07-HerrGott",
+   "cond": "clean",
+   "seconds": 32.6,
+   "proc_s": 5.38,
+   "mix_sisdr": -4.7,
+   "clarinet_sisdr": -5.2,
+   "improvement": -0.5
+  },
+  {
+   "piece": "08-FuerDeinenThron",
+   "cond": "clean",
+   "seconds": 33.2,
+   "proc_s": 5.37,
+   "mix_sisdr": -5.4,
+   "clarinet_sisdr": -5.4,
+   "improvement": 0.0
+  },
+  {
+   "piece": "09-Jesus",
+   "cond": "clean",
+   "seconds": 29.4,
+   "proc_s": 4.92,
+   "mix_sisdr": -4.7,
+   "clarinet_sisdr": -4.8,
+   "improvement": -0.1
+  },
+  {
+   "piece": "10-NunBitten",
+   "cond": "clean",
+   "seconds": 37.4,
+   "proc_s": 6.02,
+   "mix_sisdr": -4.5,
+   "clarinet_sisdr": -4.4,
+   "improvement": 0.1
+  }
+ ],
+ "summary": {
+  "threads": 4,
+  "model_load_s": 1.2,
+  "text_encoder_s_per_prompt": 0.014,
+  "audio_s": 467.2,
+  "separation_s": 81.9,
+  "real_time_factor": 0.175,
+  "mean_improvement_clean": -0.1,
+  "mean_improvement_phone": 0.5,
+  "other_instruments_piece1": {
+   "saxophone": {
+    "mix_sisdr": -4.8,
+    "isolated_sisdr": -4.9
+   },
+   "violin": {
+    "mix_sisdr": -4.6,
+    "isolated_sisdr": -4.9
+   },
+   "bassoon": {
+    "mix_sisdr": -5.0,
+    "isolated_sisdr": -4.8
+   }
+  }
+ }
+}
