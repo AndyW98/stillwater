@@ -150,6 +150,8 @@ class AppContainer(context: Context) {
     )
 
 
+    val audioCodec: app.stillwater.isolation.AudioCodec = app.stillwater.isolation.AndroidAudioCodec(appContext.contentResolver)
+
     val scoreRecorder = app.stillwater.recording.ScoreRecorder(
         app.stillwater.recording.MediaRecorderRecorder(appContext), localLibrary, storage, appScope,
     )
