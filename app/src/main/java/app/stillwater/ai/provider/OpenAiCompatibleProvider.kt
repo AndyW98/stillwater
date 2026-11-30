@@ -115,6 +115,7 @@ class OpenAiCompatibleProvider(
                     return
                 }
                 chunk.text?.takeIf { it.isNotEmpty() }?.let { trySend(AiEvent.Text(it)) }
+                chunk.inputTokens?.let { trySend(AiEvent.InputUsage(it)) }
                 chunk.toolDeltas.forEach(tools::add)
             }
 

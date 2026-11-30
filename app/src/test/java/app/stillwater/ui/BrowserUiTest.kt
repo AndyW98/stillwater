@@ -97,6 +97,15 @@ class BrowserUiTest {
             CoroutineScope(Dispatchers.Main.immediate).launch { fixture.session.reveal(fixture.page) }
         }
         compose.onNodeWithText("Browser").assertIsSelected()
+        compose.onNodeWithContentDescription("Full-screen chat").performClick()
+        compose.onNodeWithContentDescription("Return to companion chat").assertExists()
+        compose.onNodeWithText("Take over").assertDoesNotExist()
+        compose.runOnIdle {
+            CoroutineScope(Dispatchers.Main.immediate).launch { fixture.session.reveal(fixture.page) }
+        }
+        compose.onNodeWithContentDescription("Return to companion chat").assertDoesNotExist()
+        compose.onNodeWithText("Browser").assertIsSelected()
+        compose.onNodeWithText("Take over").assertExists()
         compose.onNodeWithContentDescription("Collapse assistant sidebar").performClick()
         compose.onNodeWithText("Browser").assertIsSelected()
         compose.runOnIdle { assertFalse("closing the chat keeps the browser", fixture.page.destroyed) }

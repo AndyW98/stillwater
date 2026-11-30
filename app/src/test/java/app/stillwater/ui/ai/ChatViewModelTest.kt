@@ -9,6 +9,7 @@ import app.stillwater.ai.agent.AiAgent
 import app.stillwater.ai.agent.AiApprovals
 import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.data.AiMessageEntity
 import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.provider.AiEvent
@@ -45,6 +46,7 @@ class ChatViewModelTest {
         "http://localhost/v1", "model", null, isDefault = true, createdAt = 1)
     private val letFinish = CompletableDeferred<Unit>()
     private val requested = CompletableDeferred<AiRequest>()
+    private val sentRequests = java.util.concurrent.ConcurrentLinkedQueue<AiRequest>()
     private val ended = CompletableDeferred<Unit>()
 
     @Before fun setUp() {
@@ -55,6 +57,7 @@ class ChatViewModelTest {
             object : AiProvider {
                 override suspend fun listModels() = listOf("model")
                 override fun chat(request: AiRequest) = flow {
+                    sentRequests.add(request)
                     requested.complete(request)
                     try {
                         emit(AiEvent.Text("First "))
@@ -73,7 +76,9 @@ class ChatViewModelTest {
             dao.createChat(AiChatEntity("chat", "Chat", connection.id, 1, 1, "Chat instruction"))
         }
         settings.setCustomInstructions("Global instruction")
-        vm = ChatViewModel(dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao))) { "File metadata" }
+        vm = ChatViewModel(dao, settings, client, AiAgent(AiActionRegistry(emptyList()), AiApprovals(dao)),
+            collectionTitle = { id -> mapOf("notes" to "Trip notes", "score" to "Practice score")[id] },
+        ) { "File metadata" }
     }
 
     @After fun tearDown() {
@@ -145,6 +150,114 @@ class ChatViewModelTest {
         val buffer = (1L..5L).map { VideoFrame(it, byteArrayOf()) }
         assertEquals(listOf(3L, 4L, 5L, 6L),
             combineVideoFrames(buffer, VideoFrame(6, byteArrayOf())).map { it.positionMs })
+    }
+
+    @Test fun `send uses the staged frames without recapturing or restoring removed items`() = runBlocking {
+        db.ai().upsertConnection(connection.copy(canSeeImages = true))
+        val video = VideoAttachment { error("The send should only use the composer previews") }
+        val target = ChatTarget(app.stillwater.source.SourceId.ThisDevice, "clip", video = video)
+        val frames = listOf(VideoFrame(1000L, byteArrayOf(1)), VideoFrame(2000L, byteArrayOf(2)))
+        val job = vm.send(vm.sessionFor("chat"), "Look", target, bufferedFrames = frames.filterNot { it.positionMs == 1000L })
+        val request = withTimeout(5000) { requested.await() }
+        assertArrayEquals(byteArrayOf(2), request.messages.last().images.single())
+        assertFalse(request.messages.first().text.contains("1000"))
+        letFinish.complete(Unit)
+        withTimeout(5000) { job.join() }
+    }
+
+    @Test fun `changing the collection sends only the current selected titles and pinned chats stay first`() = runBlocking {
+        val dao = db.ai()
+        dao.createChat(AiChatEntity("other", "Pinned", connection.id, 2, 2))
+        vm.pin("other", true).join()
+        val session = vm.sessionFor("chat")
+        letFinish.complete(Unit)
+        vm.setCollection("chat", setOf("notes")).join()
+        withTimeout(5000) { vm.send(session, "First question").join() }
+        vm.setCollection("chat", setOf("score", "deleted")).join()
+        withTimeout(5000) { vm.send(session, "Second question").join() }
+        val systems = sentRequests.map { it.messages.first().text }
+        assertTrue(systems.first().contains("Trip notes"))
+        assertTrue(systems.last().contains("Practice score"))
+        assertFalse(systems.last().contains("Trip notes"))
+        assertFalse(systems.last().contains("deleted"))
+        assertEquals("other", vm.chats.first().first().id)
+    }
+
+    @Test fun `action result identifiers are matched within their own round`() {
+        val events = listOf("first" to "search_library", "second" to "open_file").flatMap { (id, name) ->
+            listOf(
+                AiMessageEntity(id, "chat", AiRole.ASSISTANT, "", """{"toolCalls":[{"id":"call_0","name":"$name","argumentsJson":"{}"}]}""", 1),
+                AiMessageEntity("$id-result", "chat", AiRole.TOOL, id, """{"toolCallId":"call_0"}""", 1),
+            )
+        }
+        val grouped = groupChatActions(events)
+        assertEquals(listOf(ChatActionResult("search_library", "first")), grouped.byMessage["first"])
+        assertEquals(listOf(ChatActionResult("open_file", "second")), grouped.byMessage["second"])
+        assertEquals(setOf("first-result", "second-result"), grouped.groupedResults)
+    }
+
+    @Test fun `search matches titles and conversation text literally`() = runBlocking {
+        val dao = db.ai()
+        dao.createChat(AiChatEntity("other", "Concert", connection.id, 2, 2))
+        dao.insertMessage(AiMessageEntity("prompt", "chat", AiRole.USER, "Find 100% of the score", null, 3))
+        assertEquals(listOf("other"), vm.searchChats("CONCERT").first().map { it.id })
+        assertEquals(listOf("chat"), vm.searchChats("100%").first().map { it.id })
+        assertTrue(vm.searchChats("_").first().isEmpty())
+    }
+
+    @Test fun `forking preserves the transcript through the selected reply`() = runBlocking {
+        val dao = db.ai()
+        dao.insertMessages(listOf(
+            AiMessageEntity("prompt", "chat", AiRole.USER, "Hello", null, 2),
+            AiMessageEntity("reply", "chat", AiRole.ASSISTANT, "Hi", null, 2),
+            AiMessageEntity("later", "chat", AiRole.USER, "Later", null, 3),
+        ))
+        val original = vm.sessionFor("chat")
+        withTimeout(5000) { vm.fork(original, "reply").join() }
+        val fork = checkNotNull(vm.selected.value)
+        assertNotEquals("chat", fork.chatId)
+        assertEquals(listOf("Hello", "Hi"), fork.messages.first().map { it.content })
+        assertEquals(3, original.messages.first().size)
+        assertEquals("Chat instruction", dao.getChat(fork.chatId)?.systemPrompt)
+    }
+
+    @Test fun `editing a prompt sends the replacement in a separate chat`() = runBlocking {
+        val dao = db.ai()
+        dao.insertMessages(listOf(
+            AiMessageEntity("first-prompt", "chat", AiRole.USER, "Earlier question", null, 1),
+            AiMessageEntity("first-reply", "chat", AiRole.ASSISTANT, "Earlier answer", null, 1),
+            AiMessageEntity("prompt", "chat", AiRole.USER, "Original", null, 2),
+            AiMessageEntity("reply", "chat", AiRole.ASSISTANT, "Prior answer", null, 2),
+        ))
+        val original = vm.sessionFor("chat")
+        val job = vm.resend(original, "prompt", "Replacement")
+        val request = withTimeout(5000) { requested.await() }
+        assertEquals(listOf("Earlier question", "Earlier answer", "Replacement"), request.messages.drop(1).map { it.text })
+        letFinish.complete(Unit)
+        withTimeout(5000) { job.join() }
+        assertEquals(listOf("Earlier question", "Earlier answer", "Original", "Prior answer"), original.messages.first().map { it.content })
+        assertEquals(
+            listOf("Earlier question", "Earlier answer", "Replacement", "First reply"),
+            vm.selected.value?.messages?.first()?.map { it.content },
+        )
+    }
+
+    @Test fun `a title set before sending survives the first reply`() = runBlocking {
+        val dao = db.ai()
+        dao.createChat(AiChatEntity("empty", "New chat", connection.id, 1, 1))
+        withTimeout(5000) { vm.rename("empty", "  My reading notes  ").join() }
+        val job = vm.send(vm.sessionFor("empty"), "Hello")
+        withTimeout(5000) { requested.await() }
+        letFinish.complete(Unit)
+        withTimeout(5000) { job.join() }
+        assertEquals("My reading notes", dao.getChat("empty")?.title)
+    }
+
+    @Test fun `resending a prompt with an old attachment creates no chat or request`() = runBlocking {
+        db.ai().insertMessage(AiMessageEntity("prompt", "chat", AiRole.USER, "See page", """{"attachedPage":1}""", 2))
+        withTimeout(5000) { vm.resend(vm.sessionFor("chat"), "prompt", "New question").join() }
+        assertFalse(requested.isCompleted)
+        assertEquals(listOf("chat"), vm.chats.first().map { it.id })
     }
 
 }

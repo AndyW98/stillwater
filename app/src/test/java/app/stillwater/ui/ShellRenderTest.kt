@@ -6,9 +6,18 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.provider.Settings
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Surface
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.AppContainer
 import app.stillwater.StillwaterApp
@@ -38,6 +48,7 @@ import app.stillwater.source.SourceId
 import app.stillwater.ui.shell.StillwaterRoot
 import app.stillwater.ui.theme.Palettes
 import app.stillwater.ui.theme.StillwaterTheme
+import app.stillwater.ui.theme.Sw
 import app.stillwater.ui.theme.SwPalette
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -215,8 +226,15 @@ class ShellRenderTest {
                     "user", "chat", app.stillwater.ai.data.AiRole.USER, "Can you find my trip itinerary?", null, 1,
                 ))
                 dao.insertMessage(app.stillwater.ai.data.AiMessageEntity(
+                    "search", "chat", app.stillwater.ai.data.AiRole.ASSISTANT, "",
+                    """{"toolCalls":[{"id":"search","name":"search_library","argumentsJson":"{}"}]}""", 2,
+                ))
+                dao.insertMessage(app.stillwater.ai.data.AiMessageEntity(
+                    "result", "chat", app.stillwater.ai.data.AiRole.TOOL, "Trip itinerary found.", """{"toolCallId":"search"}""", 2,
+                ))
+                dao.insertMessage(app.stillwater.ai.data.AiMessageEntity(
                     "answer", "chat", app.stillwater.ai.data.AiRole.ASSISTANT,
-                    "I found **Trip itinerary**, a PDF in your library.", null, 2,
+                    "I found **Trip itinerary**, a PDF in your library.\n\n```text\nTrip itinerary.pdf\n```", null, 3,
                 ))
             }
             val left = compose.onNodeWithContentDescription("Collapse folders sidebar")
@@ -239,6 +257,57 @@ class ShellRenderTest {
             compose.onNodeWithContentDescription("Dictate").assertExists()
             compose.onNodeWithContentDescription("Voice call").assertExists()
             compose.onNodeWithContentDescription("Read aloud").assertExists()
+            compose.onNodeWithText("Chats").performClick()
+            compose.onNodeWithText("Search chats").performTextInput("itinerary")
+            compose.onNodeWithContentDescription("Open chat Library help").performClick()
+            compose.onNodeWithContentDescription("Edit in new chat").assertExists()
+            compose.onNodeWithText("Message").performTextInput("Draft while reading")
+            compose.onNodeWithContentDescription("Full-screen chat").performClick()
+            compose.onNodeWithText("Draft while reading").assertExists()
+            compose.onNodeWithText("1 action").performClick()
+            compose.onNodeWithText("Trip itinerary found.").assertExists()
+            compose.onNodeWithText("1 action").performClick()
+            compose.onNodeWithContentDescription("Copy code").assertExists()
+            compose.onNodeWithContentDescription("Return to companion chat").performClick()
+            compose.onNodeWithText("Draft while reading").assertExists()
+        }
+        compose.onNodeWithContentDescription("Message options").performClick()
+        compose.onNodeWithText("Branch in new chat").assertExists()
+        compose.onNodeWithText("Regenerate in new chat").assertExists()
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-mdpi")
+    @Test fun phoneVideoContextControls() {
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                var frames by remember { mutableStateOf(emptyList<app.stillwater.ui.ai.VideoFrame>()) }
+                var watch by remember { mutableStateOf(false) }
+                Surface(modifier = Modifier.fillMaxWidth(), color = Sw.Card, contentColor = Sw.Text) {
+                    androidx.compose.foundation.layout.Column {
+                        app.stillwater.ui.ai.VideoContextControls(
+                            watch, onCapture = { frames = listOf(app.stillwater.ui.ai.VideoFrame(2000, byteArrayOf())) },
+                            onWatching = { watch = it },
+                        )
+                        app.stillwater.ui.ai.ComposerAttachments(
+                            null, null, false, frames, true,
+                            onRemovePage = {}, onRemoveFrame = { id -> frames = frames.filterNot { it.positionMs == id } },
+                        )
+                    }
+                }
+            }
+        }
+        val frame = compose.onNodeWithContentDescription("Send frame")
+        val watch = compose.onNodeWithContentDescription("Watch together")
+        watch.assertIsOff().performClick().assertIsOn()
+        frame.performClick()
+        compose.onNodeWithContentDescription("Remove Frame 0:02").assertExists().performClick()
+        compose.onNodeWithContentDescription("Remove Frame 0:02").assertDoesNotExist()
+        watch.assertIsOn()
+        compose.onNodeWithText("Send frame").assertDoesNotExist()
+        compose.onNodeWithText("Watch together").assertDoesNotExist()
+        val out = File("build/video-context-review.png")
+        out.outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
 

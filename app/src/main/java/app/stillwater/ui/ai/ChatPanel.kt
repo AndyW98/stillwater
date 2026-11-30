@@ -6,32 +6,40 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.LastPage
+import androidx.compose.material.icons.automirrored.rounded.LastPage
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -52,6 +60,9 @@ import app.stillwater.source.SourceId
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.theme.Sw
 import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.MarkdownCodeBlock
+import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
 import com.mikepenz.markdown.model.NoOpImageTransformerImpl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -76,15 +87,21 @@ internal fun ChatAction(onClick: () -> Unit) {
 @Composable
 internal fun ChatPanel(
     target: ChatTarget?,
-    expanded: Boolean,
-    docked: Boolean = false,
+    modifier: Modifier,
+    docked: Boolean,
+    focused: Boolean,
+    onFocus: () -> Unit,
     onDismiss: () -> Unit,
     browserSupported: Boolean,
     onOpenBrowser: () -> Unit,
 ) {
     val container = appContainer()
     val vm: ChatViewModel = viewModel {
-        ChatViewModel(container.db.ai(), container.aiSettings, container.aiClient, container.aiAgent) { open ->
+        ChatViewModel(container.db.ai(), container.aiSettings, container.aiClient, container.aiAgent,
+            collectionTitle = { id ->
+                container.localLibrary.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY }?.title
+            },
+        ) { open ->
             if (open == null) "" else {
                 val item = container.sources.source(open.source)?.file(open.fileId)?.first()
                 val tags = if (open.source == SourceId.ThisDevice) container.localLibrary.tagsFor(open.fileId).first()
@@ -98,33 +115,14 @@ internal fun ChatPanel(
     LaunchedEffect(vm) { vm.selectRecent() }
 
     val openBrowser: (() -> Unit)? = onOpenBrowser.takeIf { browserSupported }
-    if (docked) {
-        Surface(color = Sw.Card, contentColor = Sw.Text, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(topStart = app.stillwater.ui.shell.PanelCorner)) {
-            ChatContents(vm, target, onDismiss, Modifier.fillMaxSize(), openBrowser, docked = true)
-        }
-    } else if (expanded) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-        ) {
-            Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Spacer(Modifier.matchParentSize().clickable(
-                    interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss,
-                ))
-                Surface(
-                    modifier = Modifier.align(Alignment.CenterEnd).widthIn(max = 460.dp).fillMaxWidth().fillMaxHeight(),
-                    color = Sw.Card, contentColor = Sw.Text,
-                ) { ChatContents(vm, target, onDismiss, Modifier.fillMaxSize(), openBrowser) }
-            }
-        }
-    } else {
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Sw.Card,
-            contentColor = Sw.Text,
-        ) {
-            ChatContents(vm, target, onDismiss, Modifier.fillMaxWidth().fillMaxHeight(.92f), openBrowser)
+    val corner = app.stillwater.ui.shell.PanelCorner
+    val shape = RoundedCornerShape(topStart = if (focused) 0.dp else corner, topEnd = if (!focused && !docked) corner else 0.dp)
+    Surface(color = Sw.Card, contentColor = Sw.Text, modifier = modifier, shape = shape) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            ChatContents(
+                vm, target, onDismiss, Modifier.widthIn(max = 780.dp).fillMaxSize(),
+                openBrowser, docked && !focused, focused, onFocus,
+            )
         }
     }
 }
@@ -132,7 +130,7 @@ internal fun ChatPanel(
 @Composable
 private fun ChatContents(
     vm: ChatViewModel, target: ChatTarget?, onDismiss: () -> Unit, modifier: Modifier,
-    onOpenBrowser: (() -> Unit)?, docked: Boolean = false,
+    onOpenBrowser: (() -> Unit)?, docked: Boolean, focused: Boolean, onFocus: () -> Unit,
 ) {
     val chats by vm.chats.collectAsStateWithLifecycle(emptyList())
     val session by vm.selected.collectAsStateWithLifecycle()
@@ -142,20 +140,16 @@ private fun ChatContents(
     val selected = session
     val chat = chats.firstOrNull { it.id == selected?.chatId }
     val connection = connections.firstOrNull { it.id == chat?.connectionId } ?: connections.firstOrNull { it.isDefault }
+    val chatState = rememberSaveableStateHolder()
 
     Column(modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Assistant", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Box {
-                TextButton(onClick = { history = true }) { Text("Chats") }
-                DropdownMenu(expanded = history, onDismissRequest = { history = false }) {
-                    DropdownMenuItem(text = { Text("New chat") }, onClick = { history = false; vm.newChat() })
-                    chats.forEach { entry ->
-                        DropdownMenuItem(
-                            text = { Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            onClick = { history = false; vm.select(entry.id) },
-                        )
-                    }
+            TextButton(onClick = { history = true }) { Text("Chats") }
+            val focusLabel = if (focused) "Return to companion chat" else "Full-screen chat"
+            ChatIconTooltip(focusLabel) {
+                IconButton(onClick = onFocus) {
+                    Icon(if (focused) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, focusLabel)
                 }
             }
             Box {
@@ -178,17 +172,22 @@ private fun ChatContents(
                 }
             }
             IconButton(onClick = onDismiss) {
-                Icon(if (docked) Icons.Rounded.LastPage else Icons.Rounded.Close,
+                Icon(if (docked) Icons.AutoMirrored.Rounded.LastPage else Icons.Rounded.Close,
                     if (docked) "Collapse assistant sidebar" else "Close assistant", tint = Sw.TextDim)
             }
         }
         HorizontalDivider(color = Sw.Hairline.copy(alpha = .6f))
         if (selected != null && chat != null) {
-            key(chat.id) { ChatConversation(vm, selected, chat, connections, connection, target, Modifier.weight(1f)) }
+            chatState.SaveableStateProvider(chat.id) {
+                ChatConversation(vm, selected, chat, connections, connection, target, Modifier.weight(1f)) {
+                    chatState.removeState(chat.id)
+                }
+            }
         } else {
             TextButton(onClick = { vm.newChat() }) { Text("New chat") }
         }
     }
+    if (history) ChatHistoryDialog(vm, chat?.id, onDismiss = { history = false })
 }
 
 @Composable
@@ -200,48 +199,79 @@ private fun ChatConversation(
     connection: AiConnectionEntity?,
     target: ChatTarget?,
     modifier: Modifier,
+    onChatDeleted: () -> Unit,
 ) {
     val messages by session.messages.collectAsStateWithLifecycle(emptyList())
     val streaming by session.busy.collectAsStateWithLifecycle()
     val preparing by vm.preparing.collectAsStateWithLifecycle()
     val approval by session.pendingApproval.collectAsStateWithLifecycle()
     val error by session.error.collectAsStateWithLifecycle()
+    val requestContext by session.requestContext.collectAsStateWithLifecycle()
     val busy = streaming || preparing == chat.id
     var voiceActive by remember { mutableStateOf(false) }
     val page = vm.attachmentFor(connection, target?.page)
-    var removed by rememberSaveable(chat.id, page?.pageNumber, target?.fileId) { mutableStateOf(false) }
-    val attachment = page?.takeUnless { removed }
+    var removed by rememberSaveable(target?.source?.toString(), target?.fileId, page?.pageNumber) { mutableStateOf(false) }
+    val selectedPage = page?.takeUnless { removed }
+    var pageImage by remember(selectedPage) { mutableStateOf<ByteArray?>(null) }
+    var pageFailed by remember(selectedPage) { mutableStateOf(false) }
     val video = target?.video?.takeIf { connection?.canSeeImages == true }
-    var attachVideo by remember(video) { mutableStateOf(true) }
-    var watchVideo by remember(video) { mutableStateOf(false) }
-    var videoFrames by remember(video, watchVideo) { mutableStateOf(emptyList<VideoFrame>()) }
+    var watching by remember(video) { mutableStateOf(false) }
+    var frames by remember(video) { mutableStateOf(emptyList<VideoFrame>()) }
+    var removedFrames by remember(video) { mutableStateOf(emptySet<Long>()) }
+    var capture by remember(video) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val aiClient = appContainer().aiClient
-    LaunchedEffect(video, watchVideo, lifecycle) {
-        if (video != null && watchVideo) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            try {
-                while (true) {
-                    if (video.playing()) {
-                        aiClient.request(video.capture)?.let { videoFrames = combineVideoFrames(videoFrames, it) }
+    LaunchedEffect(selectedPage) {
+        if (selectedPage != null) {
+            pageImage = aiClient.request(selectedPage.render)
+            pageFailed = pageImage == null
+        }
+    }
+    LaunchedEffect(video, watching, lifecycle) {
+        if (video != null && watching) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                if (video.playing()) {
+                    aiClient.request(video.capture)?.takeUnless { it.positionMs in removedFrames }?.let {
+                        frames = combineVideoFrames(frames, it)
                     }
-                    delay(2_000)
                 }
-            } finally {
-                videoFrames = emptyList()
+                delay(2_000)
             }
         }
     }
+    val stagedPage = selectedPage?.let { visiblePage ->
+        pageImage?.let { bytes -> PdfAttachment(visiblePage.pageNumber) { bytes } }
+    }
     var text by rememberSaveable(chat.id) { mutableStateOf("") }
+    fun sendMessage(words: String, clearDraft: Boolean): kotlinx.coroutines.Job {
+        val stagedFrames = frames
+        return vm.send(session, words, target, stagedPage, bufferedFrames = stagedFrames) {
+            frames = frames.filterNot { it in stagedFrames }
+            if (clearDraft) text = ""
+        }
+    }
     var menu by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
     var instructions by remember { mutableStateOf(false) }
     var export by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
+    var rename by rememberSaveable { mutableStateOf(false) }
+    var collection by rememberSaveable { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val actionHistory = remember(messages) { groupChatActions(messages) }
+    val transcript = remember(messages, actionHistory) { messages.filterNot { it.id in actionHistory.groupedResults } }
+    val showLatest by remember(list) {
+        derivedStateOf {
+            val layout = list.layoutInfo
+            layout.visibleItemsInfo.lastOrNull()?.let { it.index < layout.totalItemsCount - 1 } == true
+        }
+    }
 
     LaunchedEffect(messages.lastOrNull()?.id, messages.lastOrNull()?.content) {
-        if (messages.isNotEmpty() && (list.firstVisibleItemIndex >= messages.lastIndex - 2 || messages.size <= 3)) {
-            list.scrollToItem(messages.lastIndex)
+        if (transcript.isNotEmpty() && (list.firstVisibleItemIndex >= transcript.lastIndex - 2 || transcript.size <= 3)) {
+            list.scrollToItem(transcript.lastIndex)
         }
     }
     Column(modifier) {
@@ -271,22 +301,62 @@ private fun ChatConversation(
                 val estimated = remember(messages, text, instructionsText, chat.systemPrompt) {
                     estimateContextTokens(messages, text, instructionsText, chat.systemPrompt)
                 }
-                ContextWheel(estimated, connection.contextWindowTokens)
+                ContextWheel(estimated, connection.contextWindowTokens, frames.size + if (selectedPage == null) 0 else 1,
+                    requestContext?.takeIf { it.connectionId == connection.id && it.model == connection.model }?.counts)
             }
             Box {
                 IconButton(enabled = !busy && !voiceActive, onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Chat options") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Rename chat") }, onClick = { menu = false; rename = true })
+                    DropdownMenuItem(text = { Text(if (chat.pinned) "Unpin chat" else "Pin chat") }, onClick = {
+                        menu = false
+                        vm.pin(chat.id, !chat.pinned)
+                    })
+                    DropdownMenuItem(text = { Text("Files in context") }, onClick = { menu = false; collection = true })
                     DropdownMenuItem(text = { Text("Chat instructions") }, onClick = { menu = false; instructions = true })
                     DropdownMenuItem(text = { Text("Export") }, onClick = { menu = false; export = true })
                     DropdownMenuItem(text = { Text("Delete chat") }, onClick = { menu = false; delete = true })
                 }
             }
         }
-        LazyColumn(
-            state = list, modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            items(messages, key = { it.id }) { ChatMessage(it) }
+        val selectedFiles = remember(chat.collectionJson) { chat.collectionIds() }
+        if (selectedFiles.isNotEmpty()) {
+            TextButton(enabled = !busy && !voiceActive, onClick = { collection = true }) {
+                Text("Files in context · ${selectedFiles.size}")
+            }
+        }
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            LazyColumn(
+                state = list, modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                itemsIndexed(transcript, key = { _, message -> message.id }) { index, message ->
+                    val previousPrompt = if (message.canBranchFrom()) {
+                        transcript.subList(0, index).lastOrNull { it.role == AiRole.USER }?.takeIf { it.canResend() }
+                    } else null
+                    ChatMessage(
+                        message, canChange = !busy && preparing == null && !voiceActive,
+                        actions = actionHistory.byMessage[message.id].orEmpty(),
+                        onEdit = { editingId = message.id },
+                        onFork = { vm.fork(session, message.id) },
+                        onRegenerate = previousPrompt?.let { prompt ->
+                            { vm.resend(session, prompt.id, prompt.content) }
+                        },
+                    )
+                }
+            }
+            if (showLatest) {
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
+                    shape = MaterialTheme.shapes.large, color = Sw.Sidebar,
+                ) {
+                    ChatIconTooltip("Jump to latest") {
+                        IconButton(onClick = { scope.launch { if (transcript.isNotEmpty()) list.scrollToItem(transcript.lastIndex) } }) {
+                            Icon(Icons.Rounded.ArrowDownward, "Jump to latest")
+                        }
+                    }
+                }
+            }
         }
         approval?.let { ApprovalCard(it, session::resolve) }
         error?.let {
@@ -295,27 +365,38 @@ private fun ChatConversation(
                 if (session.canRetry) TextButton(enabled = !busy, onClick = { session.retry() }) { Text("Retry") }
             }
         }
-        attachment?.let {
-            InputChip(selected = false, onClick = { removed = true }, enabled = !busy,
-                label = { Text("Attached: page ${it.pageNumber}") },
-                trailingIcon = { Icon(Icons.Rounded.Close, "Remove attachment", Modifier.size(16.dp)) })
+        if (selectedPage != null || frames.isNotEmpty()) {
+            ComposerAttachments(
+                selectedPage?.pageNumber, pageImage, pageFailed, frames, enabled = !busy,
+                onRemovePage = { removed = true },
+                onRemoveFrame = { position ->
+                    removedFrames = removedFrames + position
+                    frames = frames.filterNot { it.positionMs == position }
+                },
+            )
+        } else if (page != null && removed) {
+            TextButton(enabled = !busy, onClick = { removed = false }) { Text("Attach page ${page.pageNumber}") }
         }
         if (video != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = attachVideo, onClick = { attachVideo = !attachVideo; if (!attachVideo) watchVideo = false },
-                    label = { Text("Attach video frame") })
-                FilterChip(selected = watchVideo, onClick = { watchVideo = !watchVideo; if (watchVideo) attachVideo = true },
-                    label = { Text("Watch together") })
-            }
-            if (watchVideo) Text("Recent frames are sent with your question.", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall)
+            VideoContextControls(
+                watching = watching,
+                onCapture = {
+                    if (capture?.isActive != true) capture = scope.launch {
+                        val frame = aiClient.request(video.capture)
+                        if (frame != null) {
+                            removedFrames = removedFrames - frame.positionMs
+                            frames = combineVideoFrames(frames, frame)
+                        } else session.showError("Couldn't capture a video frame.")
+                    }
+                },
+                onWatching = { watching = it; if (!it) removedFrames = emptySet() },
+                enabled = !busy,
+            )
         }
         ChatSpeechControls(
-            session, busy, connection, connections, messages.lastOrNull { it.role == AiRole.ASSISTANT }?.content,
+            session, busy || (selectedPage != null && stagedPage == null), connection, connections, messages.lastOrNull { it.role == AiRole.ASSISTANT }?.content,
             onDictated = { words -> text = listOf(text, words).filter(String::isNotBlank).joinToString(" ") },
-            sendVoiceTurn = { words ->
-                vm.send(session, words, target, attachment, takeVideoFrame = video != null && attachVideo,
-                    bufferedFrames = videoFrames)
-            },
+            sendVoiceTurn = { words -> sendMessage(words, clearDraft = false) },
             stopTurn = { vm.stop(session) },
             onActiveChanged = { voiceActive = it },
         )
@@ -328,11 +409,24 @@ private fun ChatConversation(
             if (busy) {
                 TextButton(onClick = { vm.stop(session) }) { Text("Stop") }
             } else {
-                Button(enabled = !voiceActive && connection != null && (text.isNotBlank() || attachment != null || (video != null && attachVideo)), onClick = {
-                    vm.send(session, text, target, attachment, takeVideoFrame = video != null && attachVideo,
-                        bufferedFrames = videoFrames) { text = "" }
+                Button(enabled = !voiceActive && connection != null && (text.isNotBlank() || stagedPage != null || frames.isNotEmpty()) && (selectedPage == null || stagedPage != null), onClick = {
+                    sendMessage(text, clearDraft = true)
                 }) { Text("Send") }
             }
+        }
+    }
+    if (rename) EditChatTextDialog("Rename chat", chat.title, "Title", "Save", singleLine = true, onDismiss = { rename = false }) {
+        vm.rename(chat.id, it)
+        rename = false
+    }
+    if (collection) ChatCollectionDialog(chat.collectionIds().toSet(), onDismiss = { collection = false }) {
+        vm.setCollection(chat.id, it)
+        collection = false
+    }
+    messages.firstOrNull { it.id == editingId }?.let { prompt ->
+        EditChatTextDialog("Edit in new chat", prompt.content, "Message", "Send", singleLine = false, onDismiss = { editingId = null }) {
+            editingId = null
+            vm.resend(session, prompt.id, it)
         }
     }
     if (instructions) ChatInstructions(chat.systemPrompt.orEmpty(), { instructions = false }) {
@@ -344,14 +438,18 @@ private fun ChatConversation(
         onDismissRequest = { delete = false },
         title = { Text("Delete this chat?") },
         text = { Text("This removes the conversation from this device.") },
-        confirmButton = { TextButton(onClick = { delete = false; vm.deleteChat(session) }) { Text("Delete", color = Sw.Danger) } },
+        confirmButton = {
+            TextButton(onClick = { delete = false; onChatDeleted(); vm.deleteChat(session) }) { Text("Delete", color = Sw.Danger) }
+        },
         dismissButton = { TextButton(onClick = { delete = false }) { Text("Cancel") } },
         containerColor = Sw.Sidebar,
     )
 }
 
 @Composable
-private fun ContextWheel(estimated: Long, limit: Int?) {
+private fun ContextWheel(
+    estimated: Long, limit: Int?, stagedImages: Int, last: app.stillwater.ai.agent.AgentEvent.Context?,
+) {
     var details by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { details = true }) {
@@ -366,18 +464,33 @@ private fun ContextWheel(estimated: Long, limit: Int?) {
         }
         DropdownMenu(expanded = details, onDismissRequest = { details = false }) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text("Estimated text context")
-                Text("${java.text.NumberFormat.getIntegerInstance().format(estimated)} tokens", color = Sw.TextDim)
+                val format = java.text.NumberFormat.getIntegerInstance()
+                Text("Context usage", style = MaterialTheme.typography.titleSmall)
+                Text("Draft and history · about ${format.format(estimated)} text tokens", color = Sw.TextDim)
+                Text("Images for next message · $stagedImages", color = Sw.TextDim)
                 Text(limit?.let { "Context window · ${java.text.NumberFormat.getIntegerInstance().format(it)} tokens" }
                     ?: "Set the context window in connection settings.", color = Sw.TextDim)
-                Text("Video, images and tool definitions can add more tokens.", color = Sw.TextMuted)
+                if (limit != null && estimated >= limit) Text("The text estimate meets or exceeds this model’s window.", color = Sw.Warning)
+                last?.let {
+                    Text("Last request · ${it.images} images, ${it.tools} available tools", color = Sw.TextDim)
+                    Text(it.reportedTokens?.let { tokens -> "Server reported ${format.format(tokens)} input tokens" }
+                        ?: "Server input token count unavailable", color = Sw.TextDim)
+                }
+                Text("The estimate excludes image costs and tool definitions.", color = Sw.TextMuted)
             }
         }
     }
 }
 
 @Composable
-private fun ChatMessage(message: AiMessageEntity) {
+private fun ChatMessage(
+    message: AiMessageEntity,
+    canChange: Boolean,
+    actions: List<ChatActionResult>,
+    onEdit: () -> Unit,
+    onFork: () -> Unit,
+    onRegenerate: (() -> Unit)?,
+) {
     val details = MessageDetails.decode(message.toolCallJson)
     when (message.role) {
         AiRole.USER -> Surface(color = Sw.Sidebar, shape = RoundedCornerShape(16.dp)) {
@@ -392,16 +505,125 @@ private fun ChatMessage(message: AiMessageEntity) {
         }
         AiRole.ASSISTANT -> {
             if (message.content.isNotBlank()) {
-                val noRemoteImages = remember { NoOpImageTransformerImpl() }
-                SelectionContainer { Markdown(message.content, imageTransformer = noRemoteImages) }
+                ChatReplyMarkdown(message.content)
             }
-            details.toolCalls.forEach {
-                Text("Action · ${it.name.replace('_', ' ')}", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall)
-            }
+            if (actions.isNotEmpty()) ActionHistory(actions)
         }
         AiRole.TOOL -> SelectionContainer { Text(message.content, color = Sw.TextDim, style = MaterialTheme.typography.bodySmall) }
         AiRole.SYSTEM -> Unit
     }
+    if ((message.role == AiRole.USER && message.content.isNotBlank()) || message.canBranchFrom()) {
+        val clipboard = LocalClipboard.current
+        val scope = rememberCoroutineScope()
+        var menu by remember { mutableStateOf(false) }
+        Row {
+            ChatIconTooltip("Copy message") {
+                IconButton(onClick = {
+                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Message", message.content))) }
+                }) { Icon(Icons.Rounded.ContentCopy, "Copy message", Modifier.size(18.dp), tint = Sw.TextDim) }
+            }
+            if (message.canResend()) {
+                ChatIconTooltip("Edit in new chat") {
+                    IconButton(enabled = canChange, onClick = onEdit) {
+                        Icon(Icons.Rounded.Edit, "Edit in new chat", Modifier.size(18.dp))
+                    }
+                }
+            }
+            if (message.canBranchFrom()) {
+                Box {
+                    ChatIconTooltip("Message options") {
+                        IconButton(enabled = canChange, onClick = { menu = true }) {
+                            Icon(Icons.Rounded.MoreVert, "Message options", Modifier.size(18.dp))
+                        }
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Branch in new chat") }, onClick = { menu = false; onFork() })
+                        if (onRegenerate != null) DropdownMenuItem(
+                            text = { Text("Regenerate in new chat") },
+                            onClick = { menu = false; onRegenerate() },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatReplyMarkdown(content: String) {
+    val noRemoteImages = remember { NoOpImageTransformerImpl() }
+    val components = markdownComponents(
+        codeFence = { model ->
+            MarkdownCodeFence(model.content, model.node, model.typography.code) { code, language, style ->
+                ChatCodeBlock(code, language, style)
+            }
+        },
+        codeBlock = { model ->
+            MarkdownCodeBlock(model.content, model.node, model.typography.code) { code, language, style ->
+                ChatCodeBlock(code, language, style)
+            }
+        },
+    )
+    SelectionContainer { Markdown(content, components = components, imageTransformer = noRemoteImages) }
+}
+
+@Composable
+private fun ChatCodeBlock(code: String, language: String?, style: androidx.compose.ui.text.TextStyle) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    Surface(color = Sw.Sidebar, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(language.orEmpty().ifBlank { "Code" }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                ChatIconTooltip("Copy code") {
+                    IconButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Code", code))) } }) {
+                        Icon(Icons.Rounded.ContentCopy, "Copy code", Modifier.size(18.dp))
+                    }
+                }
+            }
+            Text(code, Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), style = style, color = Sw.Text)
+        }
+    }
+}
+
+@Composable
+private fun ActionHistory(actions: List<ChatActionResult>) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(if (actions.size == 1) "1 action" else "${actions.size} actions")
+        Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+    }
+    if (expanded) {
+        Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+            actions.forEach { action ->
+                Text(action.name.replace('_', ' '), style = MaterialTheme.typography.labelLarge)
+                SelectionContainer { Text(action.result, color = Sw.TextDim, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+    }
+}
+
+internal data class ChatActionResult(val name: String, val result: String)
+internal data class ChatActionHistory(val byMessage: Map<String, List<ChatActionResult>>, val groupedResults: Set<String>)
+
+internal fun groupChatActions(messages: List<AiMessageEntity>): ChatActionHistory {
+    val grouped = mutableSetOf<String>()
+    val history = mutableMapOf<String, MutableList<ChatActionResult>>()
+    var assistant: String? = null
+    var calls = emptyMap<String, String>()
+    for (message in messages) {
+        val details = MessageDetails.decode(message.toolCallJson)
+        if (message.role == AiRole.TOOL) {
+            val owner = assistant ?: continue
+            val action = calls[details.toolCallId] ?: continue
+            history.getOrPut(owner) { mutableListOf() }.add(ChatActionResult(action, message.content))
+            grouped.add(message.id)
+        } else {
+            assistant = message.id.takeIf { message.role == AiRole.ASSISTANT }
+            calls = details.toolCalls.associate { it.id to it.name }
+        }
+    }
+    return ChatActionHistory(history, grouped)
 }
 
 @Composable

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -87,6 +89,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -130,6 +134,7 @@ fun StillwaterRoot(
     val aiEnabled by vm.aiEnabled.collectAsStateWithLifecycle()
     var foldersExpanded by rememberSaveable { mutableStateOf(true) }
     var chatOpen by rememberSaveable { mutableStateOf(false) }
+    var chatFocused by rememberSaveable { mutableStateOf(false) }
     var chatTarget by remember { mutableStateOf<ChatTarget?>(null) }
     var browserSelected by rememberSaveable { mutableStateOf(false) }
     var chatCollapsed by rememberSaveable { mutableStateOf(false) }
@@ -139,6 +144,7 @@ fun StillwaterRoot(
     val chatScreen = screen == Screen.Library || screen is Screen.Player || screen is Screen.Reader || screen is Screen.Note
     val closeChat = {
         chatOpen = false
+        chatFocused = false
         chatCollapsed = false
         chatTarget = null
     }
@@ -168,14 +174,15 @@ fun StillwaterRoot(
     val browserSupported = remember(aiEnabled) { aiEnabled && browser.supported() }
     // Files and Browser tabs stay up whenever the browser can run, chat open or not.
     val showTabs = browserSupported && chatScreen && !fullscreen && !locked
-    val showBrowser = showTabs && browserSelected && page != null
     val browsing = showTabs && page != null
+    val showBrowser = browsing && browserSelected && !chatFocused
     val phoneSheet = showChat && !dockChat && !fullscreen && (!chatCollapsed || !browsing)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val fileState = rememberSaveableStateHolder()
     val homePage by appContainer().aiSettings.browserHomePage.collectAsStateWithLifecycle()
     val openBrowser = {
         browser.startForOwner(homePage)?.let {
+            chatFocused = false
             browserSelected = true
             chatCollapsed = showChat && !dockChat
         }
@@ -184,6 +191,7 @@ fun StillwaterRoot(
     LaunchedEffect(request, browsing) {
         if (browsing && request != handledRequest) {
             handledRequest = request
+            chatFocused = false
             browserSelected = true
             chatCollapsed = !dockChat
         }
@@ -211,17 +219,22 @@ fun StillwaterRoot(
             else -> null
         }
     } else null
-    BackHandler(enabled = dockChat, onBack = closeChat)
+    BackHandler(enabled = dockChat || phoneSheet) {
+        if (chatFocused) chatFocused = false else closeChat()
+    }
     BackHandler(enabled = showBrowser && !phoneSheet) { browser.hide(); browserSelected = false }
 
     // Surface sets the default content colour; without it, text outside other surfaces is black.
-    Surface(color = Sw.Rail, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize()) {
-        Column(if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) {
+    Surface(color = Sw.Rail, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) { BoxWithConstraints(Modifier.fillMaxSize()) {
+        val dockWidth = (maxWidth - 76.dp).coerceAtLeast(0.dp) * .35f
+        val modalChat = chatFocused && showChat || phoneSheet
+        val mediaLayout = Modifier.fillMaxSize().then(if (modalChat) Modifier.semantics { hideFromAccessibility() } else Modifier)
+        Column(if (fullscreen) mediaLayout else mediaLayout.safeDrawingPadding()) {
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 if (wide && !fullscreen) SourceRail(vm)
                 Box(
                     Modifier.weight(1f).fillMaxHeight()
-                        .then(if (dockChat) Modifier.clip(RoundedCornerShape(topEnd = PanelCorner)) else Modifier),
+                        .then(if (dockChat && !chatFocused) Modifier.clip(RoundedCornerShape(topEnd = PanelCorner)) else Modifier),
                 ) {
                     Column(Modifier.fillMaxSize()) {
                         if (showTabs) CentreTabs(browserSelected && page != null) { selected ->
@@ -282,7 +295,7 @@ fun StillwaterRoot(
                                                     }
                                                 } else null,
                                                 onMessage = vm::showMessage,
-                                                handleSystemBack = !dockChat && !showBrowser,
+                                                handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
                                             )
                                         }
                                         is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {
@@ -290,7 +303,7 @@ fun StillwaterRoot(
                                                 source = s.source, fileId = s.fileId, onBack = { vm.back() },
                                                 onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
                                                 onOpenRecording = { vm.openFile(it) },
-                                                handleSystemBack = !dockChat && !showBrowser,
+                                                handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
                                                 onChat = if (aiEnabled) {
                                                     { attachment ->
                                                         if (chatOpen) closeChat()
@@ -313,13 +326,8 @@ fun StillwaterRoot(
                         }
                     }
                 }
-                if (dockChat) {
-                    Box(Modifier.fillMaxWidth(.35f).fillMaxHeight().padding(start = PanelGap)) {
-                        ChatPanel(
-                            target, expanded = true, docked = true, onDismiss = closeChat,
-                            browserSupported = browserSupported, onOpenBrowser = openBrowser,
-                        )
-                    }
+                if (dockChat && !chatFocused) {
+                    Spacer(Modifier.width(dockWidth))
                 }
             }
             if (showChat && browsing && chatCollapsed && !dockChat) {
@@ -334,15 +342,30 @@ fun StillwaterRoot(
                 }
             }
         }
+        if (dockChat || phoneSheet) {
+            Box(Modifier.matchParentSize().safeDrawingPadding().imePadding()) {
+                if (!dockChat && !chatFocused) {
+                    Spacer(Modifier.matchParentSize().background(Sw.Rail.copy(alpha = .65f)).clickable(onClick = closeChat))
+                }
+                val panel = when {
+                    chatFocused -> Modifier.fillMaxSize()
+                    dockChat -> Modifier.align(Alignment.CenterEnd).width(dockWidth).fillMaxHeight().padding(start = PanelGap)
+                    else -> Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.92f)
+                }
+                ChatPanel(
+                    target, modifier = panel, docked = dockChat, focused = chatFocused,
+                    onFocus = {
+                        if (!chatFocused) browser.hide()
+                        chatFocused = !chatFocused
+                    },
+                    onDismiss = closeChat,
+                    browserSupported = browserSupported, onOpenBrowser = openBrowser,
+                )
+            }
+        }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp))
     } }
     DownloadPrompt(vm)
-    if (phoneSheet) {
-        ChatPanel(
-            target, expanded = widthClass == WindowWidthSizeClass.Expanded, onDismiss = closeChat,
-            browserSupported = browserSupported, onOpenBrowser = openBrowser,
-        )
-    }
 }
 
 /** "Download ‹title› to this device?" for a peer's file that can't be opened from there. */

@@ -49,6 +49,12 @@ class OpenAiCompatibleProviderTest {
             provider.chat(AiRequest("m", listOf(AiMessage(AiRole.USER, text, images)), tools)).toList()
         }
 
+    @Test fun `a usage only chunk reports measured input tokens`() {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/event-stream")
+            .body("data: {\"choices\":[],\"usage\":{\"prompt_tokens\":127}}\n\ndata: [DONE]\n\n").build())
+        assertEquals(listOf(AiEvent.InputUsage(127L), AiEvent.Done), ask())
+    }
+
     @Test fun `model list is parsed`() = runBlocking {
         server.enqueue(MockResponse.Builder().body("""{"object":"list","data":[{"id":"a"},{"id":"b","owned_by":"x"}]}""").build())
         assertEquals(listOf("a", "b"), provider.listModels())

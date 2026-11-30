@@ -56,6 +56,10 @@ class ChatSession(
     private val client: AiClient,
     private val scope: CoroutineScope,
 ) {
+    data class RequestContext(val connectionId: String, val model: String, val counts: AgentEvent.Context)
+
+    private val _requestContext = MutableStateFlow<RequestContext?>(null)
+    val requestContext = _requestContext.asStateFlow()
     val messages = dao.observeMessages(chatId)
     private val _pendingApproval = MutableStateFlow<PendingApproval?>(null)
     val pendingApproval = _pendingApproval.asStateFlow()
@@ -144,7 +148,9 @@ class ChatSession(
             val stored = messages.first()
             val retrying = stored.any { it.id == turn.userId }
             val at = maxOf(System.currentTimeMillis(), stored.lastOrNull()?.createdAt ?: 0L)
-            val title = if (stored.isEmpty()) text.trim().lineSequence().first().take(60).ifBlank { if (page != null) "PDF page" else "Video frames" } else chat.title
+            val title = if (stored.isEmpty() && chat.title == "New chat") {
+                text.trim().lineSequence().first().take(60).ifBlank { if (page != null) "PDF page" else "Video frames" }
+            } else chat.title
             val initialDraft = message(AiRole.ASSISTANT, "", STREAMING, at)
             draft = initialDraft
             if (retrying) {
@@ -184,6 +190,7 @@ class ChatSession(
                         draft = next
                     }
                     is AgentEvent.Failed -> _error.value = event.message
+                    is AgentEvent.Context -> _requestContext.value = RequestContext(connection.id, connection.model, event)
                     AgentEvent.Done -> completed = true
                     is AgentEvent.ActionStarted, is AgentEvent.ActionResult, is AgentEvent.NeedsApproval -> Unit
                 }
