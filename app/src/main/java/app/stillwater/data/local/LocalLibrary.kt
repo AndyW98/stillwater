@@ -138,6 +138,24 @@ class LocalLibrary(
         )
     }
 
+    /**
+     * Adds a transcript of [recordingId]: [markdown] as a note titled [title] in the recording's folder, linked
+     * `transcript_of` the recording. Returns the new file id. The note is staged like a part and copied into the
+     * library by the ingest job.
+     */
+    suspend fun addTranscript(recordingId: String, markdown: String, title: String): String {
+        val recording = videos.get(recordingId)?.file ?: throw IllegalArgumentException("No such recording: $recordingId")
+        val staged = storage.newNoteInput("transcript")
+        staged.writeText(markdown)
+        return ingest(
+            IngestRequest.File(
+                staged.toURI().toString(), keepInPlace = false, folderId = recording.folderId,
+                title = title, expectedKind = FileKind.MARKDOWN,
+            ),
+            FileLinkTo(recordingId, "transcript_of"),
+        )
+    }
+
     private suspend fun schedule(id: String) {
         val v = videos.get(id)?.file ?: return
         scheduler.enqueue(id, needsNetwork = v.origin == Origin.REMOTE_LINK)

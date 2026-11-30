@@ -230,4 +230,23 @@ class LocalLibraryTest {
             entries,
         )
     }
+
+    @Test fun `a transcript is a note linked to its recording and listed beneath it`() = runTest {
+        val score = ingestReady(IngestRequest.File("content://docs/score.pdf", keepInPlace = false, title = "Score"))
+        val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = false, title = "Rec"))
+        db.versions().link(app.stillwater.versions.FileLinkEntity(recording, score, "recording_of"))
+        val note = library.addTranscript(recording, "# Rec \u2014 transcript\n\n[00:01] Hi.\n", "Rec \u2014 transcript")
+        pipeline.process(note)
+
+        assertEquals(listOf(note), db.versions().linkedFrom(recording, "transcript_of"))
+        val row = db.localFiles().get(note)!!.file
+        assertEquals(StorageMode.MANAGED, row.storageMode)
+        assertEquals(
+            listOf(
+                app.stillwater.versions.ScoreRecordingEntry(recording, "Rec", null),
+                app.stillwater.versions.ScoreRecordingEntry(note, "Rec \u2014 transcript", recording),
+            ),
+            db.versions().observeRecordings(score).first(),
+        )
+    }
 }

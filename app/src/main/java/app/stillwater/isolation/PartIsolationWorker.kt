@@ -21,59 +21,24 @@ import androidx.work.workDataOf
 import app.stillwater.AppContainer
 import app.stillwater.R
 import app.stillwater.StillwaterApp
+import app.stillwater.ai.models.JobGate
 import app.stillwater.ai.models.ModelNotReadyException
+import app.stillwater.ai.models.OnDeviceJobs
+import app.stillwater.ai.models.gate
+import app.stillwater.ai.models.runUnlessRecording
+import app.stillwater.ai.models.shouldDeleteWorkFolder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
-
-enum class JobGate { RUN, WAIT, STOP }
-
-/** STOP if AI is off, WAIT while a recording is in progress, else RUN. */
-fun gate(aiOn: Boolean, recording: Boolean): JobGate = when {
-    !aiOn -> JobGate.STOP
-    recording -> JobGate.WAIT
-    else -> JobGate.RUN
-}
-
-/** The work folder goes only when the app itself cancelled the job; a system stop will be retried and resumes from it. */
-fun shouldDeleteWorkFolder(cancelledByApp: Boolean): Boolean = cancelledByApp
-
-/**
- * Runs [block] and cancels it as soon as [recording] reports a recording in progress. Returns null when it was
- * cancelled for that reason (the caller retries later); other failures and outside cancellation propagate.
- */
-suspend fun <T : Any> runUnlessRecording(recording: Flow<Boolean>, block: suspend () -> T): T? = coroutineScope {
-    var recordingStarted = false
-    val work = async { block() }
-    val watcher = launch {
-        recording.first { it }
-        recordingStarted = true
-        work.cancel()
-    }
-    try {
-        work.await()
-    } catch (e: CancellationException) {
-        currentCoroutineContext().ensureActive()
-        if (recordingStarted) null else throw e
-    } finally {
-        watcher.cancel()
-    }
-}
 
 /**
  * Isolates one instrument of one recording in the background; resumable via its work folder (in
@@ -237,8 +202,8 @@ class PartIsolationWorker(context: Context, params: WorkerParameters) : Coroutin
         /** Written once the part is in the library, so a rerun only cleans up. */
         const val ADDED_MARKER = "added"
 
-        /** One isolation at a time in this process: each loads a large model. */
-        internal val isolating = Mutex()
+        /** One isolation at a time in this process, shared with other on-device model jobs: each loads a large model. */
+        internal val isolating: Mutex get() = OnDeviceJobs.oneAtATime
 
         /** Work folders live outside the cache (a 2-hour concert needs gigabytes) and outside backups. */
         fun root(context: Context) = File(context.noBackupFilesDir, ROOT)

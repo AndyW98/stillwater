@@ -40,12 +40,16 @@ class LibraryStorage(val root: File) {
     fun newRecordingInput(): File =
         File.createTempFile("recording-", ".m4a", recordingInputs.apply { mkdirs() })
 
-    /** Only the app's own recording staging files may be removed after a managed ingest. */
+    /** A staged Markdown note made on the phone (e.g. a transcript), removed like a recording once ingested. */
+    fun newNoteInput(prefix: String): File =
+        File.createTempFile("$prefix-", ".md", recordingInputs.apply { mkdirs() })
+
+    /** Only the app's own recording (and note) staging files may be removed after a managed ingest. */
     fun deleteRecordingInput(uri: String) {
         if (!uri.startsWith("file:")) return
         runCatching {
             val file = File(URI(uri)).canonicalFile
-            if (file.parentFile == recordingInputs.canonicalFile && file.extension == "m4a") file.delete()
+            if (file.parentFile == recordingInputs.canonicalFile && file.extension in STAGED_EXTENSIONS) file.delete()
         }
     }
 
@@ -95,3 +99,5 @@ class LibraryStorage(val root: File) {
 
     private fun sanitizeExt(ext: String) = ext.lowercase().filter { it.isLetterOrDigit() }.take(8).ifBlank { "bin" }
 }
+
+private val STAGED_EXTENSIONS = setOf("m4a", "md")

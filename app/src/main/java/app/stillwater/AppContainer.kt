@@ -106,6 +106,7 @@ class AppContainer(context: Context) {
         aiSettings.setSandboxNetworkEnabled(false)
         aiSettings.setSandboxEnabled(false)
         partIsolation.cancelAll()
+        transcription.cancelAll()
         modelStore.deleteAll()
         instrumentHistory.clear()
     }
@@ -196,6 +197,10 @@ class AppContainer(context: Context) {
     val instrumentHistory = app.stillwater.isolation.InstrumentHistory(appContext)
 
     val partIsolation = app.stillwater.isolation.PartIsolationScheduler(appContext)
+        .also { scheduler -> aiSettings.onDisabled { scheduler.cancelAll() } }
+
+    /** "Transcribe recording" jobs; turning AI off cancels them. */
+    val transcription = app.stillwater.ai.speech.TranscriptionScheduler(appContext)
         .also { scheduler -> aiSettings.onDisabled { scheduler.cancelAll() } }
 
     val scoreRecorder = app.stillwater.recording.ScoreRecorder(
