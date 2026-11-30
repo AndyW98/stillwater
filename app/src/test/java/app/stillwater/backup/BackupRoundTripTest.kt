@@ -68,7 +68,8 @@ class BackupRoundTripTest {
             override suspend fun probe(location: MediaLocation, thumbnailOut: File) = ProbeResult(10_000, 1, 1, null, null, false, kind = FileKind.VIDEO)
         }
         private val probers = FileKind.entries.associateWith { k ->
-            if (k == FileKind.PDF) object : FileProber {
+            if (k == FileKind.MARKDOWN) app.stillwater.ingest.OtherProber(FileKind.MARKDOWN)
+            else if (k == FileKind.PDF) object : FileProber {
                 override suspend fun probe(location: MediaLocation, thumbnailOut: File) =
                     ProbeResult(null, null, null, null, null, false, kind = FileKind.PDF, pageCount = 12)
             } else prober
@@ -215,5 +216,32 @@ class BackupRoundTripTest {
         org.junit.Assert.assertArrayEquals(baseLayer, b.storage.resolve(restoredVersions.getValue(baseId).payloadPath).readBytes())
         assertEquals(FileKind.VIDEO, b.library.get(video)!!.kind)
         assertEquals(listOf(video), b.db.versions().linkedFrom(pdf, "recording_of"))
+    }
+
+    @Test fun `a note's text versions survive a round trip`() = runTest {
+        val a = Lib(tmp.newFolder("a"))
+        val src = tmp.newFile("Todo.md").apply { writeText("# Todo") }
+        val note = a.library.ingest(IngestRequest.File(Uri.fromFile(src).toString(), keepInPlace = false)); a.drain()
+        assertEquals(FileKind.MARKDOWN, a.library.get(note)!!.kind)
+        val path = "versions/edit.md"
+        a.storage.resolve(path).apply { parentFile?.mkdirs(); writeText("# Todo\n- eggs") }
+        a.db.versions().insertVersion(app.stillwater.versions.FileVersionEntity(
+            "edit", note, null, null, null, "MARKDOWN_TEXT", "Shopping", "Phone", 1, path,
+        ))
+
+        val backupDir = tmp.newFolder("backup")
+        BackupExporter(a.db, a.storage, "1.0", "Phone").export(FileBackupTarget(backupDir), includeFiles = true)
+        val target = FileBackupTarget(backupDir)
+        val manifest = BackupRestorer.readManifest(target)
+        assertEquals("MARKDOWN", manifest.files.single().kind)
+        assertEquals(path, manifest.files.single().versions.single().payload)
+
+        val b = Lib(tmp.newFolder("b"))
+        val plan = RestorePlanner.plan(manifest, b.db.localFiles().allIds().toSet(), target::exists, { false }, true)
+        BackupRestorer(b.db, b.library, b.storage).restore(target, plan); b.drain()
+        assertEquals(FileKind.MARKDOWN, b.library.get(note)!!.kind)
+        val restored = b.db.versions().versionsOf(note).single()
+        assertEquals(path, restored.payloadPath)
+        assertEquals("# Todo\n- eggs", b.storage.resolve(restored.payloadPath).readText())
     }
 }

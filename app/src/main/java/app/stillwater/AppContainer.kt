@@ -107,6 +107,7 @@ class AppContainer(context: Context) {
     private val probers: Map<FileKind, app.stillwater.ingest.FileProber> = mapOf(
         FileKind.VIDEO to app.stillwater.ingest.VideoProber(appContext, storage),
         FileKind.PDF to app.stillwater.ingest.PdfProber(appContext, storage, app.stillwater.ingest.AndroidPdfPages()),
+        FileKind.MARKDOWN to app.stillwater.ingest.OtherProber(FileKind.MARKDOWN),
         FileKind.OTHER to app.stillwater.ingest.OtherProber(),
     )
 

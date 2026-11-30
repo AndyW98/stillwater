@@ -76,7 +76,7 @@ fun ListControls(options: ListOptions, showFavorites: Boolean, onChange: ((ListO
 @Composable
 fun KindChips(active: FileKind?, onSelect: (FileKind?) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf<Pair<String, FileKind?>>("All" to null, "Videos" to FileKind.VIDEO, "PDFs" to FileKind.PDF, "Other" to FileKind.OTHER)
+        listOf<Pair<String, FileKind?>>("All" to null, "Videos" to FileKind.VIDEO, "PDFs" to FileKind.PDF, "Notes" to FileKind.MARKDOWN, "Other" to FileKind.OTHER)
             .forEach { (label, kind) ->
                 FilterChip(active == kind, { onSelect(kind) }, { Text(label) })
             }

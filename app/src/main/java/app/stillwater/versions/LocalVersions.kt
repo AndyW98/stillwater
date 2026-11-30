@@ -13,6 +13,16 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
+/** A Markdown note's versions: each holds the note's whole text. */
+interface NoteVersions {
+    val writable: Boolean get() = true
+    fun observe(fileId: String): Flow<List<VersionNode>>
+    suspend fun read(node: VersionNode): String
+    /** The version's text file on this device; null for another device's. */
+    fun file(node: VersionNode): File?
+    suspend fun save(fileId: String, parent: VersionRef?, text: String, name: String?): String
+}
+
 /** A file's versions as the reader sees them; generic in the stroke type so tests can use plain values. */
 interface Versions<S> {
     val writable: Boolean get() = true
@@ -68,15 +78,29 @@ class LocalVersions<S>(
     /** Version count per local file, for the library's cards. */
     fun counts(): Flow<Map<String, Int>> = dao.observeCounts().map { list -> list.associate { it.fileId to it.count } }
 
-    override suspend fun save(fileId: String, parent: VersionRef?, layer: InkLayer<S>, name: String?): String {
+    override suspend fun save(fileId: String, parent: VersionRef?, layer: InkLayer<S>, name: String?): String =
+        savePayload(fileId, parent, name, KIND_PDF_INK) { ink.save(it, layer) }
+
+    /** Markdown notes: each version is the note's whole text. */
+    val notes: NoteVersions = object : NoteVersions {
+        override fun observe(fileId: String) = this@LocalVersions.observe(fileId)
+        override suspend fun read(node: VersionNode): String =
+            if (node.local) withContext(Dispatchers.IO) { storage.resolve(payloadPath(node.id, KIND_MARKDOWN_TEXT)).readText() }
+            else peers?.loadBytes(node)?.decodeToString() ?: throw java.io.IOException("Device unavailable")
+        override fun file(node: VersionNode): File? = if (node.local) storage.resolve(payloadPath(node.id, KIND_MARKDOWN_TEXT)) else null
+        override suspend fun save(fileId: String, parent: VersionRef?, text: String, name: String?): String =
+            savePayload(fileId, parent, name, KIND_MARKDOWN_TEXT) { it.writeText(text) }
+    }
+
+    private suspend fun savePayload(fileId: String, parent: VersionRef?, name: String?, kind: String, write: (File) -> Unit): String {
         val id = UUID.randomUUID().toString()
-        val path = payloadPath(id)
+        val path = payloadPath(id, kind)
         val file = storage.resolve(path)
         withContext(Dispatchers.IO) {
-            ink.save(file.also { it.parentFile?.mkdirs() }, layer)
+            write(file.also { it.parentFile?.mkdirs() })
         }
         try {
-            insert(id, fileId, parent, name, path)
+            insert(id, fileId, parent, name, path, kind)
         } catch (e: Throwable) {
             withContext(NonCancellable + Dispatchers.IO) { file.delete() } // no row, so no orphan layer either
             throw e
@@ -85,14 +109,14 @@ class LocalVersions<S>(
         return id
     }
 
-    private suspend fun insert(id: String, fileId: String, parent: VersionRef?, name: String?, path: String) {
+    private suspend fun insert(id: String, fileId: String, parent: VersionRef?, name: String?, path: String, kind: String) {
         dao.insertVersion(
             FileVersionEntity(
                 id = id, fileId = fileId,
                 parentId = (parent as? VersionRef.Local)?.id,
                 parentPeerId = (parent as? VersionRef.Remote)?.peerId,
                 parentVersionId = (parent as? VersionRef.Remote)?.id,
-                kind = KIND_PDF_INK, name = name?.trim()?.ifEmpty { null },
+                kind = kind, name = name?.trim()?.ifEmpty { null },
                 deviceName = deviceName(), createdAt = clock(), payloadPath = path,
             ),
         )
@@ -102,7 +126,11 @@ class LocalVersions<S>(
 
     companion object {
         const val KIND_PDF_INK = "PDF_INK"
-        fun payloadPath(versionId: String) = "versions/$versionId.ink"
+        const val KIND_MARKDOWN_TEXT = "MARKDOWN_TEXT"
+        /** Version kinds this app shows, serves to peers and keeps in backups. */
+        val KINDS = setOf(KIND_PDF_INK, KIND_MARKDOWN_TEXT)
+        fun payloadPath(versionId: String, kind: String = KIND_PDF_INK) =
+            "versions/$versionId." + if (kind == KIND_MARKDOWN_TEXT) "md" else "ink"
     }
 }
 

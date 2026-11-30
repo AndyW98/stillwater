@@ -7,6 +7,9 @@ object FileKinds {
         "mp4", "m4v", "webm", "mkv", "mov", "3gp", "ts", "avi", "mpg", "mpeg", "m4a",
     )
 
+    val MARKDOWN_EXTENSIONS: Set<String> = setOf("md", "markdown")
+    private val MARKDOWN_MIMES = setOf("text/markdown", "text/x-markdown")
+
     private val GENERIC_MIMES = setOf("application/octet-stream", "binary/octet-stream")
 
     /** MP4 is sometimes served under an application type. */
@@ -19,7 +22,7 @@ object FileKinds {
     }
 
     /**
-     * A MIME type naming a video or PDF wins. Otherwise (missing, generic, or some other type, as
+     * A MIME type naming a video, PDF or Markdown wins. Otherwise (missing, generic, or some other type, as
      * `application/x-matroska` often is) the file name's extension decides, so a known video or
      * PDF extension isn't lost to a vague or wrong MIME type. Audio counts as [FileKind.VIDEO]
      * (same player).
@@ -29,11 +32,13 @@ object FileKinds {
         when {
             isGeneric(mime) -> Unit
             mime == "application/pdf" -> return FileKind.PDF
+            mime in MARKDOWN_MIMES -> return FileKind.MARKDOWN
             mime!!.startsWith("video/") || mime.startsWith("audio/") || mime in VIDEO_APPLICATION_MIMES -> return FileKind.VIDEO
         }
         val ext = name?.substringAfterLast('.', "")?.lowercase().orEmpty()
         return when {
             ext == "pdf" -> FileKind.PDF
+            ext in MARKDOWN_EXTENSIONS -> FileKind.MARKDOWN
             ext in VIDEO_EXTENSIONS -> FileKind.VIDEO
             else -> FileKind.OTHER
         }

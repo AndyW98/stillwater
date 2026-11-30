@@ -61,10 +61,26 @@ class PeerVersions<S>(
         override suspend fun loadPeerLayer(node: VersionNode) = load(node)
     }
 
-    suspend fun load(node: VersionNode): InkLayer<S> = withContext(Dispatchers.IO) {
+    suspend fun load(node: VersionNode): InkLayer<S> = withContext(Dispatchers.IO) { ink.decode(loadBytes(node).inputStream()) }
+
+    /** A peer's version payload, read into memory (never stored here). */
+    suspend fun loadBytes(node: VersionNode): ByteArray = withContext(Dispatchers.IO) {
         val source = node.peerId?.let { sources().source(SourceId.Peer(it)) } as? RemotePeerSource
             ?: throw IOException("Device unavailable")
         val fileId = node.remoteFileId ?: throw IOException("Unknown version source")
-        ink.decode(source.versionInk(fileId, node.id).inputStream())
+        source.versionInk(fileId, node.id)
+    }
+
+    /** Another device's note: its versions (and this device's of the same text), read-only here. */
+    fun notes(peerId: String): NoteVersions = object : NoteVersions {
+        private val tree = reader(peerId)
+        override val writable = false
+        override fun observe(fileId: String) = tree.observe(fileId)
+        override suspend fun read(node: VersionNode): String =
+            file(node)?.let { withContext(Dispatchers.IO) { it.readText() } } ?: loadBytes(node).decodeToString()
+        override fun file(node: VersionNode) =
+            storage.resolve(LocalVersions.payloadPath(node.id, LocalVersions.KIND_MARKDOWN_TEXT)).takeIf { node.local }
+        override suspend fun save(fileId: String, parent: VersionRef?, text: String, name: String?): String =
+            error("Another device's files are read-only")
     }
 }

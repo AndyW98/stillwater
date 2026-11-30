@@ -70,6 +70,20 @@ class LocalVersionsTest {
         assertEquals(InkLayer(mapOf(1 to listOf("b"))), ink.load(lib.storage.resolve(rows[1].payloadPath)))
     }
 
+    @Test fun `a note's versions hold its whole text in a Markdown file`() = runBlocking {
+        val first = versions.notes.save("score", null, "# Todo\n- milk", " Shopping ")
+        val second = versions.notes.save("score", VersionRef.Local(first), "# Todo\n- milk\n- eggs", null)
+
+        val rows = lib.db.versions().versionsOf("score")
+        assertEquals(listOf("MARKDOWN_TEXT", "MARKDOWN_TEXT"), rows.map { it.kind })
+        assertEquals(listOf(null, first), rows.map { it.parentId })
+        assertEquals("Shopping", rows[0].name)
+        assertEquals("versions/$second.md", rows[1].payloadPath)
+        val nodes = versions.notes.observe("score").first()
+        assertEquals("# Todo\n- milk\n- eggs", versions.notes.read(nodes.single { it.id == second }))
+        assertEquals(lib.storage.resolve("versions/$second.md"), versions.notes.file(nodes.single { it.id == second }))
+    }
+
     @Test fun `every version gets its own random id`() = runBlocking {
         val a = versions.save("score", null, InkLayer(mapOf(0 to listOf("a"))), null)
         val b = versions.save("score", null, InkLayer(mapOf(0 to listOf("a"))), null)

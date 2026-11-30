@@ -55,6 +55,11 @@ class NormalizerAndMediaTypesTest {
         // Unknown MIME: keep the name's extension, else a neutral one.
         assertEquals("epub", MediaTypes.extensionFor("application/epub+zip", "Book.epub"))
         assertEquals("bin", MediaTypes.extensionFor(null, null))
+        assertEquals("md", MediaTypes.extensionFor("text/markdown", "/download"))
+        assertEquals("md", MediaTypes.extensionFor("text/plain", "/raw/README.md"))
+        assertEquals("md", MediaTypes.extensionFor("application/octet-stream", "/download", FileKind.MARKDOWN))
+        assertEquals("text/markdown", MediaTypes.mimeToStore("text/plain", "md"))
+        assertTrue(MediaTypes.looksLikeFile(null, "https://example.com/notes/todo.md"))
         assertEquals("bin", MediaTypes.extensionFor("application/x-thing", "/download"))
         assertEquals("mp4", MediaTypes.extensionFor("video/x-unknown", "/stream"))
         assertEquals("mp4", MediaTypes.extensionFor("video/*", "/stream"))

@@ -60,6 +60,7 @@ class LocalLibrarySource(
             }
             FileKind.PDF -> OpenTarget.Pdf(rawUri, v.title, lastPage = v.pdf?.lastPage ?: 0, isRemote = false)
             // Other apps can't read our file:// paths; managed files go out through the FileProvider.
+            FileKind.MARKDOWN -> OpenTarget.Markdown(rawUri, v.title, isRemote = false, shareUri = file?.let(sharedUri) ?: rawUri)
             FileKind.OTHER -> OpenTarget.External(file?.let(sharedUri) ?: rawUri, v.mimeType, v.title)
         }
     }
