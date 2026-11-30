@@ -1,5 +1,5 @@
 # Host (Linux/macOS) build of the app's checkpoint converter, for checking it against the
-# Python reference; see run.sh. Uses the same pinned ggml as app/src/main/cpp/CMakeLists.txt.
+# Python reference; see run.sh. Uses the same pinned ggml as app/src/main/cpp/stems/CMakeLists.txt.
 cmake_minimum_required(VERSION 3.22)
 project(ckpt_to_gguf LANGUAGES C CXX)
 

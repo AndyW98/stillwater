@@ -4,7 +4,7 @@
 - Vendored: `src/` and `include/` and `LICENSE` only (no CLI, tests, scripts or `third_party/dr_libs`).
   `src/audio.cpp` and `include/bs_roformer/audio.h` are kept as upstream but not compiled (they need dr_libs;
   the app decodes audio itself).
-- ggml: fetched by `../CMakeLists.txt` (`FetchContent`) at `bb877c0c51f38c52ee2d5e41d58e3d0c20f3fed4`
+- ggml: fetched by `../stems/CMakeLists.txt` (`FetchContent`) at `bb877c0c51f38c52ee2d5e41d58e3d0c20f3fed4`
   (ggml 1.1.1, 2026-11-26) from `https://github.com/ggml-org/ggml.git`. Upstream's CI clones ggml's
   `master` unpinned; this commit was current when the engine was vendored and builds the engine unchanged.
   CPU backend only, static, `GGML_OPENMP=OFF` (ggml's own thread pool; upstream's optional `USE_OPENMP`

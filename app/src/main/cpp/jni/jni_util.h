@@ -1,5 +1,5 @@
-// Helpers shared by the JNI bridges in libstillwater_stems.so (the stem engine and the checkpoint
-// converter).
+// Helpers shared by the JNI bridges (the stem engine and checkpoint converter in
+// libstillwater_stems.so, the whisper engine in libstillwater_whisper.so); header-only.
 #pragma once
 
 #include <jni.h>
