@@ -21,5 +21,6 @@ fun ColumnScope.AboutSection() {
             "Release notes and downloads are on the project's GitHub Releases page.",
             style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
         )
+        OpenSourceLicences()
     }
 }

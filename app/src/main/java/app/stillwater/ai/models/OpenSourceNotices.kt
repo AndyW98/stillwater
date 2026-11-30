@@ -1,0 +1,26 @@
+package app.stillwater.ai.models
+
+/** One line of Settings → About → Open-source licences. */
+data class OpenSourceNotice(val name: String, val licence: String, val url: String, val detail: String)
+
+/**
+ * What Settings → About → Open-source licences lists for on-device AI: the native engines built into the app
+ * and the models it can download (only for use cases it offers). Engines of later phases are added with them.
+ */
+object OpenSourceNotices {
+    val engines = listOf(
+        OpenSourceNotice("ggml", "MIT", "https://github.com/ggml-org/ggml", "Machine-learning library under every engine"),
+        OpenSourceNotice(
+            "BSRoformer.cpp", "MIT", "https://github.com/chenmozhijin/BSRoformer.cpp",
+            "Part isolation engine (vendored, with changes)",
+        ),
+        OpenSourceNotice("whisper.cpp", "MIT", "https://github.com/ggml-org/whisper.cpp", "Speech to text engine (v1.9.6)"),
+    )
+
+    /** Downloadable default models, each once, with the use cases it serves. */
+    fun models(): List<OpenSourceNotice> = UseCase.entries.filter { it.available }
+        .groupBy { ModelRegistry.defaultFor(it) }
+        .map { (spec, uses) ->
+            OpenSourceNotice(spec.name, spec.licence.name, spec.licence.url, "For: ${uses.joinToString { it.title }} · ${spec.sourceUrl}")
+        }
+}
