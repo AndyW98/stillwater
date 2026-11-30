@@ -29,13 +29,11 @@ class FileMediaHandle(
  */
 interface ServedLibrary {
     suspend fun snapshot(): LibraryDto
-    /** The `/videos` routes: videos only (null for any other kind). */
-    suspend fun openMedia(videoId: String): MediaHandle?
-    suspend fun thumbnail(videoId: String): File?
-    suspend fun subtitle(videoId: String, lang: String): File? = null
-    /** The `/files` routes: any kind. */
-    suspend fun openFile(id: String): MediaHandle? = openMedia(id)
+    /** Any kind. */
+    suspend fun openFile(id: String): MediaHandle?
+    suspend fun fileThumbnail(id: String): File?
+    /** Subtitles of a video, by language. */
+    suspend fun subtitle(id: String, lang: String): File? = null
     /** A version's payload: a PDF ink layer, or a Markdown note's whole text. */
     suspend fun versionInk(fileId: String, versionId: String): File? = null
-    suspend fun fileThumbnail(id: String): File? = thumbnail(id)
 }

@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -164,7 +165,7 @@ class BackupRoundTripTest {
         }
     }
 
-    @Test fun `pdf round trip keeps kind and last page and stays out of videos`() = runTest {
+    @Test fun `pdf round trip keeps kind and last page, and every kind is in the files list`() = runTest {
         val a = Lib(tmp.newFolder("a"))
         val video = a.library.ingest(IngestRequest.Link("https://h/clip.mp4")); a.drain()
         val pdfSrc = tmp.newFile("Manual.pdf").apply { writeText("%PDF-fake") }
@@ -191,8 +192,10 @@ class BackupRoundTripTest {
         assertEquals(1, result.videos)
         assertEquals(2, result.filesCopied)
         val manifest = BackupRestorer.readManifest(FileBackupTarget(backupDir))
-        assertEquals(listOf(video), manifest.videos.map { it.id })
-        val f = manifest.files.single()
+        assertTrue(manifest.videos.isEmpty())
+        val f = manifest.files.single { it.kind == "PDF" }
+        assertEquals("VIDEO", manifest.files.single { it.id == video }.kind)
+        assertNotNull(manifest.files.single { it.id == video }.durationMs)
         assertEquals(pdf, f.id); assertEquals("PDF", f.kind); assertEquals(7, f.lastPage); assertEquals(12, f.pageCount)
         assertTrue(f.file!!.startsWith("files/"))
         assertTrue(File(backupDir, f.file!!).exists())

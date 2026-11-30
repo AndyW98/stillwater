@@ -41,7 +41,7 @@ class LocalServedLibraryTest {
         val snap = served.snapshot()
         assertEquals("me", snap.installId)
         assertEquals(listOf("Trips"), snap.folders.map { it.name })
-        val v = snap.videos.single()
+        val v = snap.files.single()
         assertEquals(ready, v.id)
         assertEquals(folder, v.folderId)
         assertEquals(60_000L, v.durationMs)
@@ -52,29 +52,20 @@ class LocalServedLibraryTest {
         val id = t.add(IngestRequest.Link("https://h/a.mp4"))
         val pending = t.library.ingest(IngestRequest.Link("https://h/b.mp4"))
 
-        val h = served.openMedia(id)!!
+        val h = served.openFile(id)!!
         assertEquals(payload.size.toLong(), h.length)
         assertArrayEquals(payload.copyOfRange(100, payload.size), h.openAt(100).use { it.readBytes() })
-        assertNull(served.openMedia(pending))
-        assertNull(served.openMedia("nope"))
-        assertNotNull(served.thumbnail(id))
+        assertNull(served.openFile(pending))
+        assertNull(served.openFile("nope"))
+        assertNotNull(served.fileThumbnail(id))
     }
 
-    @Test fun `videos and the video routes stay video-only for older peers`() = runTest {
-        val video = t.add(IngestRequest.Link("https://h/a.mp4"))
+    @Test fun `subtitles are served for videos only`() = runTest {
         val pdf = t.add(IngestRequest.Link("https://h/score.pdf"))
-        val other = t.add(IngestRequest.Link("https://h/notes.txt"))
-
-        assertEquals(listOf(video), served.snapshot().videos.map { it.id })
-        assertNotNull(served.openMedia(video))
-        for (id in listOf(pdf, other)) {
-            assertNull(served.openMedia(id))
-            assertNull(served.thumbnail(id))
-            assertNull(served.subtitle(id, "en"))
-        }
+        assertNull(served.subtitle(pdf, "en"))
     }
 
-    @Test fun `the typed catalog lists every ready file with its kind`() = runTest {
+    @Test fun `the catalog lists every ready file with its kind`() = runTest {
         val video = t.add(IngestRequest.Link("https://h/a.mp4"))
         val pdf = t.add(IngestRequest.Link("https://h/score.pdf"))
         val other = t.add(IngestRequest.Link("https://h/notes.txt"))

@@ -138,7 +138,9 @@ class PeerManager(
                 pingClient.newCall(Request.Builder().url(d.baseUrl + PeerProtocol.PATH_INFO).build()).execute().use { r ->
                     if (!r.isSuccessful) return@use false
                     // The id must match what NSD advertised; guards against a stale address now used by another device.
-                    PeerProtocol.json.decodeFromString(PeerInfoDto.serializer(), r.body.string()).installId == d.installId
+                    // A peer on an older protocol is ignored (it needs updating); see [PeerProtocol.VERSION].
+                    val info = PeerProtocol.json.decodeFromString(PeerInfoDto.serializer(), r.body.string())
+                    info.installId == d.installId && info.protocol >= PeerProtocol.VERSION
                 }
             }.getOrDefault(false)
         }

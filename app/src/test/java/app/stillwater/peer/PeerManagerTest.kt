@@ -85,9 +85,9 @@ class PeerManagerTest {
     private fun device(id: String, name: String) =
         DiscoveredDevice(id, name, server.hostName, server.port, serviceName = name)
 
-    private fun infoResponse(id: String) = MockResponse.Builder()
+    private fun infoResponse(id: String, protocol: Int = PeerProtocol.VERSION) = MockResponse.Builder()
         .addHeader("Content-Type", "application/json")
-        .body(PeerProtocol.json.encodeToString(PeerInfoDto.serializer(), PeerInfoDto(1, id, "x")))
+        .body(PeerProtocol.json.encodeToString(PeerInfoDto.serializer(), PeerInfoDto(protocol, id, "x")))
         .build()
 
     private fun <T> await(flow: Flow<T>, predicate: (T) -> Boolean): T =
@@ -125,6 +125,15 @@ class PeerManagerTest {
         dao.rows.value = listOf(PeerEntity("tablet", "Tablet", 0))
         discovery.devices.value = mapOf("tablet" to device("tablet", "Tablet"))
         // Give the health check time to run; it must not flip the peer online.
+        runBlocking { withTimeout(5_000) { while (server.requestCount == 0) kotlinx.coroutines.delay(20) } }
+        Thread.sleep(300)
+        assertEquals(false, registry.entries.value[1].online)
+    }
+
+    @Test fun `a peer on an older protocol version is ignored`() {
+        repeat(10) { server.enqueue(infoResponse("tablet", protocol = 1)) }
+        dao.rows.value = listOf(PeerEntity("tablet", "Tablet", 0))
+        discovery.devices.value = mapOf("tablet" to device("tablet", "Tablet"))
         runBlocking { withTimeout(5_000) { while (server.requestCount == 0) kotlinx.coroutines.delay(20) } }
         Thread.sleep(300)
         assertEquals(false, registry.entries.value[1].online)

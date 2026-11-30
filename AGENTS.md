@@ -76,8 +76,8 @@ compileSdk 37.2 (`release(37) { minorApiLevel = 2 }`), minSdk 26, JDK 17+.
 - **Never edit `CHANGELOG.md` or `app/version.properties` by hand.** The release workflow owns them.
 - **Database changes:** bump `StillwaterDatabase.version`, add an `AutoMigration(from, to)`, commit the
   new `app/schemas/.../<n>.json`, and bump `MigrationTest.LATEST`.
-- **Peer protocol changes** must stay backward compatible: add fields with defaults (clients use
-  `ignoreUnknownKeys`); bump `PeerProtocol.VERSION` only for breaking changes.
+- Backward compatibility with older installs isn't required while the owner is the only user; bump
+  `PeerProtocol.VERSION` on breaking changes.
 - **Every ingest goes through `IngestPipeline`.** The only per-origin branch is the `MediaAcquirer`.
 - UI colours come from `Sw.*` tokens (current `SwPalette`), never hard-coded theme colours.
 - Read `StateFlow`s in Compose with `collectAsStateWithLifecycle()`, not `.value` (lint error).

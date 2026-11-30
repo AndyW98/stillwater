@@ -4,8 +4,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * `stillwater-backup.json`. New fields must have defaults so older backups keep loading;
- * bump [FORMAT] only for incompatible changes.
+ * `stillwater-backup.json`. New fields should have defaults so existing backups keep loading.
+ * Every item is written to [files]; [videos] is only read, from backups made before that.
  */
 @Serializable
 data class BackupManifest(
@@ -14,8 +14,9 @@ data class BackupManifest(
     val appVersion: String,
     val device: String,
     val folders: List<BackupFolder> = emptyList(),
+    /** Legacy: videos of backups made before every kind went into [files]. Read, never written. */
     val videos: List<BackupVideo> = emptyList(),
-    /** Everything that isn't a video (PDFs, other files). Older backups have none. */
+    /** Every item, whatever its kind. */
     val files: List<BackupFile> = emptyList(),
     val playback: List<BackupPlayback> = emptyList(),
     val peers: List<BackupPeer> = emptyList(),
@@ -75,7 +76,7 @@ data class BackupVideo(
     override val versions: List<BackupVersion> = emptyList(),
 ) : BackupEntry
 
-/** A non-video library file: [BackupVideo] without the video facts, plus its kind. */
+/** A library file of any kind, with its kind-specific facts (video, PDF). */
 @Serializable
 data class BackupFile(
     override val id: String,
@@ -87,9 +88,13 @@ data class BackupFile(
     override val referenceUri: String? = null,
     val sizeBytes: Long? = null,
     val mimeType: String? = null,
+    /** Videos only. */
+    val durationMs: Long? = null,
+    val width: Int? = null,
+    val height: Int? = null,
     override val addedAt: Long,
     override val file: String? = null,
-    /** A [app.stillwater.core.model.FileKind] name ("PDF", "OTHER"). */
+    /** A [app.stillwater.core.model.FileKind] name ("VIDEO", "PDF", "OTHER"). */
     val kind: String = "OTHER",
     val pageCount: Int? = null,
     /** PDFs: the page the reader was left on (0-based). */
