@@ -1,5 +1,7 @@
 package app.stillwater.isolation
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -39,6 +41,7 @@ class PartIsolator(
         RandomAccessFile(input, "r").use { raf ->
             for ((i, range) in windows.withIndex()) {
                 val file = chunkFile(i)
+                currentCoroutineContext().ensureActive()
                 if (!file.exists()) {
                     val inChunk = readSamples(raf, range.first, (range.last - range.first + 1).toInt())
                     val out = separator.separate(inChunk)

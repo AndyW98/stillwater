@@ -150,7 +150,12 @@ class AppContainer(context: Context) {
     )
 
 
-    val audioCodec: app.stillwater.isolation.AudioCodec = app.stillwater.isolation.AndroidAudioCodec(appContext.contentResolver)
+    /** Overridable so tests can swap in fakes. */
+    var audioCodec: app.stillwater.isolation.AudioCodec = app.stillwater.isolation.AndroidAudioCodec(appContext.contentResolver)
+    var partSeparator: () -> app.stillwater.isolation.PartSeparator = { app.stillwater.isolation.PassThroughSeparator() }
+
+    val partIsolation = app.stillwater.isolation.PartIsolationScheduler(appContext)
+        .also { scheduler -> aiSettings.onDisabled { scheduler.cancelAll() } }
 
     val scoreRecorder = app.stillwater.recording.ScoreRecorder(
         app.stillwater.recording.MediaRecorderRecorder(appContext), localLibrary, storage, appScope,
