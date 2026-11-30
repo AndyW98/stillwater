@@ -24,8 +24,9 @@ AI master switch (#6), which defaults to off.
    out of memory.
 4. The result is linked to its recording and opens in the normal player. The original is never
    changed.
-5. The separation model is a separate download, or a file the owner provides. Nothing downloads
-   without a tap.
+5. **Defaults first, minimal setup** (owner decision): turning AI on asks which uses he wants, and
+   ticking "Isolate your part" downloads its default model. No model picking is needed. Changing the
+   file, or choosing another model from Hugging Face, is optional under **Customise models**.
 
 ## Non-goals (later, or other issues)
 
@@ -36,8 +37,8 @@ AI master switch (#6), which defaults to off.
   design leaves a slot for them.
 - Removing a part ("everything except me"). It's a small step on top of this, kept out to keep the
   first version small.
-- The full model manager with a Hugging Face browser (#36). This design builds only the part it
-  needs: one model, downloaded or imported.
+- The Hugging Face browser itself (#36). This design builds the use-case and default-model frame
+  #36 plugs into, with "use a file from this device" as the first customisation.
 - Demucs and other fixed-part models. They put clarinet, flute and saxophone into "other", so they
   wouldn't help him.
 
@@ -83,6 +84,20 @@ the same notes leak through.
 | 2 | **Text-prompted model, built straight into the app** | Fastest to a usable feature; the model could turn out too slow or poor, which iteration 2 checks early | **Chosen by the owner** |
 | 3 | Pipeline with Demucs first, then a text-prompted model | Proven model first, but Demucs doesn't cover his instruments | Rejected |
 
+**Model files (found 2026-11-30):** the ailia-models collection publishes AudioSep already converted
+to ONNX ([folder](https://github.com/ailia-ai/ailia-models/tree/master/audio_processing/audiosep),
+MIT licence credited to AudioSep's author), on public storage:
+
+| File | Role | Size |
+|---|---|---|
+| `https://storage.googleapis.com/ailia-models/audiosep/audiosep_resunet.onnx` | separator | 102,583,411 bytes |
+| `https://storage.googleapis.com/ailia-models/audiosep/audiosep_text.onnx` | text encoder (CLAP-based) | 501,433,356 bytes |
+
+So no conversion of our own is needed and nothing is re-hosted by us. The ailia collection notes that
+individual models may carry extra terms, and the CLAP text encoder's own licence is still to
+confirm (iteration 0). The ONNX files probably leave the STFT/iSTFT to the caller (their Python
+script does it), which this design already plans.
+
 **Runtime (my call):** ONNX Runtime for Android (`com.microsoft.onnxruntime:onnxruntime-android`;
 1.27.0 was the newest found on Maven Central, so check before pinning), with AudioSep exported to
 ONNX ahead of time. It's a public library with a Kotlin/Java API: no NDK build, no C++ of our own,
@@ -126,19 +141,41 @@ Recording (local m4a/mp3/wav/video)
 - Turning AI off cancels running jobs and hides the entry points. Existing parts stay, as ordinary
   files.
 
-### The model
+### Use cases and default models (owner decision: minimal, defaults first)
 
-- One model, "AudioSep (text-prompted)": the CLAP text encoder and the separation network,
-  exported to ONNX by a script in `scripts/` (run on a computer, not in the app).
-- Two ways to get it:
-  1. **Download** the default, from a fixed URL in the app, with its size shown first. Wi-Fi only
-     by default, resumable, checked against a SHA-256 in the app.
-  2. **Import** from a file on the device (system picker), checked the same way, or accepted with
-     a warning when the checksum isn't known.
-- Stored in the app's own storage, outside the library. Never in the library, in peer catalogs or
-  in backups.
-- **Settings → AI → On-device models:** the model, its size, **Download** / **Import** / **Delete**.
-  This is the seed of #36's model manager.
+- A **use case** is something AI does for him ("Isolate your part in recordings"; later "Chat on
+  this device", #35). Each use case has a **default model** listed in the app: name, files, URLs,
+  sizes and SHA-256s, kept as data so a release can change a default without code changes.
+- Turning AI on shows the use cases as checkboxes, with the total download size:
+
+  ```
+  AI assistant                                  [ on ]
+    What do you want to use it for?
+    [x] Isolate your part in recordings     103 MB · on this device
+    [ ] Chat with a server                  (add a connection)
+    Downloads on Wi-Fi · 103 MB             [ Download ]
+    Customise models ›
+  ```
+
+  Ticking a use case and tapping **Download** fetches its default model: one tap, no model choice.
+  The download is resumable, Wi-Fi only by default, checked against the SHA-256, and runs in the
+  background with a notification. Unticking a use case offers to delete its files.
+- **Customise models ›** (optional) lists each use case's model with **Use a file from this device**
+  (system picker) and **Back to default**. Choosing a model from Hugging Face plugs in here later
+  (#36). A file without a known checksum is accepted with a warning.
+- Model files live in the app's own storage, outside the library. They're never in the library,
+  in peer catalogs or in backups.
+
+**The isolation use case's default (my call):**
+- It downloads only the **separator** (103 MB).
+- The prompt fingerprints for a built-in instrument list (clarinet, bass clarinet, E-flat clarinet,
+  flute, piccolo, oboe, cor anglais, bassoon, soprano/alto/tenor/baritone saxophone, trumpet, horn,
+  trombone, tuba, voice, piano, violin, viola, cello, double bass, guitar, …) are computed once on
+  a computer with the text encoder and shipped in the app as small files. A script in `scripts/`
+  regenerates them.
+- Typing an instrument that isn't on the list offers a one-time extra download of the text encoder
+  (501 MB). After that, any wording works.
+- This keeps the default download small for the common case, and still lets him name anything.
 
 ### Which files, and where parts appear (my call)
 
@@ -156,7 +193,8 @@ Recording (local m4a/mp3/wav/video)
 - A sheet with an instrument field. Suggestions: the instruments used before, then common ones
   (clarinet, bass clarinet, flute, oboe, bassoon, saxophone, trumpet, horn, voice, piano, violin…).
   Plus how long it's expected to take, based on the last job's measured speed on this phone.
-- Without the model, the sheet offers to download or import it first.
+- If the use case isn't set up yet, the sheet's only button is **Set up (103 MB)**, which ticks the
+  use case and starts the default download.
 - While running: a progress notification and a "Isolating clarinet… 35%" row on the recording.
 - When done: the new file appears next to the recording, titled "‹recording› — clarinet". The
   recording's details list its parts, and the part links back to its recording.
@@ -167,23 +205,23 @@ Recording (local m4a/mp3/wav/video)
 
 Each iteration ends in something testable, merged to `main` behind the AI switch.
 
-0. **Model check, off-device (a day or so).** Confirm the AudioSep code and weight licences allow
-   converting and redistributing for personal use. Write the ONNX export script. Run it on a
-   computer on a clarinet-in-ensemble recording, listen, and time it. **Stop and report** if the
-   licence or the quality rules it out: the rest of the design is unchanged with another model in
-   the slot.
+0. **Model check, off-device (a day or so).** Confirm the CLAP text encoder's licence. Run the
+   ailia ONNX files with ONNX Runtime on a computer, on a clarinet-in-ensemble recording, listen,
+   and time it. Generate the built-in instrument fingerprints. **Stop and report** if the licence
+   or the quality rules it out: the rest of the design is unchanged with another model in the slot.
 1. **Audio plumbing with a fake separator.** Decoder, chunker, overlap-add and encoder; the worker
    with progress, cancel and resume; parts linked through `IngestPipeline`; the sheet and entry
    points. The fake "separator" passes the audio through, so the whole flow can be tried on a phone
    before any model exists. Hidden behind **Debug mode** until iteration 3.
-2. **Model download, import and the ONNX separator.** Settings → AI → On-device models; ONNX
-   Runtime; `OnnxAudioSep`. Measure speed and memory on the Fold (minutes of processing per minute
+2. **Use cases, default download and the ONNX separator.** The use-case checkboxes when AI is on;
+   the default model download; **Customise models ›** with "use a file from this device"; ONNX
+   Runtime; `OnnxAudioSep` with the built-in fingerprints and the optional text encoder. Measure speed and memory on the Fold (minutes of processing per minute
    of audio) and record them in the docs.
 3. **Release it.** Remove the debug gate. Estimates from measured speed. Instrument suggestions and
    history. User guide page.
 4. **Next (separate designs):** Compare toggle in the player if it slipped; "everything except my
-   part"; a generative model in the same slot; using his sound check as the hint; the full #36
-   model manager.
+   part"; a generative model in the same slot; using his sound check as the hint; choosing models from
+   Hugging Face (#36).
 
 ## Left to the builder
 
