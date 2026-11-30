@@ -1,5 +1,5 @@
 name: Android build setup
-description: JDK 21, Gradle caching, and the exact Android SDK packages this project compiles against.
+description: JDK 21, Gradle caching, and the exact Android SDK packages (platform, build tools, NDK, CMake) this project compiles against.
 runs:
   using: composite
   steps:
@@ -19,4 +19,5 @@ runs:
           unzip -q /tmp/clt.zip -d /tmp/clt && mv /tmp/clt/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
         fi
         yes | "$SDKM" --licenses > /dev/null || true
-        "$SDKM" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+        # The NDK and CMake build the on-device separation engine (app/src/main/cpp).
+        "$SDKM" "platforms;android-37.2" "build-tools;37.0.0" "ndk;30.0.16248370" "cmake;3.31.6" > /dev/null
