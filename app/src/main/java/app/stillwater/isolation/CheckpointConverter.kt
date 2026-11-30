@@ -18,6 +18,11 @@ import java.util.concurrent.CancellationException
  */
 object CheckpointConverter {
 
+    /** The model set-up step for [app.stillwater.ai.models.ModelPreparation.BS_ROFORMER_CHECKPOINT]: checkpoint, then config. */
+    val preparer = app.stillwater.ai.models.ModelPreparer { downloads, out, onProgress, isCancelled ->
+        convert(downloads[0], downloads[1], out, onProgress, isCancelled)
+    }
+
     /**
      * Blocking. Writes `<out>.tmp` and renames it to [out] when complete; on failure or cancellation the
      * temporary file is deleted and [out] is untouched. [onProgress] gets 0..1 after each tensor (on the

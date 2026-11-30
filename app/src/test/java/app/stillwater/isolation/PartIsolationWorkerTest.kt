@@ -9,6 +9,9 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import app.stillwater.AppContainer
 import app.stillwater.StillwaterApp
+import app.stillwater.ai.models.ModelSetupWorker
+import app.stillwater.ai.models.ModelState
+import app.stillwater.ai.models.UseCase
 import app.stillwater.ingest.IngestRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers

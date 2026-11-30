@@ -1,4 +1,4 @@
-package app.stillwater.isolation
+package app.stillwater.ai.models
 
 import android.content.SharedPreferences
 import kotlinx.coroutines.Dispatchers
@@ -26,16 +26,17 @@ interface ModelSetupJobs {
     fun cancel(useCase: UseCase)
 }
 
-/** Why part isolation can't start without its model. */
-const val SET_UP_ISOLATE_PART = "Set up Isolate your part first"
-
-/** Thrown by the part separator factory when [UseCase.ISOLATE_PART] has no model yet. */
+/** Thrown when a use case's engine is asked for before its model is ready (the message says what to set up). */
 class ModelNotReadyException(message: String) : IOException(message)
+
+/** "Set up Speak to the assistant in Settings → AI first": what to do when [useCase] has no model. */
+fun setUpFirstMessage(useCase: UseCase) = "Set up ${useCase.title} in Settings → AI first"
 
 /**
  * On-device AI model files, one per [UseCase], in [root] (`filesDir/models/`: app-private, never in the
  * library, in peer catalogs or in backups). The default model is downloaded and prepared by [ModelSetupWorker];
- * a ready-made `.gguf` from this device can stand in for it ([useCustom]).
+ * use cases with the same default model share its installed file. A ready-made model file from this device (in
+ * the use case's [ModelFormat]) can stand in for it ([useCustom]).
  */
 class ModelStore(
     val root: File,
@@ -72,9 +73,9 @@ class ModelStore(
     }
 
     fun defaultFile(useCase: UseCase) = File(root, ModelRegistry.defaultFor(useCase).installedFileName)
-    fun customFile(useCase: UseCase) = File(root, "custom-${useCase.id}.gguf")
+    fun customFile(useCase: UseCase) = File(root, "custom-${useCase.id}.${ModelRegistry.defaultFor(useCase).format.extension}")
 
-    /** Downloads in progress, kept between attempts so a download resumes. */
+    /** Downloads in progress, kept between attempts so a download resumes (per use case, so cancelling one leaves others). */
     fun setupDir(useCase: UseCase) = File(root, ".setup-${useCase.id}")
 
     /** Ticks [useCase] and starts downloading its default model (no-op when a model is ready or set-up is queued). */
@@ -100,7 +101,8 @@ class ModelStore(
 
     /**
      * Copies the picked file at [uri] in as [useCase]'s model. Returns an error message, or null when done.
-     * Only a GGUF file is accepted; it isn't otherwise checked (a wrong model fails when it's used).
+     * Only a file in the use case's [ModelFormat] is accepted; it isn't otherwise checked (a wrong model fails
+     * when it's used).
      */
     suspend fun useCustom(useCase: UseCase, uri: String): String? = withContext(Dispatchers.IO) {
         root.mkdirs()
@@ -109,9 +111,10 @@ class ModelStore(
         try {
             val input = openUri(uri) ?: return@withContext "Can't open that file"
             input.use { stream ->
+                val format = ModelRegistry.defaultFor(useCase).format
                 val head = ByteArray(GGUF_MAGIC.size)
                 val n = stream.readNBytesCompat(head)
-                if (!isGguf(head.copyOf(n))) return@withContext "That isn't a GGUF model file"
+                if (!matches(format, head.copyOf(n))) return@withContext "That isn't a ${format.label} model file"
                 tmp.outputStream().use { out ->
                     out.write(head, 0, n)
                     stream.copyTo(out, 1 shl 16)
@@ -146,6 +149,7 @@ class ModelStore(
         customFile(useCase).delete()
         defaultFile(useCase).delete()
         states.getValue(useCase).value = ModelState.Missing
+        refreshSharing(useCase)
     }
 
     /** "Delete all AI data": stops every set-up and deletes every model file and choice made here. */
@@ -172,6 +176,14 @@ class ModelStore(
     internal fun finishSetup(useCase: UseCase) {
         prefs.edit().putBoolean(pendingKey(useCase), false).apply()
         states.getValue(useCase).value = resolve(useCase)
+        refreshSharing(useCase)
+    }
+
+    /** Other use cases with the same default model see its file arrive or go. */
+    private fun refreshSharing(useCase: UseCase) {
+        val file = ModelRegistry.defaultFor(useCase).installedFileName
+        UseCase.entries.filter { it != useCase && ModelRegistry.defaultFor(it).installedFileName == file && !pending(it) }
+            .forEach { states.getValue(it).value = resolve(it) }
     }
 
     internal fun failSetup(useCase: UseCase, message: String) {
@@ -208,9 +220,21 @@ class ModelStore(
         private const val WIFI_ONLY = "wifi_only"
         private val GGUF_MAGIC = byteArrayOf(0x47, 0x47, 0x55, 0x46) // "GGUF"
 
+        /** whisper.cpp's `GGML_FILE_MAGIC` 0x67676d6c, as the little-endian uint32 it writes: "lmgg". */
+        private val WHISPER_GGML_MAGIC = byteArrayOf(0x6c, 0x6d, 0x67, 0x67)
+
         /** True when [header] starts with the GGUF magic. */
-        fun isGguf(header: ByteArray): Boolean =
-            header.size >= GGUF_MAGIC.size && GGUF_MAGIC.indices.all { header[it] == GGUF_MAGIC[it] }
+        fun isGguf(header: ByteArray): Boolean = header.startsWith(GGUF_MAGIC)
+
+        /** True when [header] starts with whisper.cpp's ggml model magic. */
+        fun isWhisperGgml(header: ByteArray): Boolean = header.startsWith(WHISPER_GGML_MAGIC)
+
+        fun matches(format: ModelFormat, header: ByteArray): Boolean = when (format) {
+            ModelFormat.GGUF -> isGguf(header)
+            ModelFormat.WHISPER_GGML -> isWhisperGgml(header)
+        }
+
+        private fun ByteArray.startsWith(magic: ByteArray) = size >= magic.size && magic.indices.all { this[it] == magic[it] }
 
         private fun InputStream.readNBytesCompat(buf: ByteArray): Int {
             var off = 0

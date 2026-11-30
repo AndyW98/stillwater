@@ -1,4 +1,4 @@
-package app.stillwater.isolation
+package app.stillwater.ai.models
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -15,9 +15,12 @@ import java.security.MessageDigest
 /** A set-up failure to show the owner as is (no retry). */
 class ModelSetupException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
-/** Converts a checkpoint (see [CheckpointConverter.convert]); a port so tests needn't load native code. */
-fun interface ModelConverter {
-    fun convert(ckpt: File, config: File, out: File, onProgress: (Float) -> Unit, isCancelled: () -> Boolean)
+/**
+ * An engine-specific preparation step (e.g. converting a checkpoint to GGUF): turns a model's [downloads] into
+ * the installed file [out]. A port, so tests needn't load native code.
+ */
+fun interface ModelPreparer {
+    fun prepare(downloads: List<File>, out: File, onProgress: (Float) -> Unit, isCancelled: () -> Boolean)
 }
 
 /**
@@ -27,9 +30,8 @@ fun interface ModelConverter {
 class ModelSetup(
     private val http: OkHttpClient,
     private val freeBytes: (File) -> Long = { it.usableSpace },
-    private val converter: ModelConverter = ModelConverter { ckpt, config, out, onProgress, isCancelled ->
-        CheckpointConverter.convert(ckpt, config, out, onProgress, isCancelled)
-    },
+    /** The step for each [ModelPreparation] other than NONE (the app registers the isolation converter). */
+    private val preparers: Map<ModelPreparation, ModelPreparer> = emptyMap(),
 ) {
     suspend fun run(spec: ModelSpec, setupDir: File, out: File, report: (ModelState) -> Unit) = withContext(Dispatchers.IO) {
         setupDir.mkdirs()
@@ -78,10 +80,12 @@ class ModelSetup(
                 out.delete()
                 if (!files.single().renameTo(out)) throw IOException("Can't install the model file")
             }
-            ModelPreparation.BS_ROFORMER_CHECKPOINT -> {
+            else -> {
+                val preparer = preparers[spec.preparation]
+                    ?: throw ModelSetupException("This app can't prepare that model (${spec.preparation})")
                 val ctx = currentCoroutineContext()
                 try {
-                    converter.convert(files[0], files[1], out, { p -> report(ModelState.Preparing(p)) }) { !ctx.isActive }
+                    preparer.prepare(files, out, { p -> report(ModelState.Preparing(p)) }) { !ctx.isActive }
                 } catch (e: IOException) {
                     throw ModelSetupException("Couldn't prepare the model: ${e.message}", e)
                 }
@@ -195,7 +199,7 @@ fun downloadedBytes(spec: ModelSpec, setupDir: File): Long = spec.downloads.sumO
     val done = File(setupDir, d.fileName)
     val part = File(setupDir, d.fileName + ".part")
     when {
-        done.isFile -> d.sizeBytes ?: 0L
+        done.isFile -> d.sizeBytes ?: done.length()
         part.isFile -> part.length()
         else -> 0L
     }

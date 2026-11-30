@@ -1,13 +1,13 @@
-package app.stillwater.isolation
+package app.stillwater.ai.models
 
-import app.stillwater.isolation.ModelSetup.Companion.contentRangeStart
-import app.stillwater.isolation.ModelSetup.Companion.hasRoom
-import app.stillwater.isolation.ModelSetup.Companion.rangeHeader
-import app.stillwater.isolation.ModelSetup.Companion.requiredFreeBytes
-import app.stillwater.isolation.ModelSetup.Companion.resumeAction
-import app.stillwater.isolation.ModelSetup.Companion.resumeOffset
-import app.stillwater.isolation.ModelSetup.Companion.sha256
-import app.stillwater.isolation.ModelSetup.ResumeAction
+import app.stillwater.ai.models.ModelSetup.Companion.contentRangeStart
+import app.stillwater.ai.models.ModelSetup.Companion.hasRoom
+import app.stillwater.ai.models.ModelSetup.Companion.rangeHeader
+import app.stillwater.ai.models.ModelSetup.Companion.requiredFreeBytes
+import app.stillwater.ai.models.ModelSetup.Companion.resumeAction
+import app.stillwater.ai.models.ModelSetup.Companion.resumeOffset
+import app.stillwater.ai.models.ModelSetup.Companion.sha256
+import app.stillwater.ai.models.ModelSetup.ResumeAction
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -101,6 +101,9 @@ class ModelSetupTest {
         preparation = ModelPreparation.BS_ROFORMER_CHECKPOINT,
         installedFileName = "t.gguf",
         installedBytes = 10L,
+        format = ModelFormat.GGUF,
+        licence = ModelLicence("MIT", "https://example.org/licence"),
+        sourceUrl = "https://example.org",
     )
 
     @Test fun `set-up downloads, verifies, converts and deletes the downloads`() = runBlocking {
@@ -110,12 +113,12 @@ class ModelSetupTest {
         val dir = File(tmp.root, "setup")
         val out = File(tmp.root, "t.gguf")
         val states = mutableListOf<ModelState>()
-        val setup = ModelSetup(OkHttpClient(), freeBytes = { Long.MAX_VALUE }, converter = { c, y, o, progress, _ ->
+        val setup = ModelSetup(OkHttpClient(), freeBytes = { Long.MAX_VALUE }, preparers = mapOf(ModelPreparation.BS_ROFORMER_CHECKPOINT to ModelPreparer { (c, y), o, progress, _ ->
             assertEquals("checkpoint", c.readText())
             assertEquals("config: 1", y.readText())
             progress(0.5f)
             o.writeText("GGUF")
-        })
+        }))
         setup.run(spec(ckpt, sha(ckpt)), dir, out) { states += it }
         assertEquals("GGUF", out.readText())
         assertFalse(dir.exists())
@@ -127,7 +130,7 @@ class ModelSetupTest {
         val ckpt = "checkpoint".toByteArray()
         server.enqueue(MockResponse.Builder().body(okio.Buffer().write(ckpt)).build())
         val dir = File(tmp.root, "setup")
-        val setup = ModelSetup(OkHttpClient(), freeBytes = { Long.MAX_VALUE }, converter = { _, _, _, _, _ -> fail() })
+        val setup = ModelSetup(OkHttpClient(), freeBytes = { Long.MAX_VALUE }, preparers = mapOf(ModelPreparation.BS_ROFORMER_CHECKPOINT to ModelPreparer { _, _, _, _ -> fail() }))
         try {
             setup.run(spec(ckpt, "00".repeat(32)), dir, File(tmp.root, "t.gguf")) {}
             fail("expected a failure")
@@ -141,7 +144,7 @@ class ModelSetupTest {
         val ckpt = "checkpoint".toByteArray()
         server.enqueue(MockResponse.Builder().body(okio.Buffer().write(ckpt, 0, 4)).build())
         val dir = File(tmp.root, "setup")
-        val setup = ModelSetup(OkHttpClient(), freeBytes = { Long.MAX_VALUE }, converter = { _, _, _, _, _ -> fail() })
+        val setup = ModelSetup(OkHttpClient(), freeBytes = { Long.MAX_VALUE }, preparers = mapOf(ModelPreparation.BS_ROFORMER_CHECKPOINT to ModelPreparer { _, _, _, _ -> fail() }))
         try {
             setup.run(spec(ckpt, sha(ckpt)), dir, File(tmp.root, "t.gguf")) {}
             fail("expected a failure")
@@ -153,7 +156,7 @@ class ModelSetupTest {
     }
 
     @Test fun `set-up stops before downloading when space is short`() = runBlocking {
-        val setup = ModelSetup(OkHttpClient(), freeBytes = { 5L }, converter = { _, _, _, _, _ -> fail() })
+        val setup = ModelSetup(OkHttpClient(), freeBytes = { 5L }, preparers = mapOf(ModelPreparation.BS_ROFORMER_CHECKPOINT to ModelPreparer { _, _, _, _ -> fail() }))
         try {
             setup.run(spec(ByteArray(10), null), File(tmp.root, "setup"), File(tmp.root, "t.gguf")) {}
             fail("expected a failure")
@@ -161,5 +164,29 @@ class ModelSetupTest {
             assertTrue(e.message!!.startsWith("Not enough space"))
         }
         assertEquals(0, server.requestCount)
+    }
+
+    @Test fun `a single download of unknown size is installed as the model`() = runBlocking {
+        server.enqueue(MockResponse.Builder().body("lmgg-weights").build())
+        val spec = ModelRegistry.whisperBase.copy(
+            downloads = listOf(ModelDownload(server.url("/ggml-base.bin").toString(), "ggml-base.bin", null, null)),
+        )
+        val dir = File(tmp.root, "setup")
+        val out = File(tmp.root, "models/ggml-base.bin")
+        ModelSetup(OkHttpClient(), freeBytes = { Long.MAX_VALUE }).run(spec, dir, out) {}
+        assertEquals("lmgg-weights", out.readText())
+        assertFalse(dir.exists())
+    }
+
+    @Test fun `a preparation the app has no step for fails clearly`() = runBlocking {
+        val ckpt = "checkpoint".toByteArray()
+        server.enqueue(MockResponse.Builder().body(okio.Buffer().write(ckpt)).build())
+        server.enqueue(MockResponse.Builder().body("config: 1").build())
+        try {
+            ModelSetup(OkHttpClient(), freeBytes = { Long.MAX_VALUE }).run(spec(ckpt, null), File(tmp.root, "setup"), File(tmp.root, "t.gguf")) {}
+            fail("expected a failure")
+        } catch (e: ModelSetupException) {
+            assertTrue(e.message!!.contains("can't prepare"))
+        }
     }
 }

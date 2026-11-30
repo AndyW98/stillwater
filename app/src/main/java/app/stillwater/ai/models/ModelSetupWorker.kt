@@ -1,4 +1,4 @@
-package app.stillwater.isolation
+package app.stillwater.ai.models
 
 import android.app.NotificationChannel
 import android.app.NotificationManager

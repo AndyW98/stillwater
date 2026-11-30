@@ -161,20 +161,23 @@ class AppContainer(context: Context) {
     var audioCodec: app.stillwater.isolation.AudioCodec = app.stillwater.isolation.AndroidAudioCodec(appContext.contentResolver)
     var partSeparator: () -> app.stillwater.isolation.PartSeparator = ::modelPartSeparator
 
-    /** On-device AI models (`filesDir/models/`), one per use case; setting up runs in [app.stillwater.isolation.ModelSetupWorker]. */
-    val modelStore = app.stillwater.isolation.ModelStore(
+    /** On-device AI models (`filesDir/models/`), one per use case; setting up runs in [app.stillwater.ai.models.ModelSetupWorker]. */
+    val modelStore = app.stillwater.ai.models.ModelStore(
         root = File(appContext.filesDir, "models"),
         prefs = appContext.getSharedPreferences("models", Context.MODE_PRIVATE),
-        jobs = app.stillwater.isolation.WorkManagerModelSetupJobs(appContext),
+        jobs = app.stillwater.ai.models.WorkManagerModelSetupJobs(appContext),
         openUri = { uri -> appContext.contentResolver.openInputStream(Uri.parse(uri)) },
     ).also { store -> aiSettings.onDisabled { store.cancelAllSetups() } }
 
-    val modelSetup = app.stillwater.isolation.ModelSetup(http)
+    val modelSetup = app.stillwater.ai.models.ModelSetup(
+        http,
+        preparers = mapOf(app.stillwater.ai.models.ModelPreparation.BS_ROFORMER_CHECKPOINT to app.stillwater.isolation.CheckpointConverter.preparer),
+    )
 
-    /** The real separator once "Isolate your part" is set up; otherwise a [app.stillwater.isolation.ModelNotReadyException]. */
+    /** The real separator once "Isolate your part" is set up; otherwise a [app.stillwater.ai.models.ModelNotReadyException]. */
     fun modelPartSeparator(): app.stillwater.isolation.PartSeparator {
-        val file = modelStore.readyFile(app.stillwater.isolation.UseCase.ISOLATE_PART)
-            ?: throw app.stillwater.isolation.ModelNotReadyException(app.stillwater.isolation.SET_UP_ISOLATE_PART)
+        val file = modelStore.readyFile(app.stillwater.ai.models.UseCase.ISOLATE_PART)
+            ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.isolation.SET_UP_ISOLATE_PART)
         return app.stillwater.isolation.GgufStemSeparator(file)
     }
 

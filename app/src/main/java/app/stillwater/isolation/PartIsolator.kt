@@ -1,5 +1,6 @@
 package app.stillwater.isolation
 
+import app.stillwater.ai.models.formatModelSize
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File

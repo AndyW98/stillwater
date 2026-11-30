@@ -6,10 +6,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.StillwaterApp
-import app.stillwater.isolation.ModelSetupJobs
-import app.stillwater.isolation.ModelState
-import app.stillwater.isolation.ModelStore
-import app.stillwater.isolation.UseCase
+import app.stillwater.ai.models.ModelSetupJobs
+import app.stillwater.ai.models.ModelState
+import app.stillwater.ai.models.ModelStore
+import app.stillwater.ai.models.UseCase
 import app.stillwater.ui.theme.Palettes
 import app.stillwater.ui.theme.StillwaterTheme
 import org.junit.Assert.assertEquals

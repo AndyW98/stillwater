@@ -2,6 +2,9 @@ package app.stillwater.isolation
 
 import java.io.File
 
+/** Why part isolation can't start without its model. */
+const val SET_UP_ISOLATE_PART = "Set up Isolate your part first"
+
 /** What to pull out of a recording. */
 sealed interface PartQuery {
     data class Instrument(val name: String) : PartQuery

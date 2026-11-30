@@ -21,6 +21,7 @@ import androidx.work.workDataOf
 import app.stillwater.AppContainer
 import app.stillwater.R
 import app.stillwater.StillwaterApp
+import app.stillwater.ai.models.ModelNotReadyException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable

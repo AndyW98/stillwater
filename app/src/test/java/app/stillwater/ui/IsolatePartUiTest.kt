@@ -11,7 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
 import androidx.work.WorkInfo
 import app.stillwater.StillwaterApp
-import app.stillwater.isolation.ModelState
+import app.stillwater.ai.models.ModelState
 import app.stillwater.isolation.PartIsolationScheduler
 import app.stillwater.ui.isolation.IsolatePartEntry
 import app.stillwater.ui.isolation.IsolatePartSheet
@@ -52,8 +52,8 @@ class IsolatePartUiTest {
         compose.onNodeWithText("Isolate a part…").performClick()
         compose.onNodeWithText("Set up (1.4 GB download)").assertIsEnabled().performClick()
         compose.runOnIdle {
-            assert(container.modelStore.selected(app.stillwater.isolation.UseCase.ISOLATE_PART).value)
-            container.modelStore.cancelSetup(app.stillwater.isolation.UseCase.ISOLATE_PART)
+            assert(container.modelStore.selected(app.stillwater.ai.models.UseCase.ISOLATE_PART).value)
+            container.modelStore.cancelSetup(app.stillwater.ai.models.UseCase.ISOLATE_PART)
         }
     }
 
@@ -75,7 +75,7 @@ class IsolatePartUiTest {
     }
 
     @Test fun `Start from the entry enqueues one job for the recording`() {
-        val useCase = app.stillwater.isolation.UseCase.ISOLATE_PART
+        val useCase = app.stillwater.ai.models.UseCase.ISOLATE_PART
         val store = container.modelStore
         container.aiSettings.setEnabled(true)
         val file = store.defaultFile(useCase)

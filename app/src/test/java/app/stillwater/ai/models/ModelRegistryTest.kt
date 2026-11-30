@@ -1,4 +1,4 @@
-package app.stillwater.isolation
+package app.stillwater.ai.models
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,5 +33,29 @@ class ModelRegistryTest {
         val names = UseCase.entries.map { ModelRegistry.defaultFor(it).installedFileName }
         assertEquals(names.size, names.toSet().size)
         assertEquals(UseCase.entries.size, UseCase.entries.map { it.id }.toSet().size)
+    }
+
+    @Test fun `speech to text uses public whisper ggml files, small for recordings and base for the chat`() {
+        val speak = ModelRegistry.defaultFor(UseCase.SPEAK_TO_ASSISTANT)
+        val transcribe = ModelRegistry.defaultFor(UseCase.TRANSCRIBE_RECORDINGS)
+        assertEquals("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin", speak.downloads.single().url)
+        assertEquals("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin", transcribe.downloads.single().url)
+        listOf(speak, transcribe).forEach {
+            assertEquals(ModelFormat.WHISPER_GGML, it.format)
+            assertEquals(ModelPreparation.NONE, it.preparation)
+            assertEquals("MIT", it.licence.name)
+        }
+        assertEquals("About 50 MB download", sizeLine(speak))
+        assertEquals("About 190 MB download", sizeLine(transcribe))
+        assertEquals(190_000_000L, transcribe.downloadBytes) // unknown size: the estimate stands in
+    }
+
+    @Test fun `use cases without an engine yet are listed but not offered`() {
+        assertEquals(
+            listOf(UseCase.ISOLATE_PART, UseCase.SPEAK_TO_ASSISTANT, UseCase.TRANSCRIBE_RECORDINGS),
+            UseCase.entries.filter { it.available },
+        )
+        assertEquals(UseCase.entries.size, ModelRegistry.all.size)
+        assertTrue(ModelRegistry.all.all { it.licence.url.startsWith("https://") && it.sourceUrl.startsWith("https://") })
     }
 }

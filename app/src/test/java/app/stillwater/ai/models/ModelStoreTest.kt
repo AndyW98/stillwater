@@ -1,4 +1,4 @@
-package app.stillwater.isolation
+package app.stillwater.ai.models
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -144,12 +144,39 @@ class ModelStoreTest {
         store.setWifiOnly(false)
         store.deleteAll()
         assertFalse(root.exists())
-        assertEquals(1, jobs.cancelled)
+        assertEquals(UseCase.entries.size, jobs.cancelled) // every use case's job
         assertEquals(ModelState.Missing, store.state(u).value)
         assertFalse(store.selected(u).value)
         assertTrue(store.wifiOnly.value)
         val again = store()
         assertFalse(again.pending(u))
         assertFalse(again.selected(u).value)
+    }
+
+    @Test fun `speech models take whisper ggml files from this device and refuse GGUF`() = runBlocking {
+        val store = store()
+        val w = UseCase.TRANSCRIBE_RECORDINGS
+        files["content://x/ggml-small.bin"] = byteArrayOf(0x6c, 0x6d, 0x67, 0x67) + ByteArray(16)
+        files["content://x/model.gguf"] = "GGUF".toByteArray() + ByteArray(16)
+        assertEquals("That isn't a whisper.cpp ggml model file", store.useCustom(w, "content://x/model.gguf"))
+        assertEquals(null, store.useCustom(w, "content://x/ggml-small.bin"))
+        assertEquals("custom-transcribe-recordings.bin", store.customFile(w).name)
+        assertEquals(ModelState.Ready(store.customFile(w), isCustom = true), store.state(w).value)
+        assertEquals(ModelState.Missing, store.state(UseCase.SPEAK_TO_ASSISTANT).value)
+        assertTrue(ModelStore.isWhisperGgml(byteArrayOf(0x6c, 0x6d, 0x67, 0x67)))
+        assertFalse(ModelStore.isWhisperGgml("GGUF".toByteArray()))
+    }
+
+    @Test fun `each use case keeps its own state and model file`() {
+        val store = store()
+        root.mkdirs()
+        store.defaultFile(UseCase.SPEAK_TO_ASSISTANT).writeText("lmgg")
+        val again = store()
+        assertTrue(again.state(UseCase.SPEAK_TO_ASSISTANT).value is ModelState.Ready)
+        assertEquals(ModelState.Missing, again.state(UseCase.TRANSCRIBE_RECORDINGS).value)
+        assertEquals(ModelState.Missing, again.state(UseCase.ISOLATE_PART).value)
+        again.setUp(UseCase.SPEAK_TO_ASSISTANT) // already on the phone: nothing to download
+        assertTrue(jobs.enqueued.isEmpty())
+        assertEquals("Set up Speak to the assistant in Settings → AI first", setUpFirstMessage(UseCase.SPEAK_TO_ASSISTANT))
     }
 }

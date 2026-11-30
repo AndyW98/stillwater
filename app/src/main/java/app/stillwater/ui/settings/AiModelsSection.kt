@@ -26,13 +26,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.stillwater.isolation.ModelRegistry
-import app.stillwater.isolation.ModelState
-import app.stillwater.isolation.ModelStore
-import app.stillwater.isolation.UseCase
-import app.stillwater.isolation.formatModelSize
-import app.stillwater.isolation.progressLabel
-import app.stillwater.isolation.sizeLine
+import app.stillwater.ai.models.ModelRegistry
+import app.stillwater.ai.models.ModelState
+import app.stillwater.ai.models.ModelStore
+import app.stillwater.ai.models.UseCase
+import app.stillwater.ai.models.formatModelSize
+import app.stillwater.ai.models.progressLabel
+import app.stillwater.ai.models.sizeLine
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.launch
 
@@ -43,12 +43,15 @@ internal fun AiUseCases(store: ModelStore) {
     var customise by remember { mutableStateOf(false) }
     SettingsCard {
         Text("What do you want to use it for?", style = MaterialTheme.typography.titleSmall)
-        UseCase.entries.forEach { UseCaseRow(store, it) }
+        offeredUseCases.forEach { UseCaseRow(store, it) }
         AiToggle("Download on Wi-Fi only", wifiOnly, subtitle = "Models are large; mobile data may cost you.", onChange = store::setWifiOnly)
         TextButton(onClick = { customise = !customise }) { Text(if (customise) "Customise models ⌄" else "Customise models ›") }
-        if (customise) UseCase.entries.forEach { CustomModelRow(store, it) }
+        if (customise) offeredUseCases.forEach { CustomModelRow(store, it) }
     }
 }
+
+/** Use cases the app can run on this device now (the others arrive with their engines). */
+private val offeredUseCases get() = UseCase.entries.filter { it.available }
 
 @Composable
 private fun UseCaseRow(store: ModelStore, useCase: UseCase) {

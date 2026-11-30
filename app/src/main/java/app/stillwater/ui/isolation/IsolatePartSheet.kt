@@ -30,11 +30,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.isolation.IsolationStatus
-import app.stillwater.isolation.ModelRegistry
-import app.stillwater.isolation.ModelState
+import app.stillwater.ai.models.ModelRegistry
+import app.stillwater.ai.models.ModelState
 import app.stillwater.isolation.MvsepStems
-import app.stillwater.isolation.UseCase
-import app.stillwater.isolation.formatModelSize
+import app.stillwater.ai.models.UseCase
+import app.stillwater.ai.models.formatModelSize
 import app.stillwater.isolation.isolationLabel
 import app.stillwater.isolation.suggestions
 import app.stillwater.ui.appContainer
