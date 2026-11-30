@@ -19,7 +19,8 @@ class Inference {
 public:
     using CancelCallback = std::function<bool()>;
 
-    Inference(const std::string& model_path);
+    // Stillwater patch 6 (PATCHES.md): load_stem >= 0 loads only that stem's mask estimator and selects it.
+    Inference(const std::string& model_path, int load_stem = -1);
     ~Inference();
 
     // Process a full audio track (interleaved stereo float32)

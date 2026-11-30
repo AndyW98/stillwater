@@ -21,7 +21,7 @@ interface StemModel : AutoCloseable {
  * BSRoformer.cpp + ggml (CPU backend) through JNI (`libstillwater_stems.so`, built from `app/src/main/cpp`,
  * patched as `bsroformer/PATCHES.md` describes). [separate] hands the whole buffer to the engine's `Process`
  * as one chunk (one model pass, no inner overlap: the caller windows and crossfades the recording itself) and
- * runs only the selected stem's mask estimator.
+ * runs only the selected stem's mask estimator (with a stem given to [open], the only one loaded).
  *
  * Never run in the build container (no device there): library loading, model loading, separation output,
  * speed, memory use, cancellation and the CPU feature check all still need checking on a real device. On a
@@ -76,20 +76,23 @@ class StemEngine private constructor(@Volatile private var handle: Long) : StemM
         /** Default compute threads: at most 4, so the phone stays responsive. */
         fun defaultThreads(): Int = minOf(4, Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
 
-        /** Loads the native library (once) and the model at [modelPath]; blocking. */
+        /**
+         * Loads the native library (once) and the model at [modelPath]; blocking. With [stem] >= 0 only that stem's
+         * mask estimator is loaded (the other stems' weights stay on disk) and [separate] accepts only [stem].
+         */
         @Throws(IOException::class)
-        fun open(modelPath: String, threads: Int = defaultThreads()): StemEngine {
+        fun open(modelPath: String, threads: Int = defaultThreads(), stem: Int = -1): StemEngine {
             StemsLibrary.requireLoaded()
             if (!nativeCpuSupported()) {
                 throw IOException("$UNSUPPORTED: its processor lacks the instructions the engine needs")
             }
-            val h = nativeOpen(modelPath, threads.coerceAtLeast(1))
+            val h = nativeOpen(modelPath, threads.coerceAtLeast(1), stem)
             if (h == 0L) throw IOException("Could not load the separation model from $modelPath")
             return StemEngine(h)
         }
 
         @JvmStatic private external fun nativeCpuSupported(): Boolean
-        @JvmStatic private external fun nativeOpen(modelPath: String, threads: Int): Long
+        @JvmStatic private external fun nativeOpen(modelPath: String, threads: Int, stem: Int): Long
         @JvmStatic private external fun nativeStemCount(handle: Long): Int
         @JvmStatic private external fun nativeSampleRate(handle: Long): Int
         @JvmStatic private external fun nativeSeparate(handle: Long, stereoInterleaved: FloatArray, stem: Int): FloatArray

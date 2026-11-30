@@ -91,7 +91,8 @@ BSRoformer::~BSRoformer() {
     if (ctx_weights_) ggml_free(ctx_weights_);
 }
 
-void BSRoformer::Initialize(const std::string& model_path) {
+void BSRoformer::Initialize(const std::string& model_path, int load_stem) {
+    load_stem_ = load_stem; // Stillwater patch 6
     if (EnvIsSet("BSR_FORCE_CPU")) {
         backend_ = ggml_backend_init_by_type(GGML_BACKEND_DEVICE_TYPE_CPU, nullptr);
     } else {
@@ -208,6 +209,37 @@ void BSRoformer::LoadWeights(const std::string& path) {
     std::cout << "Inference Defaults: chunk_size=" << default_chunk_size_ 
               << ", num_overlap=" << default_num_overlap_ << std::endl;
 
+    // Stillwater patch 6: keep only the loaded stem's mask estimator. The other stems' estimators are
+    // about 95 % of a 53-stem model's weights; dropping them from the context before allocation
+    // means they are neither allocated nor read.
+    if (load_stem_ >= 0) {
+        if (load_stem_ >= num_stems_) {
+            throw std::out_of_range("Stem " + std::to_string(load_stem_) + " is out of range (model has " +
+                                    std::to_string(num_stems_) + " stems)");
+        }
+        const std::string keep = "mask_est." + std::to_string(load_stem_) + ".";
+        auto skipped = [&keep](const char* name) {
+            return std::strncmp(name, "mask_est.", 9) == 0 && std::strncmp(name, keep.c_str(), keep.size()) != 0;
+        };
+        size_t n_keep = 0;
+        for (ggml_tensor* w = ggml_get_first_tensor(ctx_weights_); w; w = ggml_get_next_tensor(ctx_weights_, w)) {
+            if (!skipped(w->name)) ++n_keep;
+        }
+        struct ggml_init_params kept_params = {
+            /*.mem_size   = */ (n_keep + 1) * ggml_tensor_overhead(),
+            /*.mem_buffer = */ nullptr,
+            /*.no_alloc   = */ true,
+        };
+        ggml_context* kept = ggml_init(kept_params);
+        if (!kept) throw std::runtime_error("Failed to create the weights context");
+        for (ggml_tensor* w = ggml_get_first_tensor(ctx_weights_); w; w = ggml_get_next_tensor(ctx_weights_, w)) {
+            if (!skipped(w->name)) ggml_set_name(ggml_dup_tensor(kept, w), w->name);
+        }
+        ggml_free(ctx_weights_);
+        ctx_weights_ = kept;
+        selected_stem_ = load_stem_;
+    }
+
     // 2. Allocate backend buffer for ALL tensors
     buffer_weights_ = ggml_backend_alloc_ctx_tensors_from_buft(
         ctx_weights_, 
@@ -220,6 +252,14 @@ void BSRoformer::LoadWeights(const std::string& path) {
     // 3. Read data from file and upload to backend
     FILE* file = fopen(path.c_str(), "rb");
     if (!file) throw std::runtime_error("Cannot open file");
+    // Stillwater patch 7: know the file's size so a short file fails instead of uploading garbage.
+    long file_size = -1;
+    if (fseek(file, 0, SEEK_END) == 0) file_size = ftell(file);
+    if (file_size < 0) {
+        fclose(file);
+        gguf_free(ctx_gguf);
+        throw std::runtime_error("Cannot read the model file");
+    }
     
     size_t data_offset = gguf_get_data_offset(ctx_gguf);
     
@@ -234,8 +274,13 @@ void BSRoformer::LoadWeights(const std::string& path) {
             
             if (read_buf.size() < size) read_buf.resize(size);
             
-            fseek(file, (long)offset, SEEK_SET);
-            fread(read_buf.data(), 1, size, file);
+            // Stillwater patch 7: checked seek and read (upstream ignores both results).
+            if (offset + size > static_cast<size_t>(file_size) || fseek(file, (long)offset, SEEK_SET) != 0 ||
+                fread(read_buf.data(), 1, size, file) != size) {
+                fclose(file);
+                gguf_free(ctx_gguf);
+                throw std::runtime_error("The model file is truncated or damaged (tensor " + std::string(t->name) + ")");
+            }
             
             // Upload to backend
             ggml_backend_tensor_set(t, read_buf.data(), 0, size);
@@ -275,7 +320,8 @@ void BSRoformer::LoadWeights(const std::string& path) {
     mlp_num_layers_ = 0;
     const int MAX_MLP_LAYERS = 20;
     for (int idx = 0; idx <= MAX_MLP_LAYERS; idx += 2) {  // Check indices 0, 2, 4... up to MAX
-        std::string probe = "mask_est.0.freq.0.mlp." + std::to_string(idx) + ".weight";
+        // Stillwater patch 6: probe a stem whose weights are loaded.
+        std::string probe = "mask_est." + std::to_string(ShapeStem()) + ".freq.0.mlp." + std::to_string(idx) + ".weight";
         if (GetWeight(probe) != nullptr) {
             mlp_num_layers_++;
         } else {
@@ -283,6 +329,11 @@ void BSRoformer::LoadWeights(const std::string& path) {
         }
     }
     std::cout << "Detected MLP layers: " << mlp_num_layers_ << std::endl;
+    if (mlp_num_layers_ == 0) {
+        // Stillwater patch 7: not a usable model (or not this stem's weights); fail now, not at first use.
+        gguf_free(ctx_gguf);
+        throw std::runtime_error("The model has no mask estimator weights for stem " + std::to_string(ShapeStem()));
+    }
 
     gguf_free(ctx_gguf);
 }
@@ -291,6 +342,9 @@ void BSRoformer::SetSelectedStem(int stem) {
     if (stem < -1 || stem >= num_stems_) {
         throw std::out_of_range("Stem " + std::to_string(stem) + " is out of range (model has " +
                                 std::to_string(num_stems_) + " stems)");
+    }
+    if (load_stem_ >= 0 && stem != load_stem_) { // Stillwater patch 6: the other stems' weights aren't loaded
+        throw std::invalid_argument("Only stem " + std::to_string(load_stem_) + " was loaded");
     }
     selected_stem_ = stem;
 }
@@ -788,7 +842,8 @@ ggml_tensor* BSRoformer::BuildMaskEstimatorGraph(
 
     for (int b = 0; b < NUM_BANDS; ++b) {
         // mask_est.0.freq.{b}.mlp.{last}.weight
-        std::string w_last_name = "mask_est.0.freq." + std::to_string(b) + ".mlp." + std::to_string(last_mlp_idx) + ".weight";
+        // Stillwater patch 6: read the shape from a stem whose weights are loaded.
+        std::string w_last_name = "mask_est." + std::to_string(ShapeStem()) + ".freq." + std::to_string(b) + ".mlp." + std::to_string(last_mlp_idx) + ".weight";
         ggml_tensor* w_last = GetWeight(w_last_name);
         if (!w_last) {
             std::cerr << "Missing weight for dim check: " << w_last_name << std::endl;

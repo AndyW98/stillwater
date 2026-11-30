@@ -78,9 +78,9 @@ std::vector<float> GetWindow(int size, int fade_size) {
 }
 
 
-Inference::Inference(const std::string& model_path) {
+Inference::Inference(const std::string& model_path, int load_stem) {
     model_ = std::make_unique<BSRoformer>();
-    model_->Initialize(model_path);
+    model_->Initialize(model_path, load_stem); // Stillwater patch 6: load_stem
 }
 
 int Inference::GetDefaultChunkSize() const {

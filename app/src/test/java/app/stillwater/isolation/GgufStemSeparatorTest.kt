@@ -48,11 +48,14 @@ class GgufStemSeparatorTest {
 
     private fun modelFile() = tmp.newFile("model.gguf")
 
+    private val openedStems = ArrayList<Int>()
+
     private fun separator(model: FakeModel, file: java.io.File = modelFile()): Pair<GgufStemSeparator, () -> Int> {
         var opens = 0
-        return GgufStemSeparator(file, threads = 2) { _, threads ->
+        return GgufStemSeparator(file, threads = 2) { _, threads, stem ->
             assertEquals(2, threads)
             opens++
+            openedStems += stem
             model
         } to { opens }
     }
@@ -73,10 +76,21 @@ class GgufStemSeparatorTest {
         assertEquals(10, model.lastStem)
         assertArrayEquals(floatArrayOf(1f, 1f, -0.5f, -0.5f, 0.2f, 0.2f), model.lastInput, 0f)
         assertArrayEquals(floatArrayOf(0.375f, -0.1875f, 0.075f), out, 1e-6f)
+        s.prepare(PartQuery.Instrument("bass clarinet"))
+        assertEquals("the same instrument keeps the loaded model", 1, opens())
         s.prepare(PartQuery.Instrument("flute"))
         s.separate(floatArrayOf(0f))
         assertEquals(17, model.lastStem)
-        assertEquals("the model loads once", 1, opens())
+        assertEquals("another instrument reloads with only its weights", listOf(10, 17), openedStems)
+        assertEquals(1, model.closed)
+    }
+
+    @Test fun `the work key follows the model file`() {
+        val file = modelFile().apply { writeText("a") }
+        val s = GgufStemSeparator(file)
+        val before = s.modelKey
+        file.writeText("abc")
+        assertFalse(before == s.modelKey)
     }
 
     @Test fun `an instrument the model doesn't know fails with a clear message before loading`() = runBlocking {

@@ -53,16 +53,19 @@ Java_app_stillwater_isolation_StemEngine_nativeCpuSupported(JNIEnv*, jclass) {
 }
 
 JNIEXPORT jlong JNICALL
-Java_app_stillwater_isolation_StemEngine_nativeOpen(JNIEnv* env, jclass, jstring jpath, jint threads) {
+Java_app_stillwater_isolation_StemEngine_nativeOpen(JNIEnv* env, jclass, jstring jpath, jint threads,
+                                                    jint stem) {
     std::string path;
     if (!stillwater::ToStdString(env, jpath, path)) return 0;
     try {
         auto engine = std::make_unique<Engine>();
-        engine->inference = std::make_unique<Inference>(path);
+        // stem >= 0: only that stem's mask estimator is loaded (bsroformer/PATCHES.md, patch 6).
+        engine->inference = std::make_unique<Inference>(path, static_cast<int>(stem));
         engine->inference->SetThreads(threads);
         __android_log_print(ANDROID_LOG_INFO, kTag,
-                            "model loaded: %d stems at %d Hz, chunk %d, overlap %d, %d threads",
-                            engine->inference->GetNumStems(), engine->inference->GetSampleRate(),
+                            "model loaded: %d stems (stem %d loaded) at %d Hz, chunk %d, overlap %d, %d threads",
+                            engine->inference->GetNumStems(), static_cast<int>(stem),
+                            engine->inference->GetSampleRate(),
                             engine->inference->GetDefaultChunkSize(),
                             engine->inference->GetDefaultNumOverlap(), static_cast<int>(threads));
         return reinterpret_cast<jlong>(engine.release());

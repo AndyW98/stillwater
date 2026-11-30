@@ -16,6 +16,9 @@ interface PartSeparator {
     /** True when the separator does no real separation (the output is only a stand-in). */
     val isPlaceholder: Boolean
 
+    /** Identifies the model's weights (e.g. its file's size and date), so work done with another model isn't reused. */
+    val modelKey: String get() = ""
+
     suspend fun prepare(query: PartQuery)
 
     /** Returns the isolated part for [chunk]; the result must have the same length as [chunk]. */

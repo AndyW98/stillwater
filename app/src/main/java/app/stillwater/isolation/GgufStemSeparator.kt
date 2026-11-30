@@ -15,19 +15,22 @@ import java.io.IOException
  * Separates one instrument with the 53-stem GGUF model in [modelFile] (see [MvsepStems]) on the CPU.
  * The model works on 44.1 kHz stereo: each mono window is duplicated to both channels and the stem
  * averaged back to mono. Each 22 s window (20 s + 2 s overlap) is one model pass: the engine doesn't split it
- * again, and [PartIsolator]'s crossfade hides the seams. The model loads in [prepare]; [close] frees it.
+ * again, and [PartIsolator]'s crossfade hides the seams. The model loads in [prepare], with only the chosen
+ * instrument's mask estimator (the other 52 stay on disk); [close] frees it.
  *
  * The real engine ([StemEngine]) only runs on a device; tests pass a fake through [open].
  */
 class GgufStemSeparator(
     private val modelFile: File,
     private val threads: Int = StemEngine.defaultThreads(),
-    private val open: (File, Int) -> StemModel = { file, n -> StemEngine.open(file.path, n) },
+    /** Opens [modelFile] with `threads`, loading only `stem`'s mask estimator. */
+    private val open: (file: File, threads: Int, stem: Int) -> StemModel = { file, n, stem -> StemEngine.open(file.path, n, stem) },
 ) : PartSeparator {
     override val sampleRate = SAMPLE_RATE
     override val chunkSeconds = 20
     override val overlapSeconds = 2
     override val isPlaceholder = false
+    override val modelKey: String get() = "${modelFile.length()}-${modelFile.lastModified()}"
 
     private var model: StemModel? = null
     private var stem: Int = -1
@@ -36,10 +39,12 @@ class GgufStemSeparator(
         val name = when (query) {
             is PartQuery.Instrument -> query.name
         }
-        stem = MvsepStems.stemFor(name) ?: throw IllegalArgumentException("The separation model has no part for \"$name\"")
+        val wanted = MvsepStems.stemFor(name) ?: throw IllegalArgumentException("The separation model has no part for \"$name\"")
+        if (model != null && wanted != stem) close() // the loaded model only holds the previous instrument's weights
+        stem = wanted
         if (model == null) {
             if (!modelFile.isFile) throw IOException("The separation model file is missing: ${modelFile.path}")
-            val loaded = withContext(Dispatchers.IO) { open(modelFile, threads) }
+            val loaded = withContext(Dispatchers.IO) { open(modelFile, threads, wanted) }
             try {
                 check(loaded.stemCount() == MvsepStems.names.size) {
                     "The separation model has ${loaded.stemCount()} parts; expected ${MvsepStems.names.size}"

@@ -27,7 +27,9 @@ public:
     ~BSRoformer();
 
     // Initialize model from GGUF file
-    void Initialize(const std::string& model_path);
+    // Stillwater patch 6 (PATCHES.md): with load_stem >= 0 only that stem's mask estimator is loaded,
+    // and selected; SetSelectedStem then accepts only that stem.
+    void Initialize(const std::string& model_path, int load_stem = -1);
     
     // ========== Accessors for weights and config ==========
     
@@ -167,6 +169,9 @@ private:
     int mlp_num_layers_ = 3;                 // Detected from weights (BS=2 for depth=2)
     int sample_rate_ = 44100;
     int selected_stem_ = -1;                 // Stillwater patch: -1 = all stems
+    int load_stem_ = -1;                     // Stillwater patch 6: -1 = every stem's weights loaded
+    // Stillwater patch 6: a stem whose mask estimator is loaded, for reading shapes.
+    int ShapeStem() const { return load_stem_ >= 0 ? load_stem_ : 0; }
 
     // Inference defaults
     int default_chunk_size_ = 352800;
