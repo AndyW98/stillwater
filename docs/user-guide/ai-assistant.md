@@ -88,7 +88,7 @@ can follow the current chat or use a different server.
 
 Choose **On this device** for **Speech to text** to transcribe what you say on the phone itself, with
 [whisper.cpp](https://github.com/ggml-org/whisper.cpp): no server is needed and your voice never leaves the
-phone. It needs the **Speak to the assistant** model (Whisper *base*, about 57 MB), set up once in
+phone. It needs the **Speak to the assistant** model (Whisper *base*, about 60 MB), set up once in
 **Settings → AI → What do you want to use it for?**, or with **Set up speech model** right under the speech
 choice. Until it is ready, the microphone in the chat says to set it up in Settings → AI. The language is
 detected automatically. After you stop speaking, the chat shows **Transcribing…** for a moment (longer for a

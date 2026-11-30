@@ -19,6 +19,17 @@ fun interface SpeechEngines {
     fun open(useCase: UseCase): SpeechToText
 }
 
+/** Retain ownership even if cancellation races with a blocking model load. */
+internal suspend fun <T> SpeechEngines.withEngine(useCase: UseCase, block: suspend (SpeechToText) -> T): T {
+    var opened: SpeechToText? = null
+    try {
+        withContext(Dispatchers.IO) { opened = open(useCase) }
+        return block(checkNotNull(opened))
+    } finally {
+        opened?.let { engine -> withContext(NonCancellable + Dispatchers.IO) { engine.close() } }
+    }
+}
+
 /**
  * Speech to text in the chat without a server ([SpeechBackend.ON_DEVICE]): the recorded WAV goes to whisper.cpp
  * with the [UseCase.SPEAK_TO_ASSISTANT] model. Nothing leaves the phone. The engine is loaded for each question
@@ -29,19 +40,12 @@ class OnDeviceSpeech(private val engines: SpeechEngines) {
     /** The words in [wav] (16 kHz mono 16-bit, as `recordSpeech` writes it), or "" when nothing was recognised. */
     suspend fun transcribeWav(wav: ByteArray): String {
         val pcm = wavToFloats(wav)
-        val engine = try {
-            withContext(Dispatchers.IO) { engines.open(UseCase.SPEAK_TO_ASSISTANT) }
+        return try {
+            engines.withEngine(UseCase.SPEAK_TO_ASSISTANT) { engine -> joinSegments(transcribeCancellable(engine, pcm)) }
         } catch (e: ModelNotReadyException) {
             throw AiProviderException(e.message ?: "Set up ${UseCase.SPEAK_TO_ASSISTANT.title} in Settings → AI first")
         } catch (e: IOException) {
-            throw AiProviderException(e.message ?: WhisperEngine.UNSUPPORTED)
-        }
-        try {
-            return joinSegments(transcribeCancellable(engine, pcm))
-        } catch (e: IOException) {
             throw AiProviderException(e.message ?: "Speech recognition failed")
-        } finally {
-            withContext(NonCancellable + Dispatchers.IO) { engine.close() }
         }
     }
 }

@@ -37,7 +37,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
@@ -77,21 +76,10 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
             JobGate.WAIT -> return Result.retry()
             JobGate.RUN -> Unit
         }
-        val engine = try {
-            withContext(Dispatchers.IO) { c.speechEngines.open(UseCase.TRANSCRIBE_RECORDINGS) }
-        } catch (e: ModelNotReadyException) {
-            return failure(e.message ?: setUpFirstMessage(UseCase.TRANSCRIBE_RECORDINGS))
-        } catch (e: IOException) {
-            return failure(e.message ?: WhisperEngine.UNSUPPORTED)
-        }
-        return try {
-            transcribe(c, recordingId, engine, File(root, workFolderName(recordingId, modelKey(c))))
-        } finally {
-            withContext(NonCancellable + Dispatchers.IO) { engine.close() }
-        }
+        return transcribe(c, recordingId, File(root, workFolderName(recordingId, modelKey(c))))
     }
 
-    private suspend fun transcribe(c: AppContainer, recordingId: String, engine: SpeechToText, dir: File): Result {
+    private suspend fun transcribe(c: AppContainer, recordingId: String, dir: File): Result {
         if (File(dir, ADDED_MARKER).exists()) {
             // The note was added before the app was stopped; only the clean-up was left.
             dir.deleteRecursively()
@@ -110,10 +98,12 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
             val (file, uri) = c.localLibrary.mediaFileOrUri(recording)
             val source = file?.let { Uri.fromFile(it).toString() } ?: uri ?: return gone(dir, "The recording's file is missing")
             val segments = runUnlessRecording(c.recordingInProgress()) {
-                withContext(Dispatchers.IO) {
-                    RecordingTranscriber(c.audioCodec, engine, dir).run(source, recording.video?.durationMs) { p ->
-                        setProgressAsync(workDataOf(KEY_PROGRESS to p))
-                        showProgress(recording.title, p)
+                c.speechEngines.withEngine(UseCase.TRANSCRIBE_RECORDINGS) { engine ->
+                    withContext(Dispatchers.IO) {
+                        RecordingTranscriber(c.audioCodec, engine, dir).run(source, recording.video?.durationMs) { p ->
+                            setProgressAsync(workDataOf(KEY_PROGRESS to p))
+                            showProgress(recording.title, p)
+                        }
                     }
                 }
             } ?: return Result.retry() // a recording started: keep the work folder and resume afterwards
@@ -129,6 +119,8 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
             val byApp = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && stopReason == WorkInfo.STOP_REASON_CANCELLED_BY_APP
             if (shouldDeleteWorkFolder(byApp)) dir.deleteRecursively()
             throw e
+        } catch (e: ModelNotReadyException) {
+            failure(e.message ?: setUpFirstMessage(UseCase.TRANSCRIBE_RECORDINGS))
         } catch (e: Exception) {
             Log.e(LOG_TAG, "Transcribing failed", e)
             dir.deleteRecursively()

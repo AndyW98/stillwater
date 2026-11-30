@@ -360,6 +360,8 @@ engines (text to speech, an LLM) follow the same pattern.
 
 ## Speech to text (`ai/speech`, whisper.cpp)
 
+- **Model files.** Whisper base and small use the public, revision-pinned Hugging Face GGML downloads.
+  Setup verifies the published byte count and SHA-256 before installing a default model.
 - **Engine.** `WhisperEngine` (JNI) implements the `SpeechToText` port: `open(model, threads)`,
   `transcribe(pcm16kMono, language, prompt)` returning `TranscriptSegment`s (start and end in ms, text) with
   whisper's own context carried between calls on one engine, a sticky `cancel()` (whisper's abort callback)
@@ -373,7 +375,7 @@ engines (text to speech, an LLM) follow the same pattern.
   Without the model it raises an `AiProviderException` pointing to Settings → AI.
 - **Transcribe recordings.** `TranscriptionScheduler` enqueues unique work per recording;
   `TranscriptionWorker` follows the `OnDeviceJobs` rules, opens the `TRANSCRIBE_RECORDINGS` model and runs
-  `RecordingTranscriber`: decode through the `AudioCodec` port to 16 kHz mono in a work folder in
+  `RecordingTranscriber`: decode through the shared `audio.AudioCodec` port to 16 kHz mono in a work folder in
   `noBackupFilesDir/transcription/` (named for the recording and the model file), then 30 s chunks (a short
   tail joins the one before; silent chunks are skipped), each saved as `seg-<i>.tsv` with times from the
   start of the recording, so a stopped job resumes after the last finished chunk (primed with the text

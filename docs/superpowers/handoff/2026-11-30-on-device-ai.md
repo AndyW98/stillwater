@@ -13,10 +13,10 @@ listed below; the controller's private work log isn't committed, so this file ca
   player entry, Settings use case), its final-review fix wave, and the legacy-compatibility removal
   (peer protocol v2, backups write one `files` list). Releases 1.13–1.15 built on CI with the NDK;
   the compat change ships as 2.0.0.
-- **In progress — Phase 0+1 (issue: "On-device: Whisper speech to text…"):** commits on
-  `feat/part-isolation` from `29fff1a` onward (e.g. `7853ef2 build(ai): build whisper.cpp with the NDK`);
-  uncommitted work may exist in the last snapshot branch `wip/on-device-speech` (a commit on top of
-  the branch; diff it against `feat/part-isolation`, review, keep what's sound).
+- **Phase 0+1 — model groundwork and Whisper speech to text (#39):** implemented in commits from
+  `29fff1a` onward. The review pass took the shared audio-code split from `wip/on-device-speech`,
+  pinned both public Whisper downloads by revision, byte count and SHA-256, and made model loading
+  release the engine even if cancellation happens during the blocking open. Phone verification remains open.
 - **Not started:** Phase 2 (Kokoro via TTS.cpp), Phase 3 (on-device LLM, issue #35), Phase 4
   (voice conversation), Settings as tabbed pages, single-file backups (#37).
 

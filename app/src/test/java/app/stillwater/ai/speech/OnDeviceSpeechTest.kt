@@ -100,6 +100,27 @@ class OnDeviceSpeechTest {
         assertEquals(1, engine.closed)
     }
 
+    @Test fun `cancelling while opening the engine closes it without recognising audio`() = runBlocking {
+        val opening = CompletableDeferred<Unit>()
+        val finishOpen = CountDownLatch(1)
+        val engine = FakeEngine()
+        val speech = OnDeviceSpeech {
+            opening.complete(Unit)
+            check(finishOpen.await(10, TimeUnit.SECONDS))
+            engine
+        }
+        val job = launch { speech.transcribeWav(encodeSpeechWav(ShortArray(160), 160)) }
+        try {
+            withTimeout(10_000) { opening.await() }
+            job.cancel()
+        } finally {
+            finishOpen.countDown()
+        }
+        withTimeout(10_000) { job.join() }
+        assertEquals(1, engine.closed)
+        assertFalse(engine.entered.isCompleted)
+    }
+
     @Test fun `on this device listens but does not speak yet`() = runBlocking {
         assertTrue(SpeechBackend.ON_DEVICE.listens)
         assertFalse(SpeechBackend.ON_DEVICE.speaks)

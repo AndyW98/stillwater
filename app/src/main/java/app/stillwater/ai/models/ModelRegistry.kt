@@ -69,6 +69,7 @@ object ModelRegistry {
     private const val MVSEP_RELEASE =
         "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.21"
     private const val WHISPER_REPO = "https://huggingface.co/ggerganov/whisper.cpp"
+    private const val WHISPER_REVISION = "5359861c739e955e79d9a303bcbc70fb988958b1"
     private val MIT_WHISPER = ModelLicence("MIT", "$WHISPER_REPO/blob/main/README.md")
 
     /** MVSep's public 53-stem BS-RoFormer (MIT), converted on the phone to a `q8_0` GGUF. */
@@ -97,34 +98,33 @@ object ModelRegistry {
         sourceUrl = "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21",
     )
 
-    /**
-     * Whisper base (multilingual, `q5_1`) for short spoken questions. Size and SHA-256 aren't verified yet
-     * (Hugging Face wasn't reachable when this was added): the download is only checked once they are filled in.
-     */
+    /** Whisper base (multilingual, `q5_1`) for short spoken questions. */
     val whisperBase = ModelSpec(
         id = "whisper-base-q5_1",
         name = "Whisper base (q5_1)",
         downloads = listOf(
-            ModelDownload("$WHISPER_REPO/resolve/main/ggml-base-q5_1.bin", "ggml-base-q5_1.bin", sizeBytes = null, sha256 = null),
+            ModelDownload("$WHISPER_REPO/resolve/$WHISPER_REVISION/ggml-base-q5_1.bin", "ggml-base-q5_1.bin",
+                sizeBytes = 59_707_625L, sha256 = "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"),
         ),
         preparation = ModelPreparation.NONE,
         installedFileName = "ggml-base-q5_1.bin",
-        installedBytes = 57_000_000L,
+        installedBytes = 59_707_625L,
         format = ModelFormat.WHISPER_GGML,
         licence = MIT_WHISPER,
         sourceUrl = WHISPER_REPO,
     )
 
-    /** Whisper small (multilingual, `q5_1`) for recordings, where accuracy matters more than speed. Unverified size, as above. */
+    /** Whisper small (multilingual, `q5_1`) for recordings, where accuracy matters more than speed. */
     val whisperSmall = ModelSpec(
         id = "whisper-small-q5_1",
         name = "Whisper small (q5_1)",
         downloads = listOf(
-            ModelDownload("$WHISPER_REPO/resolve/main/ggml-small-q5_1.bin", "ggml-small-q5_1.bin", sizeBytes = null, sha256 = null),
+            ModelDownload("$WHISPER_REPO/resolve/$WHISPER_REVISION/ggml-small-q5_1.bin", "ggml-small-q5_1.bin",
+                sizeBytes = 190_085_487L, sha256 = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"),
         ),
         preparation = ModelPreparation.NONE,
         installedFileName = "ggml-small-q5_1.bin",
-        installedBytes = 190_000_000L,
+        installedBytes = 190_085_487L,
         format = ModelFormat.WHISPER_GGML,
         licence = MIT_WHISPER,
         sourceUrl = WHISPER_REPO,

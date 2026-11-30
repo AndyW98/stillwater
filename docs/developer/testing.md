@@ -102,8 +102,8 @@ These need real devices on a real network:
   services and a real OpenAI-compatible audio server.
 - whisper.cpp on a phone (`libstillwater_whisper.so`): the JVM tests can't load the native library, so
   they use a fake `SpeechToText`. On a device, check for each ABI that the library loads and the CPU check
-  passes, that the default Whisper models download from Hugging Face (their sizes and SHA-256 aren't pinned
-  yet: fill them into `ModelRegistry` once verified), recognition quality and language detection, how long
+  passes, and that the default Whisper models download and pass their pinned size and SHA-256 checks.
+  Check recognition quality and language detection, how long
   a spoken question and a long recording take, memory use, cancelling mid-transcription, the transcription
   notification, a job pausing while recording and resuming, and "On this device" speech to text in a
   chat and a voice call.

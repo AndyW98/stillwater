@@ -38,16 +38,20 @@ class ModelRegistryTest {
     @Test fun `speech to text uses public whisper ggml files, small for recordings and base for the chat`() {
         val speak = ModelRegistry.defaultFor(UseCase.SPEAK_TO_ASSISTANT)
         val transcribe = ModelRegistry.defaultFor(UseCase.TRANSCRIBE_RECORDINGS)
-        assertEquals("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin", speak.downloads.single().url)
-        assertEquals("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin", transcribe.downloads.single().url)
+        val revision = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1"
+        assertEquals("$revision/ggml-base-q5_1.bin", speak.downloads.single().url)
+        assertEquals("$revision/ggml-small-q5_1.bin", transcribe.downloads.single().url)
         listOf(speak, transcribe).forEach {
             assertEquals(ModelFormat.WHISPER_GGML, it.format)
             assertEquals(ModelPreparation.NONE, it.preparation)
             assertEquals("MIT", it.licence.name)
+            assertEquals(it.installedBytes, it.downloads.single().sizeBytes)
+            assertTrue(it.downloads.single().sha256.orEmpty().matches(Regex("[0-9a-f]{64}")))
         }
         assertEquals("About 50 MB download", sizeLine(speak))
         assertEquals("About 190 MB download", sizeLine(transcribe))
-        assertEquals(190_000_000L, transcribe.downloadBytes) // unknown size: the estimate stands in
+        assertEquals(59_707_625L, speak.downloadBytes)
+        assertEquals(190_085_487L, transcribe.downloadBytes)
     }
 
     @Test fun `use cases without an engine yet are listed but not offered`() {

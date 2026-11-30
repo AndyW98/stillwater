@@ -44,6 +44,7 @@ app/src/main/java/app/stillwater/
                       ModelStore (filesDir/models/), ModelSetupWorker, OnDeviceJobs (one at a time, gate)
   ai/speech           speech in the chat (AiSpeech, SpeechBackend incl. ON_DEVICE); WhisperEngine (JNI),
                       RecordingTranscriber + TranscriptionWorker ("Transcribe recordings", transcript_of notes)
+  audio               shared Android codec port, PCM utilities and streaming resampling
   versions            Local and peer version metadata, content hashes and PDF ink layers
   recording           Reader microphone sessions and the MediaRecorder port
   isolation           "Isolate your part": CheckpointConverter, StemEngine (JNI), PartIsolator + PartIsolationWorker

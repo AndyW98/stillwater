@@ -1,5 +1,7 @@
 package app.stillwater.isolation
 
+import app.stillwater.audio.AudioCodec
+import app.stillwater.storage.InsufficientSpaceException
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
