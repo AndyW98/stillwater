@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.0](https://github.com/AndyW98/stillwater/compare/v2.0.1...v2.1.0) (2026-11-30)
+
+### Features
+
+* **ai:** speak to the assistant on the phone ([ad2d560](https://github.com/AndyW98/stillwater/commit/ad2d560c931351216e9b0de7735dc128612c0964))
+* **ai:** transcribe recordings on the phone ([c6ed46e](https://github.com/AndyW98/stillwater/commit/c6ed46ef2b5ae37c1f7f47b183ac5700d9bc6e5e))
+* **settings:** list open-source licences of on-device AI ([c85053d](https://github.com/AndyW98/stillwater/commit/c85053d5c32c2041016d8eab84a8976e6e7fefdb))
+
 ## [2.0.1](https://github.com/AndyW98/stillwater/compare/v2.0.0...v2.0.1) (2026-11-30)
 
 ### Bug fixes
