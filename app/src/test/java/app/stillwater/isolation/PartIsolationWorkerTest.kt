@@ -117,6 +117,24 @@ class PartIsolationWorkerTest {
         assertTrue(c.storage.newRecordingInput().parentFile!!.listFiles { f -> f.extension == "m4a" && f.length() > 0 }.isNullOrEmpty())
     }
 
+    @Test fun `the separator is closed once when the job ends, whether it worked or failed`() = runBlocking {
+        val id = recording()
+        var closed = 0
+        var fail = false
+        c.partSeparator = {
+            object : PartSeparator by PassThroughSeparator() {
+                override suspend fun separate(chunk: FloatArray): FloatArray =
+                    if (fail) throw java.io.IOException("model broke") else chunk
+                override fun close() { closed++ }
+            }
+        }
+        assertTrue(withTimeout(20_000) { worker(id).doWork() } is ListenableWorker.Result.Success)
+        assertEquals(1, closed)
+        fail = true
+        assertTrue(withTimeout(20_000) { worker(id).doWork() } is ListenableWorker.Result.Failure)
+        assertEquals(2, closed)
+    }
+
     @Test fun `a job that cannot run because AI is off leaves nothing behind`() = runBlocking {
         val id = recording()
         workDir(id).apply { mkdirs(); File(this, "input.pcm").writeText("stale") }
