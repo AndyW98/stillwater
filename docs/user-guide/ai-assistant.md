@@ -28,9 +28,17 @@ and chats stay on the device. Re-enter any keys your servers require.
 ![The AI assistant button beside Search in the tablet library](../assets/screens/tablet-library-ai.png){ .screen }
 
 Use the sparkle button in the library, video player or PDF reader to open the chat panel. Create a
-**New chat** or reopen a conversation from **Chats**. The chat header lets you switch connections.
+**New chat** or reopen a conversation from **Chats**, where search matches titles and messages.
+Your draft and place in the conversation are kept as you switch chats within the panel.
+The chat header lets you switch connections or rename the conversation in **Chat options**.
 Replies stream as they arrive. **Stop** saves the partial reply and cancels the request. Closing
 the panel leaves the conversation running and ends its browser session.
+
+Use the copy icon to copy a message. Below a reply, **Message options → Branch in new chat**
+starts a separate conversation with the transcript up to that reply. **Regenerate in new chat**
+asks again in a new branch. Use the edit icon by a text prompt to change it and send the revision
+in a new chat. The original stays in **Chats**. Edit and regenerate are available for text prompts.
+Earlier page images and video frames are represented by their references in the transcript.
 
 The assistant sees metadata for the open video or PDF, including the title and available file
 details. In the PDF reader, a connection with **Can see images** also offers the current page.
@@ -51,8 +59,9 @@ The context wheel in the chat header shows an estimated text token count. Set yo
 window. Image input and tool definitions can add tokens.
 
 For video, choose a model that **Can see images**, then open the assistant from the player.
-**Attach video frame** adds the current picture when you send a question. Turn on **Watch
-together** to sample a frame every two seconds while chat is open and the player is visible.
+The camera icon (**Send frame**) adds the current picture when you send a question. Turn on the
+video camera icon (**Watch together**) to sample a frame every two seconds while chat is open
+and the player is visible.
 The next question includes up to four recent pictures with playback timestamps. The pictures
 stay in memory until sent. Saved chats and exports record timestamps.
 

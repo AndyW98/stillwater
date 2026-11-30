@@ -6,9 +6,18 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.provider.Settings
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Surface
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.AppContainer
 import app.stillwater.StillwaterApp
@@ -38,6 +48,7 @@ import app.stillwater.source.SourceId
 import app.stillwater.ui.shell.StillwaterRoot
 import app.stillwater.ui.theme.Palettes
 import app.stillwater.ui.theme.StillwaterTheme
+import app.stillwater.ui.theme.Sw
 import app.stillwater.ui.theme.SwPalette
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -239,6 +250,43 @@ class ShellRenderTest {
             compose.onNodeWithContentDescription("Dictate").assertExists()
             compose.onNodeWithContentDescription("Voice call").assertExists()
             compose.onNodeWithContentDescription("Read aloud").assertExists()
+            compose.onNodeWithText("Chats").performClick()
+            compose.onNodeWithText("Search chats").performTextInput("itinerary")
+            compose.onNodeWithContentDescription("Open chat Library help").performClick()
+            compose.onNodeWithContentDescription("Edit in new chat").assertExists()
+        }
+        compose.onNodeWithContentDescription("Message options").performClick()
+        compose.onNodeWithText("Branch in new chat").assertExists()
+        compose.onNodeWithText("Regenerate in new chat").assertExists()
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-mdpi")
+    @Test fun phoneVideoContextControls() {
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                var frame by remember { mutableStateOf(true) }
+                var watch by remember { mutableStateOf(false) }
+                Surface(modifier = Modifier.fillMaxWidth(), color = Sw.Card, contentColor = Sw.Text) {
+                    app.stillwater.ui.ai.VideoContextControls(
+                        frame, watch,
+                        onAttachFrame = { frame = it; if (!it) watch = false },
+                        onWatching = { watch = it; if (it) frame = true },
+                    )
+                }
+            }
+        }
+        val frame = compose.onNodeWithContentDescription("Send frame")
+        val watch = compose.onNodeWithContentDescription("Watch together")
+        frame.assertIsOn()
+        watch.assertIsOff().performClick().assertIsOn()
+        frame.performClick().assertIsOff()
+        watch.assertIsOff().performClick().assertIsOn()
+        frame.assertIsOn()
+        compose.onNodeWithText("Send frame").assertDoesNotExist()
+        compose.onNodeWithText("Watch together").assertDoesNotExist()
+        val out = File("build/video-context-review.png")
+        out.outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
 

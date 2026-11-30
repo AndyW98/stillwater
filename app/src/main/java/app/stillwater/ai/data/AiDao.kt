@@ -60,6 +60,16 @@ interface AiDao {
     @Query("SELECT * FROM ai_chats ORDER BY updatedAt DESC")
     fun observeChats(): Flow<List<AiChatEntity>>
 
+    @Query("""
+        SELECT * FROM ai_chats AS chat
+        WHERE instr(lower(chat.title), lower(:term)) > 0 OR EXISTS (
+            SELECT 1 FROM ai_messages AS message WHERE message.chatId = chat.id
+                AND message.role IN ('USER', 'ASSISTANT') AND instr(lower(message.content), lower(:term)) > 0
+        )
+        ORDER BY chat.updatedAt DESC
+    """)
+    fun searchChats(term: String): Flow<List<AiChatEntity>>
+
     @Query("SELECT * FROM ai_chats WHERE id = :id")
     suspend fun getChat(id: String): AiChatEntity?
 
@@ -93,6 +103,12 @@ interface AiDao {
 
     @Insert
     suspend fun insertMessages(messages: List<AiMessageEntity>)
+
+    @Transaction
+    suspend fun createChatWithMessages(chat: AiChatEntity, messages: List<AiMessageEntity>) {
+        createChat(chat)
+        if (messages.isNotEmpty()) insertMessages(messages)
+    }
 
     @Query(
         """UPDATE ai_messages SET content = CASE WHEN content = '' THEN '(Stopped)'

@@ -144,7 +144,9 @@ class ChatSession(
             val stored = messages.first()
             val retrying = stored.any { it.id == turn.userId }
             val at = maxOf(System.currentTimeMillis(), stored.lastOrNull()?.createdAt ?: 0L)
-            val title = if (stored.isEmpty()) text.trim().lineSequence().first().take(60).ifBlank { if (page != null) "PDF page" else "Video frames" } else chat.title
+            val title = if (stored.isEmpty() && chat.title == "New chat") {
+                text.trim().lineSequence().first().take(60).ifBlank { if (page != null) "PDF page" else "Video frames" }
+            } else chat.title
             val initialDraft = message(AiRole.ASSISTANT, "", STREAMING, at)
             draft = initialDraft
             if (retrying) {

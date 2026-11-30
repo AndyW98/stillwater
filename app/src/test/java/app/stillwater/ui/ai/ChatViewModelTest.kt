@@ -9,6 +9,7 @@ import app.stillwater.ai.agent.AiAgent
 import app.stillwater.ai.agent.AiApprovals
 import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.data.AiMessageEntity
 import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ai.data.AiRole
 import app.stillwater.ai.provider.AiEvent
@@ -145,6 +146,70 @@ class ChatViewModelTest {
         val buffer = (1L..5L).map { VideoFrame(it, byteArrayOf()) }
         assertEquals(listOf(3L, 4L, 5L, 6L),
             combineVideoFrames(buffer, VideoFrame(6, byteArrayOf())).map { it.positionMs })
+    }
+
+    @Test fun `search matches titles and conversation text literally`() = runBlocking {
+        val dao = db.ai()
+        dao.createChat(AiChatEntity("other", "Concert", connection.id, 2, 2))
+        dao.insertMessage(AiMessageEntity("prompt", "chat", AiRole.USER, "Find 100% of the score", null, 3))
+        assertEquals(listOf("other"), vm.searchChats("CONCERT").first().map { it.id })
+        assertEquals(listOf("chat"), vm.searchChats("100%").first().map { it.id })
+        assertTrue(vm.searchChats("_").first().isEmpty())
+    }
+
+    @Test fun `forking preserves the transcript through the selected reply`() = runBlocking {
+        val dao = db.ai()
+        dao.insertMessages(listOf(
+            AiMessageEntity("prompt", "chat", AiRole.USER, "Hello", null, 2),
+            AiMessageEntity("reply", "chat", AiRole.ASSISTANT, "Hi", null, 2),
+            AiMessageEntity("later", "chat", AiRole.USER, "Later", null, 3),
+        ))
+        val original = vm.sessionFor("chat")
+        withTimeout(5000) { vm.fork(original, "reply").join() }
+        val fork = checkNotNull(vm.selected.value)
+        assertNotEquals("chat", fork.chatId)
+        assertEquals(listOf("Hello", "Hi"), fork.messages.first().map { it.content })
+        assertEquals(3, original.messages.first().size)
+        assertEquals("Chat instruction", dao.getChat(fork.chatId)?.systemPrompt)
+    }
+
+    @Test fun `editing a prompt sends the replacement in a separate chat`() = runBlocking {
+        val dao = db.ai()
+        dao.insertMessages(listOf(
+            AiMessageEntity("first-prompt", "chat", AiRole.USER, "Earlier question", null, 1),
+            AiMessageEntity("first-reply", "chat", AiRole.ASSISTANT, "Earlier answer", null, 1),
+            AiMessageEntity("prompt", "chat", AiRole.USER, "Original", null, 2),
+            AiMessageEntity("reply", "chat", AiRole.ASSISTANT, "Prior answer", null, 2),
+        ))
+        val original = vm.sessionFor("chat")
+        val job = vm.resend(original, "prompt", "Replacement")
+        val request = withTimeout(5000) { requested.await() }
+        assertEquals(listOf("Earlier question", "Earlier answer", "Replacement"), request.messages.drop(1).map { it.text })
+        letFinish.complete(Unit)
+        withTimeout(5000) { job.join() }
+        assertEquals(listOf("Earlier question", "Earlier answer", "Original", "Prior answer"), original.messages.first().map { it.content })
+        assertEquals(
+            listOf("Earlier question", "Earlier answer", "Replacement", "First reply"),
+            vm.selected.value?.messages?.first()?.map { it.content },
+        )
+    }
+
+    @Test fun `a title set before sending survives the first reply`() = runBlocking {
+        val dao = db.ai()
+        dao.createChat(AiChatEntity("empty", "New chat", connection.id, 1, 1))
+        withTimeout(5000) { vm.rename("empty", "  My reading notes  ").join() }
+        val job = vm.send(vm.sessionFor("empty"), "Hello")
+        withTimeout(5000) { requested.await() }
+        letFinish.complete(Unit)
+        withTimeout(5000) { job.join() }
+        assertEquals("My reading notes", dao.getChat("empty")?.title)
+    }
+
+    @Test fun `resending a prompt with an old attachment creates no chat or request`() = runBlocking {
+        db.ai().insertMessage(AiMessageEntity("prompt", "chat", AiRole.USER, "See page", """{"attachedPage":1}""", 2))
+        withTimeout(5000) { vm.resend(vm.sessionFor("chat"), "prompt", "New question").join() }
+        assertFalse(requested.isCompleted)
+        assertEquals(listOf("chat"), vm.chats.first().map { it.id })
     }
 
 }

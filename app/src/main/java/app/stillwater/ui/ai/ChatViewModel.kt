@@ -10,6 +10,8 @@ import app.stillwater.ai.agent.ChatSession
 import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiDao
+import app.stillwater.ai.data.AiMessageEntity
+import app.stillwater.ai.data.AiRole
 import app.stillwater.source.SourceId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -34,6 +36,7 @@ internal class ChatViewModel(
     private val describeTarget: suspend (ChatTarget?) -> String,
 ) : ViewModel() {
     val chats = dao.observeChats()
+    fun searchChats(query: String) = if (query.isBlank()) chats else dao.searchChats(query.trim())
     val connections = dao.observeConnections()
     val instructions = settings.customInstructions
     private val sessions = mutableMapOf<String, ChatSession>()
@@ -69,6 +72,50 @@ internal class ChatViewModel(
         }
     }
 
+    fun rename(chatId: String, title: String) = viewModelScope.launch {
+        val name = title.trim().take(80)
+        if (name.isNotEmpty()) client.request { dao.renameChat(chatId, name, System.currentTimeMillis()) }
+    }
+
+    fun fork(session: ChatSession, replyId: String): Job = branch(session, replyId, replacement = null)
+
+    fun resend(session: ChatSession, promptId: String, text: String): Job =
+        if (text.isBlank()) completedJob() else branch(session, promptId, replacement = text)
+
+    private fun branch(session: ChatSession, messageId: String, replacement: String?): Job {
+        if (_preparing.value != null || session.busy.value || !client.enabled) return completedJob()
+        _preparing.value = session.chatId
+        return viewModelScope.launch {
+            val forkId = try {
+                client.request {
+                    val original = dao.getChat(session.chatId) ?: return@request null
+                    val messages = dao.observeMessages(original.id).first()
+                    val index = messages.indexOfFirst { it.id == messageId }
+                    val boundary = messages.getOrNull(index) ?: return@request null
+                    if (replacement == null && !boundary.canBranchFrom()) return@request null
+                    if (replacement != null && !boundary.canResend()) return@request null
+                    val now = System.currentTimeMillis()
+                    val id = UUID.randomUUID().toString()
+                    val fork = original.copy(id = id, title = "Branch of ${original.title}", createdAt = now, updatedAt = now)
+                    val prefix = messages.take(if (replacement == null) index + 1 else index)
+                    dao.createChatWithMessages(fork, prefix.map { it.copy(id = UUID.randomUUID().toString(), chatId = id) })
+                    id
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                session.showError("Couldn't create a branch of this chat.")
+                null
+            } finally {
+                _preparing.value = null
+            }
+            if (forkId != null) {
+                select(forkId)
+                if (replacement != null) send(sessionFor(forkId), replacement).join()
+            }
+        }.also { preparation = it }
+    }
+
     fun deleteChat(session: ChatSession) = viewModelScope.launch {
         stop(session)
         session.stopAndWait()
@@ -93,7 +140,7 @@ internal class ChatViewModel(
         takeVideoFrame: Boolean = false, bufferedFrames: List<VideoFrame> = emptyList(),
         onStarted: () -> Unit = {},
     ): Job {
-        if (_preparing.value != null || session.busy.value || !client.enabled) return Job().apply { complete() }
+        if (_preparing.value != null || session.busy.value || !client.enabled) return completedJob()
         _preparing.value = session.chatId
         return viewModelScope.launch {
             val response = try {
@@ -148,6 +195,11 @@ internal class ChatViewModel(
     fun customInstructions(): String = settings.customInstructions.value
 }
 
+private fun completedJob(): Job = Job().apply { complete() }
+
+internal fun AiMessageEntity.canBranchFrom() = role == AiRole.ASSISTANT && toolCallJson == null && content.isNotBlank()
+
+internal fun AiMessageEntity.canResend() = role == AiRole.USER && toolCallJson == null && content.isNotBlank()
 
 internal fun combineVideoFrames(buffered: List<VideoFrame>, current: VideoFrame?): List<VideoFrame> =
     (buffered + listOfNotNull(current)).distinctBy { it.positionMs }.takeLast(4)
