@@ -26,7 +26,8 @@ sealed interface AiEvent {
     data class InputUsage(val tokens: Long) : AiEvent
     data class ToolCalls(val calls: List<AiToolCall>) : AiEvent
     data object Done : AiEvent
-    data class Failed(val message: String) : AiEvent
+    /** [retryable]: a temporary problem (the provider is busy, rate-limited or unreachable) worth trying again. */
+    data class Failed(val message: String, val retryable: Boolean = false) : AiEvent
 }
 
 /** A failure with a message that is safe to show the user. */

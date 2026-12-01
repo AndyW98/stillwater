@@ -18,6 +18,7 @@ import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -134,8 +135,27 @@ class OpenAiCompatibleProviderTest {
     @Test fun `404 and other codes map to their messages`() {
         server.enqueue(MockResponse.Builder().code(404).build())
         assertEquals(listOf<AiEvent>(AiEvent.Failed("The server doesn't have this model")), ask())
-        server.enqueue(MockResponse.Builder().code(500).build())
-        assertEquals(listOf<AiEvent>(AiEvent.Failed("The server returned an error (500)")), ask())
+        server.enqueue(MockResponse.Builder().code(418).build())
+        assertEquals(listOf<AiEvent>(AiEvent.Failed("The server returned an error (418)")), ask())
+    }
+
+    @Test fun `a busy provider is reported plainly, with its own message, and marked worth retrying`() {
+        server.enqueue(MockResponse.Builder().code(503)
+            .body("""[{"error":{"code":503,"message":"The model is overloaded. Please try again later.","status":"UNAVAILABLE"}}]""").build())
+        val failed = ask().single() as AiEvent.Failed
+        assertTrue(failed.retryable)
+        assertTrue(failed.message, failed.message.startsWith("The provider is busy or having a problem right now (503)"))
+        assertTrue(failed.message, failed.message.endsWith("The provider said: The model is overloaded. Please try again later."))
+        server.enqueue(MockResponse.Builder().code(401).build())
+        assertFalse((ask().single() as AiEvent.Failed).retryable)
+    }
+
+    @Test fun `a provider message never shows the API key`() {
+        key = "private-key"
+        server.enqueue(MockResponse.Builder().code(429).body("""{"error":{"message":"Quota exceeded for key private-key"}}""").build())
+        val failed = ask().single() as AiEvent.Failed
+        assertFalse(failed.message, failed.message.contains("private-key"))
+        assertTrue(failed.retryable)
     }
 
     @Test fun `stream errors use fixed wording even if the server echoes a key`() {
@@ -154,7 +174,7 @@ class OpenAiCompatibleProviderTest {
         val partial = """data: {"choices":[{"delta":{"content":"Partial"}}]}""" + "\n\n"
         server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/event-stream").body(partial)
             .setHeader("Content-Length", (partial.length + 20).toString()).onResponseEnd(SocketEffect.CloseSocket()).build())
-        assertEquals(listOf(AiEvent.Text("Partial"), AiEvent.Failed("The connection closed during the reply")), ask())
+        assertEquals(listOf(AiEvent.Text("Partial"), AiEvent.Failed("The connection closed during the reply", retryable = true)), ask())
     }
 
     @Test fun `redirects do not send model requests to a different endpoint`() {
@@ -202,7 +222,7 @@ class OpenAiCompatibleProviderTest {
         dead.close()
         val p = OpenAiCompatibleProvider(OkHttpClient(), url) { null }
         val events = runBlocking { p.chat(AiRequest("m", listOf(AiMessage(AiRole.USER, "hi")))).toList() }
-        assertEquals(listOf<AiEvent>(AiEvent.Failed("Couldn't reach the server")), events)
+        assertEquals(listOf<AiEvent>(AiEvent.Failed("Couldn't reach the server", retryable = true)), events)
         try {
             runBlocking { p.listModels() }
             fail("expected a failure")
