@@ -82,14 +82,19 @@ class LocalVersions<S>(
         savePayload(fileId, parent, name, KIND_PDF_INK) { ink.save(it, layer) }
 
     /** Markdown notes: each version is the note's whole text. */
-    val notes: NoteVersions = object : NoteVersions {
+    val notes: NoteVersions = textVersions(KIND_MARKDOWN_TEXT)
+
+    /** MusicXML scores edited in Stillwater (#72): each version is the score's whole text. */
+    val scores: NoteVersions = textVersions(KIND_MUSICXML_TEXT)
+
+    private fun textVersions(kind: String): NoteVersions = object : NoteVersions {
         override fun observe(fileId: String) = this@LocalVersions.observe(fileId)
         override suspend fun read(node: VersionNode): String =
-            if (node.local) withContext(Dispatchers.IO) { storage.resolve(payloadPath(node.id, KIND_MARKDOWN_TEXT)).readText() }
+            if (node.local) withContext(Dispatchers.IO) { storage.resolve(payloadPath(node.id, kind)).readText() }
             else peers?.loadBytes(node)?.decodeToString() ?: throw java.io.IOException("Device unavailable")
-        override fun file(node: VersionNode): File? = if (node.local) storage.resolve(payloadPath(node.id, KIND_MARKDOWN_TEXT)) else null
+        override fun file(node: VersionNode): File? = if (node.local) storage.resolve(payloadPath(node.id, kind)) else null
         override suspend fun save(fileId: String, parent: VersionRef?, text: String, name: String?): String =
-            savePayload(fileId, parent, name, KIND_MARKDOWN_TEXT) { it.writeText(text) }
+            savePayload(fileId, parent, name, kind) { it.writeText(text) }
     }
 
     private suspend fun savePayload(fileId: String, parent: VersionRef?, name: String?, kind: String, write: (File) -> Unit): String {
@@ -127,10 +132,15 @@ class LocalVersions<S>(
     companion object {
         const val KIND_PDF_INK = "PDF_INK"
         const val KIND_MARKDOWN_TEXT = "MARKDOWN_TEXT"
+        const val KIND_MUSICXML_TEXT = "MUSICXML_TEXT"
         /** Version kinds this app shows, serves to peers and keeps in backups. */
-        val KINDS = setOf(KIND_PDF_INK, KIND_MARKDOWN_TEXT)
+        val KINDS = setOf(KIND_PDF_INK, KIND_MARKDOWN_TEXT, KIND_MUSICXML_TEXT)
         fun payloadPath(versionId: String, kind: String = KIND_PDF_INK) =
-            "versions/$versionId." + if (kind == KIND_MARKDOWN_TEXT) "md" else "ink"
+            "versions/$versionId." + when (kind) {
+                KIND_MARKDOWN_TEXT -> "md"
+                KIND_MUSICXML_TEXT -> "musicxml"
+                else -> "ink"
+            }
     }
 }
 

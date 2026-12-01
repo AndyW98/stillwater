@@ -25,6 +25,29 @@ Stillwater, drawn on your phone without the internet. To use a notation app such
 **Open with another app** in the viewer, or select the file in the library and tap **Open with**.
 The in-app view is for reading; edit in a notation app.
 
+
+## Fix a score
+
+In the score viewer, tap **Edit** (✎), then tap a note to select it (it turns blue). The toolbar changes
+the selected note:
+
+| Button | Does |
+|---|---|
+| **↑ / ↓** | Moves it one step up or down the scale (the key's sharps and flats apply). |
+| **♯ ♭ ♮** | Writes a sharp, flat or natural; tap ♯ or ♭ again to go back to what the key says. |
+| **1 ½ ¼ ⅛ 1/16**, **Dot** | Sets its length. |
+| **Rest / Note** | Turns it into a rest of the same length, or a rest back into a note. |
+| **Insert** | Adds a copy of it right after. |
+| **Delete** | Leaves a rest of the same length, so the measure still adds up. |
+| **↶ ↷** | Undo and redo. |
+
+A red line under the toolbar names any measure that no longer adds up to the time signature.
+**Save version** keeps your changes as a new version; the earlier one, including the original draft,
+stays. The viewer always opens the newest version. Leaving with unsaved changes asks whether to save.
+
+Editing covers one staff and one voice. Anything else in the file (other parts, lyrics, slurs) is kept
+but can't be edited here.
+
 ## Convert a photo
 
 1. Choose **+** (Add files). With the AI assistant on, **Sheet music to MusicXML** appears at the bottom.
