@@ -101,8 +101,13 @@ class LocalLibrarySource(
     }
 }
 
-/** The type to hand another app: the recorded one unless it's generic, else the stored extension's (e.g. MusicXML). */
+/**
+ * The type to hand another app. MusicXML is decided by the extension (.musicxml/.mxl), because Android may record it
+ * as plain XML, which catch-all and XML apps (e.g. Termux) take. Otherwise the recorded type unless it's generic,
+ * else the stored extension's.
+ */
 internal fun externalType(recorded: String?, extension: String?): String? =
-    recorded?.takeUnless { app.stillwater.core.model.FileKinds.isGeneric(it) }
+    extension?.lowercase()?.takeIf { it == "musicxml" || it == "mxl" }?.let { app.stillwater.ingest.MediaTypes.mimeForExtension(it) }
+        ?: recorded?.takeUnless { app.stillwater.core.model.FileKinds.isGeneric(it) }
         ?: extension?.let { app.stillwater.ingest.MediaTypes.mimeForExtension(it) }
         ?: recorded
