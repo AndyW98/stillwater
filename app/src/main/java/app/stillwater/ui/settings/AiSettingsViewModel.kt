@@ -1,6 +1,9 @@
 package app.stillwater.ui.settings
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.stillwater.ai.connect.CloudProvider
+import app.stillwater.ai.connect.OpenRouterSignIn
 import app.stillwater.ai.AiClient
 import app.stillwater.ai.AiDataWiper
 import app.stillwater.ai.AiKeyException
@@ -25,7 +28,12 @@ import app.stillwater.ai.provider.LOCAL_CONTEXT_TOKENS
 import app.stillwater.ai.models.UseCase
 import app.stillwater.ai.useAiKey
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.Locale
@@ -48,6 +56,22 @@ internal data class AiConnectionDraft(
     override fun toString(): String = "AiConnectionDraft(id=$id)"
 }
 
+/** What connecting a cloud provider led to. */
+internal sealed interface ConnectOutcome {
+    /** Saved and ready to use. */
+    data class Saved(val name: String, val model: String) : ConnectOutcome
+    /** The key works but no listed model matched the defaults: the person picks one in the full form. */
+    data class ChooseModel(val draft: AiConnectionDraft, val models: List<String>) : ConnectOutcome
+}
+
+/** The OpenRouter sign-in, kept in the view model so turning the phone doesn't cancel it. */
+internal sealed interface SignInState {
+    data object Idle : SignInState
+    data object Waiting : SignInState
+    data class Done(val outcome: ConnectOutcome) : SignInState
+    data class Failed(val message: String) : SignInState
+}
+
 internal sealed interface AiSettingsResult<out T> {
     data class Success<T>(val value: T) : AiSettingsResult<T>
     data class Error(val message: String, val canResetKeys: Boolean = false) : AiSettingsResult<Nothing>
@@ -60,6 +84,7 @@ internal class AiSettingsViewModel(
     private val client: AiClient,
     private val wiper: AiDataWiper,
     private val registry: AiActionRegistry,
+    private val openRouter: OpenRouterSignIn? = null,
 ) : ViewModel() {
     val enabled = settings.enabled
     val customInstructions = settings.customInstructions
@@ -127,6 +152,60 @@ internal class AiSettingsViewModel(
     suspend fun listModels(draft: AiConnectionDraft) = enabledOperation {
         val provider = client.provider(connection(draft, needsModel = false)) ?: throw AiProviderException(OFF)
         provider.listModels().filter(String::isNotBlank).distinct()
+    }
+
+    /**
+     * Connects [provider] with a pasted [key]: checks the key by listing models, picks the strongest listed model,
+     * and saves the connection (images on). If no listed model matches, returns the draft for the person to pick.
+     */
+    suspend fun connectWithKey(provider: CloudProvider, key: String) = enabledOperation { connectKey(provider, key) }
+
+    private val _signIn = MutableStateFlow<SignInState>(SignInState.Idle)
+    val signIn: StateFlow<SignInState> = _signIn.asStateFlow()
+    private var signInJob: Job? = null
+
+    /** Starts OpenRouter's one-tap sign-in; [open] shows its page in the browser. Progress is in [signIn]. */
+    fun signInWithOpenRouter(open: (String) -> Unit) {
+        val signIn = openRouter ?: return
+        if (_signIn.value == SignInState.Waiting) return
+        _signIn.value = SignInState.Waiting
+        signInJob = viewModelScope.launch {
+            // The wait happens outside an AI request, so turning AI off isn't held up by a sign-in left open.
+            val result = report {
+                val attempt = signIn.start()
+                open(attempt.browserUrl)
+                val key = attempt.awaitKey()
+                client.request { withContext(Dispatchers.IO) { connectKey(CloudProvider.OPENROUTER, key) } }
+                    ?: throw AiProviderException(OFF)
+            }
+            _signIn.value = when (result) {
+                is AiSettingsResult.Success -> SignInState.Done(result.value)
+                is AiSettingsResult.Error -> SignInState.Failed(result.message)
+            }
+        }
+    }
+
+    fun cancelSignIn() {
+        signInJob?.cancel()
+        signInJob = null
+        _signIn.value = SignInState.Idle
+    }
+
+    private suspend fun connectKey(provider: CloudProvider, key: String): ConnectOutcome {
+        val plain = key.trim()
+        if (plain.isEmpty()) throw AiProviderException("Paste your ${provider.label} key first.")
+        CloudProvider.forKey(plain)?.takeIf { it != provider }?.let {
+            throw AiProviderException("That looks like a ${it.label} key. Go back and choose ${it.label}.")
+        }
+        val draft = AiConnectionDraft(
+            name = provider.label, baseUrl = provider.baseUrl, newKey = plain, canSeeImages = true, canUseTools = true,
+        )
+        val connection = connection(draft, needsModel = false)
+        val provided = client.provider(connection) ?: throw AiProviderException(OFF)
+        val models = provided.listModels().filter(String::isNotBlank).distinct()
+        val model = provider.pickModel(models) ?: return ConnectOutcome.ChooseModel(draft, models)
+        dao.saveConnection(connection.copy(model = model), makeDefault = false)
+        return ConnectOutcome.Saved(provider.label, model)
     }
 
     suspend fun testConnection(draft: AiConnectionDraft) = enabledOperation {

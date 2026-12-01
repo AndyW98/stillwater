@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stillwater.ai.connect.CloudProvider
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ai.models.ModelState
@@ -56,6 +58,9 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
         canUseTools = connection?.canUseTools ?: true, makeDefault = connection?.isDefault ?: false,
         providerType = connection?.providerType ?: AiProviderType.OPENAI_COMPATIBLE,
     )) }
+    // New connections start with a plain-language list of choices; editing goes straight to the form.
+    var stage by rememberSaveable(connection?.id) { mutableStateOf(if (connection == null) STAGE_PICK else STAGE_FORM) }
+    val close = { vm.cancelSignIn(); onClose() }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<AiSettingsResult.Error?>(null) }
@@ -84,7 +89,7 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
     }
 
     ModalBottomSheet(
-        onDismissRequest = onClose,
+        onDismissRequest = close,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Sw.Sidebar,
     ) {
@@ -94,6 +99,35 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(if (connection == null) "Add connection" else "Edit connection", style = MaterialTheme.typography.titleLarge)
+            val cloud = stage.removePrefix(STAGE_CLOUD).takeIf { stage.startsWith(STAGE_CLOUD) }
+                ?.let { name -> CloudProvider.entries.firstOrNull { it.name == name } }
+            if (stage == STAGE_PICK) {
+                ConnectChooser { choice ->
+                    stage = when (choice) {
+                        is ConnectChoice.Cloud -> STAGE_CLOUD + choice.provider.name
+                        ConnectChoice.OnDevice -> {
+                            draft = draft.copy(providerType = AiProviderType.ON_DEVICE, name = draft.name.ifBlank { "On this device" })
+                            STAGE_FORM
+                        }
+                        ConnectChoice.OwnServer -> { draft = draft.copy(providerType = AiProviderType.OPENAI_COMPATIBLE); STAGE_FORM }
+                    }
+                }
+                TextButton(onClick = close) { Text("Cancel") }
+                return@Column
+            }
+            if (cloud != null) {
+                CloudConnectPanel(
+                    vm, cloud,
+                    onChooseModel = { chosen, _ ->
+                        draft = chosen.copy(makeDefault = draft.makeDefault)
+                        notice = "Your key works. Choose a model to finish."
+                        stage = STAGE_FORM
+                    },
+                    onBack = { stage = STAGE_PICK },
+                    onClose = close,
+                )
+                return@Column
+            }
             val local = draft.providerType == AiProviderType.ON_DEVICE
             if (connection == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -189,11 +223,11 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
             }
             notice?.let { Text(it, color = Sw.TextDim) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = !busy, onClick = { perform({ vm.save(draft) }) { onClose() } }) { Text("Save") }
+                Button(enabled = !busy, onClick = { perform({ vm.save(draft) }) { close() } }) { Text("Save") }
                 TextButton(enabled = !busy, onClick = { perform({ vm.testConnection(draft) }) { notice = it } }) {
                     Text("Test connection")
                 }
-                TextButton(onClick = onClose) { Text("Cancel") }
+                TextButton(onClick = close) { Text("Cancel") }
             }
             if (connection != null) {
                 TextButton(enabled = !busy, onClick = { confirmDelete = true }) { Text("Delete connection", color = Sw.Danger) }
@@ -208,7 +242,7 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    perform({ vm.deleteConnection(connection.id) }) { onClose() }
+                    perform({ vm.deleteConnection(connection.id) }) { close() }
                 }) { Text("Delete", color = Sw.Danger) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
@@ -216,6 +250,10 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
         )
     }
 }
+
+private const val STAGE_PICK = "pick"
+private const val STAGE_FORM = "form"
+private const val STAGE_CLOUD = "cloud:"
 
 @Composable
 private fun LocalModelSetup() {

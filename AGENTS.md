@@ -40,6 +40,7 @@ app/src/main/java/app/stillwater/
   peer                protocol, Ktor LAN server, NSD discovery, PeerManager, SharingService
   ai                  AI settings, encrypted keys, provider, action approvals and chat persistence
   ai/browser          BrowserPage port, clean WebView profiles and per-site policy
+  ai/connect          one-click cloud connections: CloudProvider presets (key pages, model preference), OpenRouter PKCE sign-in
   ai/models           on-device model manager: UseCase + ModelRegistry (default model per use case, licence),
                       ModelStore (filesDir/models/), ModelSetupWorker, OnDeviceJobs (one at a time, gate)
   ai/speech           speech in the chat (AiSpeech, SpeechBackend incl. ON_DEVICE); WhisperEngine (JNI),

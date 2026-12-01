@@ -40,7 +40,8 @@ import kotlinx.coroutines.launch
 internal fun AiSection() {
     val c = appContainer()
     val vm: AiSettingsViewModel = viewModel {
-        AiSettingsViewModel(c.aiSettings, c.db.ai(), c.aiKeyStore, c.aiClient, c.aiDataWiper, c.aiActions)
+        AiSettingsViewModel(c.aiSettings, c.db.ai(), c.aiKeyStore, c.aiClient, c.aiDataWiper, c.aiActions,
+            app.stillwater.ai.connect.OpenRouterSignIn(c.http))
     }
     val enabled by vm.enabled.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -132,6 +133,18 @@ private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boo
                 }
                 if (connection.isDefault) Badge(containerColor = Sw.AccentDeep, contentColor = Sw.Text) { Text("Default") }
             }
+        }
+        if (connections.isEmpty()) {
+            Text("Get started", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "The assistant needs an AI model to talk to. Tap Add connection and pick one:\n" +
+                    "• OpenRouter: sign in with one tap; one account for ChatGPT, Claude, Gemini and more.\n" +
+                    "• Gemini: free to start with a Google account; you copy a key from Google's page.\n" +
+                    "• ChatGPT or Claude: copy a key from their site; both need prepaid credit.\n" +
+                    "• On this device: no account; a smaller model that runs on this phone.\n" +
+                    "Stillwater shows each step and opens the right page for you.",
+                style = MaterialTheme.typography.bodySmall, color = Sw.TextDim,
+            )
         }
         TextButton(enabled = !working, onClick = { editingId = null; editor = true }) { Text("Add connection") }
         OutlinedTextField(
