@@ -82,13 +82,27 @@ interface InkCanvas<S> {
     fun Input(tool: InkTool, fingerDraws: Boolean, onStroke: (S) -> Unit, onErase: (Float, Float) -> Unit, modifier: Modifier)
 }
 
+/** Page units → pixels for a page [pageWidthPx] wide (strokes are stored in page units, [PAGE_UNITS] across). */
+fun pageToPixels(pageWidthPx: Float): Matrix =
+    Matrix().apply { (pageWidthPx / PAGE_UNITS).let { setScale(it, it) } }
+
+/** Runs [block] with [transform] applied to [canvas], then restores it. */
+internal inline fun withTransform(canvas: Canvas, transform: Matrix, block: () -> Unit) {
+    val saved = canvas.save()
+    canvas.concat(transform)
+    try { block() } finally { canvas.restoreToCount(saved) }
+}
+
 /** [InkCanvas] on Jetpack Ink: low-latency in-progress strokes in an [InProgressStrokesView]. */
 class AndroidInkCanvas : InkCanvas<InkStroke> {
     private val renderer by lazy { CanvasStrokeRenderer.create() }
 
     override fun draw(canvas: Canvas, strokes: List<InkStroke>, pageWidthPx: Float) {
-        val toPx = Matrix().apply { setScale(pageWidthPx / PAGE_UNITS, pageWidthPx / PAGE_UNITS) }
-        strokes.forEach { renderer.draw(canvas, it, toPx) }
+        val toPx = pageToPixels(pageWidthPx)
+        // CanvasStrokeRenderer only uses the transform to pick detail: it "will not be applied to the canvas in any
+        // way" (its docs). Without applying it ourselves, a finished stroke was drawn in page units as pixels, so
+        // it jumped and changed size the moment the pen lifted (#61).
+        withTransform(canvas, toPx) { strokes.forEach { renderer.draw(canvas, it, toPx) } }
     }
 
     override fun hits(stroke: InkStroke, x: Float, y: Float, radius: Float): Boolean =
