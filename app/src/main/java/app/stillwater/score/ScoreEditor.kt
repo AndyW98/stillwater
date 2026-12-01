@@ -27,6 +27,13 @@ class ScoreEditor(original: String) {
         selected = index?.takeIf { it in notes().indices }
     }
 
+    /** Selects the note the viewer reports by position ([measure], [onset] in whole notes); false if none is there. */
+    fun selectAt(measure: Int, onset: Double): Boolean {
+        val i = MusicXmlScore.parse(xml).indexAt(measure, onset) ?: return false
+        selected = i
+        return true
+    }
+
     fun stepPitch(by: Int) = edit { s, i -> s.stepPitch(i, by); i }
     fun setAccidental(alter: Int?) = edit { s, i -> s.setAccidental(i, alter); i }
     fun setLength(type: String, dots: Int) = edit { s, i -> s.setLength(i, type, dots); i }

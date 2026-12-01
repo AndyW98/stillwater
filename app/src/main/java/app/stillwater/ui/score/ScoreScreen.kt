@@ -145,7 +145,9 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
         }
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.White /* paper behind the engraving */)) {
             editor?.let { e ->
-                ScoreWebView(e.xml, e.selected, editing, revision, onSelect = { i -> e.select(i); revision++ }) { error -> status = error }
+                val sel = e.selectedNote()
+                ScoreWebView(e.xml, sel?.let { it.measure to it.onset }, editing, revision,
+                    onSelect = { m, onset -> if (e.selectAt(m, onset)) revision++ }) { error -> status = error }
             }
             status?.let { Text(it, Modifier.align(Alignment.Center), color = Color.DarkGray) }
         }
@@ -219,7 +221,10 @@ private val LENGTHS = listOf("whole" to "1", "half" to "½", "quarter" to "¼", 
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun ScoreWebView(xml: String, selected: Int?, editing: Boolean, revision: Int, onSelect: (Int) -> Unit, onStatus: (String?) -> Unit) {
+private fun ScoreWebView(
+    xml: String, selected: Pair<Int, Double>?, editing: Boolean, revision: Int,
+    onSelect: (measure: Int, onset: Double) -> Unit, onStatus: (String?) -> Unit,
+) {
     val select by rememberUpdatedState(onSelect)
     val status by rememberUpdatedState(onStatus)
     var ready by remember { mutableStateOf(false) }
@@ -236,7 +241,7 @@ private fun ScoreWebView(xml: String, selected: Int?, editing: Boolean, revision
                 settings.displayZoomControls = false
                 addJavascriptInterface(ScoreBridge(
                     onDone = { error -> post { status(error.takeIf { it.isNotBlank() }?.let { "This MusicXML couldn't be shown: $it" }) } },
-                    onSelect = { i -> post { select(i) } },
+                    onSelect = { m, onset -> post { select(m, onset) } },
                 ), "Stillwater")
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String?) { ready = true }
@@ -248,20 +253,21 @@ private fun ScoreWebView(xml: String, selected: Int?, editing: Boolean, revision
             if (!ready) return@AndroidView
             @Suppress("UNUSED_EXPRESSION") revision
             web.evaluateJavascript("setEditing(${editing})", null)
+            val (m, onset) = selected ?: (-1 to 0.0)
             if (shown != xml) {
                 shown = xml
-                web.evaluateJavascript("show(${JSONObject.quote(xml)}, ${selected ?: -1})", null)
+                web.evaluateJavascript("show(${JSONObject.quote(xml)}, $m, $onset)", null)
             } else {
-                web.evaluateJavascript("highlight(${selected ?: -1})", null)
+                web.evaluateJavascript("highlight($m, $onset)", null)
             }
         },
     )
 }
 
-/** Called from the page: drawing done (empty) or failed (the error); a note tapped while editing. */
-private class ScoreBridge(private val onDone: (String) -> Unit, private val onSelect: (Int) -> Unit) {
+/** Called from the page: drawing done (empty) or failed (the error); a note tapped while editing, by position. */
+private class ScoreBridge(private val onDone: (String) -> Unit, private val onSelect: (Int, Double) -> Unit) {
     @JavascriptInterface fun done(error: String) = onDone(error)
-    @JavascriptInterface fun select(index: Int) = onSelect(index)
+    @JavascriptInterface fun select(measure: Int, onset: Double) = onSelect(measure, onset)
 }
 
 private const val BASE_URL = "file:///android_asset/osmd/"
@@ -275,12 +281,14 @@ internal fun scorePage(): String = """<!doctype html><html><head><meta charset="
 <style>body{margin:0;background:#fff}#score{padding:8px}</style>
 <script src="opensheetmusicdisplay.min.js"></script></head>
 <body><div id="score"></div><script>
-var osmd = null, notes = [], editing = false, selected = -1, colored = null;
+// Each drawn note of voice 1 with its measure (0-based) and onset in whole notes within that measure: the same
+// position the editing model gives each note, so a tap never selects by counting.
+var osmd = null, notes = [], editing = false, colored = null;
 function setEditing(on) { editing = on; }
-function show(xml, sel) {
+function show(xml, m, onset) {
   try {
     if (!osmd) osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay("score", {autoResize: true, backend: "svg", drawTitle: true});
-    osmd.load(xml).then(function () { osmd.render(); indexNotes(); colored = null; highlight(sel); Stillwater.done(""); },
+    osmd.load(xml).then(function () { osmd.render(); indexNotes(); colored = null; highlight(m, onset); Stillwater.done(""); },
                         function (e) { Stillwater.done(String(e)); });
   } catch (e) { Stillwater.done(String(e)); }
 }
@@ -292,14 +300,19 @@ function indexNotes() {
     var ves = c.iterator.CurrentVoiceEntries || [];
     for (var i = 0; i < ves.length; i++) {
       var ve = ves[i];
-      if (ve.IsGrace) continue;
+      if (ve.IsGrace || !ve.Notes || !ve.Notes.length) continue;
       if (ve.ParentVoice && ve.ParentVoice.VoiceId !== 1) continue;
-      if (ve.Notes && ve.Notes.length > 0) { notes.push(osmd.rules.GNote(ve.Notes[0])); break; }
+      var measure = ve.ParentSourceStaffEntry.VerticalContainerParent.ParentMeasure.measureListIndex;
+      notes.push({ g: osmd.rules.GNote(ve.Notes[0]), m: measure, t: ve.Timestamp.RealValue });
+      break;
     }
     c.next();
   }
   c.reset(); c.hide();
 }
+function elementOf(n) { return n && n.g && n.g.getSVGGElement ? n.g.getSVGGElement() : null; }
+/** The notehead's box when there is one (a stem or flag shouldn't pull a tap towards a neighbour). */
+function boxOf(el) { var head = el.querySelector(".vf-notehead"); return (head || el).getBoundingClientRect(); }
 function paint(el, color) {
   if (!el) return;
   var parts = el.querySelectorAll("path, ellipse, rect");
@@ -308,22 +321,22 @@ function paint(el, color) {
     else { var f = parts[i].getAttribute("data-old-fill"); if (f) parts[i].setAttribute("fill", f); else parts[i].removeAttribute("fill"); }
   }
 }
-function highlight(index) {
-  selected = index;
+function highlight(m, onset) {
   if (colored) { paint(colored, null); colored = null; }
-  var g = notes[index]; if (!g || !g.getSVGGElement) return;
-  colored = g.getSVGGElement(); paint(colored, "#1E88E5");
+  for (var i = 0; i < notes.length; i++) {
+    if (notes[i].m === m && Math.abs(notes[i].t - onset) < 1e-6) { colored = elementOf(notes[i]); paint(colored, "#1E88E5"); return; }
+  }
 }
 document.addEventListener("click", function (ev) {
   if (!editing || !notes.length) return;
-  var best = -1, bestD = Infinity;
+  var best = null, bestD = Infinity;
   for (var i = 0; i < notes.length; i++) {
-    var el = notes[i] && notes[i].getSVGGElement ? notes[i].getSVGGElement() : null; if (!el) continue;
-    var r = el.getBoundingClientRect();
+    var el = elementOf(notes[i]); if (!el) continue;
+    var r = boxOf(el);
     var dx = ev.clientX - (r.left + r.width / 2), dy = ev.clientY - (r.top + r.height / 2);
     var d = dx * dx + dy * dy;
-    if (d < bestD) { bestD = d; best = i; }
+    if (d < bestD) { bestD = d; best = notes[i]; }
   }
-  if (best >= 0) Stillwater.select(best);
+  if (best) Stillwater.select(best.m, best.t);
 });
 </script></body></html>"""

@@ -24,6 +24,8 @@ data class ScoreNote(
     /** MusicXML note type, e.g. "quarter"; null when the file doesn't say. */
     val type: String?,
     val dots: Int,
+    /** Where it starts within its measure, in whole notes (0.25 = the second quarter beat in 4/4). */
+    val onset: Double = 0.0,
 )
 
 /**
@@ -38,7 +40,32 @@ class MusicXmlScore private constructor(private val doc: Document) {
     private val measures: List<Element> get() = part.childElements("measure")
 
     /** The editable notes, in order. */
-    fun notes(): List<ScoreNote> = editable().mapIndexed { i, (m, e) -> describe(i, m, e) }
+    fun notes(): List<ScoreNote> {
+        val onsets = onsets()
+        return editable().mapIndexed { i, (m, e) -> describe(i, m, e).copy(onset = onsets[i]) }
+    }
+
+    /**
+     * The note in [measure] starting [onset] whole notes into it (how the viewer identifies a tapped note, so the
+     * screen and this model can't disagree on numbering); null if none starts there.
+     */
+    fun indexAt(measure: Int, onset: Double): Int? =
+        notes().firstOrNull { it.measure == measure && kotlin.math.abs(it.onset - onset) < 1e-6 }?.index
+
+    /** Each editable note's start within its measure, in whole notes, from the durations before it. */
+    private fun onsets(): List<Double> {
+        var divisions = 1.0
+        val out = ArrayList<Double>()
+        measures.forEach { measure ->
+            measure.child("attributes")?.childText("divisions")?.toDoubleOrNull()?.let { divisions = it }
+            var at = 0.0
+            measure.childElements("note").filter(::countsInVoiceOne).forEach { n ->
+                out += at / (4 * divisions)
+                at += n.childText("duration")?.toDoubleOrNull() ?: 0.0
+            }
+        }
+        return out
+    }
 
     /** Moves the pitch one step of the scale up or down ([by] is ±1), following the key; any written accidental goes. */
     fun stepPitch(index: Int, by: Int) {

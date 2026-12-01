@@ -62,4 +62,12 @@ class ScoreEditorTest {
         e.select(99)
         assertNull(e.selected)
     }
+
+    @Test fun `the viewer selects by position, so numbering can't drift`() {
+        val e = editor()
+        assertTrue(e.selectAt(1, 0.5)) // measure 2, third beat: B4
+        assertEquals('B', e.selectedNote()!!.step)
+        assertFalse(e.selectAt(1, 0.3))
+        assertEquals('B', e.selectedNote()!!.step)
+    }
 }
