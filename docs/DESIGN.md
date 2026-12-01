@@ -59,6 +59,10 @@ Stillwater is a **private, offline-first, general-purpose file library and peer-
 - Validate third-party code **and model-weight** licenses separately before integration. No unverified license/version/size/performance claims.
 - An issue's open/closed state or a named branch does not prove the feature is implemented or tested.
 
+## UX design and screen flows
+
+See [UX_DESIGN.md](UX_DESIGN.md) for the proposed 17-screen inventory, linked visual wireframes, navigation, state transitions, and end-to-end musician/ordinary-file journeys. This is a **review concept**, not approved pixel-perfect UI or proof of implementation.
+
 ## Delivery checkpoints and acceptance
 
 The musician-first delivery roadmap, iteration labels for GitHub issues, and human usability gates are defined in [ROADMAP.md](ROADMAP.md). Every scheduled issue should carry exactly one `iteration:*` label. Each candidate milestone requires an installable APK, documented engineering checks, and the musician's feedback using [MUSICIAN_ACCEPTANCE.md](testing/MUSICIAN_ACCEPTANCE.md). The owner approves release; desktop client work remains backlog.
