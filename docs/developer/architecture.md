@@ -251,6 +251,17 @@ Chat Completions with OkHttp, SSE and kotlinx.serialization. `AiKeyStore` wraps 
 with the Android Keystore master key and binds each encrypted API key to its connection ID.
 Connections hold ciphertext. The provider decrypts the key in memory when building a request.
 
+`ai/connect` makes cloud connections one-click (#69). `CloudProvider` holds each provider's
+OpenAI-compatible base URL, key page, plain-language steps and a model preference applied to the
+provider's live model list. No model ids are stored, so new releases are picked up and retired ones
+are never requested. `forKey` recognises a pasted key by its documented prefix. `OpenRouterSignIn`
+runs OpenRouter's OAuth PKCE flow. OpenRouter accepts `https` or `localhost` callbacks, so a
+one-request Ktor listener binds `127.0.0.1` on a random port for up to five minutes, then exchanges
+the code at `/api/v1/auth/keys`. `AiSettingsViewModel.signInWithOpenRouter` runs it in
+`viewModelScope`, so a rotation doesn't cancel it. The wait sits outside `AiClient.request`, so turning
+AI off isn't held up. Connections are ordinary `OPENAI_COMPATIBLE` rows, with no schema change.
+The browser round trip and each key page URL need checking on a device.
+
 Room has five `ai_*` tables for connections, chats, messages, approval tiers and site exceptions. The activity-scoped
 chat view model holds a `ChatSession` per active conversation. Sessions persist the transcript,
 tool calls and results. Draft replies become stopped replies on cancellation or restore. The

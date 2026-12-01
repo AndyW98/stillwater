@@ -135,6 +135,8 @@ class OpenAiCompatibleProvider(
 
     private fun errorText(code: Int, modelCall: Boolean) = when {
         code == 401 || code == 403 -> "The server rejected the API key"
+        code == 402 -> "Your account with this provider needs credit. Add credit on the provider's website, then try again"
+        code == 429 -> "The provider is limiting requests, or your free allowance is used up. Wait a bit, or add credit"
         code == 404 && modelCall -> "The server doesn't have this model"
         else -> "The server returned an error ($code)"
     }

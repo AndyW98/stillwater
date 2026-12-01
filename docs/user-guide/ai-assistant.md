@@ -1,9 +1,38 @@
 # AI assistant
 
-Stillwater can chat with an OpenAI-compatible model server you configure. The assistant is off by
-default. Turn it on in **Settings → AI → AI assistant**.
+Stillwater's assistant talks to an AI model you connect: a cloud provider such as OpenRouter, Gemini,
+ChatGPT or Claude, a model on this phone, or your own server. The assistant is off by default. Turn
+it on in **Settings → AI → AI assistant**.
 
-## Connect a server
+## Connect a provider
+
+Select **Add connection** in **Settings → AI** and choose one of these. Stillwater shows each step
+and opens the right page for you; there are no addresses or model names to type.
+
+| Choice | What you do | Cost |
+|---|---|---|
+| **OpenRouter** | Tap **Sign in with OpenRouter**, sign in or create an account, approve Stillwater and come back. One account reaches ChatGPT, Claude, Gemini and other models. | Pay as you go: add credit on OpenRouter. |
+| **Gemini (Google)** | Tap **Get a key**, sign in with Google, tap **Create API key** and **Copy**, come back and tap **Paste key**, then **Connect**. | Free to start; some models need billing. |
+| **ChatGPT (OpenAI)** | Tap **Get a key**, sign in, add credit under Billing, create a secret key and copy it, come back and tap **Paste key**, then **Connect**. | Prepaid credit, separate from a ChatGPT subscription. |
+| **Claude (Anthropic)** | Tap **Get a key**, sign in to the Claude Console, add credit, create a key and copy it (it's shown once), come back and tap **Paste key**, then **Connect**. | Prepaid credit, separate from a Claude subscription. |
+| **On this device** | Set up the model; nothing to sign in to. | Free; runs on the phone. |
+| **Your own server (advanced)** | See [Connect your own server](#connect-your-own-server). | — |
+
+**Connect** checks the key, picks the provider's strongest model it can find and turns on image
+input. Tap the connection later to choose a different model. If no model matches, the full form
+opens so you can pick one. Paste recognises which provider a key belongs to and tells you if you
+chose the wrong one. Requests are billed to your account with the provider, never by Stillwater.
+Messages, and the pages you attach, go to the provider you connect.
+
+If a request fails with "needs credit", add credit on the provider's site. "Limiting requests"
+means you sent many requests quickly or used up a free allowance.
+
+!!! note "Signing in with OpenRouter"
+    While you sign in, Stillwater listens for OpenRouter's reply on this phone only (address
+    `127.0.0.1`), and stops after the reply or five minutes. If the browser doesn't come back, use
+    **Open key page** and paste a key instead.
+
+## Connect your own server
 
 1. Start an OpenAI-compatible server such as LM Studio, llama.cpp, or Ollama. For a server on your
    local network, make sure the Android device can reach it. Allow local network access if Android

@@ -17,7 +17,9 @@ import app.stillwater.ai.provider.AiRequest
 import app.stillwater.ai.speech.SpeechBackend
 import app.stillwater.ai.speech.SpeechSettings
 import app.stillwater.data.db.StillwaterDatabase
+import app.stillwater.ai.connect.CloudProvider
 import app.stillwater.ui.settings.AiConnectionDraft
+import app.stillwater.ui.settings.ConnectOutcome
 import app.stillwater.ui.settings.AiSettingsResult
 import app.stillwater.ui.settings.AiSettingsViewModel
 import app.stillwater.ui.settings.overriddenByNever
@@ -44,6 +46,7 @@ class AiSettingsViewModelTest {
     private val keys = TestKeys()
     private var providerCalls = 0
     private var reply: AiEvent = AiEvent.Text("Hi")
+    private var listed = listOf("local", "", "local", "vision")
     private val draft = AiConnectionDraft(name = "Local", baseUrl = "http://localhost:8080/v1", model = "local", newKey = "secret")
 
     @Before fun setUp() {
@@ -53,7 +56,7 @@ class AiSettingsViewModelTest {
         val client = AiClient(settings) {
             providerCalls++
             object : AiProvider {
-                override suspend fun listModels() = listOf("local", "", "local", "vision")
+                override suspend fun listModels() = listed
                 override fun chat(request: AiRequest) = flowOf(reply, AiEvent.Done)
             }
         }
@@ -183,5 +186,34 @@ class AiSettingsViewModelTest {
         }
         override fun decrypt(cipher: ByteArray, connectionId: String) = String(cipher).reversed()
         override fun destroy() { destroyed++; failure = null }
+    }
+
+    @Test fun `connecting a provider with a key saves it with the strongest listed model`() = runBlocking {
+        listed = listOf("claude-sonnet-5-5", "claude-opus-5-5")
+        val result = vm.connectWithKey(CloudProvider.CLAUDE, " sk-ant-test ")
+        val outcome = (result as AiSettingsResult.Success).value as ConnectOutcome.Saved
+        assertEquals("claude-opus-5-5", outcome.model)
+        val saved = dao.observeConnections().first().single()
+        assertEquals("https://api.anthropic.com/v1", saved.baseUrl)
+        assertEquals("claude-opus-5-5", saved.model)
+        assertTrue(saved.canSeeImages)
+        assertTrue(saved.isDefault)
+        assertNotNull(saved.encryptedKey)
+        assertFalse(String(saved.encryptedKey!!).contains("sk-ant-test"))
+    }
+
+    @Test fun `a key for another provider is caught before anything is saved`() = runBlocking {
+        val result = vm.connectWithKey(CloudProvider.OPENAI, "sk-ant-test")
+        assertTrue((result as AiSettingsResult.Error).message.contains("Claude"))
+        assertTrue(dao.observeConnections().first().isEmpty())
+    }
+
+    @Test fun `no matching model hands the person the form instead of saving`() = runBlocking {
+        listed = listOf("something-new")
+        val outcome = (vm.connectWithKey(CloudProvider.GEMINI, "AIzaTest") as AiSettingsResult.Success).value
+        val choose = outcome as ConnectOutcome.ChooseModel
+        assertEquals(listOf("something-new"), choose.models)
+        assertEquals(CloudProvider.GEMINI.baseUrl, choose.draft.baseUrl)
+        assertTrue(dao.observeConnections().first().isEmpty())
     }
 }
