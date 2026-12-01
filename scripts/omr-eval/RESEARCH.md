@@ -23,9 +23,9 @@ Research snapshot, 2026-11-30. The earlier local OMR measurements and corpus are
 | GPT-6.1 Sol | 28.0 / 30.8 | 23.5 / 30.5 | 30.5 / — |
 | GPT-6 Astra | 23.5 / 27.4 | 21.4 / 29.5 | 26.8 / 33.8 |
 
-**WoRMS 2026, Luna-Barahona et al.** The programme confirms the title. The supplied bibliography issue did not resolve in this session. The author's accessible Alicante poster is a related primary source. It tests questions about images rather than end-to-end MusicXML transcription. Its easy/medium/hard table reports Claude 80/92/85 and GPT 66/91/93, percentages. These poster values should not be treated as WoRMS transcription results. [Programme](https://sites.google.com/view/worms2026/programme) · [Bibliography issue](https://github.com/OMR-Research/omr-research.github.io/issues/2) · [Author poster PDF](https://web.ua.es/en/phdinf/documentos/jdi-2026/noelialunabarahona.pdf)
+**WoRMS 2026, Luna-Barahona et al.** The programme confirms the title. GitHub's REST API confirmed the bibliography entry and abstract. The full workshop paper and its tables were not verified. The author's accessible Alicante poster is a related primary source. It tests questions about images rather than end-to-end MusicXML transcription. Its easy/medium/hard table reports Claude 80/92/85 and GPT 66/91/93, percentages. These poster values should not be treated as WoRMS transcription results. [Programme](https://sites.google.com/view/worms2026/programme) · [Bibliography issue](https://github.com/OMR-Research/omr-research.github.io/issues/2) · [Author poster PDF](https://web.ua.es/en/phdinf/documentos/jdi-2026/noelialunabarahona.pdf)
 
-**LEGATO 2.** YOLOv8m (about 26M parameters) crops systems. The recognizer retains the Llama 3.2 Vision encoder and trains a smaller decoder and projection, 113.7M trainable parameters. That figure excludes the frozen encoder. It emits system-level ABC conditioned on preceding systems. Table 1 OMR-NED, lower is better, is shown below. GPT is used in comprehension comparisons, and Table 1 does not report GPT, Claude or Qwen recognition baselines. I did not verify a separate downloadable LEGATO 2 checkpoint, size or grant. The available first-generation LEGATO card is MIT-tagged, gated and requires accepting the Llama 3.2 base licence. Its 429 MB file is not a LEGATO 2 size. [LEGATO 2 paper, Table 1 and Appendix A](https://arxiv.org/html/2607.05769) · [LEGATO 1 card and files](https://huggingface.co/guangyangmusic/legato/tree/main)
+**LEGATO 2.** YOLOv8m (about 26M parameters) crops systems. The recognizer retains the Llama 3.2 Vision encoder and trains a smaller decoder and projection, 113.7M trainable parameters. That figure excludes the frozen encoder. It emits system-level ABC conditioned on preceding systems. Table 1 OMR-NED, lower is better, is shown below. GPT is used in comprehension comparisons, and Table 1 does not report GPT, Claude or Qwen recognition baselines. The published LEGATO 2 repository is gated and is labelled llama3.2-and-agpl-3.0. Its files list a 1.9 GB recognizer and a 52 MB segmenter. [LEGATO 2 files and access terms](https://huggingface.co/guang-yang/legato-2/tree/main) [LEGATO 2 paper, Table 1 and Appendix A](https://arxiv.org/html/2607.05769) · [LEGATO 1 card and files](https://huggingface.co/guangyangmusic/legato/tree/main)
 
 | Corpus | Audiveris | Gemini 3.1 Pro | LEGATO 1 | LEGATO 2 |
 |---|---:|---:|---:|---:|
@@ -58,3 +58,58 @@ Prices below are observed listings, and capabilities are vendor claims unless st
 ### Intermediate format
 
 Use MusicXML as interchange and measure direct MusicXML against ABC as a compact, single-staff generation target. ABC has empirical precedent with LEGATO 2; kern has precedent with SMT. Neither result isolates encoding from model training and segmentation, and the existing local SMT trial shows that a syntactically acceptable kern export can still contain no notes. MEI is useful for richer notation representation but adds a conversion step without evidence of better VLM output here. Test written pitch, meter, key, rests and span endpoints after conversion. Verovio supports Humdrum input, but its published output options omit MusicXML. [LEGATO 2 §2.3](https://arxiv.org/html/2607.05769#S2.SS3) · [SMB Table 2](https://arxiv.org/html/2506.10488) · [Verovio options](https://book.verovio.org/toolkit-reference/toolkit-options.html)
+
+**Additional 2026 work.** Transcoda reports 18.46% OMR-NED on its synthetic test,
+against LEGATO at 43.91%, and 63.97% on historical Polish scans, against SMT++
+at 80.16%. The shift in absolute error is a reason to keep real wind scans
+and phone capture as separate test groups. Measure for Measure releases a 184M
+DINOv2-based recognizer and a measure-aligned metric to complement OMR-NED.
+[Transcoda paper](https://arxiv.org/html/2605.10835) ·
+[Measure for Measure source](https://github.com/tobiashornbogen/page-omr) ·
+[ISMIR presentation](https://ismir2026program.ismir.net/poster_520.html)
+
+## 2. Path A — local vision model
+
+The owner selected local testing only. No OpenAI, Gemini, or Anthropic requests were made.
+For a later comparison, the vendor-documented candidates on 2026-11-30 were GPT-6.2
+Astra, Gemini 4 Argon and Claude Fable 5.2. Those are candidate IDs to verify against
+a configured provider, not measured rankings on this corpus. No hosted cost per page
+was incurred or estimated without a token trace. Provider cost per page would be the
+sum of billed token counts times their respective verified rates, including any
+billed reasoning or cache tokens. [OpenAI catalogue and pricing](https://developers.openai.com/api/docs/models) ·
+[Gemini model and pricing](https://ai.google.dev/gemini-api/docs/pricing) ·
+[Anthropic model and pricing](https://platform.claude.com/docs/en/models/fable-5-2/overview)
+
+Tested **Qwen/Qwen3-VL-2B-Instruct-GGUF**, revision
+52d6c8ffea26cc873ac5ad116f8631268d7eb503, Q4_K_M, with the F16 image projector.
+The files measured 1,107,409,952 and 819,394,848 bytes, respectively, downloaded
+anonymously. Qwen publishes the model under Apache-2.0. The localhost llama.cpp
+server was build 11095, commit 58367713a. The harness used temperature zero and a
+3,072-token output cap. No provider token charge applies to the local endpoint.
+Electricity and hosting cost were not measured. [Pinned model files](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/tree/52d6c8ffea26cc873ac5ad116f8631268d7eb503) ·
+[llama.cpp source](https://github.com/ggml-org/llama.cpp/tree/58367713a)
+
+Prompt verbatim, with each of the two placeholders replaced by MusicXML or ABC:
+
+> Transcribe the printed music in this image into {format}. Preserve written pitches, accidentals, octaves, key, time, clef, note lengths, rests, barlines, ties and slurs. Use the visible notation only and preserve the order of the music. Return one complete score as raw {format}, with no Markdown or explanation.
+
+`vlm_eval.py` uses image data URLs in Chat Completions. It writes output text
+and any parsed XML outside the repo. It converts ABC via music21, validates
+event and structural fields, and uses the prior CPMS semantic scorer when a
+matching reference exists. Exact-edition MusicXML for the scans and matching
+wind-part phone photos were unavailable. The CPMS pair are real crops of the
+same sight-singing excerpt, so phone results are crop results rather than
+whole wind-page results. No local VLM accuracy can be calculated for invalid
+outputs. Count those explicitly as failed drafts rather than omitting them.
+
+Reproduce with llama-server pointed at the two local GGUFs, bound to localhost
+on port 18150, with four host threads, 8,192 context and `-ngl 99`. With the
+prior evaluation packages on PYTHONPATH, run:
+
+    python scripts/omr-eval/vlm_eval.py ROOT --model Qwen3VL-2B-Instruct-Q4_K_M.gguf --results ROOT/qwen-vl/results.json
+
+The first measurement snapshot is in vlm-results-checkpoint.json. All four
+photo requests reached the cap and failed parsing. MusicXML took 16.57–17.87 s
+and ABC 15.78–16.11 s for the crops. Some ABC responses resemble LilyPond
+commands instead of ABC. Whole-page measurements are still running at this
+checkpoint. Neither format has demonstrated an acceptable draft on the photo pair.
