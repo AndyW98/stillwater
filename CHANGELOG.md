@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.5.0](https://github.com/AndyW98/stillwater/compare/v2.4.2...v2.5.0) (2026-12-01)
+
+### Features
+
+* **library:** open files in Stillwater on tap, and in other apps only with Open with ([0ca9db7](https://github.com/AndyW98/stillwater/commit/0ca9db7e41272385d8d5bb1c1b5bd8d1f6da5da3))
+* **score:** add a MusicXML editing model ([e220927](https://github.com/AndyW98/stillwater/commit/e220927f5cdbac24f4aa771be7c969fa09dd309e))
+* **score:** fix notes in the score viewer and save them as versions ([447152c](https://github.com/AndyW98/stillwater/commit/447152c43e3c2970188ddf412a6400753bf001ce))
+
 ## [2.4.2](https://github.com/AndyW98/stillwater/compare/v2.4.1...v2.4.2) (2026-12-01)
 
 ### Bug fixes
