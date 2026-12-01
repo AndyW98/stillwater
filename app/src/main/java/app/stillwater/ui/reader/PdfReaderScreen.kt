@@ -293,6 +293,9 @@ internal fun <S> ReaderContent(
     var toolbarOpen by rememberSaveable { mutableStateOf(false) }
     var tool by rememberSaveable { mutableStateOf(InkTool.PEN_BLACK) }
     val context = LocalContext.current
+    val eraserPrefs = remember { EraserPrefs(context) }
+    val eraserMode by eraserPrefs.mode.collectAsStateWithLifecycle()
+    val eraserSize by eraserPrefs.size.collectAsStateWithLifecycle()
     var options by remember { mutableStateOf(false) }
     var showRecordings by rememberSaveable { mutableStateOf(false) }
     var showConvert by rememberSaveable { mutableStateOf(false) }
@@ -377,7 +380,9 @@ internal fun <S> ReaderContent(
             }
             if (drawing && toolbarOpen) {
                 InkToolbar(
-                    tool = tool, onTool = { tool = it }, canUndo = canUndo, canRedo = canRedo, canSave = !draft.isEmpty(),
+                    tool = tool, onTool = { tool = it },
+                    eraserMode = eraserMode, eraserSize = eraserSize, onEraserMode = eraserPrefs::setMode, onEraserSize = eraserPrefs::setSize,
+                    canUndo = canUndo, canRedo = canRedo, canSave = !draft.isEmpty(),
                     onUndo = vm::undo, onRedo = vm::redo, onSave = { naming = true; vm.holdAutosave(true) }, onCollapse = { toolbarOpen = false },
                 )
             } else if (drawing) {
@@ -394,7 +399,7 @@ internal fun <S> ReaderContent(
                     is ReaderState.Ready -> when {
                         needs != null -> Unit
                         inkLoading -> Centered { Spinner() }
-                        else -> Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool) })
+                        else -> Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool, eraserMode = eraserMode, eraserRadius = eraserSize.radius) })
                     }
                 }
             }
@@ -411,7 +416,7 @@ internal fun <S> ReaderContent(
 }
 
 /** What the pages need to show and take ink. */
-private class PageInk<S>(val canvas: InkCanvas<S>, val input: Boolean, val fingerDraws: Boolean, val tool: InkTool)
+private class PageInk<S>(val canvas: InkCanvas<S>, val input: Boolean, val fingerDraws: Boolean, val tool: InkTool, val eraserMode: EraserMode, val eraserRadius: Float)
 
 /** Top bar in the player's style, then the content. */
 @Composable
@@ -550,15 +555,17 @@ private fun <S> Page(
             ink.canvas.Input(
                 tool = ink.tool, fingerDraws = ink.fingerDraws,
                 onStroke = { vm.addStroke(index, it) },
-                onErase = { x, y -> vm.erase(index) { s -> ink.canvas.hits(s, x, y, ERASER_RADIUS) } },
+                onErase = { x, y ->
+                    when (ink.eraserMode) {
+                        EraserMode.STROKE -> vm.erase(index) { s -> ink.canvas.hits(s, x, y, STROKE_ERASER_RADIUS) }
+                        EraserMode.PARTIAL -> vm.erasePart(index) { s -> ink.canvas.splitOutside(s, x, y, ink.eraserRadius) }
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }
     }
 }
-
-/** Eraser reach, in page units. */
-private const val ERASER_RADIUS = 8f
 
 @Composable
 private fun ReaderError(error: ReaderState.Error, onRetry: () -> Unit) = Centered {

@@ -790,4 +790,83 @@ class PdfReaderViewModelTest {
         assertEquals(1, versions.saves.size)
         assertEquals(InkLayer<String>(), vm.draft.value)
     }
+
+    // ---- eraser modes ----
+
+    /** A fake stroke is a string of digits, each the x of one point (y = 0); rubbing keeps the runs outside the eraser. */
+    private fun rub(x: Float, radius: Float): (String) -> List<String>? = { stroke ->
+        EraserGeometry.survivingRuns(FloatArray(stroke.length) { (stroke[it] - '0').toFloat() }, FloatArray(stroke.length), x, 0f, radius)
+            ?.map { run -> stroke.substring(run.first, run.last + 1) }
+    }
+
+    @Test fun `the stroke eraser takes the whole stroke it touches`() = runTest(dispatcher) {
+        val vm = inkVm(FakeVersions())
+        advanceUntilIdle()
+        vm.addStroke(0, "0123456789")
+        vm.addStroke(0, "ab")
+        vm.erase(0) { it.startsWith("0") }
+        assertEquals(mapOf(0 to listOf("ab")), vm.draft.value.strokes)
+        vm.close()
+    }
+
+    @Test fun `the partial eraser splits a stroke and leaves untouched strokes alone`() = runTest(dispatcher) {
+        val vm = inkVm(FakeVersions())
+        advanceUntilIdle()
+        vm.addStroke(0, "0123456789")
+        vm.addStroke(0, "9999") // never within reach
+        vm.erasePart(0, rub(x = 5f, radius = 1f))
+        assertEquals(mapOf(0 to listOf("0123", "789", "9999")), vm.draft.value.strokes)
+        vm.close()
+    }
+
+    @Test fun `rubbing out the end of a stroke shortens it, and rubbing all of it removes it`() = runTest(dispatcher) {
+        val vm = inkVm(FakeVersions())
+        advanceUntilIdle()
+        vm.addStroke(0, "012345")
+        vm.erasePart(0, rub(x = 5f, radius = 1.5f))
+        assertEquals(mapOf(0 to listOf("0123")), vm.draft.value.strokes)
+        vm.erasePart(0) { s -> if (s.isNotEmpty()) emptyList() else null }
+        assertEquals(emptyMap<Int, List<String>>(), vm.draft.value.strokes)
+        vm.close()
+    }
+
+    @Test fun `a partial erase that touches nothing is not an edit`() = runTest(dispatcher) {
+        val vm = inkVm(FakeVersions())
+        advanceUntilIdle()
+        vm.addStroke(0, "0123")
+        vm.erasePart(0, rub(x = 50f, radius = 1f))
+        assertEquals(mapOf(0 to listOf("0123")), vm.draft.value.strokes)
+        vm.undo() // removes the stroke itself: the rub recorded nothing
+        assertEquals(InkLayer<String>(), vm.draft.value)
+        assertEquals(false, vm.canUndo.value)
+        vm.close()
+    }
+
+    @Test fun `undo and redo treat a partial erase as one edit`() = runTest(dispatcher) {
+        val vm = inkVm(FakeVersions())
+        advanceUntilIdle()
+        vm.addStroke(0, "0123456789")
+        vm.erasePart(0, rub(x = 5f, radius = 1f))
+        vm.undo()
+        assertEquals(mapOf(0 to listOf("0123456789")), vm.draft.value.strokes)
+        vm.redo()
+        assertEquals(mapOf(0 to listOf("0123", "789")), vm.draft.value.strokes)
+        vm.close()
+    }
+
+    @Test fun `rubbing part of a saved stroke erases it and adds the remaining pieces to the draft`() = runTest(dispatcher) {
+        val versions = FakeVersions(listOf(node("base", 1))).withFiles("base")
+        val vm = inkVm(versions, saved = SavedInk(mapOf("base" to InkLayer(mapOf(0 to listOf("keep", "0123456789"))))))
+        advanceUntilIdle()
+        vm.erasePart(0, rub(x = 5f, radius = 1f))
+        assertEquals(InkLayer(mapOf(0 to listOf("0123", "789")), mapOf(0 to listOf(StrokeRef("base", 1)))), vm.draft.value)
+        vm.undo()
+        assertEquals(InkLayer<String>(), vm.draft.value)
+        vm.redo()
+        vm.saveVersion(null)
+        advanceUntilIdle()
+        assertEquals(mapOf(0 to listOf("0123", "789")), versions.saves.single().second)
+        assertEquals(mapOf(0 to listOf(StrokeRef("base", 1))), versions.layers.single().erased)
+        vm.close()
+    }
 }

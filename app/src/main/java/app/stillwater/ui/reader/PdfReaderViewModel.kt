@@ -232,6 +232,37 @@ class PdfReaderViewModel<S>(
         edit { d -> d.copy(erased = d.erased + (page to d.erased[page].orEmpty() + refs)) }
     }
 
+    /**
+     * Rubs out part of the strokes [split] touches (it returns a stroke's remaining pieces, or null when untouched),
+     * as one undoable edit. Unsaved strokes are replaced by their pieces in place; if none is touched, the saved
+     * strokes of the version on screen and its ancestors that are touched are recorded as erased and their pieces
+     * join the draft (saved layers themselves never change).
+     */
+    fun erasePart(page: Int, split: (S) -> List<S>?) {
+        val drawn = _draft.value.strokes[page].orEmpty()
+        val pieces = drawn.map { split(it) }
+        if (pieces.any { it != null }) {
+            edit { d ->
+                val left = drawn.flatMapIndexed { i, s -> pieces[i] ?: listOf(s) }
+                d.copy(strokes = if (left.isEmpty()) d.strokes - page else d.strokes + (page to left))
+            }
+            return
+        }
+        val r = renderer ?: return
+        if (inkLoading.value || needs.value != null) return
+        val already = _draft.value.erased[page].orEmpty()
+        val touched = r.visibleStrokes(page, layersFor(selected.value), already, peerLayers.value.layers)
+            .mapNotNull { (ref, s) -> split(s)?.let { ref to it } }
+        if (touched.isEmpty()) return
+        edit { d ->
+            val added = d.strokes[page].orEmpty() + touched.flatMap { it.second }
+            d.copy(
+                strokes = if (added.isEmpty()) d.strokes - page else d.strokes + (page to added),
+                erased = d.erased + (page to d.erased[page].orEmpty() + touched.map { it.first }),
+            )
+        }
+    }
+
     fun undo() = step(from = undoStack, to = redoStack)
 
     fun redo() = step(from = redoStack, to = undoStack)
