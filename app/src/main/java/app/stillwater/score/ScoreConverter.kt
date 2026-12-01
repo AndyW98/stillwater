@@ -100,17 +100,28 @@ class ScoreConverter(
             return if (start < 0) "" else lines.drop(start).joinToString("\n").trim()
         }
 
-        /** A reader backed by an AI connection that can see images. */
-        fun reader(provider: AiProvider, model: String) = ScoreReader { jpeg, prompt ->
-            val text = StringBuilder()
-            provider.chat(AiRequest(model, listOf(AiMessage(AiRole.USER, prompt, images = listOf(jpeg))))).collect { event ->
-                when (event) {
-                    is AiEvent.Text -> text.append(event.delta)
-                    is AiEvent.Failed -> throw AiProviderException(event.message)
-                    else -> Unit
+        /**
+         * A reader backed by an AI connection that can see images. A temporary failure (the provider busy, rate
+         * limited or unreachable) is retried after each of [retryDelaysMs]; other failures stop at once.
+         */
+        fun reader(provider: AiProvider, model: String, retryDelaysMs: List<Long> = listOf(2_000, 6_000, 15_000)) =
+            ScoreReader { jpeg, prompt ->
+                var attempt = 0
+                while (true) {
+                    val text = StringBuilder()
+                    var failure: AiEvent.Failed? = null
+                    provider.chat(AiRequest(model, listOf(AiMessage(AiRole.USER, prompt, images = listOf(jpeg))))).collect { event ->
+                        when (event) {
+                            is AiEvent.Text -> text.append(event.delta)
+                            is AiEvent.Failed -> failure = event
+                            else -> Unit
+                        }
+                    }
+                    val failed = failure ?: return@ScoreReader text.toString()
+                    if (!failed.retryable || attempt >= retryDelaysMs.size) throw AiProviderException(failed.message)
+                    kotlinx.coroutines.delay(retryDelaysMs[attempt++])
                 }
+                @Suppress("UNREACHABLE_CODE") ""
             }
-            text.toString()
-        }
     }
 }

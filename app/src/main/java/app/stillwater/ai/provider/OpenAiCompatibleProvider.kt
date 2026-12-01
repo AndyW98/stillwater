@@ -81,11 +81,11 @@ class OpenAiCompatibleProvider(
         var finished = false
         var opened = false
 
-        fun finish(failure: String? = null) {
+        fun finish(failure: String? = null, retryable: Boolean = false) {
             if (finished) return
             finished = true
             if (failure != null) {
-                trySend(AiEvent.Failed(failure))
+                trySend(AiEvent.Failed(failure, retryable))
             } else {
                 tools.build().takeIf { it.isNotEmpty() }?.let { trySend(AiEvent.ToolCalls(it)) }
                 trySend(AiEvent.Done)
@@ -122,12 +122,19 @@ class OpenAiCompatibleProvider(
             override fun onClosed(eventSource: EventSource) = finish()
 
             override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
-                finish(when {
-                    response == null -> UNREACHABLE
-                    !response.isSuccessful -> errorText(response.code, modelCall = true)
-                    opened -> "The connection closed during the reply"
-                    else -> "The server did not return a chat stream"
-                })
+                when {
+                    response == null -> finish(UNREACHABLE, retryable = true)
+                    !response.isSuccessful -> {
+                        // Shown to the person, so never with the key in it (a server may echo it back).
+                        val key = apiKey()?.takeIf { it.isNotBlank() }
+                        val detail = runCatching { response.body.string() }.getOrNull()?.let(::providerMessage)
+                            ?.let { m -> if (key != null) m.replace(key, "•••") else m }
+                        finish(errorText(response.code, modelCall = true) + (detail?.let { ". The provider said: $it" } ?: ""),
+                            retryable = isRetryable(response.code))
+                    }
+                    opened -> finish("The connection closed during the reply", retryable = true)
+                    else -> finish("The server did not return a chat stream")
+                }
             }
         })
         awaitClose { source.cancel() }
@@ -138,6 +145,8 @@ class OpenAiCompatibleProvider(
         code == 402 -> "Your account with this provider needs credit. Add credit on the provider's website, then try again"
         code == 429 -> "The provider is limiting requests, or your free allowance is used up. Wait a bit, or add credit"
         code == 404 && modelCall -> "The server doesn't have this model"
+        code == 500 || code == 502 || code == 503 || code == 504 ->
+            "The provider is busy or having a problem right now ($code). Wait a minute and try again"
         else -> "The server returned an error ($code)"
     }
 
@@ -145,3 +154,14 @@ class OpenAiCompatibleProvider(
         const val UNREACHABLE = "Couldn't reach the server"
     }
 }
+
+/** Temporary provider problems worth retrying: rate limits and server-side overload or outages. */
+internal fun isRetryable(code: Int) = code == 429 || code == 500 || code == 502 || code == 503 || code == 504
+
+/**
+ * The provider's own explanation from an error body, e.g. `{"error":{"message":"The model is overloaded."}}`
+ * (OpenAI style; Gemini's compatible endpoint may wrap it in a list). Shortened; null when there's none.
+ */
+internal fun providerMessage(body: String): String? =
+    Regex("""\"message"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(body)?.groupValues?.get(1)
+        ?.replace("\\n", " ")?.replace("\\\"", "\"")?.trim()?.takeIf { it.isNotEmpty() }?.take(200)
