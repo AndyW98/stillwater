@@ -111,6 +111,67 @@ class PdfReaderViewModelTest {
         )
     }
 
+    @Test fun `concert mode starts off and toggles`() = runTest(dispatcher) {
+        val vm = inkVm(FakeVersions(emptyList()))
+        advanceUntilIdle()
+        assertEquals(false, vm.concertMode.value)
+        vm.enterConcertMode()
+        assertEquals(true, vm.concertMode.value)
+        vm.exitConcertMode()
+        assertEquals(false, vm.concertMode.value)
+        vm.close()
+    }
+
+    @Test fun `back closes summoned controls, then leaves concert mode, then is not handled`() = runTest(dispatcher) {
+        val vm = vm(FakePages(5))
+        advanceUntilIdle()
+        assertEquals(false, vm.backInConcertMode())
+        vm.enterConcertMode()
+        vm.showConcertControls()
+        assertEquals(true, vm.concertControlsShown.value)
+        assertEquals(true, vm.backInConcertMode())
+        assertEquals(true, vm.concertMode.value)
+        assertEquals(false, vm.concertControlsShown.value)
+        assertEquals(true, vm.backInConcertMode())
+        assertEquals(false, vm.concertMode.value)
+        assertEquals(false, vm.backInConcertMode())
+    }
+
+    @Test fun `controls can only be summoned in concert mode`() = runTest(dispatcher) {
+        val vm = vm(FakePages(5))
+        advanceUntilIdle()
+        vm.showConcertControls()
+        assertEquals(false, vm.concertControlsShown.value)
+        vm.enterConcertMode()
+        vm.showConcertControls()
+        vm.exitConcertMode()
+        assertEquals(false, vm.concertControlsShown.value)
+    }
+
+    @Test fun `drawing and erasing do nothing in concert mode`() = runTest(dispatcher) {
+        val vm = inkVm(FakeVersions(emptyList()))
+        advanceUntilIdle()
+        vm.addStroke(0, "kept")
+        vm.enterConcertMode()
+        vm.addStroke(0, "ignored")
+        vm.erase(0) { true }
+        assertEquals(listOf("kept"), vm.draft.value.strokes[0])
+        vm.exitConcertMode()
+        vm.addStroke(0, "again")
+        assertEquals(listOf("kept", "again"), vm.draft.value.strokes[0])
+        vm.close()
+    }
+
+    @Test fun `entering and leaving concert mode keeps the page`() = runTest(dispatcher) {
+        val vm = vm(FakePages(5))
+        advanceUntilIdle()
+        vm.onPageVisible(3)
+        vm.enterConcertMode()
+        assertEquals(ReaderState.Ready(5, 3), vm.state.value)
+        vm.exitConcertMode()
+        assertEquals(ReaderState.Ready(5, 3), vm.state.value)
+    }
+
     @Test fun `opens at the saved page`() = runTest(dispatcher) {
         val vm = vm(FakePages(5))
         assertEquals(ReaderState.Loading(), vm.state.value)
