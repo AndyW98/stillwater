@@ -439,10 +439,11 @@ class ShellRenderTest {
         val ink = object : app.stillwater.ui.reader.InkCanvas<String> {
             override fun draw(canvas: Canvas, strokes: List<String>, pageWidthPx: Float) = draw(canvas, strokes, pageWidthPx)
             override fun hits(stroke: String, x: Float, y: Float, radius: Float) = false
+            override fun splitOutside(stroke: String, x: Float, y: Float, radius: Float): List<String>? = null
             @androidx.compose.runtime.Composable
             override fun Input(
                 tool: app.stillwater.ui.reader.InkTool, fingerDraws: Boolean, onStroke: (String) -> Unit,
-                onErase: (Float, Float) -> Unit, modifier: androidx.compose.ui.Modifier,
+                onErase: (Float, Float) -> Unit, modifier: androidx.compose.ui.Modifier, onEraseGesture: (Boolean) -> Unit,
             ) = androidx.compose.foundation.layout.Box(modifier)
         }
         val vm = app.stillwater.ui.reader.PdfReaderViewModel(

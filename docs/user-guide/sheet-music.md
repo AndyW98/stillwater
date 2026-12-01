@@ -14,6 +14,20 @@ version with its date, device, and optional name. The PDF you added stays intact
    version. Stillwater also saves unnamed drafts after two minutes without drawing, when you
    leave the reader, and when the app goes into the background.
 
+### Erase ink
+
+The toolbar has one eraser. Its menu (the arrow beside the eraser, which names the mode in use)
+switches between two modes, and Stillwater remembers the one you used last:
+
+- **Stroke eraser** removes the whole stroke you touch.
+- **Partial eraser** removes only the part you rub over and keeps the rest, splitting a stroke in
+  two when you erase its middle. Choose **Small**, **Medium** or **Large** for how much each pass
+  removes. The size is the same on the page at any zoom.
+
+Both modes erase ink only, never the PDF or its printed markings, and the remaining ink does not
+move. **Undo** and **Redo** work in both modes. Erasing earlier versions' ink works the same way in either mode:
+the earlier version keeps its markings, and the new version records what you erased.
+
 Keep drawing mode on and close the toolbar to draw with a stylus while using a finger to turn
 pages. Reopen the toolbar to draw with a finger.
 

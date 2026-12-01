@@ -9,6 +9,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,10 +20,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoFixNormal
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
@@ -48,6 +56,8 @@ import androidx.ink.brush.StockBrushes
 import androidx.ink.geometry.ImmutableBox
 import androidx.ink.geometry.ImmutableVec
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
+import androidx.ink.strokes.MutableStrokeInputBatch
+import androidx.ink.strokes.StrokeInput
 import app.stillwater.ui.theme.Sw
 import app.stillwater.versions.InkStroke
 
@@ -75,11 +85,33 @@ interface InkCanvas<S> {
     fun hits(stroke: S, x: Float, y: Float, radius: Float): Boolean
 
     /**
+     * The pieces of [stroke] left once the part within [radius] of ([x], [y]) (page units) is rubbed out: each
+     * contiguous run of remaining input becomes a stroke with the same brush. Empty when nothing is left, null when
+     * the eraser doesn't touch the stroke.
+     */
+    fun splitOutside(stroke: S, x: Float, y: Float, radius: Float): List<S>?
+
+    /**
      * Captures strokes over one page. A stylus always draws; a finger only when [fingerDraws], otherwise its
      * touches fall through so the pages still scroll. Coordinates are page units.
      */
     @Composable
-    fun Input(tool: InkTool, fingerDraws: Boolean, onStroke: (S) -> Unit, onErase: (Float, Float) -> Unit, modifier: Modifier)
+    fun Input(
+        tool: InkTool, fingerDraws: Boolean, onStroke: (S) -> Unit, onErase: (Float, Float) -> Unit, modifier: Modifier,
+        /** true when an erase gesture starts (pen down), false when it ends; groups it into one undo step. */
+        onEraseGesture: (Boolean) -> Unit = {},
+    )
+}
+
+/** Page units → pixels for a page [pageWidthPx] wide (strokes are stored in page units, [PAGE_UNITS] across). */
+fun pageToPixels(pageWidthPx: Float): Matrix =
+    Matrix().apply { (pageWidthPx / PAGE_UNITS).let { setScale(it, it) } }
+
+/** Runs [block] with [transform] applied to [canvas], then restores it. */
+internal inline fun withTransform(canvas: Canvas, transform: Matrix, block: () -> Unit) {
+    val saved = canvas.save()
+    canvas.concat(transform)
+    try { block() } finally { canvas.restoreToCount(saved) }
 }
 
 /** [InkCanvas] on Jetpack Ink: low-latency in-progress strokes in an [InProgressStrokesView]. */
@@ -87,16 +119,38 @@ class AndroidInkCanvas : InkCanvas<InkStroke> {
     private val renderer by lazy { CanvasStrokeRenderer.create() }
 
     override fun draw(canvas: Canvas, strokes: List<InkStroke>, pageWidthPx: Float) {
-        val toPx = Matrix().apply { setScale(pageWidthPx / PAGE_UNITS, pageWidthPx / PAGE_UNITS) }
-        strokes.forEach { renderer.draw(canvas, it, toPx) }
+        val toPx = pageToPixels(pageWidthPx)
+        // CanvasStrokeRenderer only uses the transform to pick detail: it "will not be applied to the canvas in any
+        // way" (its docs). Without applying it ourselves, a finished stroke was drawn in page units as pixels, so
+        // it jumped and changed size the moment the pen lifted (#61).
+        withTransform(canvas, toPx) { strokes.forEach { renderer.draw(canvas, it, toPx) } }
     }
 
     override fun hits(stroke: InkStroke, x: Float, y: Float, radius: Float): Boolean =
         stroke.shape.computeCoverageIsGreaterThan(ImmutableBox.fromTwoPoints(ImmutableVec(x - radius, y - radius), ImmutableVec(x + radius, y + radius)), 0f)
 
+    override fun splitOutside(stroke: InkStroke, x: Float, y: Float, radius: Float): List<InkStroke>? {
+        // Cheap reject first: the stroke's outline is nowhere near the eraser.
+        if (!hits(stroke, x, y, radius)) return null
+        val inputs = stroke.inputs
+        val points = List(inputs.size) { inputs.populate(it, StrokeInput()) }
+        val runs = EraserGeometry.survivingRuns(
+            FloatArray(points.size) { points[it].x }, FloatArray(points.size) { points[it].y }, x, y, radius,
+        ) ?: return null
+        return runs.map { run ->
+            val batch = MutableStrokeInputBatch()
+            run.forEach { batch.add(points[it]) }
+            InkStroke(stroke.brush, batch)
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility") // drawing surface; the toolbar offers the accessible controls
     @Composable
-    override fun Input(tool: InkTool, fingerDraws: Boolean, onStroke: (InkStroke) -> Unit, onErase: (Float, Float) -> Unit, modifier: Modifier) {
+    override fun Input(
+        tool: InkTool, fingerDraws: Boolean, onStroke: (InkStroke) -> Unit, onErase: (Float, Float) -> Unit, modifier: Modifier,
+        onEraseGesture: (Boolean) -> Unit,
+    ) {
+        val gesture by rememberUpdatedState(onEraseGesture)
         val currentTool by rememberUpdatedState(tool)
         val finger by rememberUpdatedState(fingerDraws)
         val stroke by rememberUpdatedState(onStroke)
@@ -125,6 +179,7 @@ class AndroidInkCanvas : InkCanvas<InkStroke> {
                             erasing = currentTool == InkTool.ERASER || type == MotionEvent.TOOL_TYPE_ERASER ||
                                 (e.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0
                             if (erasing) {
+                                gesture(true)
                                 erase(e.x * toUnits, e.y * toUnits)
                             } else {
                                 val toWorld = Matrix().apply { setScale(toUnits, toUnits) }
@@ -145,12 +200,14 @@ class AndroidInkCanvas : InkCanvas<InkStroke> {
                         MotionEvent.ACTION_UP -> {
                             active?.let { finishStroke(e, pointer, it) }
                             active = null
+                            if (erasing) { gesture(false); erasing = false }
                             true
                         }
                         // A second finger (a pinch) or a cancelled gesture: drop the stroke in progress.
                         MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
                             active?.let { cancelStroke(it, e) }
                             active = null
+                            if (erasing) { gesture(false); erasing = false }
                             true
                         }
                         else -> true
@@ -171,6 +228,10 @@ class AndroidInkCanvas : InkCanvas<InkStroke> {
 fun InkToolbar(
     tool: InkTool,
     onTool: (InkTool) -> Unit,
+    eraserMode: EraserMode,
+    eraserSize: EraserSize,
+    onEraserMode: (EraserMode) -> Unit,
+    onEraserSize: (EraserSize) -> Unit,
     canUndo: Boolean,
     canRedo: Boolean,
     canSave: Boolean,
@@ -194,10 +255,45 @@ fun InkToolbar(
         }
         ToolButton(InkTool.HIGHLIGHTER, tool, onTool) { Icon(Icons.Rounded.BorderColor, it) }
         ToolButton(InkTool.ERASER, tool, onTool) { Icon(Icons.Rounded.AutoFixNormal, it) }
+        EraserMenu(tool == InkTool.ERASER, eraserMode, eraserSize, { onTool(InkTool.ERASER); onEraserMode(it) }, { onTool(InkTool.ERASER); onEraserSize(it) })
         IconButton(onClick = onUndo, enabled = canUndo) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
         IconButton(onClick = onRedo, enabled = canRedo) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
         TextButton(onClick = onSave, enabled = canSave) { Text("Save version") }
         IconButton(onClick = onCollapse) { Icon(Icons.Rounded.ExpandLess, "Hide drawing tools") }
+    }
+}
+
+/** The eraser's mode (and, for the partial eraser, size) menu; the button names the mode in use. */
+@Composable
+private fun EraserMenu(active: Boolean, mode: EraserMode, size: EraserSize, onMode: (EraserMode) -> Unit, onSize: (EraserSize) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) {
+            Text(
+                if (mode == EraserMode.STROKE) "Stroke" else "Partial · ${size.label}",
+                color = if (active) Sw.Accent else Sw.TextMuted,
+            )
+            Icon(Icons.Rounded.ArrowDropDown, "Eraser mode", Modifier.size(18.dp), tint = if (active) Sw.Accent else Sw.TextMuted)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (m in EraserMode.entries) {
+                DropdownMenuItem(
+                    text = { Column { Text(m.label); Text(m.hint, style = MaterialTheme.typography.bodySmall, color = Sw.TextDim) } },
+                    leadingIcon = { if (m == mode) Icon(Icons.Rounded.Check, "Selected") else Spacer(Modifier.size(24.dp)) },
+                    onClick = { onMode(m); open = false },
+                )
+            }
+            if (mode == EraserMode.PARTIAL) {
+                HorizontalDivider()
+                for (sz in EraserSize.entries) {
+                    DropdownMenuItem(
+                        text = { Text("${sz.label} eraser size") },
+                        leadingIcon = { if (sz == size) Icon(Icons.Rounded.Check, "Selected") else Spacer(Modifier.size(24.dp)) },
+                        onClick = { onSize(sz); open = false },
+                    )
+                }
+            }
+        }
     }
 }
 
