@@ -3,6 +3,7 @@ package app.stillwater.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.stillwater.ai.connect.CloudProvider
+import app.stillwater.ai.connect.keyNeedsWarning
 import app.stillwater.ai.connect.OpenRouterSignIn
 import app.stillwater.ai.AiClient
 import app.stillwater.ai.AiDataWiper
@@ -147,6 +148,16 @@ internal class AiSettingsViewModel(
                 ?: throw AiProviderException("Enter a positive context window in tokens.")
         }
         dao.saveConnection(connection(draft, needsModel = true).copy(contextWindowTokens = contextWindow), draft.makeDefault)
+    }
+
+    /**
+     * True when saving [draft] would send an API key over plain http to a host off the local network, so the
+     * editor must ask first. Counts a stored key the draft keeps.
+     */
+    suspend fun needsInsecureKeyConfirmation(draft: AiConnectionDraft): Boolean {
+        if (draft.providerType == AiProviderType.ON_DEVICE) return false
+        val stored = !draft.removeKey && draft.id?.let { dao.getConnection(it)?.encryptedKey } != null
+        return keyNeedsWarning(draft.baseUrl, draft.newKey.isNotBlank() || stored)
     }
 
     suspend fun listModels(draft: AiConnectionDraft) = enabledOperation {

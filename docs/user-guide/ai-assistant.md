@@ -44,6 +44,10 @@ means you sent many requests quickly or used up a free allowance.
    encrypts saved keys using Android Keystore-backed encryption.
 4. Open the **Model** dropdown to load models from the server and select one. Use **Enter model ID manually** when needed.
    Set **Can see images** and **Can use tools** according to the model's capabilities.
+   !!! warning "Keys over plain http"
+       If the address starts with `http://` and the server isn't on your network (not a local,
+       private or `.local` address), Stillwater warns that your key would be sent unencrypted and asks
+       you to confirm before saving. Use `https://` when the server supports it.
 5. Select **Test connection** for a short test reply. Select **Save** to keep the connection.
    The first connection becomes the default. Use **Make default** on a different connection to
    use it for new chats.

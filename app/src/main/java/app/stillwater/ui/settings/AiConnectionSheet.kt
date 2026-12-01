@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.ai.connect.CloudProvider
+import app.stillwater.ai.connect.keyNeedsWarning
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiProviderType
 import app.stillwater.ai.models.ModelState
@@ -70,6 +71,7 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
     var picker by remember { mutableStateOf(false) }
     var manualModel by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmInsecure by remember { mutableStateOf(false) }
     val hasKey = connection?.encryptedKey != null
     val currentDefault = connection?.isDefault == true
     fun <T> perform(operation: suspend () -> AiSettingsResult<T>, onSuccess: (T) -> Unit) {
@@ -153,6 +155,13 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
                 OutlinedTextField(draft.baseUrl, { draft = draft.copy(baseUrl = it) }, Modifier.fillMaxWidth(),
                     enabled = !busy, label = { Text("Server URL") }, placeholder = { Text("http://192.168.1.20:1234/v1") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                if (keyNeedsWarning(draft.baseUrl, draft.newKey.isNotBlank() || (hasKey && !draft.removeKey))) {
+                    Text(
+                        "This server isn't on your network and the address starts with http://, so your API key would " +
+                            "be sent unencrypted. Use https:// if the server supports it.",
+                        color = Sw.Danger, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 if (hasKey && !draft.removeKey) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Key saved", Modifier.padding(top = 12.dp), color = Sw.TextDim)
@@ -223,7 +232,12 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
             }
             notice?.let { Text(it, color = Sw.TextDim) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = !busy, onClick = { perform({ vm.save(draft) }) { close() } }) { Text("Save") }
+                Button(enabled = !busy, onClick = {
+                    scope.launch {
+                        if (vm.needsInsecureKeyConfirmation(draft)) confirmInsecure = true
+                        else perform({ vm.save(draft) }) { close() }
+                    }
+                }) { Text("Save") }
                 TextButton(enabled = !busy, onClick = { perform({ vm.testConnection(draft) }) { notice = it } }) {
                     Text("Test connection")
                 }
@@ -233,6 +247,24 @@ internal fun AiConnectionSheet(vm: AiSettingsViewModel, connection: AiConnection
                 TextButton(enabled = !busy, onClick = { confirmDelete = true }) { Text("Delete connection", color = Sw.Danger) }
             }
         }
+    }
+    if (confirmInsecure) {
+        AlertDialog(
+            onDismissRequest = { confirmInsecure = false },
+            title = { Text("Send your key unencrypted?") },
+            text = {
+                Text("This server isn't on your network, and http:// doesn't encrypt your API key. Anyone on the path " +
+                    "could read it. Save only if you trust this connection.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmInsecure = false
+                    perform({ vm.save(draft) }) { close() }
+                }) { Text("Save anyway", color = Sw.Danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmInsecure = false }) { Text("Cancel") } },
+            containerColor = Sw.Sidebar,
+        )
     }
     if (confirmDelete && connection != null) {
         AlertDialog(

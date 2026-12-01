@@ -105,6 +105,19 @@ class AiSettingsViewModelTest {
         assertEquals(listOf("Second"), dao.observeConnections().first().filter { it.isDefault }.map { it.name })
     }
 
+    @Test fun `saving a key over public http needs confirmation but LAN, https and no key do not`() = runBlocking {
+        val publicHttp = draft.copy(baseUrl = "http://api.example.com/v1")
+        assertTrue(vm.needsInsecureKeyConfirmation(publicHttp))
+        assertFalse(vm.needsInsecureKeyConfirmation(publicHttp.copy(newKey = "")))
+        assertFalse(vm.needsInsecureKeyConfirmation(publicHttp.copy(baseUrl = "https://api.example.com/v1")))
+        assertFalse(vm.needsInsecureKeyConfirmation(draft.copy(baseUrl = "http://192.168.1.20:1234/v1")))
+        assertTrue(vm.save(draft.copy(baseUrl = "http://192.168.1.20:1234/v1")) is AiSettingsResult.Success)
+        val id = dao.observeConnections().first().single().id
+        val stored = publicHttp.copy(id = id, newKey = "")
+        assertTrue(vm.needsInsecureKeyConfirmation(stored))
+        assertFalse(vm.needsInsecureKeyConfirmation(stored.copy(removeKey = true)))
+    }
+
     @Test fun `model discovery works before choosing a model and filters empty duplicate ids`() = runBlocking {
         assertEquals(AiSettingsResult.Success(listOf("local", "vision")), vm.listModels(draft.copy(model = "")))
         assertEquals(1, providerCalls)
