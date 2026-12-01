@@ -113,3 +113,104 @@ photo requests reached the cap and failed parsing. MusicXML took 16.57–17.87 s
 and ABC 15.78–16.11 s for the crops. Some ABC responses resemble LilyPond
 commands instead of ABC. Whole-page measurements are still running at this
 checkpoint. Neither format has demonstrated an acceptable draft on the photo pair.
+
+## 3. Path B — Score Reader on Android
+
+### Pinned source and dependencies
+
+Inspected and built the existing upstream checkout at
+088935372f564b0a5e34e2a9cd0db78563e2ea5c. The main Java source tree contains
+792 files, 349,053 total lines and 333,984 nonblank lines, counted locally.
+The standalone build uses javac with release 17 and JDK-only compilation.
+The built standalone JAR measured 7,585,552 bytes. On that JAR, jdeps reports
+java.base, java.desktop and java.xml, and no third-party library dependency.
+Tests and Android adapters are separate from those production classes.
+[Pinned tree](https://github.com/Luckolite/Sheet-Music-Recognition/tree/088935372f564b0a5e34e2a9cd0db78563e2ea5c) ·
+[Build script](https://github.com/Luckolite/Sheet-Music-Recognition/blob/088935372f564b0a5e34e2a9cd0db78563e2ea5c/scripts/build_java.py)
+
+| Surface | What the source uses | Android impact and replacement estimate |
+|---|---|---|
+| Java language and libraries | Java 17 target, records, local var, switch expressions and pattern matching. Base library imports cover IO, NIO, collections, streams, concurrency, security, regex, compression, networking, text and math. | Compile with the app toolchain. Audit actual method references with D8 and an API 26 runtime. Source search finds 1,290 .toList() call sites across production source, including stream terminal operations. Check desugaring support or mechanically replace unsupported calls with an equivalent preserving mutability and null semantics. Check String.isBlank/strip, InputStream.readNBytes, and constructor references as well. Effort is moderate and touches shared source. [Android desugaring](https://developer.android.com/studio/write/java8-support-table) |
+| Bitmap and glyph I/O | GlyphResources uses BufferedImage and ImageIO, NativeDynamicGlyphs and NativeOrnamentGlyphs consume BufferedImage, and MusicalOcr references ImageIO. | Android lacks this desktop module. Replace glyph decode with BitmapFactory or packed grayscale bytes and adapt the few consumers. The PNG resources and OFL notices can remain bundled. Effort is localized, with pixel parity tests. |
+| Font rasterization | MeterFontMatcher uses Graphics2D, FontRenderContext, GlyphVector and byte rasters, and NativeOrnamentGlyphs renders desktop font candidates. | Replace runtime font drawing with a checked-in precomputed glyph atlas or Android Canvas/Typeface. Compare the fallback meter and ornaments on the same pages before adopting. Moderate effort, since pixel changes can change recognition. |
+| CLI, filesystem and subprocesses | Main, NavigationBridge and PerformanceBridge use java.nio.file. The Python host launches the JVM, and optionally launches engraving/audio programs. | Keep the CLI out of the integration. Path/Files exist on API 26, but audit newer methods such as Files.writeString and replace any incompatible helpers with streams. In-process Android calls take byte arrays. Android's ProcessBuilder does not supply a desktop JVM, Python or LilyPond. Little effort for the CLI boundary, more for export parity. [Android Files API](https://developer.android.com/reference/java/nio/file/Files) |
+| XML and UI | DOM Element/Node are used by MusicXmlDivisionGrid, MusicXmlWrittenDuration and TabGuitarXml. No Swing import was found in the main Java tree. | Android provides the DOM interfaces. Use an Android XML writer for the full score and test escaping, namespaces and schema output. The presence of Java XML helpers does not supply a full writer. [Android DOM](https://developer.android.com/reference/org/w3c/dom/package-summary) |
+| Optional Android adapters | ML Kit text-recognition 16.0.1 and Play Services Tasks 18.2.0. Tests use JUnit 4.13.2 and AndroidX runner 1.6.2. The PDF text adapter requires API 35+. Standalone Java tests also use JUnit/Hamcrest and Gson. | Keep adapters optional. For API 26, rasterize PDFs with PdfRenderer and pass empty OCR annotations or supply a separately validated OCR implementation. ML Kit and its footprint are excluded from the size estimate. [Pinned adapter README](https://github.com/Luckolite/Sheet-Music-Recognition/blob/088935372f564b0a5e34e2a9cd0db78563e2ea5c/android-adapters/README.md) · [Android PdfRenderer](https://developer.android.com/reference/android/graphics/pdf/PdfRenderer) |
+
+### Android runtime, export and packaging
+
+The v4 FP16-storage TFLite file is 3,907,460 bytes. Inspecting the flatbuffer
+found only ARG_MAX v1, CONCATENATION v1, CONV_2D v1, DEQUANTIZE v3,
+MAX_POOL_2D v1, MUL v1, RESHAPE v1, RESIZE_NEAREST_NEIGHBOR v3 and
+STRIDED_SLICE v1. No custom op is used by the inspected graph. CPU desktop
+LiteRT ran the model. Android compatibility is inferred from the builtin
+graph and runtime, pending a real Android inference smoke test.
+The published input is float32 NCHW [1,3,320,320], and the output is an int64
+label plane. Reproduce the upstream grayscale normalization, resize, tiling
+and merge rather than feeding a raw camera bitmap directly.
+[Model card](https://github.com/Luckolite/Sheet-Music-Recognition/blob/088935372f564b0a5e34e2a9cd0db78563e2ea5c/models/MODEL_CARD.md) ·
+[Google LiteRT Android](https://developers.google.com/edge/litert/android)
+
+A specific candidate is com.google.ai.edge.litert:litert:1.4.2 plus its
+transitive litert-api:1.4.2. The downloaded AAR is 8,305,790 bytes across
+ABIs. Its arm64 native library is 4,475,256 bytes unpacked, 1,820,761
+bytes compressed in the AAR. Its manifest declares minSdk 21.
+Model plus uncompressed arm64 native library alone is about 8.38 MB.
+Actual APK delta is unmeasured and also depends on DEX, ABI splits, packing,
+glyphs, OCR and R8. The 7.59 MB desktop JAR is a separate size measurement.
+[AAR](https://dl.google.com/dl/android/maven2/com/google/ai/edge/litert/litert/1.4.2/litert-1.4.2.aar) ·
+[POM and Apache licence](https://dl.google.com/dl/android/maven2/com/google/ai/edge/litert/litert/1.4.2/litert-1.4.2.pom)
+
+SheetInterpreter.analyze(labels, gray, width, height) returns structured
+ScorePageInterpretation. Python currently rasterizes PDFs with PDFium,
+runs tiling and OCR, handles document-level state and assembles MusicXML.
+Java also has a separate optional OCR path and XML editing helpers. The
+public analyze API does not emit a complete MusicXML file. A minimal
+single-staff port needs a Kotlin or Java writer for written pitches,
+durations and divisions, rests, clefs, attributes, ties/slurs and bar
+structure, and parity tests for multipage context. LilyPond is optional
+engraved PDF export and is outside the MusicXML path. MP3 and its
+FFmpeg dependency are likewise optional.
+[Java interface](https://github.com/Luckolite/Sheet-Music-Recognition/blob/088935372f564b0a5e34e2a9cd0db78563e2ea5c/docs/integration.md) ·
+[Python source](https://github.com/Luckolite/Sheet-Music-Recognition/tree/088935372f564b0a5e34e2a9cd0db78563e2ea5c/src/sheet_music_recognition)
+
+The demo is Music Sheets on Google Play, package com.musicsheets. Its
+privacy policy says processing is on-device by default. The requested
+Luckolite/Library releases endpoint returned 404. The author's public
+Sheet-Music-Hub is an optional Windows companion, not the Android OMR
+SDK. The public Android adapters are source examples for resource
+ownership and PDF text. I did not find a published full demo source or
+Android decoder AAR, so the demo's code licence is unverified.
+[Google Play](https://play.google.com/store/apps/details?id=com.musicsheets) ·
+[Privacy policy](https://gist.github.com/Luckolite?direction=desc&sort=created) ·
+[Hub releases](https://github.com/Luckolite/Sheet-Music-Hub/releases)
+
+Bundle the upstream Apache-2.0 licence and applicable NOTICE, retain
+attribution and mark modified files. Keep the Bravura and Leland glyph
+raster OFL 1.1 notices, plus notices for the actual LiteRT binary and any
+additional bundled dependencies. The training font and desktop tooling
+licences remain separate. Check the pinned build's resources, since its
+build script includes a Bravura font asset as well as glyph resources.
+Avoid dragging in desktop dependencies when reusing the decoder.
+[Apache-2.0 §4](https://www.apache.org/licenses/LICENSE-2.0) ·
+[Upstream NOTICE](https://github.com/Luckolite/Sheet-Music-Recognition/blob/088935372f564b0a5e34e2a9cd0db78563e2ea5c/NOTICE) ·
+[Third-party notices](https://github.com/Luckolite/Sheet-Music-Recognition/blob/088935372f564b0a5e34e2a9cd0db78563e2ea5c/THIRD_PARTY_NOTICES.md)
+
+### Rose page 3 smoke test
+
+| Threads requested | Desktop page pipeline | Peak sampled process-tree RSS | Returned pages |
+|---|---:|---:|---:|
+| 2 | 77.48 s | 1,147,883,520 bytes | 1 |
+| 4 | 54.47 s | 1,169,915,904 bytes | 1 |
+
+This is the pinned Java decoder with the Python host, CPU LiteRT and
+desktop OCR on the Ryzen 5 5600X. The clock includes interpreter creation
+and page interpretation, excluding Python process import and any XML
+serialization. The smoke test checked page return, with no reference-scored
+accuracy for Rose page 3. It did not run on Android or on a JVM restricted
+to Android APIs. The local vision-model batch was active, so these are
+observed desktop timings under that workload. For reproduction, build the
+pinned checkout with scripts/build_java.py, put its src and evaluation
+packages on PYTHONPATH, then run:
+
+    python scripts/omr-eval/score_reader_smoke.py ROOT
