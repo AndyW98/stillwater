@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.2.0](https://github.com/AndyW98/stillwater/compare/v2.1.1...v2.2.0) (2026-11-30)
+
+### Features
+
+* **ai:** chat with a model on the phone ([57c01e2](https://github.com/AndyW98/stillwater/commit/57c01e279ada0d20029e4d926a782d7974193e29))
+* **ai:** pick an on-device voice from a list and test it ([b74e7ef](https://github.com/AndyW98/stillwater/commit/b74e7ef0c1a28099fb5ffa196317eb83d717e585))
+* **ai:** read chats and notes aloud on device ([0562c1a](https://github.com/AndyW98/stillwater/commit/0562c1a7095571aee64ac6629cd3dee1792d4af2))
+* **ai:** read replies aloud as they stream ([6cac0d4](https://github.com/AndyW98/stillwater/commit/6cac0d41dccd9662309721ce30de8b929106ff86))
+* **ai:** show a live waveform while listening and speaking ([a332ede](https://github.com/AndyW98/stillwater/commit/a332ede5a1be97a464ea06f1cebef8023768c18a))
+* **ai:** talk with the assistant hands-free ([0360dd8](https://github.com/AndyW98/stillwater/commit/0360dd8a0cbabe6644a0768baa8bd8c3fb6525d9))
+* **backup:** save backups as one compressed file ([9e738ce](https://github.com/AndyW98/stillwater/commit/9e738ce829f0c85b9ca7028c4626498ca9aef233))
+* **settings:** organise settings into pages ([a2428f2](https://github.com/AndyW98/stillwater/commit/a2428f2d0daca40f78b32890932f448e35e654a0))
+* **ui:** show progress inside action buttons ([037f994](https://github.com/AndyW98/stillwater/commit/037f9948a4e2ff305204a52fac3b3a258c821bba))
+
+### Bug fixes
+
+* **ai:** pick the smaller chat model below 8 GB of RAM ([d243bca](https://github.com/AndyW98/stillwater/commit/d243bca5ef048ecd50422ff30af6e30217ae81cd))
+* **backup:** free restored media once it is in the library ([6977607](https://github.com/AndyW98/stillwater/commit/69776074820d47bfb071f493621b3bf5310c2ec9))
+
 ## [2.1.1](https://github.com/AndyW98/stillwater/compare/v2.1.0...v2.1.1) (2026-11-30)
 
 ### Bug fixes
