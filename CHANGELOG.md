@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.3.0](https://github.com/AndyW98/stillwater/compare/v2.2.0...v2.3.0) (2026-12-01)
+
+### Features
+
+* **ai:** connect to OpenRouter, Gemini, ChatGPT or Claude in a few taps ([6364b47](https://github.com/AndyW98/stillwater/commit/6364b47a42227750370e9772db8f57c0de3932f9)), closes [#70](https://github.com/AndyW98/stillwater/issues/70) [#69](https://github.com/AndyW98/stillwater/issues/69)
+
 ## [2.2.0](https://github.com/AndyW98/stillwater/compare/v2.1.1...v2.2.0) (2026-11-30)
 
 ### Features
