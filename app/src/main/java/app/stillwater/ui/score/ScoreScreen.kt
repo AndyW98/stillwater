@@ -6,22 +6,18 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.automirrored.rounded.Redo
-import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditOff
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,14 +26,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,10 +41,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.stillwater.score.ScoreEditor
-import app.stillwater.source.OpenTarget
 import app.stillwater.source.SourceId
 import app.stillwater.ui.appContainer
-import app.stillwater.ui.components.ProgressButton
 import app.stillwater.ui.openExternally
 import app.stillwater.ui.theme.Sw
 import app.stillwater.versions.VersionRef
@@ -77,6 +71,7 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
     var editing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     // Bumped after every edit so the screen redraws from the (non-observable) editor.
     var revision by remember { mutableIntStateOf(0) }
 
@@ -128,6 +123,7 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
             IconButton(onClick = { if (dirty) confirmLeave = true else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
             if (editor != null) {
+                IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Tune, "Score settings") }
                 IconToggleButton(checked = editing, onCheckedChange = { on ->
                     editing = on
                     if (!on) { editor?.select(null); revision++ }
@@ -140,9 +136,6 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
                 }
             }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open with another app") }
         }
-        editor?.let { e ->
-            if (editing) EditToolbar(e, revision, saving, onChanged = { revision++ }, onSave = { save() })
-        }
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.White /* paper behind the engraving */)) {
             editor?.let { e ->
                 val sel = e.selectedNote()
@@ -151,6 +144,18 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
             }
             status?.let { Text(it, Modifier.align(Alignment.Center), color = Color.DarkGray) }
         }
+        editor?.let { e ->
+            if (editing) EditPanel(e, revision, saving, onChanged = { revision++ }, onSave = { save() })
+        }
+    }
+
+    if (showSettings) editor?.let { e ->
+        ScoreSettingsSheet(e.settings(), onApply = { new ->
+            e.setSettings(new)
+            revision++
+            showSettings = false
+            editing = true // so Save version is at hand
+        }, onDismiss = { showSettings = false })
     }
 
     if (confirmLeave) {
@@ -169,50 +174,6 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
         )
     }
 }
-
-/** Note editing buttons and what's selected; [revision] makes it read the editor afresh. */
-@Composable
-private fun EditToolbar(e: ScoreEditor, revision: Int, saving: Boolean, onChanged: () -> Unit, onSave: () -> Unit) {
-    @Suppress("UNUSED_EXPRESSION") revision
-    val note = e.selectedNote()
-    val problems = e.problems()
-    fun act(block: () -> Unit) { block(); onChanged() }
-    Column(Modifier.fillMaxWidth().background(Sw.Card).padding(horizontal = 8.dp, vertical = 4.dp)) {
-        Text(
-            note?.let { n ->
-                val pitch = if (n.isRest) "Rest" else "${n.step}${ACC[n.alter].orEmpty()}${n.octave}"
-                "Note ${n.index + 1} · measure ${n.measure + 1} · $pitch · ${n.type ?: "?"}${".".repeat(n.dots)}"
-            } ?: "Tap a note to select it.",
-            style = MaterialTheme.typography.bodySmall, color = Sw.TextDim,
-        )
-        val enabled = note != null
-        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(enabled = enabled && !note!!.isRest, onClick = { act { e.stepPitch(1) } }) { Text("↑") }
-            TextButton(enabled = enabled && !note!!.isRest, onClick = { act { e.stepPitch(-1) } }) { Text("↓") }
-            TextButton(enabled = enabled && !note!!.isRest, onClick = { act { e.setAccidental(if (note!!.alter == 1) null else 1) } }) { Text("♯") }
-            TextButton(enabled = enabled && !note!!.isRest, onClick = { act { e.setAccidental(if (note!!.alter == -1) null else -1) } }) { Text("♭") }
-            TextButton(enabled = enabled && !note!!.isRest, onClick = { act { e.setAccidental(0) } }) { Text("♮") }
-            LENGTHS.forEach { (type, label) ->
-                TextButton(enabled = enabled, onClick = { act { e.setLength(type, 0) } }) { Text(label) }
-            }
-            TextButton(enabled = enabled && note!!.type != null, onClick = {
-                act { e.setLength(note!!.type!!, if (note.dots == 0) 1 else 0) }
-            }) { Text("Dot") }
-            TextButton(enabled = enabled, onClick = { act { e.toggleRest() } }) { Text(if (note?.isRest == true) "Note" else "Rest") }
-            TextButton(enabled = enabled, onClick = { act { e.insertAfter() } }) { Text("Insert") }
-            TextButton(enabled = enabled, onClick = { act { e.delete() } }) { Text("Delete", color = Sw.Danger) }
-            IconButton(enabled = e.canUndo, onClick = { act { e.undo() } }) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
-            IconButton(enabled = e.canRedo, onClick = { act { e.redo() } }) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
-            ProgressButton(label = "Save version", running = saving, runningLabel = "Saving…", enabled = e.isDirty, onClick = onSave)
-        }
-        problems.firstOrNull()?.let {
-            Text(it + if (problems.size > 1) " (and ${problems.size - 1} more)" else "", style = MaterialTheme.typography.bodySmall, color = Sw.Danger)
-        }
-    }
-}
-
-private val ACC = mapOf(2 to "𝄪", 1 to "♯", -1 to "♭", -2 to "𝄫")
-private val LENGTHS = listOf("whole" to "1", "half" to "½", "quarter" to "¼", "eighth" to "⅛", "16th" to "1/16")
 
 /**
  * The OSMD page. [xml] is drawn whenever it changes; [selected] is highlighted; with [editing] on, a tap selects the

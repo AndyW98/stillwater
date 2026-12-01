@@ -28,22 +28,30 @@ The in-app view is for reading; edit in a notation app.
 
 ## Fix a score
 
-In the score viewer, tap **Edit** (✎), then tap a note to select it (it turns blue). The toolbar changes
-the selected note:
+In the score viewer, tap **Edit** (✎), then tap a note or rest to select it (it turns blue). A panel
+under the score has two tabs:
 
-| Button | Does |
-|---|---|
-| **↑ / ↓** | Moves it one step up or down the scale (the key's sharps and flats apply). |
-| **♯ ♭ ♮** | Writes a sharp, flat or natural; tap ♯ or ♭ again to go back to what the key says. |
-| **1 ½ ¼ ⅛ 1/16**, **Dot** | Sets its length. |
-| **Rest / Note** | Turns it into a rest of the same length, or a rest back into a note. |
-| **Insert** | Adds a copy of it right after. |
-| **Delete** | Leaves a rest of the same length, so the measure still adds up. |
-| **↶ ↷** | Undo and redo. |
+**Note**
+- **Pitch:** tap a letter (C–B); use **Octave − / +** to move it; **Accidental** writes ♭, ♮ or ♯, or
+  **From key** goes back to what the key signature says.
+- **Length:** whole through 32nd, plus **Dotted** or **Double-dotted**.
+- **Marks:** **Tie to next**, **Staccato**, **Accent**, **Tenuto**, **Fermata**.
+- **Dynamic:** pp, p, mp, mf, f or ff, written just before the note.
+- **Change:** **Make a rest** (or **Make a note**), **Insert before** or **after** (a copy), **Delete**
+  (leaves a rest of the same length, so the measure still adds up).
 
-A red line under the toolbar names any measure that no longer adds up to the time signature.
-**Save version** keeps your changes as a new version; the earlier one, including the original draft,
-stays. The viewer always opens the newest version. Leaving with unsaved changes asks whether to save.
+**Measure** (the selected note's measure)
+- **Insert before** or **after** an empty measure, or **Delete measure**.
+- **Barline at the end:** single, double or final; **Repeat from here** and **Repeat back at the end**.
+- **From this measure on:** change the key, time signature or clef.
+
+**Score settings** (the sliders icon in the top bar) covers what's global: title, composer, instrument,
+transposition (for example *B♭ (clarinet, trumpet)*), key, time signature, clef and tempo. Correcting a
+misread key re-spells the notes that have no written accidental, so they follow the new key.
+
+Undo and redo are under the panel. A red line names any measure that no longer adds up to the time
+signature. **Save version** keeps your changes as a new version; the earlier ones, including the
+original draft, stay, and the viewer opens the newest. Leaving with unsaved changes asks whether to save.
 
 Editing covers one staff and one voice. Anything else in the file (other parts, lyrics, slurs) is kept
 but can't be edited here.
