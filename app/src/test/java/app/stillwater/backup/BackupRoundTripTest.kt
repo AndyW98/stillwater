@@ -208,6 +208,7 @@ class BackupRoundTripTest {
         assertEquals(FileKind.PDF, a.library.get(pdf)!!.kind)
         a.library.setLastPage(pdf, 7)
         a.library.setFavorite(pdf, true)
+        a.library.setRole(listOf(pdf), app.stillwater.core.model.ContentRole.BOOK)
         a.db.versions().link(app.stillwater.versions.FileLinkEntity(video, pdf, "recording_of"))
 
         val baseLayer = byteArrayOf(0x53, 0x57, 0x4e, 0x4b, 0, 0, 0, 2, 1)
@@ -232,6 +233,8 @@ class BackupRoundTripTest {
         assertEquals("VIDEO", manifest.files.single { it.id == video }.kind)
         assertNotNull(manifest.files.single { it.id == video }.durationMs)
         assertEquals(pdf, f.id); assertEquals("PDF", f.kind); assertEquals(7, f.lastPage); assertEquals(12, f.pageCount)
+        assertEquals("BOOK", f.role)
+        assertEquals(null, manifest.files.single { it.id == video }.role)
         assertTrue(f.file!!.startsWith("files/"))
         assertTrue(File(backupDir, f.file!!).exists())
 
@@ -247,6 +250,8 @@ class BackupRoundTripTest {
         assertEquals(7, restored.pdf!!.lastPage)
         assertEquals(12, restored.pdf!!.pageCount)
         assertTrue(restored.favorite)
+        assertEquals(app.stillwater.core.model.ContentRole.BOOK, restored.role)
+        assertEquals(null, b.library.get(video)!!.role)
         val restoredVersions = b.db.versions().versionsOf(pdf).associateBy { it.id }
         assertEquals(setOf(baseId, childId), restoredVersions.keys)
         assertEquals(baseId, restoredVersions.getValue(childId).parentId)

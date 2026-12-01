@@ -1,5 +1,6 @@
 package app.stillwater.backup
 
+import app.stillwater.core.model.ContentRole
 import app.stillwater.core.model.FileKind
 import app.stillwater.data.db.FolderEntity
 import app.stillwater.data.db.PeerEntity
@@ -127,6 +128,8 @@ class BackupRestorer(
             if (v.id !in present) continue
             restoreVersions(target, v)
             if (v.favorite) db.localFiles().setFavorite(v.id, true)
+            (v as? BackupFile)?.role?.let { name -> ContentRole.entries.firstOrNull { it.name == name } }
+                ?.let { db.localFiles().setRole(listOf(v.id), it) }
             val ids = v.tagIds.mapNotNull(tagMap::get)
             if (ids.isNotEmpty()) db.tags().link(ids.map { app.stillwater.data.db.FileTagEntity(v.id, it) })
         }

@@ -174,6 +174,39 @@ class AppViewModelTest {
         assertTrue(vm.selection.value.isEmpty()) // changing folder clears the selection
     }
 
+    @Test fun `adding PDFs asks what they are, and Skip leaves them unclassified`() {
+        vm.addFiles(listOf(PickedFile("file:///x/Etudes.pdf", "Etudes.pdf"), PickedFile("file:///x/clip.mp4", "clip.mp4")), false, null)
+        await { vm.messages.first() }
+        val asked = await { vm.rolePrompt.first { it != null } }!!
+        assertEquals(1, asked.size)
+        runBlocking { assertEquals("Etudes", c.localLibrary.get(asked.single())!!.title) }
+        vm.answerRolePrompt(app.stillwater.core.model.ContentRole.SHEET_MUSIC)
+        assertEquals(null, vm.rolePrompt.value)
+        await { while (c.localLibrary.get(asked.single())!!.role == null) kotlinx.coroutines.delay(10) }
+
+        vm.addFiles(listOf(PickedFile("file:///x/Novel.pdf", "Novel.pdf")), false, null)
+        await { vm.messages.first() }
+        val second = await { vm.rolePrompt.first { it != null } }!!
+        vm.answerRolePrompt(null)
+        runBlocking { assertEquals(null, c.localLibrary.get(second.single())!!.role) }
+
+        vm.addFiles(listOf(PickedFile("file:///x/song.mp4", "song.mp4")), false, null)
+        await { vm.messages.first() }
+        assertEquals("no prompt without a PDF", null, vm.rolePrompt.value)
+    }
+
+    @Test fun `marking a selection's file type, and clearing it`() {
+        val ids = runBlocking { listOf("a", "b").map { c.localLibrary.ingest(IngestRequest.Link("https://h/$it.mp4")) } }
+        await { vm.videos.first { it?.size == 2 } }
+        vm.toggleSelect(ids[0]); vm.toggleSelect(ids[1])
+        vm.setSelectedRole(app.stillwater.core.model.ContentRole.CONCERT_PROGRAM)
+        assertEquals("Marked 2 files as concert programme", await { vm.messages.first() })
+        runBlocking { assertTrue(ids.all { c.localLibrary.get(it)!!.role == app.stillwater.core.model.ContentRole.CONCERT_PROGRAM }) }
+        vm.toggleSelect(ids[0]); vm.setSelectedRole(null)
+        assertEquals("File type cleared", await { vm.messages.first() })
+        runBlocking { assertEquals(null, c.localLibrary.get(ids[0])!!.role) }
+    }
+
     @Test fun `deleting selected items says files and pluralises`() {
         val ids = runBlocking { listOf("a", "b", "c").map { c.localLibrary.ingest(IngestRequest.Link("https://h/$it.mp4")) } }
         await { vm.videos.first { it?.size == 3 } }

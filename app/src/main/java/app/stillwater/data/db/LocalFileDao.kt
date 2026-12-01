@@ -130,6 +130,10 @@ interface LocalFileDao {
     @Query("UPDATE local_files SET favorite = :favorite WHERE id = :id")
     suspend fun setFavorite(id: String, favorite: Boolean)
 
+    /** What the files are for (#65); null clears it. */
+    @Query("UPDATE local_files SET role = :role WHERE id IN (:ids)")
+    suspend fun setRole(ids: List<String>, role: app.stillwater.core.model.ContentRole?)
+
     @Query("UPDATE local_files SET title = :title, titleIsExplicit = 1 WHERE id = :id")
     suspend fun rename(id: String, title: String)
 

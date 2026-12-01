@@ -99,6 +99,8 @@ data class BackupFile(
     val pageCount: Int? = null,
     /** PDFs: the page the reader was left on (0-based). */
     val lastPage: Int = 0,
+    /** [app.stillwater.core.model.ContentRole] name, or null when unclassified. */
+    val role: String? = null,
     override val favorite: Boolean = false,
     override val tagIds: List<Long> = emptyList(),
     override val versions: List<BackupVersion> = emptyList(),

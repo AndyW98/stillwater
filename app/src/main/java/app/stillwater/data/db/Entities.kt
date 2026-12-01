@@ -63,6 +63,8 @@ data class LocalFileEntity(
     /** Canonical page URL reported by the extractor (e.g. youtube.com/watch?v=… for a youtu.be link). */
     val pageUrl: String? = null,
     @ColumnInfo(defaultValue = "VIDEO") val kind: FileKind = FileKind.VIDEO,
+    /** What the file is for (#65); null until the person says. */
+    val role: app.stillwater.core.model.ContentRole? = null,
 )
 
 /** Video-only facts about a [LocalFileEntity]. */

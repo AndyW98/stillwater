@@ -15,7 +15,7 @@ enum class SortOrder(val label: String) {
 
 enum class QuickFilter(val label: String) {
     ALL("All"), UNWATCHED("Unwatched"), IN_PROGRESS("In progress"), WATCHED("Watched"),
-    FAVORITES("Favourites"), SHORT("Under 5 min"), LONG("Over 20 min"),
+    FAVORITES("Favourites"), SHEET_MUSIC("Sheet music"), SHORT("Under 5 min"), LONG("Over 20 min"),
 }
 
 /** Kind chips show only when there is a choice to make, or a kind filter that needs clearing. */
@@ -39,6 +39,7 @@ data class ListOptions(
                 QuickFilter.IN_PROGRESS -> c.resumable
                 QuickFilter.WATCHED -> c.watched
                 QuickFilter.FAVORITES -> c.favorite
+                QuickFilter.SHEET_MUSIC -> c.role == app.stillwater.core.model.ContentRole.SHEET_MUSIC
                 QuickFilter.SHORT -> (c.durationMs ?: Long.MAX_VALUE) < 5 * 60_000
                 QuickFilter.LONG -> (c.durationMs ?: 0) > 20 * 60_000
             }

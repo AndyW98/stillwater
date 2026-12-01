@@ -14,9 +14,9 @@ class ListOptionsTest {
     private fun c(
         id: String, title: String = id, added: Long = 0, dur: Long? = null, size: Long? = null, played: Long? = null,
         watched: Boolean = false, resumable: Boolean = false, fav: Boolean = false, status: IngestStatus = IngestStatus.READY,
-        kind: FileKind = FileKind.VIDEO,
+        kind: FileKind = FileKind.VIDEO, role: app.stillwater.core.model.ContentRole? = null,
     ) = FileCard(SourceId.ThisDevice, id, title, kind, dur, null, size, status, addedAt = added, watched = watched,
-        resumable = resumable, lastPlayedAt = played, favorite = fav)
+        resumable = resumable, lastPlayedAt = played, favorite = fav, role = role)
 
     private val cards = listOf(
         c("a", "banana", added = 3, dur = 60_000, size = 10, played = 5),
@@ -70,5 +70,25 @@ class ListOptionsTest {
         assertEquals("2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.OTHER, ext = "zip")))
         assertEquals("3 pages · 3 versions · 2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.PDF, pages = 3).copy(versionCount = 3)))
         assertEquals("1 version · 2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.OTHER).copy(versionCount = 1)))
+    }
+
+    @Test fun `sheet music filter keeps only files marked as sheet music`() {
+        val music = listOf(
+            c("m", kind = FileKind.PDF, role = app.stillwater.core.model.ContentRole.SHEET_MUSIC),
+            c("k", kind = FileKind.PDF, role = app.stillwater.core.model.ContentRole.BOOK),
+            c("u", kind = FileKind.PDF),
+        )
+        assertEquals(listOf("m"), ListOptions(filter = QuickFilter.SHEET_MUSIC).apply(music).map { it.id })
+    }
+
+    @Test fun `unclassified files keep every feature`() {
+        val r = app.stillwater.core.model.ContentRole
+        assertEquals(true, r.isMusic(null)); assertEquals(true, r.isReadable(null))
+        assertEquals(true, r.isMusic(app.stillwater.core.model.ContentRole.SHEET_MUSIC))
+        assertEquals(false, r.isReadable(app.stillwater.core.model.ContentRole.SHEET_MUSIC))
+        assertEquals(false, r.isMusic(app.stillwater.core.model.ContentRole.BOOK))
+        assertEquals(true, r.isReadable(app.stillwater.core.model.ContentRole.BOOK))
+        assertEquals(false, r.isMusic(app.stillwater.core.model.ContentRole.CONCERT_PROGRAM))
+        assertEquals(false, r.isReadable(app.stillwater.core.model.ContentRole.OTHER))
     }
 }

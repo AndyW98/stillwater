@@ -234,6 +234,8 @@ private fun Reader(
     val scope = rememberCoroutineScope()
     val recordings = remember(fileId) { container.versionDao.observeRecordings(fileId) }
     val aiOn by container.aiSettings.enabled.collectAsStateWithLifecycle()
+    // Music tools unless the file was marked as a book, programme or other PDF (#65).
+    val music = app.stillwater.core.model.ContentRole.isMusic(score?.role)
     val playerPrefs by container.playerPrefs.value.collectAsStateWithLifecycle()
     ReaderContent(
         vm, target.title, ink.takeIf { local }, onBack, actions, onChat,
@@ -242,7 +244,7 @@ private fun Reader(
         recordingMessage = recordingError?.text?.takeIf { local && recordingError?.scoreId == fileId },
         record = { if (local) RecordScoreAction(container.scoreRecorder, fileId, score) },
         recordingIndicator = { if (local) ScoreRecordingIndicator(container.scoreRecorder, fileId) },
-        recordings = if (local && onOpenRecording != null) {
+        recordings = if (local && music && onOpenRecording != null) {
             { dismiss ->
                 ScoreRecordingsDialog(recordings, onDismiss = dismiss, onOpen = { id ->
                     scope.launch {
@@ -252,7 +254,8 @@ private fun Reader(
                 })
             }
         } else null,
-        convertScore = if (local && aiOn) {
+        concertAvailable = music,
+        convertScore = if (local && music && aiOn) {
             { page, dismiss ->
                 ConvertScoreDialog(
                     target.title, vm.pageCount, page,
@@ -288,6 +291,7 @@ internal fun <S> ReaderContent(
     record: @Composable () -> Unit = {},
     recordingIndicator: @Composable () -> Unit = {},
     recordings: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
+    concertAvailable: Boolean = true,
     convertScore: (@Composable (currentPage: Int, dismiss: () -> Unit) -> Unit)? = null,
     swapPageTurn: Boolean = false,
 ) {
@@ -356,7 +360,7 @@ internal fun <S> ReaderContent(
                             }
                         },
                     )
-                    DropdownMenuItem(
+                    if (concertAvailable) DropdownMenuItem(
                         text = { Text("Concert Mode") },
                         enabled = ready != null,
                         onClick = { options = false; vm.enterConcertMode() },

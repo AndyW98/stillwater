@@ -57,6 +57,19 @@ class LibraryExtrasTest {
         assertEquals(listOf(a), lib.videos(FolderFilter.Favorites).first().map { it.id })
     }
 
+    @Test fun `content roles are set, changed and cleared, and start unset`() = runTest {
+        val a = t.add(IngestRequest.Link("https://h/a.mp4"))
+        val b = t.add(IngestRequest.Link("https://h/b.mp4"))
+        assertEquals(null, lib.get(a)!!.role)
+        lib.setRole(listOf(a, b), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
+        assertEquals(app.stillwater.core.model.ContentRole.SHEET_MUSIC, lib.get(b)!!.role)
+        lib.setRole(listOf(a), app.stillwater.core.model.ContentRole.CONCERT_PROGRAM)
+        assertEquals(app.stillwater.core.model.ContentRole.CONCERT_PROGRAM, lib.get(a)!!.role)
+        lib.setRole(listOf(b), null)
+        assertEquals(null, lib.get(b)!!.role)
+        lib.setRole(emptyList(), app.stillwater.core.model.ContentRole.BOOK) // no-op
+    }
+
     @Test fun `duplicates by pasted url, canonical page url, and file name plus size`() = runTest {
         val a = t.add(IngestRequest.Link("https://youtu.be/abc"))
         t.db.localFiles().markReady(a, "Clip", "library/unsorted/$a.mp4", "https://youtu.be/abc", 1000, null, null,

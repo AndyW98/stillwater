@@ -251,6 +251,8 @@ class LocalLibraryTest {
         assertFalse("not ready until the ingest job has run", conversions.awaitReady(draft, timeoutMs = 50))
         pipeline.process(draft)
         assertTrue(conversions.awaitReady(draft))
+        assertEquals("MusicXML is always sheet music, and processing keeps it",
+            app.stillwater.core.model.ContentRole.SHEET_MUSIC, library.get(draft)!!.role)
     }
 
     @Test fun `a transcript is a note linked to its recording and listed beneath it`() = runTest {

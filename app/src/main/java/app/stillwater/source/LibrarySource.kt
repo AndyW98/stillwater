@@ -40,6 +40,8 @@ data class FileCard(
     val resumable: Boolean = false,
     /** Local only (for now). */
     val favorite: Boolean = false,
+    /** What it's for (#65); local only, null until asked. */
+    val role: app.stillwater.core.model.ContentRole? = null,
     /** PDFs only; null when unknown or not a PDF. */
     val pageCount: Int? = null,
     /** Lower-case extension of the stored file, null when unknown. */

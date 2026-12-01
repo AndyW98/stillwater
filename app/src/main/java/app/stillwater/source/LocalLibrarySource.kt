@@ -93,6 +93,7 @@ class LocalLibrarySource(
         lastPlayedAt = ps?.updatedAt,
         resumable = app.stillwater.playback.ResumePolicy.inProgress(ps),
         favorite = favorite,
+        role = role,
         pageCount = pdf?.pageCount,
         extension = extensionOf(location, title),
         versionCount = versions[id] ?: 0,

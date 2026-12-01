@@ -23,12 +23,30 @@ videos**: they move to *Unsorted*.
   screen to tick existing tags or type new ones. Each tag appears in the sidebar / chips with a count;
   **⋮** renames or deletes it (deleting a tag never deletes videos).
 
+## File types: sheet music, books and programmes
+
+A PDF could be a score, a book or a concert programme, and Stillwater can't tell which from the file.
+When you add PDFs, it asks once for the batch: **Sheet music**, **Book**, **Concert programme** or
+**Other PDF**. Choose **Skip** to decide later. To change it, select files and choose **⋮ → File type…**
+(or **Not set** to make them unclassified again).
+
+The type decides what the reader offers:
+
+- **Sheet music**: recordings, **Convert to MusicXML** and **Concert Mode**. Converted MusicXML
+  drafts and photographed scores are marked as sheet music automatically.
+- **Book**: the reader without the music tools.
+- **Concert programme** and **Other PDF**: the plain reader.
+- **Unclassified** (skipped) files keep every feature, as before.
+
+The **Sheet music** filter lists only files marked as sheet music. File types are kept in backups.
+Peers don't see your file types yet.
+
 ## Sort, filter and view
 
 Above the files:
 
 - **Sort**: Newest, Oldest, Title A–Z, Longest, Shortest, Largest, Recently watched. Remembered.
-- **Filter**: Unwatched, In progress, Watched, Favourites, Under 5 min, Over 20 min. Videos still
+- **Filter**: Unwatched, In progress, Watched, Favourites, Sheet music, Under 5 min, Over 20 min. Videos still
   being added always stay visible.
 - **All / Videos / PDFs / Notes / Other**: chips above the grid, shown when the folder holds more than one kind of file.
 - **Grid / list**: the icon on the right switches to a compact list with dates. Remembered.

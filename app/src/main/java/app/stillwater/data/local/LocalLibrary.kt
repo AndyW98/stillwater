@@ -44,6 +44,8 @@ data class LocalFile(
     val video: VideoInfo? = null,
     /** PDF facts; null for other kinds. */
     val pdf: PdfInfo? = null,
+    /** What it's for (#65); null until asked. */
+    val role: app.stillwater.core.model.ContentRole? = null,
 )
 
 data class VideoInfo(val durationMs: Long?, val width: Int?, val height: Int?)
@@ -156,6 +158,11 @@ class LocalLibrary(
         )
     }
 
+    /** Marks what the files are for (#65); null clears it. Nothing about the files themselves changes. */
+    suspend fun setRole(ids: List<String>, role: app.stillwater.core.model.ContentRole?) {
+        if (ids.isNotEmpty()) db.localFiles().setRole(ids, role)
+    }
+
     /**
      * Adds a MusicXML draft converted from sheet music (#71) to [folderId], titled [title] and linked `musicxml_of`
      * the source score when there is one. Returns the new file id.
@@ -166,7 +173,9 @@ class LocalLibrary(
         val request = IngestRequest.File(
             staged.toURI().toString(), keepInPlace = false, folderId = folderId, title = title, expectedKind = FileKind.OTHER,
         )
-        return ingest(request, sourceId?.let { FileLinkTo(it, "musicxml_of") })
+        return ingest(request, sourceId?.let { FileLinkTo(it, "musicxml_of") }).also {
+            setRole(listOf(it), app.stillwater.core.model.ContentRole.SHEET_MUSIC) // MusicXML is always sheet music
+        }
     }
 
     private suspend fun schedule(id: String) {
@@ -419,6 +428,7 @@ private fun LocalFileEntity.toDomain(video: VideoInfo?, pdf: PdfInfo?) = LocalFi
     location = location?.let { if (storageMode == StorageMode.MANAGED) MediaLocation.Managed(it) else MediaLocation.Reference(it) },
     folderId = folderId, sizeBytes = sizeBytes, mimeType = mimeType, thumbnailPath = thumbnailPath, addedAt = addedAt,
     status = status, progress = progress, error = error, favorite = favorite, kind = kind, video = video, pdf = pdf,
+    role = role,
 )
 
 /** A link to create from a newly ingested file to [toId], in the same transaction as the ingest. */
