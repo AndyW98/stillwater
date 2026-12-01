@@ -29,6 +29,22 @@ is mounted the other way round, turn on **Swap directions** in **Settings → Li
 Page-turn pedal**. Keys only turn pages while the pages have focus, so they don't interfere with typing
 in a dialog.
 
+## Concert Mode
+
+For a performance, open the reader's **⋮ menu** and choose **Concert Mode**. The score stays on the
+same page at the same zoom, and everything else gets out of the way:
+
+- The top bar, drawing tools and banners are hidden, and the system bars go too (swipe in from the
+  screen edge to see them for a moment).
+- The screen stays on.
+- Drawing is off, so a stray stylus or finger can't mark the score.
+- Pedals, keyboards, swiping and scrolling still turn pages.
+
+A small handle sits at the top edge of the screen. Tap it to bring back the title and **Exit Concert
+Mode**; they hide again after a few seconds. The Back button also leaves Concert Mode (it closes the
+controls first, if they are showing) before it does anything else. Concert Mode is for this reading
+session only: the next time you open a score it is off.
+
 ## It remembers your page
 
 Stillwater remembers the last page you were on and reopens the file there. This works for a PDF on

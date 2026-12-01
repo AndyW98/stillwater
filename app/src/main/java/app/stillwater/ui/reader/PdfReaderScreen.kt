@@ -1,6 +1,16 @@
 package app.stillwater.ui.reader
 
 import android.content.Context
+import kotlinx.coroutines.delay
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.clickable
+import android.content.ContextWrapper
+import android.app.Activity
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.print.PrintManager
@@ -301,15 +311,25 @@ internal fun <S> ReaderContent(
     var showConvert by rememberSaveable { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     val ready = state as? ReaderState.Ready
+    val concert by vm.concertMode.collectAsStateWithLifecycle()
+    val concertControls by vm.concertControlsShown.collectAsStateWithLifecycle()
     val leave = { vm.requestLeave(onBack) }
     BackHandler(enabled = handleSystemBack && !draft.isEmpty(), onBack = leave)
-    // A version whose base can't be shown can't be drawn on either.
-    val drawing = ink != null && vm.canDraw && inkMode && needs == null && !inkLoading
+    // Registered last, so it wins: back leaves Concert Mode before anything else.
+    BackHandler(enabled = handleSystemBack && concert, onBack = { vm.backInConcertMode() })
+    ConcertModeWindow(concert)
+    // A version whose base can't be shown can't be drawn on either; Concert Mode never draws.
+    val drawing = ink != null && vm.canDraw && inkMode && needs == null && !inkLoading && !concert
 
     ReaderFrame(
         title = title,
         pageLabel = ready?.let { "Page ${it.currentPage + 1} of ${it.pageCount}" },
         onBack = leave,
+        concert = concert,
+        concertControlsShown = concertControls,
+        onShowConcertControls = vm::showConcertControls,
+        onHideConcertControls = vm::hideConcertControls,
+        onExitConcert = vm::exitConcertMode,
         actions = {
             record()
             if (vm.canDraw || versions.isNotEmpty()) VersionPicker(versions, selected, onSelect = vm::select)
@@ -332,6 +352,11 @@ internal fun <S> ReaderContent(
                                     ?.print(selected.name, VersionPrintAdapter(context, selected), null)
                             }
                         },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Concert Mode") },
+                        enabled = ready != null,
+                        onClick = { options = false; vm.enterConcertMode() },
                     )
                     if (recordings != null) {
                         DropdownMenuItem(
@@ -358,11 +383,11 @@ internal fun <S> ReaderContent(
         },
     ) {
         Column(Modifier.fillMaxSize()) {
-            recordingIndicator()
-            recordingMessage?.let {
+            if (!concert) recordingIndicator()
+            recordingMessage?.takeIf { !concert }?.let {
                 Text(it, color = Sw.Danger, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
-            saveError?.let {
+            saveError?.takeIf { !concert }?.let {
                 Row(
                     Modifier.fillMaxWidth().background(Sw.Card).padding(start = 16.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -372,7 +397,7 @@ internal fun <S> ReaderContent(
                     TextButton(onClick = vm::retrySave) { Text("Retry") }
                 }
             }
-            needs?.let {
+            needs?.takeIf { !concert }?.let {
                 Text(
                     "$it to show this version's ink", color = Sw.TextDim, style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.fillMaxWidth().background(Sw.Card).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -423,13 +448,18 @@ internal fun ReaderFrame(
     pageLabel: String?,
     onBack: () -> Unit,
     actions: @Composable () -> Unit = {},
+    concert: Boolean = false,
+    concertControlsShown: Boolean = false,
+    onShowConcertControls: () -> Unit = {},
+    onHideConcertControls: () -> Unit = {},
+    onExitConcert: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     Surface(color = Sw.Content, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints {
             val compact = maxWidth < 560.dp
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!concert) Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                     Text(
                         title, style = MaterialTheme.typography.titleMedium, maxLines = 1,
@@ -440,13 +470,17 @@ internal fun ReaderFrame(
                     }
                     if (!compact) actions()
                 }
-                if (compact) {
+                if (compact && !concert) {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) { actions() }
                 }
-                Box(Modifier.fillMaxSize()) { content() }
+                // The content stays in this slot in both modes, so the page and zoom survive the switch.
+                Box(Modifier.fillMaxSize()) {
+                    content()
+                    if (concert) ConcertEdge(title, concertControlsShown, onShowConcertControls, onHideConcertControls, onExitConcert)
+                }
             }
         }
     }
@@ -597,5 +631,55 @@ private fun openForReading(context: Context, uri: String): ParcelFileDescriptor 
         ParcelFileDescriptor.open(File(requireNotNull(u.path)), ParcelFileDescriptor.MODE_READ_ONLY)
     } else {
         context.contentResolver.openFileDescriptor(u, "r") ?: throw FileNotFoundException("Can't read $uri")
+    }
+}
+
+/** How long the controls summoned in Concert Mode stay before hiding again. */
+internal const val CONCERT_CONTROLS_MS = 5_000L
+
+/** The only chrome in Concert Mode: a small handle on the top edge that brings the controls back for a moment. */
+@Composable
+private fun BoxScope.ConcertEdge(
+    title: String, shown: Boolean, onShow: () -> Unit, onHide: () -> Unit, onExit: () -> Unit,
+) {
+    LaunchedEffect(shown) {
+        if (shown) { delay(CONCERT_CONTROLS_MS); onHide() }
+    }
+    if (shown) {
+        Row(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Sw.Card).padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, color = Sw.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            TextButton(onClick = onExit) { Text("Exit Concert Mode") }
+        }
+    } else {
+        Box(
+            Modifier.align(Alignment.TopCenter).size(width = 120.dp, height = 28.dp)
+                .clickable(onClickLabel = "Show controls", onClick = onShow),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Box(Modifier.padding(top = 6.dp).size(width = 40.dp, height = 4.dp).background(Sw.TextDim.copy(alpha = 0.35f), RoundedCornerShape(2.dp)))
+        }
+    }
+}
+
+/** Concert Mode on the window: system bars hidden (swipe from the edge shows them briefly) and the screen kept on. */
+@Composable
+private fun ConcertModeWindow(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(on, view) {
+        val window = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }
+            .filterIsInstance<Activity>().firstOrNull()?.window
+        view.keepScreenOn = on
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        if (on) {
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            view.keepScreenOn = false
+            if (on) controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
     }
 }

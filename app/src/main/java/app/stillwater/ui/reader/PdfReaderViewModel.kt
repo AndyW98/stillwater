@@ -118,6 +118,29 @@ class PdfReaderViewModel<S>(
     private var savedPage: Int? = null
     private var saveJob: Job? = null
 
+    // ---- Concert Mode ----
+
+    private val _concert = MutableStateFlow(false)
+    private val _concertControls = MutableStateFlow(false)
+
+    /** Concert Mode: chrome hidden, screen kept on, no drawing. Lasts for this reader session only. */
+    val concertMode: StateFlow<Boolean> = _concert.asStateFlow()
+
+    /** The controls summoned from the edge handle while in Concert Mode (they hide again on their own). */
+    val concertControlsShown: StateFlow<Boolean> = _concertControls.asStateFlow()
+
+    fun enterConcertMode() { _concert.value = true; _concertControls.value = false }
+    fun exitConcertMode() { _concert.value = false; _concertControls.value = false }
+    fun showConcertControls() { if (_concert.value) _concertControls.value = true }
+    fun hideConcertControls() { _concertControls.value = false }
+
+    /** Back in Concert Mode: closes the summoned controls, then leaves the mode. False when not in it. */
+    fun backInConcertMode(): Boolean {
+        if (!_concert.value) return false
+        if (_concertControls.value) _concertControls.value = false else exitConcertMode()
+        return true
+    }
+
     // ---- versions and drawing ----
 
     /** Which version to show: the newest (until the list first arrives), the original, or a chosen one. */
@@ -209,13 +232,16 @@ class PdfReaderViewModel<S>(
 
     init { load() }
 
-    fun addStroke(page: Int, stroke: S) = edit { it.copy(strokes = it.strokes + (page to it.strokes[page].orEmpty() + stroke)) }
+    fun addStroke(page: Int, stroke: S) { if (!_concert.value) addStrokeNow(page, stroke) }
+
+    private fun addStrokeNow(page: Int, stroke: S) = edit { it.copy(strokes = it.strokes + (page to it.strokes[page].orEmpty() + stroke)) }
 
     /**
      * Erases what [hit] matches on [page]: unsaved strokes first; if none, the saved strokes of the version on
      * screen and its ancestors, recorded as erasures (saved layers themselves never change).
      */
     fun erase(page: Int, hit: (S) -> Boolean) {
+        if (_concert.value) return
         val drawn = _draft.value.strokes[page].orEmpty()
         if (drawn.any(hit)) {
             edit { d ->
