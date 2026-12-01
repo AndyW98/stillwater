@@ -79,7 +79,9 @@ enum class CloudProvider(
         steps = listOf(
             "Sign in to the Claude Console.",
             "Add credit under Billing: the API is paid separately from Claude Pro.",
-            "Tap Create Key, then Copy. The key is shown only once.",
+            "Tap Create key. If it asks where you'll use the key, choose Somewhere else.",
+            "Set Scope to one workspace (Default is fine), not the whole organization.",
+            "Tap Create, then Copy. The key is shown only once.",
             "Come back here and tap Paste key.",
         ),
         needsCredit = true,

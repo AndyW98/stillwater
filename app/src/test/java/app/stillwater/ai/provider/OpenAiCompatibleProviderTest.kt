@@ -150,6 +150,25 @@ class OpenAiCompatibleProviderTest {
         assertFalse((ask().single() as AiEvent.Failed).retryable)
     }
 
+    @Test fun `a failed model list shows the provider's own message, without the key`() {
+        key = "private-key"
+        server.enqueue(MockResponse.Builder().code(400)
+            .body("""{"type":"error","error":{"type":"invalid_request_error","message":"model list refused for private-key"}}""").build())
+        val error = runCatching { runBlocking { provider.listModels() } }.exceptionOrNull()!!
+        assertEquals("The server returned an error (400). The provider said: model list refused for •••", error.message)
+    }
+
+    @Test fun `a Claude key scoped to the whole organization gets plain instructions, on both calls`() {
+        val body = """{"type":"error","error":{"type":"invalid_request_error","message":"This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header with the ID of the workspace to use. Add the header, or use an API key that is scoped to a workspace."}}"""
+        server.enqueue(MockResponse.Builder().code(400).body(body).build())
+        val listing = runCatching { runBlocking { provider.listModels() } }.exceptionOrNull()!!
+        assertTrue(listing.message, listing.message!!.contains("set Scope to one workspace"))
+        server.enqueue(MockResponse.Builder().code(400).body(body).build())
+        val failed = ask().single() as AiEvent.Failed
+        assertTrue(failed.message, failed.message.contains("set Scope to one workspace"))
+        assertFalse(failed.retryable)
+    }
+
     @Test fun `a provider message never shows the API key`() {
         key = "private-key"
         server.enqueue(MockResponse.Builder().code(429).body("""{"error":{"message":"Quota exceeded for key private-key"}}""").build())
