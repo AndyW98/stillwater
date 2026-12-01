@@ -44,4 +44,13 @@ class AppLockTest {
         l.onBackground(); l.onForeground()
         assertTrue(l.locked.value)
     }
+
+    @Test fun `a clock that goes backwards still locks`() {
+        val l = lock()
+        l.update { it.copy(enabled = true, timeout = LockTimeout.FIVE_MINUTES) }
+        l.unlocked()
+        now = 1_000_000
+        l.onBackground(); now -= 500_000; l.onForeground()
+        assertTrue(l.locked.value)
+    }
 }

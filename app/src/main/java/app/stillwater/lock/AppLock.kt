@@ -18,9 +18,10 @@ data class LockPrefs(
 
 /**
  * App lock state. Unlocking uses the device's own biometrics/screen lock (no PIN is stored here).
- * The policy is pure and clock-driven so it can be unit-tested.
+ * The policy is pure and clock-driven so it can be unit-tested. The default clock is monotonic
+ * (`elapsedRealtime`, includes deep sleep) so wall-clock changes can't defeat the timeout.
  */
-class AppLock(context: Context, private val clock: () -> Long = System::currentTimeMillis) {
+class AppLock(context: Context, private val clock: () -> Long = android.os.SystemClock::elapsedRealtime) {
     private val prefs = context.getSharedPreferences("lock", Context.MODE_PRIVATE)
     private val _prefs = MutableStateFlow(
         LockPrefs(
@@ -49,7 +50,8 @@ class AppLock(context: Context, private val clock: () -> Long = System::currentT
     /** The app came back: lock if enabled and away longer than the timeout. */
     fun onForeground() {
         val p = _prefs.value
-        val away = leftAt?.let { clock() - it }
+        // A negative time away (clock went backwards) can't be trusted: treat it as "long enough".
+        val away = leftAt?.let { (clock() - it).takeIf { d -> d >= 0 } ?: Long.MAX_VALUE }
         if (p.enabled && away != null && away >= p.timeout.millis) _locked.value = true
         leftAt = null
     }
