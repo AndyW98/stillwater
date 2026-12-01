@@ -220,6 +220,7 @@ private fun Reader(
     val score by scoreFlow.collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
     val recordings = remember(fileId) { container.versionDao.observeRecordings(fileId) }
+    val aiOn by container.aiSettings.enabled.collectAsStateWithLifecycle()
     ReaderContent(
         vm, target.title, ink.takeIf { local }, onBack, actions, onChat,
         handleSystemBack = handleSystemBack,
@@ -234,6 +235,14 @@ private fun Reader(
                         if (card != null) vm.requestLeave { onOpenRecording(card) }
                     }
                 })
+            }
+        } else null,
+        convertScore = if (local && aiOn) {
+            { page, dismiss ->
+                ConvertScoreDialog(
+                    container.scoreConversions, target.title, fileId, score?.folderId, vm.pageCount, page,
+                    render = { vm.renderForScore(it) }, onDismiss = dismiss,
+                )
             }
         } else null,
     )
@@ -256,6 +265,7 @@ internal fun <S> ReaderContent(
     record: @Composable () -> Unit = {},
     recordingIndicator: @Composable () -> Unit = {},
     recordings: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
+    convertScore: (@Composable (currentPage: Int, dismiss: () -> Unit) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val versions by vm.versionList.collectAsStateWithLifecycle()
@@ -274,6 +284,7 @@ internal fun <S> ReaderContent(
     val context = LocalContext.current
     var options by remember { mutableStateOf(false) }
     var showRecordings by rememberSaveable { mutableStateOf(false) }
+    var showConvert by rememberSaveable { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     val ready = state as? ReaderState.Ready
     val leave = { vm.requestLeave(onBack) }
@@ -312,6 +323,13 @@ internal fun <S> ReaderContent(
                         DropdownMenuItem(
                             text = { Text("Recordings of this score") },
                             onClick = { options = false; showRecordings = true },
+                        )
+                    }
+                    if (convertScore != null) {
+                        DropdownMenuItem(
+                            text = { Text("Convert to MusicXML…") },
+                            enabled = ready != null,
+                            onClick = { options = false; showConvert = true },
                         )
                     }
                 }
@@ -372,6 +390,7 @@ internal fun <S> ReaderContent(
         }
     }
     if (showRecordings) recordings?.invoke { showRecordings = false }
+    if (showConvert && ready != null) convertScore?.invoke(ready.currentPage) { showConvert = false }
     if (naming) {
         SaveVersionDialog(
             onSave = { name -> naming = false; vm.saveVersion(name); vm.holdAutosave(false) },

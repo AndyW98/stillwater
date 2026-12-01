@@ -231,6 +231,18 @@ class LocalLibraryTest {
         )
     }
 
+    @Test fun `a MusicXML draft is saved in the score's folder and linked to it`() = runTest {
+        val score = ingestReady(IngestRequest.File("content://docs/score.pdf", keepInPlace = false, title = "Score"))
+        val draft = library.addMusicXml(score, "<score-partwise version=\"4.0\"/>", "Score (MusicXML)", folderId = null)
+        pipeline.process(draft)
+        assertEquals(listOf(draft), db.versions().linkedFrom(score, "musicxml_of"))
+        val row = db.localFiles().get(draft)!!.file
+        assertEquals("Score (MusicXML)", row.title)
+        assertEquals(StorageMode.MANAGED, row.storageMode)
+        assertTrue("the staged copy is removed once ingested",
+            java.io.File(tmp.root, "recordings-pending").listFiles().orEmpty().none { it.extension == "musicxml" })
+    }
+
     @Test fun `a transcript is a note linked to its recording and listed beneath it`() = runTest {
         val score = ingestReady(IngestRequest.File("content://docs/score.pdf", keepInPlace = false, title = "Score"))
         val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = false, title = "Rec"))

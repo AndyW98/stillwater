@@ -24,30 +24,43 @@ data class ScoreDraft(val musicXml: String, val lines: Int, val measures: Int, v
  */
 class ScoreConverter(
     private val reader: ScoreReader,
-    private val crop: (page: Int, staff: Staff) -> ByteArray,
+    private val crop: (page: GrayImage, staff: Staff) -> ByteArray,
 ) {
-    suspend fun convert(pages: List<GrayImage>, title: String, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): ScoreDraft {
+    /**
+     * Converts [pageCount] pages, loading each with [loadPage] only while it's read (pages are large).
+     * [onProgress] gets 0..1.
+     */
+    suspend fun convert(
+        pageCount: Int,
+        title: String,
+        loadPage: suspend (index: Int) -> GrayImage,
+        onProgress: (Float) -> Unit = {},
+    ): ScoreDraft {
         val warnings = mutableListOf<String>()
-        val staves = pages.flatMapIndexed { index, page ->
-            StaffFinder.find(page).also {
-                if (it.isEmpty()) warnings += "No staff lines were found on page ${index + 1}. A photo may need to be straighter or brighter."
-            }.map { index to it }
-        }
-        if (staves.isEmpty()) throw AiProviderException("No music was found. Use a clear, level page of printed music.")
         val fragments = mutableListOf<String>()
         var context = Context(title = title)
-        onProgress(0, staves.size)
-        staves.forEachIndexed { i, (page, staff) ->
+        var lines = 0
+        onProgress(0f)
+        for (index in 0 until pageCount) {
             currentCoroutineContext().ensureActive()
-            val reply = reader.read(crop(page, staff), prompt(context, i == 0))
-            val abc = clean(reply)
-            if (abc.isBlank()) warnings += "Line ${i + 1} came back empty."
-            fragments += abc
-            context = context.updatedBy(abc)
-            onProgress(i + 1, staves.size)
+            val page = loadPage(index)
+            val staves = StaffFinder.find(page)
+            if (staves.isEmpty()) warnings += "No staff lines were found on page ${index + 1}. A photo may need to be straighter or brighter."
+            staves.forEachIndexed { i, staff ->
+                currentCoroutineContext().ensureActive()
+                val reply = reader.read(crop(page, staff), prompt(context, lines == 0))
+                val abc = clean(reply)
+                lines++
+                if (abc.isBlank()) warnings += "Line $lines came back empty."
+                fragments += abc
+                context = context.updatedBy(abc)
+                onProgress((index + (i + 1f) / staves.size) / pageCount)
+            }
+            onProgress((index + 1f) / pageCount)
         }
+        if (lines == 0) throw AiProviderException("No music was found. Use a clear, level page of printed music.")
         val result = AbcToMusicXml.convert(listOf("T:$title") + fragments)
-        return ScoreDraft(result.musicXml, staves.size, result.measures, result.notes, warnings + result.warnings)
+        return ScoreDraft(result.musicXml, lines, result.measures, result.notes, warnings + result.warnings)
     }
 
     /** What carries from one line to the next. */

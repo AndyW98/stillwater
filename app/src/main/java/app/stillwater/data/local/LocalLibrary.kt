@@ -156,6 +156,19 @@ class LocalLibrary(
         )
     }
 
+    /**
+     * Adds a MusicXML draft converted from sheet music (#71) to [folderId], titled [title] and linked `musicxml_of`
+     * the source score when there is one. Returns the new file id.
+     */
+    suspend fun addMusicXml(sourceId: String?, musicXml: String, title: String, folderId: Long?): String {
+        val staged = storage.newScoreInput("score")
+        staged.writeText(musicXml)
+        val request = IngestRequest.File(
+            staged.toURI().toString(), keepInPlace = false, folderId = folderId, title = title, expectedKind = FileKind.OTHER,
+        )
+        return ingest(request, sourceId?.let { FileLinkTo(it, "musicxml_of") })
+    }
+
     private suspend fun schedule(id: String) {
         val v = videos.get(id)?.file ?: return
         scheduler.enqueue(id, needsNetwork = v.origin == Origin.REMOTE_LINK)

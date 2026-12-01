@@ -48,6 +48,10 @@ class LibraryStorage(
     fun newNoteInput(prefix: String): File =
         File.createTempFile("$prefix-", ".md", recordingInputs.apply { mkdirs() })
 
+    /** A staged MusicXML draft converted from sheet music (#71), removed like a recording once ingested. */
+    fun newScoreInput(prefix: String): File =
+        File.createTempFile("$prefix-", ".musicxml", recordingInputs.apply { mkdirs() })
+
     /**
      * Only the app's own staging files may be removed after a managed ingest: recordings and notes,
      * and media a zip restore unpacked.
@@ -110,4 +114,4 @@ class LibraryStorage(
     private fun sanitizeExt(ext: String) = ext.lowercase().filter { it.isLetterOrDigit() }.take(8).ifBlank { "bin" }
 }
 
-private val STAGED_EXTENSIONS = setOf("m4a", "md")
+private val STAGED_EXTENSIONS = setOf("m4a", "md", "musicxml")

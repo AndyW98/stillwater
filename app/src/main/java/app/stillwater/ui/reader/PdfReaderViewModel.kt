@@ -532,6 +532,19 @@ class PdfReaderViewModel<S>(
         }
     }
 
+    /** The open document's page count, or 0 before it opens. */
+    val pageCount: Int get() = doc?.pageCount ?: 0
+
+    /**
+     * Renders [page] for sheet-music conversion (#71): large enough for staff lines and noteheads. The caller
+     * recycles the bitmap. Null when the document isn't open.
+     */
+    suspend fun renderForScore(page: Int, maxEdge: Int = 2200): Bitmap? = renderLock.withLock {
+        val document = doc ?: return@withLock null
+        if (closed || page !in 0 until document.pageCount) return@withLock null
+        withContext(io) { document.renderPage(page, maxEdge.coerceIn(4, MAX_EDGE_PX)) }
+    }
+
     /** Renders an attachment from the reader's current document, using its existing PDF port. */
     suspend fun renderForAi(page: Int, maxEdge: Int = 1024): ByteArray? = renderLock.withLock {
         val document = doc ?: return@withLock null
