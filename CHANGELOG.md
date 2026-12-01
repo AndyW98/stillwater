@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.4.0](https://github.com/AndyW98/stillwater/compare/v2.3.0...v2.4.0) (2026-12-01)
+
+### Features
+
+* **score:** add the engine that turns sheet music into MusicXML drafts ([3b84415](https://github.com/AndyW98/stillwater/commit/3b844153856f8cfd005f85406c2108bf1dc1d346))
+* **score:** convert a PDF score to a MusicXML draft from the reader ([21c8904](https://github.com/AndyW98/stillwater/commit/21c890493bbf2976a8f535c1975015c6abea8951))
+* **score:** convert a photo or camera shot of sheet music to MusicXML ([3f1d5f3](https://github.com/AndyW98/stillwater/commit/3f1d5f304aa64462e76cc05b7c59b081bbecbe86))
+* **score:** open a converted draft in a notation app ([abce954](https://github.com/AndyW98/stillwater/commit/abce9542215769aab16e9e586fdcdffdb47d278e))
+* **score:** show MusicXML in Stillwater when no notation app can open it ([2dfac56](https://github.com/AndyW98/stillwater/commit/2dfac569cb6cb3f5722fc01e7a8ae87447c42223)), closes [#48](https://github.com/AndyW98/stillwater/issues/48)
+
 ## [2.3.0](https://github.com/AndyW98/stillwater/compare/v2.2.0...v2.3.0) (2026-12-01)
 
 ### Features
