@@ -108,7 +108,7 @@ class MainActivity : FragmentActivity() {
                     repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                         vm.events.collect { e ->
                             when (e) {
-                                is app.stillwater.ui.UiEvent.OpenExternal -> openExternally(e.target, e.fallback, vm)
+                                is app.stillwater.ui.UiEvent.OpenWith -> openWith(e.target, vm)
                             }
                         }
                     }
@@ -120,10 +120,9 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    /** "Open with…": see [app.stillwater.ui.openExternally]. */
-    private fun openExternally(target: app.stillwater.source.OpenTarget.External, fallback: app.stillwater.ui.Screen?, vm: AppViewModel) {
-        if (app.stillwater.ui.openExternally(this, target)) return
-        if (fallback != null) vm.open(fallback) else vm.showMessage("No app on this device can open this file")
+    /** "Open with…": Android's chooser, see [app.stillwater.ui.openExternally]. */
+    private fun openWith(target: app.stillwater.source.OpenTarget.External, vm: AppViewModel) {
+        if (!app.stillwater.ui.openExternally(this, target)) vm.showMessage("No app on this device can open this file")
     }
 
     /**

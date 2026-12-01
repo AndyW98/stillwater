@@ -64,13 +64,9 @@ fun playerReroute(card: FileCard): PlayerReroute? = when {
 }
 
 /** One-shot requests from the view model to the activity. */
-/** What to show in Stillwater when no other app can open [target]: this device's MusicXML in the score viewer. */
-internal fun inAppFallback(target: OpenTarget.External, source: SourceId, fileId: String): Screen? =
-    if (target.mimeType == app.stillwater.score.MusicXml.MIME && source == SourceId.ThisDevice) Screen.Score(fileId) else null
-
 sealed interface UiEvent {
-    /** Hand a file to another app (ACTION_VIEW); if none can open it, show [fallback] instead. */
-    data class OpenExternal(val target: OpenTarget.External, val fallback: Screen? = null) : UiEvent
+    /** "Open with": let the person choose another app for a file (Android's chooser, never automatic). */
+    data class OpenWith(val target: OpenTarget.External) : UiEvent
 }
 
 data class PickedFile(val uri: String, val displayName: String?, val size: Long? = null)
@@ -113,10 +109,6 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     private val _events = Channel<UiEvent>(Channel.BUFFERED)
     val events: Flow<UiEvent> = _events.receiveAsFlow()
 
-    /**
-     * Opens a card by kind: videos in the player ([queue] is its "play next" list), PDFs in the
-     * reader, anything else in another app. A peer's other files can only be downloaded.
-     */
     /** Opens this device's file [fileId] exactly as tapping it in the library would. */
     fun openLocalFile(fileId: String) {
         viewModelScope.launch {
@@ -125,6 +117,11 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    /**
+     * Opens a card inside Stillwater: videos in the player ([queue] is its "play next" list), PDFs in the reader,
+     * notes in the note view, MusicXML in the score viewer. Tapping never hands a file to another app (catch-all
+     * apps kept taking files); that's the explicit [openSelectedWith]. A peer's other files can only be downloaded.
+     */
     fun openFile(card: FileCard, queue: List<String> = emptyList()) {
         when {
             // Items still arriving are typed VIDEO until probed, so the player shows their progress.
@@ -137,8 +134,11 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             card.kind == FileKind.MARKDOWN -> open(Screen.Note(card.sourceId, card.id))
             else -> launchReporting {
                 when (val target = c.sources.source(card.sourceId)?.open(card.id)) {
-                    is OpenTarget.External -> {
-                        _events.send(UiEvent.OpenExternal(target, inAppFallback(target, card.sourceId, card.id))); null
+                    is OpenTarget.External -> when {
+                        target.mimeType == app.stillwater.score.MusicXml.MIME && card.sourceId == SourceId.ThisDevice -> {
+                            open(Screen.Score(card.id)); null
+                        }
+                        else -> "Stillwater can't show this kind of file. Select it and choose Open with."
                     }
                     OpenTarget.DownloadOnly -> {
                         val peer = card.sourceId as? SourceId.Peer
@@ -275,6 +275,17 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     fun toggleSelect(id: String) { _selection.value = _selection.value.let { if (id in it) it - id else it + id } }
     fun selectAll() { _selection.value = videos.value.orEmpty().map { it.id }.toSet() }
     fun clearSelection() { _selection.value = emptySet() }
+
+    /** "Open with" for the one selected file on this device: Android's chooser, so the person picks the app. */
+    fun openSelectedWith() {
+        val id = _selection.value.singleOrNull() ?: return
+        val source = selected.value
+        launchReporting {
+            val target = c.sources.source(source)?.shareTarget(id) ?: return@launchReporting "Only files on this device can be opened in another app"
+            clearSelection()
+            _events.send(UiEvent.OpenWith(target)); null
+        }
+    }
 
     private fun selectedIds(): List<String> = _selection.value.toList().also { clearSelection() }
 

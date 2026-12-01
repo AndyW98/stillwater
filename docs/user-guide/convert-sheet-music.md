@@ -16,14 +16,13 @@ an AI model that can see images (see [Connect a provider](ai-assistant.md#connec
    read. **Cancel** stops it, and nothing is saved.
 4. When it finishes, **"‹title› (MusicXML)"** appears in the same folder as the score, linked to it. The
    dialog lists anything that looked wrong, such as a measure whose notes don't add up to the time
-   signature. **Open** opens the draft the same way tapping it in your library does (see below).
+   signature. **Open** shows the draft in Stillwater's score viewer, the same as tapping it in your library (see below).
 
 ## Open MusicXML files
 
-Tapping a MusicXML file in your library (a converted draft or one you added) opens it in a notation app,
-such as MuseScore, if one that handles MusicXML is installed. Apps that open any file (file managers,
-terminals such as Termux) aren't offered it. Otherwise Stillwater shows the score itself, drawn on your
-phone without the internet. From there, **Open with another app** lets you pick any app.
+Tapping a MusicXML file in your library (a converted draft or one you added) shows the score in
+Stillwater, drawn on your phone without the internet. To use a notation app such as MuseScore, tap
+**Open with another app** in the viewer, or select the file in the library and tap **Open with**.
 The in-app view is for reading; edit in a notation app.
 
 ## Convert a photo

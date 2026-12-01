@@ -49,6 +49,13 @@ class LocalLibrarySource(
             }
         }
 
+    override suspend fun shareTarget(id: String): OpenTarget.External? {
+        val v = library.get(id)?.takeIf { it.status == app.stillwater.core.model.IngestStatus.READY } ?: return null
+        val (file, uri) = library.mediaFileOrUri(v)
+        val shared = file?.let { runCatching { sharedUri(it) }.getOrNull() } ?: uri ?: return null
+        return OpenTarget.External(shared, externalType(v.mimeType, file?.extension ?: uri?.substringAfterLast('.')), v.title)
+    }
+
     override suspend fun open(id: String): OpenTarget? {
         val v = library.get(id) ?: return null
         val (file, uri) = library.mediaFileOrUri(v)

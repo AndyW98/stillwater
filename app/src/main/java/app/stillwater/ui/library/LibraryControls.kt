@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Check
@@ -120,6 +121,8 @@ fun SelectionBar(
     onTag: (String) -> Unit = {},
     /** "Mark watched" only applies when every selected item is a video. */
     allVideos: Boolean = true,
+    /** "Open with" another app, for exactly one of this device's files; null hides it. */
+    onOpenWith: (() -> Unit)? = null,
 ) {
     var tagging by remember { mutableStateOf(false) }
     var moveOpen by remember { mutableStateOf(false) }
@@ -128,6 +131,7 @@ fun SelectionBar(
         Row(Modifier.height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
             IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, "Clear selection") }
             Text("$count selected", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            onOpenWith?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open with") } }
             if (readOnly) {
                 IconButton(onClick = onDownload) { Icon(Icons.Rounded.Download, "Download to this device") }
             } else {

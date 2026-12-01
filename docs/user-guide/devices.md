@@ -37,7 +37,7 @@ Tap the device in the rail. Its folders and files appear, marked **read-only**. 
 - **Videos** stream.
 - **PDFs** open in the [reader](reading-pdfs.md#viewing-a-pdf-from-another-device) from a temporary copy that's deleted when you close it.
 - **Notes** open in the [notes viewer](notes.md#notes-on-another-device), read into memory and never stored here. You can read any of their versions but not edit them.
-- **Other files** can't be opened from there. Tapping one asks **Download ‹name› to this device?**; once it's downloaded, open the copy in another app. If you already have it, you'll see *Already on this device*.
+- **Other files** can't be opened from there. Tapping one asks **Download ‹name› to this device?**; once it's downloaded, select the copy and tap **Open with**. If you already have it, you'll see *Already on this device*.
 
 The dot next to a device in the rail and in Settings shows its status:
 

@@ -103,6 +103,9 @@ interface LibrarySource {
     fun file(id: String): Flow<FileDetail?>
     suspend fun open(id: String): OpenTarget?
 
+    /** How another app can open this file ("Open with"): only this device's files; null for a peer's. */
+    suspend fun shareTarget(id: String): OpenTarget.External? = null
+
     /**
      * What explicitly downloading [id] to this device submits to the ingest pipeline, or null
      * when it can't be downloaded from here (this device's own files, an offline peer).

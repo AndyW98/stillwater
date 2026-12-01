@@ -32,14 +32,18 @@ reader needs the whole file on this device.
   the reader's top bar (it reads **Downloaded** once the copy is in your library), or long-press it
   in the list and tap ⬇.
 
-## Other files open in another app
+## Open a file in another app
 
-Files that aren't videos or PDFs have no viewer in Stillwater. On **This device**, tap one and
-Android offers the apps that can open it (**Open with…**). If none can, you'll see *No app on this
-device can open this file*.
+Tapping a file always opens it inside Stillwater: videos in the player, PDFs in the reader, notes in
+the note view and MusicXML in the score viewer. Stillwater never sends a file to another app on its own.
+
+To use another app, long-press the file to select it and tap **Open with** (↗) in the selection bar.
+Android lists the apps that can open it, and you pick one. This works for any single file on this
+device. A file Stillwater has no viewer for (`.epub`, `.zip`, `.docx`, …) shows *Select it and choose
+Open with* when you tap it.
 
 On another device, an *other* file can only be downloaded: tap it and confirm **Download ‹name› to
-this device?** (or long-press it and tap ⬇). The downloaded copy opens in another app.
+this device?** (or long-press it and tap ⬇). Then use **Open with** on the downloaded copy.
 
 ## If a PDF won't open
 

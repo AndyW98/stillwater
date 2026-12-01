@@ -711,6 +711,7 @@ private fun LibraryPane(
                     onDelete = vm::deleteSelected, onWatched = vm::markSelectedWatched,
                     onFavorite = vm::setSelectedFavorite, onDownload = vm::downloadSelected, onTag = vm::tagSelected,
                     allVideos = videos.orEmpty().filter { it.id in selection }.all { it.kind == app.stillwater.core.model.FileKind.VIDEO },
+                    onOpenWith = if (!readOnly && selection.size == 1) vm::openSelectedWith else null,
                 )
             } else {
                 val searchAll by vm.searchAll.collectAsStateWithLifecycle()

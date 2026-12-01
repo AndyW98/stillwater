@@ -7,7 +7,7 @@ Stillwater keeps **files**, and four kinds are treated differently:
 | **Videos** | `.mp4`, `.mkv`, `.webm`, `.mov`, … | Thumbnail, duration and size. Plays in Stillwater's [player](watching.md). |
 | **PDFs** | scores, manuals, papers | First page as the thumbnail, the page count and size. Reads in Stillwater's [PDF reader](reading-pdfs.md). |
 | **Notes** | Markdown files (`.md`, `.markdown`) | An **MD** badge and the size. Opens rendered in Stillwater's [notes viewer](notes.md), where you can edit it into new versions. |
-| **Other files** | anything else (`.epub`, `.zip`, `.docx`, …) | No thumbnail; a badge with the extension and the size. Opens in another app on your device. |
+| **Other files** | anything else (`.epub`, `.zip`, `.docx`, …) | No thumbnail; a badge with the extension and the size. Select it and tap **Open with** to use another app. |
 
 You can add them all the same ways: by link, by picking files, from watched folders (videos and
 PDFs only) or from another device. Stillwater tells the kind from the file's type, then its name.

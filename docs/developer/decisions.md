@@ -29,7 +29,7 @@ These need explicit sign-off from the owner before they change.
 | yt-dlp (via youtubedl-android) for pasted links | The same engine MeTube uses, covering thousands of sites. The cost is about 50 MB of native runtime per ABI, so APKs are split per ABI. Users can update yt-dlp in Settings. |
 | Background sharing is opt-in | Locked decision 3 unchanged (each install serves its own library); this only keeps serving when the app isn't open. Off by default because of battery cost; visible notification. Approved by the owner. |
 | Peer PDFs are viewed from a temporary copy | `PdfRenderer` needs a local file; the copy lives in the cache, is deleted when the reader closes, and is never added to the library. Clarifies locked decision 2. Approved by the owner. |
-| A peer's other files are download-only | Handing a LAN URL to another app, or caching the bytes, would bend locked decision 2. It can be downloaded (explicitly, per item), and the downloaded copy opens in another app. |
+| A peer's other files are download-only | Handing a LAN URL to another app, or caching the bytes, would bend locked decision 2. It can be downloaded (explicitly, per item), and the downloaded copy can then be opened with **Open with**. |
 | Watched folders add videos and PDFs only | So upgrading doesn't flood libraries with `.srt`, `.nfo` and `.jpg` files that sit next to videos. No setting for it. |
 | Subscriptions apply to pasted links only | Locked decision 2 unchanged: nothing from peers (or a future server) is ever copied automatically. Approved by the owner. |
 | Cross-device search is grouped per device | Keeps "never mix local and remote rows into one unified list". Approved by the owner. |
@@ -80,3 +80,4 @@ These need explicit sign-off from the owner before they change.
 - Accounts, cloud sync, or multi-user features.
 - Server / Docker offload (deferred; the `LibrarySource` seam is ready for it).
 - Circumventing DRM.
+| Tapping a file never opens another app | Catch-all apps (file managers, terminals) register for every type, so handing files out automatically kept picking the wrong app. Tapping opens Stillwater's own view; another app is always an explicit **Open with** (Android's chooser). |

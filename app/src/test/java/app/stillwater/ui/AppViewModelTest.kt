@@ -259,37 +259,44 @@ class AppViewModelTest {
         assertEquals(Screen.Player(SourceId.ThisDevice, "f1", listOf("f1", "f2")), vm.screen.value)
     }
 
-    @Test fun `opening a local other file hands it to another app through the file provider`() {
+    private fun insertOther(id: String, ext: String, mime: String?) {
         val rel = c.storage.let { s ->
-            s.tempFile("o1").writeText("hello")
-            s.commitTemp("o1", null, "txt")
+            s.tempFile(id).writeText("hello")
+            s.commitTemp(id, null, ext)
         }
         runBlocking {
             c.db.localFiles().insert(
                 app.stillwater.data.db.LocalFileEntity(
-                    id = "o1", title = "notes", titleIsExplicit = false,
+                    id = id, title = "notes", titleIsExplicit = false,
                     origin = app.stillwater.core.model.Origin.LOCAL_FILE,
                     storageMode = app.stillwater.core.model.StorageMode.MANAGED,
                     input = "content://x/1", sourceUrl = null, location = rel, folderId = null,
-                    sizeBytes = 5, mimeType = "text/plain", thumbnailPath = null, addedAt = 1,
+                    sizeBytes = 5, mimeType = mime, thumbnailPath = null, addedAt = 1,
                     status = app.stillwater.core.model.IngestStatus.READY, progress = null, error = null,
                     kind = app.stillwater.core.model.FileKind.OTHER,
                 ),
             )
         }
+    }
+
+    @Test fun `tapping a file Stillwater can't show never hands it to another app`() {
+        insertOther("o1", "txt", "text/plain")
         vm.openFile(card(app.stillwater.core.model.FileKind.OTHER, id = "o1"))
-        val event = await { vm.events.first() } as UiEvent.OpenExternal
-        assertEquals("text/plain", event.target.mimeType)
-        assertTrue(event.target.uri, event.target.uri.startsWith("content://${ApplicationProvider.getApplicationContext<StillwaterApp>().packageName}.files/"))
-        assertEquals(null, event.fallback)
+        assertEquals("Stillwater can't show this kind of file. Select it and choose Open with.", await { vm.messages.first() })
         assertEquals(Screen.Library, vm.screen.value)
     }
 
-    @Test fun `MusicXML falls back to Stillwater's viewer, other files and peers' files don't`() {
-        val xml = app.stillwater.source.OpenTarget.External("content://f/x1", "application/vnd.recordare.musicxml+xml", "Etude")
-        assertEquals(Screen.Score("x1"), inAppFallback(xml, SourceId.ThisDevice, "x1"))
-        assertEquals(null, inAppFallback(xml, SourceId.Peer("p"), "x1"))
-        assertEquals(null, inAppFallback(xml.copy(mimeType = "text/plain"), SourceId.ThisDevice, "x1"))
+    @Test fun `Open with on one selected file offers it to other apps through the file provider`() {
+        // FileProvider caches its roots statically; each Robolectric test has a new files dir, so start fresh.
+        androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+            .let { (it.get(null) as java.util.HashMap<*, *>).clear() }
+        insertOther("o1", "txt", "text/plain")
+        vm.toggleSelect("o1")
+        vm.openSelectedWith()
+        val event = await { vm.events.first() } as UiEvent.OpenWith
+        assertEquals("text/plain", event.target.mimeType)
+        assertTrue(event.target.uri, event.target.uri.startsWith("content://${ApplicationProvider.getApplicationContext<StillwaterApp>().packageName}.files/"))
+        assertTrue(vm.selection.value.isEmpty())
     }
 
     /** A stand-in peer "p" whose files are download-only and downloadable as [kind]. */
