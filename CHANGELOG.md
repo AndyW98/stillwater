@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.6.0](https://github.com/AndyW98/stillwater/compare/v2.5.0...v2.6.0) (2026-12-01)
+
+### Features
+
+* **reader:** add Concert Mode for distraction-free performance ([24ee73a](https://github.com/AndyW98/stillwater/commit/24ee73a3bb1ee7826b0f407e29064f5d79192b6f))
+* **reader:** add stroke and partial eraser modes ([a312745](https://github.com/AndyW98/stillwater/commit/a312745cf0304fdfd6240e5ef1c590cf31fa6fa9))
+* **reader:** turn pages with a Bluetooth pedal or keyboard ([f5626b2](https://github.com/AndyW98/stillwater/commit/f5626b2215d2d63106e5019849e53defa13f54d3))
+* **score:** edit every note, measure and score setting from panels ([7e0e8a0](https://github.com/AndyW98/stillwater/commit/7e0e8a034109fb2a967adfd3db4e046c6e98f6c8)), closes [#73](https://github.com/AndyW98/stillwater/issues/73)
+* **score:** edit score settings, note properties and measures in the model ([cf16686](https://github.com/AndyW98/stillwater/commit/cf16686a74e8fe3f0d1d4b7eb9f571363703b941))
+
+### Bug fixes
+
+* **ai:** warn before sending an API key over plain http ([4c94b6f](https://github.com/AndyW98/stillwater/commit/4c94b6f953b3d628b9dc5b8b9d9186fcf12d9a91))
+* **backup:** refuse backup entries with unsafe file ids ([ff63590](https://github.com/AndyW98/stillwater/commit/ff6359079c80a78a3e6cb58d3b537f3054537786))
+* **lock:** time the app lock with the elapsed-time clock ([ec5b3bb](https://github.com/AndyW98/stillwater/commit/ec5b3bbe450addd01f67e152d497aec234477d74))
+* **reader:** keep ink where it was drawn when the pen lifts ([f622074](https://github.com/AndyW98/stillwater/commit/f622074f1d6ec46f370ead420baceca9a626cda4)), closes [#61](https://github.com/AndyW98/stillwater/issues/61)
+* **reader:** undo a whole rub of the eraser in one step ([2b397fc](https://github.com/AndyW98/stillwater/commit/2b397fc86231074828df79a89251d78bf8e9c23e)), closes [#62](https://github.com/AndyW98/stillwater/issues/62)
+* **score:** retry when the AI provider is busy, and say what it said ([3a7add4](https://github.com/AndyW98/stillwater/commit/3a7add4e552273e0b9389f760d1aad1a3e325ffd)), closes [#71](https://github.com/AndyW98/stillwater/issues/71)
+* **score:** select the note you tap, by its position in the measure ([b107284](https://github.com/AndyW98/stillwater/commit/b10728484e30e7dd19dee43a3657b96fdd621627)), closes [#72](https://github.com/AndyW98/stillwater/issues/72)
+
 ## [2.5.0](https://github.com/AndyW98/stillwater/compare/v2.4.2...v2.5.0) (2026-12-01)
 
 ### Features
