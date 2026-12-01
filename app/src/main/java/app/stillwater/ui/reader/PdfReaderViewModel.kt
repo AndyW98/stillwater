@@ -263,13 +263,23 @@ class PdfReaderViewModel<S>(
         }
     }
 
+    /** Pen down / pen up of an erase gesture: everything erased in between is one undo step. */
+    fun eraseGesture(active: Boolean) = synchronized(editLock) {
+        inGesture = active
+        gestureRecorded = false
+    }
+    private var inGesture = false
+    private var gestureRecorded = false
+
     fun undo() = step(from = undoStack, to = redoStack)
 
     fun redo() = step(from = redoStack, to = undoStack)
 
     private fun edit(change: (InkLayer<S>) -> InkLayer<S>) {
         synchronized(editLock) {
-            undoStack.addLast(_draft.value)
+            // Within one erase gesture only the first change records an undo step.
+            if (!(inGesture && gestureRecorded)) undoStack.addLast(_draft.value)
+            if (inGesture) gestureRecorded = true
             redoStack.clear()
             _draft.value = change(_draft.value)
             publishHistory()
@@ -279,6 +289,7 @@ class PdfReaderViewModel<S>(
 
     private fun step(from: ArrayDeque<InkLayer<S>>, to: ArrayDeque<InkLayer<S>>) {
         synchronized(editLock) {
+            gestureRecorded = false
             val previous = from.removeLastOrNull() ?: return
             to.addLast(_draft.value)
             _draft.value = previous

@@ -562,6 +562,7 @@ private fun <S> Page(
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
+                onEraseGesture = vm::eraseGesture,
             )
         }
     }

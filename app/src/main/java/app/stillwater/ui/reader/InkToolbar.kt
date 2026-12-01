@@ -96,7 +96,11 @@ interface InkCanvas<S> {
      * touches fall through so the pages still scroll. Coordinates are page units.
      */
     @Composable
-    fun Input(tool: InkTool, fingerDraws: Boolean, onStroke: (S) -> Unit, onErase: (Float, Float) -> Unit, modifier: Modifier)
+    fun Input(
+        tool: InkTool, fingerDraws: Boolean, onStroke: (S) -> Unit, onErase: (Float, Float) -> Unit, modifier: Modifier,
+        /** true when an erase gesture starts (pen down), false when it ends; groups it into one undo step. */
+        onEraseGesture: (Boolean) -> Unit = {},
+    )
 }
 
 /** Page units → pixels for a page [pageWidthPx] wide (strokes are stored in page units, [PAGE_UNITS] across). */
@@ -142,7 +146,11 @@ class AndroidInkCanvas : InkCanvas<InkStroke> {
 
     @SuppressLint("ClickableViewAccessibility") // drawing surface; the toolbar offers the accessible controls
     @Composable
-    override fun Input(tool: InkTool, fingerDraws: Boolean, onStroke: (InkStroke) -> Unit, onErase: (Float, Float) -> Unit, modifier: Modifier) {
+    override fun Input(
+        tool: InkTool, fingerDraws: Boolean, onStroke: (InkStroke) -> Unit, onErase: (Float, Float) -> Unit, modifier: Modifier,
+        onEraseGesture: (Boolean) -> Unit,
+    ) {
+        val gesture by rememberUpdatedState(onEraseGesture)
         val currentTool by rememberUpdatedState(tool)
         val finger by rememberUpdatedState(fingerDraws)
         val stroke by rememberUpdatedState(onStroke)
@@ -171,6 +179,7 @@ class AndroidInkCanvas : InkCanvas<InkStroke> {
                             erasing = currentTool == InkTool.ERASER || type == MotionEvent.TOOL_TYPE_ERASER ||
                                 (e.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0
                             if (erasing) {
+                                gesture(true)
                                 erase(e.x * toUnits, e.y * toUnits)
                             } else {
                                 val toWorld = Matrix().apply { setScale(toUnits, toUnits) }
@@ -191,12 +200,14 @@ class AndroidInkCanvas : InkCanvas<InkStroke> {
                         MotionEvent.ACTION_UP -> {
                             active?.let { finishStroke(e, pointer, it) }
                             active = null
+                            if (erasing) { gesture(false); erasing = false }
                             true
                         }
                         // A second finger (a pinch) or a cancelled gesture: drop the stroke in progress.
                         MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
                             active?.let { cancelStroke(it, e) }
                             active = null
+                            if (erasing) { gesture(false); erasing = false }
                             true
                         }
                         else -> true

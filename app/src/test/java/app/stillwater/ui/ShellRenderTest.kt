@@ -443,7 +443,7 @@ class ShellRenderTest {
             @androidx.compose.runtime.Composable
             override fun Input(
                 tool: app.stillwater.ui.reader.InkTool, fingerDraws: Boolean, onStroke: (String) -> Unit,
-                onErase: (Float, Float) -> Unit, modifier: androidx.compose.ui.Modifier,
+                onErase: (Float, Float) -> Unit, modifier: androidx.compose.ui.Modifier, onEraseGesture: (Boolean) -> Unit,
             ) = androidx.compose.foundation.layout.Box(modifier)
         }
         val vm = app.stillwater.ui.reader.PdfReaderViewModel(

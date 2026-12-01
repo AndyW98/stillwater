@@ -854,6 +854,29 @@ class PdfReaderViewModelTest {
         vm.close()
     }
 
+    @Test fun `one rub, from pen down to pen up, is one undo step`() = runTest(dispatcher) {
+        val vm = inkVm(FakeVersions())
+        advanceUntilIdle()
+        vm.addStroke(0, "0123456789")
+        vm.addStroke(0, "abcdef")
+        vm.eraseGesture(true)
+        vm.erasePart(0, rub(x = 2f, radius = 0.5f))
+        vm.erasePart(0, rub(x = 5f, radius = 0.5f))
+        vm.erase(0) { it == "abcdef" }
+        vm.eraseGesture(false)
+        vm.undo()
+        assertEquals("the whole rub comes back with one undo",
+            mapOf(0 to listOf("0123456789", "abcdef")), vm.draft.value.strokes)
+        vm.undo()
+        assertEquals(mapOf(0 to listOf("0123456789")), vm.draft.value.strokes)
+        // A second rub is its own step.
+        vm.redo(); vm.redo()
+        vm.eraseGesture(true); vm.erasePart(0, rub(x = 8f, radius = 0.5f)); vm.eraseGesture(false)
+        vm.undo()
+        assertEquals(listOf("01", "34", "6789"), vm.draft.value.strokes[0])
+        vm.close()
+    }
+
     @Test fun `rubbing part of a saved stroke erases it and adds the remaining pieces to the draft`() = runTest(dispatcher) {
         val versions = FakeVersions(listOf(node("base", 1))).withFiles("base")
         val vm = inkVm(versions, saved = SavedInk(mapOf("base" to InkLayer(mapOf(0 to listOf("keep", "0123456789"))))))
