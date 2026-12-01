@@ -17,6 +17,17 @@ internal interface TextToSpeechEngine : AutoCloseable {
     fun synthesize(text: String, voice: String, speed: Float): FloatArray
 }
 
+/** Speaks text one sentence at a time: [synthesize] can run for the next sentence while [play] plays this one. */
+internal interface SentenceSpeaker {
+    suspend fun synthesize(text: String, speed: Float): FloatArray
+    suspend fun play(samples: FloatArray)
+}
+
+/** Runs [block] with a speaker that holds the speech engine open until [block] returns or is cancelled. */
+internal fun interface SpeakerSource {
+    suspend fun run(voice: String, block: suspend (SentenceSpeaker) -> Unit)
+}
+
 internal const val DEFAULT_KOKORO_VOICE = "af_heart"
 internal const val KOKORO_SAMPLE_RATE = 24_000
 
@@ -59,6 +70,20 @@ internal class OnDeviceReadAloud(
                 play = { samples -> if (samples.isNotEmpty()) play(samples) },
                 onPlaying = onPlaying,
             )
+        }
+    }
+
+    /**
+     * One engine kept open while [block] reads (a long, pausable read such as a book): it calls [SentenceSpeaker]
+     * for each sentence and decides itself when to wait. Not used concurrently with another read.
+     */
+    suspend fun withSpeaker(voice: String, block: suspend (SentenceSpeaker) -> Unit) {
+        useEngine { engine ->
+            val selected = selectVoice(engine, voice)
+            block(object : SentenceSpeaker {
+                override suspend fun synthesize(text: String, speed: Float) = synthesizeCancellable(engine, text, selected, speed)
+                override suspend fun play(samples: FloatArray) { if (samples.isNotEmpty()) this@OnDeviceReadAloud.play(samples) }
+            })
         }
     }
 

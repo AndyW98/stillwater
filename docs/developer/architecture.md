@@ -56,6 +56,12 @@ seekable file. The copy is deleted when the reader closes and any leftovers when
 it never enters the library (locked decision 2). The last page is stored in `pdf_details` for
 local files and under `peer/<installId>/<id>` in `playback_state` for a peer's.
 
+Read aloud for PDFs (#66): `PdfDoc.pageText(index)` returns the embedded text layer (no OCR) through
+`PdfRenderer.Page.getTextContents()`, Android 15 / API 35+ only (null below that, "" for a scan).
+`PdfSpeechText` tidies it (hyphens, whitespace, page numbers, repeated headers), and `PdfReadAloud`
+reads it sentence by sentence on one Kokoro engine (`OnDeviceReadAloud.withSpeaker`), with pause, speed and
+next-page; its position is independent of scrolling. `pdfReadAloudOffered` is the single gate for the menu item.
+
 `SourceRegistry` holds "This device" plus one source per allowlisted peer; that list is the
 rail. A future server source would be a third implementation with its own `SourceId` and
 `Provenance` values and its own catalog table, following the same streaming-by-default rule.

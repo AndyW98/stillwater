@@ -53,7 +53,12 @@ class PdfReaderViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     /** A [pages]-page PDF (or a failure); records renders and whether it was closed. */
-    private class FakePages(private val pages: Int, private val fail: Exception? = null) : PdfPages {
+    private class FakePages(
+        private val pages: Int,
+        private val fail: Exception? = null,
+        /** The text layer by page; null means this "device" can't read text layers. */
+        private val texts: List<String>? = null,
+    ) : PdfPages {
         val rendered = mutableListOf<Pair<Int, Int>>()
         val bitmaps = mutableListOf<Bitmap>()
         var opened = 0
@@ -73,6 +78,7 @@ class PdfReaderViewModelTest {
                     onRender()
                     return Bitmap.createBitmap(maxEdge * 3 / 4, maxEdge, Bitmap.Config.ARGB_8888).also { bitmaps += it }
                 }
+                override fun pageText(index: Int): String? = texts?.get(index)
                 override fun close() { closes++; fd.close() }
             }.also { onOpen() }
         }
@@ -381,6 +387,24 @@ class PdfReaderViewModelTest {
         assertEquals(1, pages.opened)
         assertTrue(pages.bitmaps.single().isRecycled)
         assertEquals(null, vm.renderForAi(20))
+        vm.close()
+        advanceUntilIdle()
+    }
+
+    @Test fun `page text comes from the document and is null where unreadable or out of range`() = runTest(dispatcher) {
+        val vm = vm(FakePages(2, texts = listOf("one", "")))
+        advanceUntilIdle()
+        assertEquals("one", vm.pageText(0))
+        assertEquals("", vm.pageText(1))
+        assertEquals(null, vm.pageText(5))
+        vm.close()
+        advanceUntilIdle()
+    }
+
+    @Test fun `page text is null when the device can't read text layers`() = runTest(dispatcher) {
+        val vm = vm(FakePages(2))
+        advanceUntilIdle()
+        assertEquals(null, vm.pageText(0))
         vm.close()
         advanceUntilIdle()
     }

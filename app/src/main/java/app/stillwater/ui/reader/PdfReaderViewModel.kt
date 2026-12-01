@@ -613,6 +613,13 @@ class PdfReaderViewModel<S>(
         withContext(io) { document.renderPage(page, maxEdge.coerceIn(4, MAX_EDGE_PX)) }
     }
 
+    /** The text layer of [page] for reading aloud ([PdfDoc.pageText]); null when unreadable here or not open. */
+    suspend fun pageText(page: Int): String? = renderLock.withLock {
+        val document = doc ?: return@withLock null
+        if (closed || page !in 0 until document.pageCount) return@withLock null
+        withContext(io) { document.pageText(page) }
+    }
+
     /** Renders an attachment from the reader's current document, using its existing PDF port. */
     suspend fun renderForAi(page: Int, maxEdge: Int = 1024): ByteArray? = renderLock.withLock {
         val document = doc ?: return@withLock null

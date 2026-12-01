@@ -50,6 +50,31 @@ session only: the next time you open a score it is off.
 Stillwater remembers the last page you were on and reopens the file there. This works for a PDF on
 this device and for one you read from another device (the place is stored on *this* device).
 
+## Read a PDF aloud
+
+Stillwater can read a PDF to you with the voice on your phone. Nothing is sent anywhere, and it works
+offline once the voice is installed.
+
+1. Turn on AI in **Settings → AI** and set up **Read aloud** there (a one-time voice download).
+2. In the reader, open **⋮ → Read aloud**. Reading starts at the page you are on.
+3. A bar at the top shows the sentence being read. Use it to **pause and resume**, change the **speed**
+   (0.75× to 2×, applied from the next sentence), **skip to the next page**, or **stop**.
+
+Good to know:
+
+- Reading follows its own position, so you can scroll or zoom meanwhile without moving it. It stops when
+  you leave the reader or the app goes to the background. **Pause** takes effect at the end of the
+  sentence being spoken.
+- It reads the PDF's own text, in the order the file stores it. Page numbers and headers or footers that
+  repeat on every page are skipped, and words split across lines are joined. Columns, footnotes and
+  unusual layouts may be read in an odd order.
+- A PDF that is only pictures of pages (a scan) has no text to read, and Stillwater says so rather than
+  guessing; it doesn't try to recognise the pictures.
+- Reading the text of a PDF needs **Android 15 or later**. On an older phone the PDF still opens and
+  displays as usual, and Read aloud explains that it needs a newer Android.
+- It also works on a PDF you are viewing from another device. The text is read from the temporary copy
+  the reader already has; nothing more is downloaded.
+
 ## Viewing a PDF from another device
 
 Open a PDF on one of [your other devices](devices.md) the same way as a local one. Stillwater first
