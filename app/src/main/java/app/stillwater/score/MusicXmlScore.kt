@@ -24,7 +24,55 @@ data class ScoreNote(
     /** MusicXML note type, e.g. "quarter"; null when the file doesn't say. */
     val type: String?,
     val dots: Int,
+    /** Where it starts within its measure, in whole notes (0.25 = the second quarter beat in 4/4). */
+    val onset: Double = 0.0,
+    val tiedToNext: Boolean = false,
+    val articulations: Set<Articulation> = emptySet(),
+    /** The dynamic written just before it, e.g. "mf". */
+    val dynamic: String? = null,
 )
+
+/** Transposing-instrument presets (MusicXML `<transpose>`: written → sounding). */
+enum class Transposition(val label: String, val diatonic: Int, val chromatic: Int, val octave: Int = 0) {
+    CONCERT("Concert pitch", 0, 0),
+    B_FLAT("B♭ (clarinet, trumpet)", -1, -2),
+    A("A (clarinet)", -2, -3),
+    E_FLAT_LOW("E♭ (alto sax)", -5, -9),
+    E_FLAT_HIGH("E♭ (E♭ clarinet)", 2, 3),
+    F("F (horn)", -4, -7),
+    B_FLAT_OCTAVE("B♭ an octave lower (tenor sax)", -1, -2, -1),
+}
+
+/** Clefs Stillwater can set. */
+enum class Clef(val label: String, val sign: String, val line: Int, val octaveChange: Int = 0) {
+    TREBLE("Treble", "G", 2), BASS("Bass", "F", 4), ALTO("Alto", "C", 3), TENOR("Tenor", "C", 4),
+    TREBLE_8VB("Treble, octave lower", "G", 2, -1),
+}
+
+/** What's global about a score (#73). */
+data class ScoreSettings(
+    val title: String = "",
+    val composer: String = "",
+    val instrument: String = "",
+    val transposition: Transposition = Transposition.CONCERT,
+    val fifths: Int = 0,
+    val minor: Boolean = false,
+    val beats: Int = 4,
+    val beatType: Int = 4,
+    val clef: Clef = Clef.TREBLE,
+    /** Quarter notes per minute; null for none written. */
+    val tempo: Int? = null,
+)
+
+/** Articulations and the fermata Stillwater can toggle on a note. */
+enum class Articulation(val tag: String, val label: String) {
+    STACCATO("staccato", "Staccato"), ACCENT("accent", "Accent"), TENUTO("tenuto", "Tenuto"), FERMATA("fermata", "Fermata"),
+}
+
+/** Barline styles at the end of a measure. */
+enum class Barline(val style: String?, val label: String) {
+    REGULAR(null, "Single"), DOUBLE("light-light", "Double"), FINAL("light-heavy", "Final"),
+}
 
 /**
  * Edits a MusicXML score in place (#72): the document is kept as a DOM, so anything Stillwater doesn't understand
@@ -38,7 +86,32 @@ class MusicXmlScore private constructor(private val doc: Document) {
     private val measures: List<Element> get() = part.childElements("measure")
 
     /** The editable notes, in order. */
-    fun notes(): List<ScoreNote> = editable().mapIndexed { i, (m, e) -> describe(i, m, e) }
+    fun notes(): List<ScoreNote> {
+        val onsets = onsets()
+        return editable().mapIndexed { i, (m, e) -> describe(i, m, e).copy(onset = onsets[i]) }
+    }
+
+    /**
+     * The note in [measure] starting [onset] whole notes into it (how the viewer identifies a tapped note, so the
+     * screen and this model can't disagree on numbering); null if none starts there.
+     */
+    fun indexAt(measure: Int, onset: Double): Int? =
+        notes().firstOrNull { it.measure == measure && kotlin.math.abs(it.onset - onset) < 1e-6 }?.index
+
+    /** Each editable note's start within its measure, in whole notes, from the durations before it. */
+    private fun onsets(): List<Double> {
+        var divisions = 1.0
+        val out = ArrayList<Double>()
+        measures.forEach { measure ->
+            measure.child("attributes")?.childText("divisions")?.toDoubleOrNull()?.let { divisions = it }
+            var at = 0.0
+            measure.childElements("note").filter(::countsInVoiceOne).forEach { n ->
+                out += at / (4 * divisions)
+                at += n.childText("duration")?.toDoubleOrNull() ?: 0.0
+            }
+        }
+        return out
+    }
 
     /** Moves the pitch one step of the scale up or down ([by] is ±1), following the key; any written accidental goes. */
     fun stepPitch(index: Int, by: Int) {
@@ -146,6 +219,259 @@ class MusicXmlScore private constructor(private val doc: Document) {
         return StringWriter().also { t.transform(DOMSource(doc), StreamResult(it)) }.toString()
     }
 
+
+    // ---- note properties (#73) ----
+
+    /** Sets the pitch directly; [alter] null follows the key (no accidental written). */
+    fun setPitch(index: Int, step: Char, octave: Int, alter: Int? = null) {
+        require(step in STEPS) { "Unknown step $step" }
+        val (m, note) = editable()[index]
+        if (note.child("pitch") == null) toNote(index, step, octave)
+        val pitch = note.child("pitch")!!
+        pitch.child("step")!!.textContent = step.toString()
+        pitch.child("octave")!!.textContent = octave.toString()
+        note.child("accidental")?.let(note::removeChild)
+        if (alter == null) setAlter(pitch, keyAlter(step, fifthsAt(m))) else {
+            setAlter(pitch, alter)
+            insertInOrder(note, doc.createElement("accidental").apply { textContent = ACCIDENTALS.getValue(alter) })
+        }
+    }
+
+    /** Ties note [index] to the next note (which must be a note), or removes that tie. */
+    fun setTie(index: Int, on: Boolean) {
+        val list = editable()
+        val note = list[index].second
+        val next = list.getOrNull(index + 1)?.second
+        fun mark(n: Element, type: String, add: Boolean) {
+            n.childElements("tie").filter { it.getAttribute("type") == type }.forEach { n.removeChild(it) }
+            n.child("notations")?.let { ns -> ns.childElements("tied").filter { it.getAttribute("type") == type }.forEach { ns.removeChild(it) } }
+            if (add) {
+                insertInOrder(n, doc.createElement("tie").apply { setAttribute("type", type) })
+                notations(n).appendChild(doc.createElement("tied").apply { setAttribute("type", type) })
+            }
+            cleanNotations(n)
+        }
+        if (on && (note.child("pitch") == null || next?.child("pitch") == null)) return
+        mark(note, "start", on)
+        next?.let { mark(it, "stop", on) }
+    }
+
+    /** Adds or removes an articulation (or the fermata). */
+    fun setArticulation(index: Int, articulation: Articulation, on: Boolean) {
+        val note = editable()[index].second
+        articulationOf(note, articulation)?.let { it.parentNode.removeChild(it) }
+        if (on) {
+            val ns = notations(note)
+            if (articulation == Articulation.FERMATA) ns.appendChild(doc.createElement("fermata"))
+            else {
+                val arts = ns.child("articulations") ?: doc.createElement("articulations").also { ns.appendChild(it) }
+                arts.appendChild(doc.createElement(articulation.tag))
+            }
+        }
+        cleanNotations(note)
+    }
+
+    /** Writes a dynamic (pp … ff) just before note [index]; null removes it. */
+    fun setDynamic(index: Int, dynamic: String?) {
+        require(dynamic == null || dynamic in DYNAMICS) { "Unknown dynamic $dynamic" }
+        val note = editable()[index].second
+        dynamicDirection(note)?.let { it.parentNode.removeChild(it) }
+        if (dynamic == null) return
+        val direction = doc.createElement("direction").apply { setAttribute("placement", "below") }
+        val type = doc.createElement("direction-type")
+        val dyn = doc.createElement("dynamics").apply { appendChild(doc.createElement(dynamic)) }
+        type.appendChild(dyn)
+        direction.appendChild(type)
+        note.parentNode.insertBefore(direction, note)
+    }
+
+    /** Inserts a copy of note [index] right before it; returns the new note's index (the same index). */
+    fun insertBefore(index: Int): Int {
+        val (_, note) = editable()[index]
+        val copy = note.cloneNode(true) as Element
+        copy.childElements("tie").forEach { copy.removeChild(it) }
+        copy.child("notations")?.let { n -> n.childElements("tied").forEach { n.removeChild(it) } }
+        note.parentNode.insertBefore(copy, note)
+        return index
+    }
+
+    // ---- measures (#73) ----
+
+    val measureCount: Int get() = measures.size
+
+    /** Adds an empty measure (a whole-measure rest) before or after measure [at]; returns the new measure's index. */
+    fun insertMeasure(at: Int, after: Boolean): Int {
+        val ref = measures[at]
+        val (beats, beatType, divisions) = timeAt(at)
+        val measure = doc.createElement("measure")
+        val note = doc.createElement("note")
+        note.appendChild(doc.createElement("rest").apply { setAttribute("measure", "yes") })
+        note.appendChild(doc.createElement("duration").apply { textContent = (divisions * 4 * beats / beatType).toString() })
+        note.appendChild(doc.createElement("voice").apply { textContent = "1" })
+        measure.appendChild(note)
+        if (after) part.insertBefore(measure, ref.nextSibling) else {
+            // The first measure's settings stay at the start of the piece.
+            if (at == 0) moveAttributes(ref, measure)
+            part.insertBefore(measure, ref)
+        }
+        renumber()
+        return if (after) at + 1 else at
+    }
+
+    /** Removes measure [at] (its key/time/clef/divisions carry over to the next one). The last measure stays. */
+    fun deleteMeasure(at: Int) {
+        val all = measures
+        if (all.size <= 1) return
+        val gone = all[at]
+        all.getOrNull(at + 1)?.let { next -> mergeAttributes(gone, next) }
+        part.removeChild(gone)
+        renumber()
+    }
+
+    /** Changes the key from measure [at] on; notes without a written accidental follow the new key. */
+    fun setKeyFrom(at: Int, fifths: Int, minor: Boolean) {
+        val attrs = attributesOf(measures[at])
+        val key = attrs.child("key") ?: doc.createElement("key").also { insertInOrder(attrs, it, ATTRIBUTE_ORDER) }
+        key.childElements().forEach { key.removeChild(it) }
+        key.appendChild(doc.createElement("fifths").apply { textContent = fifths.toString() })
+        key.appendChild(doc.createElement("mode").apply { textContent = if (minor) "minor" else "major" })
+        respell(at)
+    }
+
+    fun setTimeFrom(at: Int, beats: Int, beatType: Int) {
+        val attrs = attributesOf(measures[at])
+        val time = attrs.child("time") ?: doc.createElement("time").also { insertInOrder(attrs, it, ATTRIBUTE_ORDER) }
+        time.childElements().forEach { time.removeChild(it) }
+        time.appendChild(doc.createElement("beats").apply { textContent = beats.toString() })
+        time.appendChild(doc.createElement("beat-type").apply { textContent = beatType.toString() })
+    }
+
+    fun setClefFrom(at: Int, clef: Clef) {
+        val attrs = attributesOf(measures[at])
+        val el = attrs.child("clef") ?: doc.createElement("clef").also { insertInOrder(attrs, it, ATTRIBUTE_ORDER) }
+        el.childElements().forEach { el.removeChild(it) }
+        el.appendChild(doc.createElement("sign").apply { textContent = clef.sign })
+        el.appendChild(doc.createElement("line").apply { textContent = clef.line.toString() })
+        if (clef.octaveChange != 0) el.appendChild(doc.createElement("clef-octave-change").apply { textContent = clef.octaveChange.toString() })
+    }
+
+    /** The end-of-measure barline style. */
+    fun setBarline(at: Int, barline: Barline) {
+        val right = barlineOf(measures[at], "right", create = barline != Barline.REGULAR) ?: return
+        right.childElements("bar-style").forEach { right.removeChild(it) }
+        barline.style?.let { style -> right.insertBefore(doc.createElement("bar-style").apply { textContent = style }, right.firstChild) }
+        dropIfEmpty(right)
+    }
+
+    /** A repeat sign: [start] at the beginning of measure [at], otherwise at its end. */
+    fun setRepeat(at: Int, start: Boolean, on: Boolean) {
+        val bar = barlineOf(measures[at], if (start) "left" else "right", create = on) ?: return
+        bar.childElements("repeat").forEach { bar.removeChild(it) }
+        // A repeat draws its own heavy bar, replacing any other style on that side.
+        bar.childElements("bar-style").forEach { bar.removeChild(it) }
+        if (on) {
+            bar.appendChild(doc.createElement("bar-style").apply { textContent = if (start) "heavy-light" else "light-heavy" })
+            bar.appendChild(doc.createElement("repeat").apply { setAttribute("direction", if (start) "forward" else "backward") })
+        }
+        dropIfEmpty(bar)
+    }
+
+    fun repeatsOf(at: Int): Pair<Boolean, Boolean> {
+        val m = measures[at]
+        fun has(loc: String) = m.childElements("barline").any { b -> b.getAttribute("location") == loc && b.child("repeat") != null }
+        return has("left") to has("right")
+    }
+
+    fun barlineOfMeasure(at: Int): Barline {
+        val style = measures[at].childElements("barline").firstOrNull { it.getAttribute("location") == "right" && it.child("repeat") == null }
+            ?.childText("bar-style")
+        return Barline.entries.firstOrNull { it.style == style } ?: Barline.REGULAR
+    }
+
+    // ---- score settings (#73) ----
+
+    fun settings(): ScoreSettings {
+        val root = doc.documentElement
+        val first = measures.firstOrNull()?.child("attributes")
+        val key = first?.child("key")
+        val time = first?.child("time")
+        val clef = first?.child("clef")
+        val transpose = first?.child("transpose")
+        return ScoreSettings(
+            title = root.child("work")?.childText("work-title") ?: root.childText("movement-title") ?: "",
+            composer = root.child("identification")?.childElements("creator")?.firstOrNull { it.getAttribute("type") == "composer" }
+                ?.textContent?.trim() ?: "",
+            instrument = scorePart()?.childText("part-name") ?: "",
+            transposition = transpose?.let { t ->
+                val d = t.childText("diatonic")?.toIntOrNull() ?: 0
+                val c = t.childText("chromatic")?.toIntOrNull() ?: 0
+                val o = t.childText("octave-change")?.toIntOrNull() ?: 0
+                Transposition.entries.firstOrNull { it.diatonic == d && it.chromatic == c && it.octave == o }
+            } ?: Transposition.CONCERT,
+            fifths = key?.childText("fifths")?.toIntOrNull() ?: 0,
+            minor = key?.childText("mode") == "minor",
+            beats = time?.childText("beats")?.toIntOrNull() ?: 4,
+            beatType = time?.childText("beat-type")?.toIntOrNull() ?: 4,
+            clef = clef?.let { c ->
+                val sign = c.childText("sign"); val line = c.childText("line")?.toIntOrNull(); val oct = c.childText("clef-octave-change")?.toIntOrNull() ?: 0
+                Clef.entries.firstOrNull { it.sign == sign && it.line == line && it.octaveChange == oct }
+            } ?: Clef.TREBLE,
+            tempo = tempoDirection()?.let { d ->
+                d.elementsDeep("sound").firstNotNullOfOrNull { it.getAttribute("tempo").toDoubleOrNull()?.toInt() }
+                    ?: d.elementsDeep("per-minute").firstOrNull()?.textContent?.trim()?.toDoubleOrNull()?.toInt()
+            },
+        )
+    }
+
+    /** Applies [new] to the start of the score: title, composer, instrument, transposition, key, time, clef, tempo. */
+    fun setSettings(new: ScoreSettings) {
+        val old = settings()
+        val root = doc.documentElement
+        if (new.title != old.title) {
+            val work = root.child("work") ?: doc.createElement("work").also { insertInOrder(root, it, SCORE_ORDER) }
+            (work.child("work-title") ?: doc.createElement("work-title").also { work.appendChild(it) }).textContent = new.title
+            root.child("movement-title")?.textContent = new.title
+        }
+        if (new.composer != old.composer) {
+            val id = root.child("identification") ?: doc.createElement("identification").also { insertInOrder(root, it, SCORE_ORDER) }
+            val creator = id.childElements("creator").firstOrNull { it.getAttribute("type") == "composer" }
+                ?: doc.createElement("creator").apply { setAttribute("type", "composer") }.also { id.insertBefore(it, id.firstChild) }
+            if (new.composer.isBlank()) id.removeChild(creator) else creator.textContent = new.composer
+        }
+        if (new.instrument != old.instrument) scorePart()?.let { sp ->
+            (sp.child("part-name") ?: doc.createElement("part-name").also { sp.insertBefore(it, sp.firstChild) }).textContent = new.instrument
+        }
+        val attrs = attributesOf(measures.first())
+        if (new.transposition != old.transposition) {
+            attrs.child("transpose")?.let(attrs::removeChild)
+            if (new.transposition != Transposition.CONCERT) {
+                val t = doc.createElement("transpose")
+                t.appendChild(doc.createElement("diatonic").apply { textContent = new.transposition.diatonic.toString() })
+                t.appendChild(doc.createElement("chromatic").apply { textContent = new.transposition.chromatic.toString() })
+                if (new.transposition.octave != 0) t.appendChild(doc.createElement("octave-change").apply { textContent = new.transposition.octave.toString() })
+                insertInOrder(attrs, t, ATTRIBUTE_ORDER)
+            }
+        }
+        if (new.fifths != old.fifths || new.minor != old.minor) setKeyFrom(0, new.fifths, new.minor)
+        if (new.beats != old.beats || new.beatType != old.beatType) setTimeFrom(0, new.beats, new.beatType)
+        if (new.clef != old.clef) setClefFrom(0, new.clef)
+        if (new.tempo != old.tempo) {
+            tempoDirection()?.let { it.parentNode.removeChild(it) }
+            new.tempo?.let { bpm ->
+                val d = doc.createElement("direction").apply { setAttribute("placement", "above") }
+                val type = doc.createElement("direction-type")
+                val metronome = doc.createElement("metronome")
+                metronome.appendChild(doc.createElement("beat-unit").apply { textContent = "quarter" })
+                metronome.appendChild(doc.createElement("per-minute").apply { textContent = bpm.toString() })
+                type.appendChild(metronome)
+                d.appendChild(type)
+                d.appendChild(doc.createElement("sound").apply { setAttribute("tempo", bpm.toString()) })
+                val m1 = measures.first()
+                m1.insertBefore(d, m1.child("attributes")?.nextSibling ?: m1.firstChild)
+            }
+        }
+    }
+
     // ---- internals ----
 
     private fun editable(): List<Pair<Int, Element>> = measures.flatMapIndexed { m, measure ->
@@ -162,6 +488,9 @@ class MusicXmlScore private constructor(private val doc: Document) {
             step = pitch?.childText("step")?.firstOrNull(), octave = pitch?.childText("octave")?.toIntOrNull(),
             alter = pitch?.childText("alter")?.toDoubleOrNull()?.toInt() ?: 0,
             type = note.childText("type"), dots = note.childElements("dot").size,
+            tiedToNext = note.childElements("tie").any { it.getAttribute("type") == "start" },
+            articulations = Articulation.entries.filter { articulationOf(note, it) != null }.toSet(),
+            dynamic = dynamicDirection(note)?.let(::dynamicName),
         )
     }
 
@@ -214,6 +543,111 @@ class MusicXmlScore private constructor(private val doc: Document) {
     }
 
     /** Puts [child] where the MusicXML schema wants it inside [note]. */
+
+    private fun notations(note: Element): Element =
+        note.child("notations") ?: doc.createElement("notations").also { insertInOrder(note, it) }
+
+    private fun cleanNotations(note: Element) {
+        note.child("notations")?.let { ns ->
+            ns.child("articulations")?.takeIf { it.childElements().isEmpty() }?.let(ns::removeChild)
+            if (ns.childElements().isEmpty()) note.removeChild(ns)
+        }
+    }
+
+    private fun articulationOf(note: Element, a: Articulation): Element? {
+        val ns = note.child("notations") ?: return null
+        return if (a == Articulation.FERMATA) ns.child("fermata") else ns.child("articulations")?.child(a.tag)
+    }
+
+    /** The `<direction>` with dynamics right before [note] (only directions between it and the previous note count). */
+    private fun dynamicDirection(note: Element): Element? {
+        var n = note.previousSibling
+        while (n != null) {
+            if (n is Element) {
+                if (n.tagName == "note" || n.tagName == "backup" || n.tagName == "forward") return null
+                if (n.tagName == "direction" && n.elementsDeep("dynamics").isNotEmpty()) return n
+            }
+            n = n.previousSibling
+        }
+        return null
+    }
+
+    private fun dynamicName(direction: Element): String? =
+        direction.elementsDeep("dynamics").firstOrNull()?.childElements()?.firstOrNull()?.tagName
+
+    private fun scorePart(): Element? {
+        val id = part.getAttribute("id")
+        return doc.documentElement.child("part-list")?.childElements("score-part")?.firstOrNull { it.getAttribute("id") == id }
+    }
+
+    private fun tempoDirection(): Element? = measures.firstOrNull()?.childElements("direction")
+        ?.firstOrNull { it.elementsDeep("metronome").isNotEmpty() || it.elementsDeep("sound").any { s -> s.hasAttribute("tempo") } }
+
+    private fun attributesOf(measure: Element): Element =
+        measure.child("attributes") ?: doc.createElement("attributes").also { measure.insertBefore(it, measure.firstChild) }
+
+    /** beats, beat type and divisions in force at measure [at]. */
+    private fun timeAt(at: Int): Triple<Long, Long, Long> {
+        var beats = 4L; var beatType = 4L; var divisions = 1L
+        measures.take(at + 1).forEach { m ->
+            m.child("attributes")?.let { a ->
+                a.childText("divisions")?.toLongOrNull()?.let { divisions = it }
+                a.child("time")?.let { t ->
+                    t.childText("beats")?.toLongOrNull()?.let { beats = it }
+                    t.childText("beat-type")?.toLongOrNull()?.let { beatType = it }
+                }
+            }
+        }
+        return Triple(beats, beatType, divisions)
+    }
+
+    /** Moves [from]'s `<attributes>` into [to] (used when a measure is inserted before the first). */
+    private fun moveAttributes(from: Element, to: Element) {
+        val attrs = from.child("attributes") ?: return
+        from.removeChild(attrs)
+        to.insertBefore(attrs, to.firstChild)
+    }
+
+    /** [gone]'s attributes carry into [next] where [next] doesn't set its own. */
+    private fun mergeAttributes(gone: Element, next: Element) {
+        val src = gone.child("attributes") ?: return
+        val dst = attributesOf(next)
+        src.childElements().forEach { el ->
+            if (dst.child(el.tagName) == null) insertInOrder(dst, el.cloneNode(true) as Element, ATTRIBUTE_ORDER)
+        }
+    }
+
+    private fun renumber() = measures.forEachIndexed { i, m -> m.setAttribute("number", (i + 1).toString()) }
+
+    /** Notes without a written accidental follow the key in force, from measure [from] until the next key change. */
+    private fun respell(from: Int) {
+        val all = measures
+        for (i in from until all.size) {
+            if (i > from && all[i].child("attributes")?.child("key") != null) break
+            val fifths = fifthsAt(i)
+            all[i].childElements("note").forEach { n ->
+                if (n.child("accidental") == null) n.child("pitch")?.let { p -> setAlter(p, keyAlter(p.childText("step")!![0], fifths)) }
+            }
+        }
+    }
+
+    private fun barlineOf(measure: Element, location: String, create: Boolean): Element? {
+        measure.childElements("barline").firstOrNull { it.getAttribute("location").ifEmpty { "right" } == location }?.let { return it }
+        if (!create) return null
+        val bar = doc.createElement("barline").apply { setAttribute("location", location) }
+        if (location == "left") measure.insertBefore(bar, measure.childElements().firstOrNull { it.tagName != "attributes" })
+        else measure.appendChild(bar)
+        return bar
+    }
+
+    private fun dropIfEmpty(bar: Element) { if (bar.childElements().isEmpty()) bar.parentNode.removeChild(bar) }
+
+    private fun insertInOrder(parent: Element, child: Element, order: List<String>) {
+        val rank = order.indexOf(child.tagName)
+        val after = parent.childElements().firstOrNull { order.indexOf(it.tagName).let { r -> r == -1 || r > rank } }
+        parent.insertBefore(child, after)
+    }
+
     private fun insertInOrder(note: Element, child: Element) {
         val rank = NOTE_ORDER.indexOf(child.tagName)
         val after = note.childElements().firstOrNull { NOTE_ORDER.indexOf(it.tagName).let { r -> r == -1 || r > rank } }
@@ -232,6 +666,17 @@ class MusicXmlScore private constructor(private val doc: Document) {
         val TYPES: Set<String> = TYPE_LENGTH.keys
 
         /** Child order inside `<note>` (MusicXML 4.0), for the elements Stillwater writes. */
+        val DYNAMICS = listOf("pp", "p", "mp", "mf", "f", "ff")
+
+        /** Child order inside `<attributes>` (MusicXML 4.0). */
+        private val ATTRIBUTE_ORDER = listOf(
+            "footnote", "level", "divisions", "key", "time", "staves", "part-symbol", "instruments", "clef", "staff-details",
+            "transpose", "for-part", "directive", "measure-style",
+        )
+
+        /** Child order inside `<score-partwise>` before the parts. */
+        private val SCORE_ORDER = listOf("work", "movement-number", "movement-title", "identification", "defaults", "credit", "part-list", "part")
+
         private val NOTE_ORDER = listOf(
             "grace", "cue", "chord", "pitch", "unpitched", "rest", "duration", "tie", "instrument", "voice", "type", "dot",
             "accidental", "time-modification", "stem", "notehead", "notehead-text", "staff", "beam", "notations", "lyric", "play", "listen",

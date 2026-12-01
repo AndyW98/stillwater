@@ -94,4 +94,15 @@ class MusicXmlScoreTest {
         assertTrue(out.contains("DOCTYPE score-partwise"))
         assertEquals('A', MusicXmlScore.parse(out).notes()[0].step)
     }
+
+    @Test fun `each note knows where it starts in its measure, and a position finds it`() {
+        val s = draft("L:1/8\nM:3/4\nK:C\n|C2 D E F2|(3GAB c4|]")
+        val notes = s.notes()
+        assertEquals(listOf(0.0, 0.25, 0.375, 0.5), notes.filter { it.measure == 0 }.map { it.onset })
+        // Triplet eighths: each a third of a quarter (1/12 of a whole).
+        assertEquals(1.0 / 12, notes[5].onset, 1e-9)
+        assertEquals(1, s.indexAt(0, 0.25))
+        assertEquals(6, s.indexAt(1, 1.0 / 6))
+        assertEquals(null, s.indexAt(0, 0.1))
+    }
 }

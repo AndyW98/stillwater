@@ -6,22 +6,18 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.automirrored.rounded.Redo
-import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditOff
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,14 +26,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,10 +41,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.stillwater.score.ScoreEditor
-import app.stillwater.source.OpenTarget
 import app.stillwater.source.SourceId
 import app.stillwater.ui.appContainer
-import app.stillwater.ui.components.ProgressButton
 import app.stillwater.ui.openExternally
 import app.stillwater.ui.theme.Sw
 import app.stillwater.versions.VersionRef
@@ -77,6 +71,7 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
     var editing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     // Bumped after every edit so the screen redraws from the (non-observable) editor.
     var revision by remember { mutableIntStateOf(0) }
 
@@ -128,6 +123,7 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
             IconButton(onClick = { if (dirty) confirmLeave = true else onBack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
             if (editor != null) {
+                IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Tune, "Score settings") }
                 IconToggleButton(checked = editing, onCheckedChange = { on ->
                     editing = on
                     if (!on) { editor?.select(null); revision++ }
@@ -140,15 +136,26 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
                 }
             }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open with another app") }
         }
-        editor?.let { e ->
-            if (editing) EditToolbar(e, revision, saving, onChanged = { revision++ }, onSave = { save() })
-        }
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.White /* paper behind the engraving */)) {
             editor?.let { e ->
-                ScoreWebView(e.xml, e.selected, editing, revision, onSelect = { i -> e.select(i); revision++ }) { error -> status = error }
+                val sel = e.selectedNote()
+                ScoreWebView(e.xml, sel?.let { it.measure to it.onset }, editing, revision,
+                    onSelect = { m, onset -> if (e.selectAt(m, onset)) revision++ }) { error -> status = error }
             }
             status?.let { Text(it, Modifier.align(Alignment.Center), color = Color.DarkGray) }
         }
+        editor?.let { e ->
+            if (editing) EditPanel(e, revision, saving, onChanged = { revision++ }, onSave = { save() })
+        }
+    }
+
+    if (showSettings) editor?.let { e ->
+        ScoreSettingsSheet(e.settings(), onApply = { new ->
+            e.setSettings(new)
+            revision++
+            showSettings = false
+            editing = true // so Save version is at hand
+        }, onDismiss = { showSettings = false })
     }
 
     if (confirmLeave) {
@@ -168,50 +175,6 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
     }
 }
 
-/** Note editing buttons and what's selected; [revision] makes it read the editor afresh. */
-@Composable
-private fun EditToolbar(e: ScoreEditor, revision: Int, saving: Boolean, onChanged: () -> Unit, onSave: () -> Unit) {
-    @Suppress("UNUSED_EXPRESSION") revision
-    val note = e.selectedNote()
-    val problems = e.problems()
-    fun act(block: () -> Unit) { block(); onChanged() }
-    Column(Modifier.fillMaxWidth().background(Sw.Card).padding(horizontal = 8.dp, vertical = 4.dp)) {
-        Text(
-            note?.let { n ->
-                val pitch = if (n.isRest) "Rest" else "${n.step}${ACC[n.alter].orEmpty()}${n.octave}"
-                "Note ${n.index + 1} · measure ${n.measure + 1} · $pitch · ${n.type ?: "?"}${".".repeat(n.dots)}"
-            } ?: "Tap a note to select it.",
-            style = MaterialTheme.typography.bodySmall, color = Sw.TextDim,
-        )
-        val enabled = note != null
-        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(enabled = enabled && !note!!.isRest, onClick = { act { e.stepPitch(1) } }) { Text("↑") }
-            TextButton(enabled = enabled && !note!!.isRest, onClick = { act { e.stepPitch(-1) } }) { Text("↓") }
-            TextButton(enabled = enabled && !note!!.isRest, onClick = { act { e.setAccidental(if (note!!.alter == 1) null else 1) } }) { Text("♯") }
-            TextButton(enabled = enabled && !note!!.isRest, onClick = { act { e.setAccidental(if (note!!.alter == -1) null else -1) } }) { Text("♭") }
-            TextButton(enabled = enabled && !note!!.isRest, onClick = { act { e.setAccidental(0) } }) { Text("♮") }
-            LENGTHS.forEach { (type, label) ->
-                TextButton(enabled = enabled, onClick = { act { e.setLength(type, 0) } }) { Text(label) }
-            }
-            TextButton(enabled = enabled && note!!.type != null, onClick = {
-                act { e.setLength(note!!.type!!, if (note.dots == 0) 1 else 0) }
-            }) { Text("Dot") }
-            TextButton(enabled = enabled, onClick = { act { e.toggleRest() } }) { Text(if (note?.isRest == true) "Note" else "Rest") }
-            TextButton(enabled = enabled, onClick = { act { e.insertAfter() } }) { Text("Insert") }
-            TextButton(enabled = enabled, onClick = { act { e.delete() } }) { Text("Delete", color = Sw.Danger) }
-            IconButton(enabled = e.canUndo, onClick = { act { e.undo() } }) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
-            IconButton(enabled = e.canRedo, onClick = { act { e.redo() } }) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
-            ProgressButton(label = "Save version", running = saving, runningLabel = "Saving…", enabled = e.isDirty, onClick = onSave)
-        }
-        problems.firstOrNull()?.let {
-            Text(it + if (problems.size > 1) " (and ${problems.size - 1} more)" else "", style = MaterialTheme.typography.bodySmall, color = Sw.Danger)
-        }
-    }
-}
-
-private val ACC = mapOf(2 to "𝄪", 1 to "♯", -1 to "♭", -2 to "𝄫")
-private val LENGTHS = listOf("whole" to "1", "half" to "½", "quarter" to "¼", "eighth" to "⅛", "16th" to "1/16")
-
 /**
  * The OSMD page. [xml] is drawn whenever it changes; [selected] is highlighted; with [editing] on, a tap selects the
  * nearest note ([onSelect] gets its index in [app.stillwater.score.MusicXmlScore.notes] order). [onStatus] gets null
@@ -219,7 +182,10 @@ private val LENGTHS = listOf("whole" to "1", "half" to "½", "quarter" to "¼", 
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun ScoreWebView(xml: String, selected: Int?, editing: Boolean, revision: Int, onSelect: (Int) -> Unit, onStatus: (String?) -> Unit) {
+private fun ScoreWebView(
+    xml: String, selected: Pair<Int, Double>?, editing: Boolean, revision: Int,
+    onSelect: (measure: Int, onset: Double) -> Unit, onStatus: (String?) -> Unit,
+) {
     val select by rememberUpdatedState(onSelect)
     val status by rememberUpdatedState(onStatus)
     var ready by remember { mutableStateOf(false) }
@@ -236,7 +202,7 @@ private fun ScoreWebView(xml: String, selected: Int?, editing: Boolean, revision
                 settings.displayZoomControls = false
                 addJavascriptInterface(ScoreBridge(
                     onDone = { error -> post { status(error.takeIf { it.isNotBlank() }?.let { "This MusicXML couldn't be shown: $it" }) } },
-                    onSelect = { i -> post { select(i) } },
+                    onSelect = { m, onset -> post { select(m, onset) } },
                 ), "Stillwater")
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String?) { ready = true }
@@ -248,20 +214,21 @@ private fun ScoreWebView(xml: String, selected: Int?, editing: Boolean, revision
             if (!ready) return@AndroidView
             @Suppress("UNUSED_EXPRESSION") revision
             web.evaluateJavascript("setEditing(${editing})", null)
+            val (m, onset) = selected ?: (-1 to 0.0)
             if (shown != xml) {
                 shown = xml
-                web.evaluateJavascript("show(${JSONObject.quote(xml)}, ${selected ?: -1})", null)
+                web.evaluateJavascript("show(${JSONObject.quote(xml)}, $m, $onset)", null)
             } else {
-                web.evaluateJavascript("highlight(${selected ?: -1})", null)
+                web.evaluateJavascript("highlight($m, $onset)", null)
             }
         },
     )
 }
 
-/** Called from the page: drawing done (empty) or failed (the error); a note tapped while editing. */
-private class ScoreBridge(private val onDone: (String) -> Unit, private val onSelect: (Int) -> Unit) {
+/** Called from the page: drawing done (empty) or failed (the error); a note tapped while editing, by position. */
+private class ScoreBridge(private val onDone: (String) -> Unit, private val onSelect: (Int, Double) -> Unit) {
     @JavascriptInterface fun done(error: String) = onDone(error)
-    @JavascriptInterface fun select(index: Int) = onSelect(index)
+    @JavascriptInterface fun select(measure: Int, onset: Double) = onSelect(measure, onset)
 }
 
 private const val BASE_URL = "file:///android_asset/osmd/"
@@ -275,12 +242,14 @@ internal fun scorePage(): String = """<!doctype html><html><head><meta charset="
 <style>body{margin:0;background:#fff}#score{padding:8px}</style>
 <script src="opensheetmusicdisplay.min.js"></script></head>
 <body><div id="score"></div><script>
-var osmd = null, notes = [], editing = false, selected = -1, colored = null;
+// Each drawn note of voice 1 with its measure (0-based) and onset in whole notes within that measure: the same
+// position the editing model gives each note, so a tap never selects by counting.
+var osmd = null, notes = [], editing = false, colored = null;
 function setEditing(on) { editing = on; }
-function show(xml, sel) {
+function show(xml, m, onset) {
   try {
     if (!osmd) osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay("score", {autoResize: true, backend: "svg", drawTitle: true});
-    osmd.load(xml).then(function () { osmd.render(); indexNotes(); colored = null; highlight(sel); Stillwater.done(""); },
+    osmd.load(xml).then(function () { osmd.render(); indexNotes(); colored = null; highlight(m, onset); Stillwater.done(""); },
                         function (e) { Stillwater.done(String(e)); });
   } catch (e) { Stillwater.done(String(e)); }
 }
@@ -292,14 +261,19 @@ function indexNotes() {
     var ves = c.iterator.CurrentVoiceEntries || [];
     for (var i = 0; i < ves.length; i++) {
       var ve = ves[i];
-      if (ve.IsGrace) continue;
+      if (ve.IsGrace || !ve.Notes || !ve.Notes.length) continue;
       if (ve.ParentVoice && ve.ParentVoice.VoiceId !== 1) continue;
-      if (ve.Notes && ve.Notes.length > 0) { notes.push(osmd.rules.GNote(ve.Notes[0])); break; }
+      var measure = ve.ParentSourceStaffEntry.VerticalContainerParent.ParentMeasure.measureListIndex;
+      notes.push({ g: osmd.rules.GNote(ve.Notes[0]), m: measure, t: ve.Timestamp.RealValue });
+      break;
     }
     c.next();
   }
   c.reset(); c.hide();
 }
+function elementOf(n) { return n && n.g && n.g.getSVGGElement ? n.g.getSVGGElement() : null; }
+/** The notehead's box when there is one (a stem or flag shouldn't pull a tap towards a neighbour). */
+function boxOf(el) { var head = el.querySelector(".vf-notehead"); return (head || el).getBoundingClientRect(); }
 function paint(el, color) {
   if (!el) return;
   var parts = el.querySelectorAll("path, ellipse, rect");
@@ -308,22 +282,22 @@ function paint(el, color) {
     else { var f = parts[i].getAttribute("data-old-fill"); if (f) parts[i].setAttribute("fill", f); else parts[i].removeAttribute("fill"); }
   }
 }
-function highlight(index) {
-  selected = index;
+function highlight(m, onset) {
   if (colored) { paint(colored, null); colored = null; }
-  var g = notes[index]; if (!g || !g.getSVGGElement) return;
-  colored = g.getSVGGElement(); paint(colored, "#1E88E5");
+  for (var i = 0; i < notes.length; i++) {
+    if (notes[i].m === m && Math.abs(notes[i].t - onset) < 1e-6) { colored = elementOf(notes[i]); paint(colored, "#1E88E5"); return; }
+  }
 }
 document.addEventListener("click", function (ev) {
   if (!editing || !notes.length) return;
-  var best = -1, bestD = Infinity;
+  var best = null, bestD = Infinity;
   for (var i = 0; i < notes.length; i++) {
-    var el = notes[i] && notes[i].getSVGGElement ? notes[i].getSVGGElement() : null; if (!el) continue;
-    var r = el.getBoundingClientRect();
+    var el = elementOf(notes[i]); if (!el) continue;
+    var r = boxOf(el);
     var dx = ev.clientX - (r.left + r.width / 2), dy = ev.clientY - (r.top + r.height / 2);
     var d = dx * dx + dy * dy;
-    if (d < bestD) { bestD = d; best = i; }
+    if (d < bestD) { bestD = d; best = notes[i]; }
   }
-  if (best >= 0) Stillwater.select(best);
+  if (best) Stillwater.select(best.m, best.t);
 });
 </script></body></html>"""
