@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stillwater.playback.HandleSide
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.theme.Sw
@@ -66,6 +67,29 @@ fun ColumnScope.PageTurnSection() {
         Text("Previous page: Left, Up, Page Up", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
         ToggleRow("Swap directions", "For a pedal mounted the other way round: next and previous trade places.", p.swapPageTurn) {
             store.update { s -> s.copy(swapPageTurn = it) }
+        }
+    }
+}
+
+/** Reader settings: which edge carries the handle that shows the annotation toolbar. */
+@Composable
+fun ColumnScope.AnnotationToolbarSection() {
+    val store = appContainer().playerPrefs
+    val p by store.value.collectAsStateWithLifecycle()
+    SectionLabel("Annotation toolbar", Modifier.padding(top = 12.dp))
+    SettingsCard {
+        Text(
+            "The drawing tools float over the page and stay hidden until you tap the small handle on the screen edge.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text("Annotation toolbar handle", style = MaterialTheme.typography.bodyLarge)
+        SingleChoiceSegmentedButtonRow {
+            HandleSide.entries.forEachIndexed { i, side ->
+                SegmentedButton(
+                    selected = p.toolbarHandle == side, onClick = { store.update { it.copy(toolbarHandle = side) } },
+                    shape = SegmentedButtonDefaults.itemShape(i, HandleSide.entries.size),
+                ) { Text(side.label) }
+            }
         }
     }
 }

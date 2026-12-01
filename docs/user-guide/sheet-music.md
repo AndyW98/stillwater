@@ -7,7 +7,7 @@ version with its date, device, and optional name. The PDF you added stays intact
 
 ## Draw and save a version
 
-1. Tap **Draw** to open the toolbar. Choose one of the three pens, the highlighter, or the eraser.
+1. Tap **Draw**, or the small handle on the screen edge, to open the toolbar. Choose one of the three pens, the highlighter, or the eraser.
 2. Use **Undo** and **Redo** for draft edits. You can erase an earlier version's ink while making
    a new version. The earlier version keeps its original markings.
 3. Tap **Save version** to name this branch of the score. Leave the name blank for an unnamed
@@ -28,8 +28,18 @@ Both modes erase ink only, never the PDF or its printed markings, and the remain
 move. **Undo** and **Redo** work in both modes. Erasing earlier versions' ink works the same way in either mode:
 the earlier version keeps its markings, and the new version records what you erased.
 
-Keep drawing mode on and close the toolbar to draw with a stylus while using a finger to turn
-pages. Reopen the toolbar to draw with a finger.
+### The floating toolbar
+
+The toolbar is hidden when you open a score, so the music gets the whole screen. A small handle sits
+on the edge of the screen. Tap it to show the toolbar and turn drawing on, and tap it again, or the
+arrow at the end of the toolbar, to hide it and turn drawing off. The toolbar floats over the page:
+opening or closing it never moves, resizes or rezooms the score, and it stays put while you draw.
+
+Choose which edge carries the handle in **Settings > Library & playback > Annotation toolbar**:
+**Left**, **Right** (the default) or **Both**. Concert Mode hides the handle and keeps drawing off.
+
+Stillwater doesn't open the toolbar when you pull a stylus out of its holder. Android has no standard
+event for that, so use the handle.
 
 ## Pick a version
 
