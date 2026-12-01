@@ -1,0 +1,13 @@
+{
+  "id": "example/whisper.cpp",
+  "private": false,
+  "gated": false,
+  "sha": "fedcba9876543210fedcba9876543210fedcba98",
+  "tags": ["license:mit"],
+  "siblings": [
+    { "rfilename": "README.md", "size": 100 },
+    { "rfilename": "ggml-base-q5_1.bin", "size": 59707625, "lfs": { "sha256": "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898", "size": 59707625 } },
+    { "rfilename": "ggml-model.gguf", "size": 5 },
+    { "rfilename": "model-base.bin", "size": 5 }
+  ]
+}

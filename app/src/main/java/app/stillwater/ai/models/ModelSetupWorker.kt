@@ -17,6 +17,8 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.stillwater.StillwaterApp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import kotlin.math.roundToInt
 
@@ -49,11 +51,11 @@ class ModelSetupWorker(context: Context, params: WorkerParameters) : CoroutineWo
             // Foreground promotion can be refused (e.g. started from the background); carry on without it.
         }
         return try {
-            c.modelSetup.run(store.defaultSpec(useCase), store.setupDir(useCase), store.defaultFile(useCase)) { state ->
+            c.modelSetup.run(store.activeSpec(useCase), store.setupDir(useCase), store.activeFile(useCase)) { state ->
                 store.report(useCase, state)
                 updateNotification(useCase, state)
             }
-            store.finishSetup(useCase)
+            withContext(Dispatchers.IO) { store.finishSetup(useCase) } // may hash a large file
             Result.success()
         } catch (e: CancellationException) {
             throw e // the store already knows when the app cancelled; a system stop is retried and resumes

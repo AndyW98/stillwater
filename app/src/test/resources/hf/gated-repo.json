@@ -1,0 +1,11 @@
+{
+  "id": "example/Gated-GGUF",
+  "private": false,
+  "gated": "manual",
+  "sha": "0123456789abcdef0123456789abcdef01234567",
+  "tags": ["gguf"],
+  "cardData": { "license": "other" },
+  "siblings": [
+    { "rfilename": "Gated-Q4_0.gguf", "size": 1000, "lfs": { "sha256": "cc33", "size": 1000 } }
+  ]
+}
