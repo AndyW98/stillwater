@@ -12,7 +12,7 @@ class MusicXmlScoreTest {
     @Test fun `notes are listed in order with pitch, key alter and length`() {
         val notes = draft().notes()
         assertEquals(5, notes.size)
-        assertEquals(ScoreNote(0, 0, false, 'G', 4, 0, "quarter", 0), notes[0])
+        assertEquals(ScoreNote(0, 0, false, 'G', 4, 0, "quarter", 0, wholes = 0.25), notes[0])
         assertEquals('d', notes[4].step!!.lowercaseChar())
         assertEquals(1, notes[4].measure)
         assertEquals("whole", notes[4].type)
