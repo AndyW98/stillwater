@@ -59,6 +59,10 @@ Stillwater is a **private, offline-first, general-purpose file library and peer-
 - Validate third-party code **and model-weight** licenses separately before integration. No unverified license/version/size/performance claims.
 - An issue's open/closed state or a named branch does not prove the feature is implemented or tested.
 
+## Delivery checkpoints and acceptance
+
+The musician-first delivery roadmap, iteration labels for GitHub issues, and human usability gates are defined in [ROADMAP.md](ROADMAP.md). Every scheduled issue should carry exactly one `iteration:*` label. Each candidate milestone requires an installable APK, documented engineering checks, and the musician's feedback using [MUSICIAN_ACCEPTANCE.md](testing/MUSICIAN_ACCEPTANCE.md). The owner approves release; desktop client work remains backlog.
+
 ## Issue map (implementation tracking, not product authority)
 
 - Library and peer collaboration: #19, #20, #52, #65, #67, #68.
@@ -85,7 +89,7 @@ Stillwater is a **private, offline-first, general-purpose file library and peer-
 
 **Confirmed owner direction (Nov 30, refined Dec 1):** offline-first; general-purpose library and direct peer streaming without automatic download; AI optional/quiet; contextual musician tools; distinct PDF/content roles; stylus-first floating annotations; GUI OMR correction; concert starts first page; Concert Mode name; Android phone/tablet both orientations; configurable music groups/instrument metadata; no mandatory practice timer; no concert notifications; charcoal/turquoise default with theme picker; recommended models with advanced HF choice and minimal state indicators; natural, responsive voice.
 
-**OPEN / not silently decided:** final icon/trademark, exact default AI models and TTS benchmark winner, desktop-client scope, full real-time collaboration protocol, automatic page-turn recognition reliability, scanned-handwriting OMR capability, detailed UX beyond explicitly confirmed interactions.
+**OPEN / not silently decided:** final icon/trademark, exact default AI models and TTS benchmark winner, desktop-client implementation timing, full real-time collaboration protocol, automatic page-turn recognition reliability, scanned-handwriting OMR capability, detailed UX beyond explicitly confirmed interactions.
 
 **Agent rule:** if a design choice is not explicitly confirmed, propose options and ask. Do not turn an inferred suggestion into a requirement.
 
