@@ -120,16 +120,9 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    /** "Open with…": hands a file to another app with temporary read access to its URI. */
+    /** "Open with…": see [app.stillwater.ui.openExternally]. */
     private fun openExternally(target: app.stillwater.source.OpenTarget.External, vm: AppViewModel) {
-        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
-            .setDataAndType(android.net.Uri.parse(target.uri), target.mimeType ?: "*/*")
-            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        try {
-            startActivity(intent)
-        } catch (_: android.content.ActivityNotFoundException) {
-            vm.showMessage("No app on this device can open this file")
-        }
+        if (!app.stillwater.ui.openExternally(this, target)) vm.showMessage("No app on this device can open this file")
     }
 
     /**

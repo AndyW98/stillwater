@@ -64,7 +64,7 @@ class LocalLibrarySource(
                 rawUri, v.title, isRemote = false,
                 shareUri = if (file != null) runCatching { sharedUri(file) }.getOrNull() else rawUri,
             )
-            FileKind.OTHER -> OpenTarget.External(file?.let(sharedUri) ?: rawUri, v.mimeType, v.title)
+            FileKind.OTHER -> OpenTarget.External(file?.let(sharedUri) ?: rawUri, externalType(v.mimeType, file?.extension), v.title)
         }
     }
 
@@ -100,3 +100,9 @@ class LocalLibrarySource(
         return fileExtension(path) ?: fileExtension(name)
     }
 }
+
+/** The type to hand another app: the recorded one unless it's generic, else the stored extension's (e.g. MusicXML). */
+internal fun externalType(recorded: String?, extension: String?): String? =
+    recorded?.takeUnless { app.stillwater.core.model.FileKinds.isGeneric(it) }
+        ?: extension?.let { app.stillwater.ingest.MediaTypes.mimeForExtension(it) }
+        ?: recorded

@@ -248,6 +248,7 @@ private fun Reader(
                         }, onProgress = onProgress)
                     },
                     onDismiss = dismiss,
+                    openSaved = container.scoreConversions::openDraft,
                 )
             }
         } else null,

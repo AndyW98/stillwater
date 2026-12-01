@@ -93,6 +93,7 @@ internal fun SheetMusicPhotoButtons(folderId: Long?) {
                 staged = null
             },
             savedWhere = "with the photo in your library",
+            openSaved = container.scoreConversions::openDraft,
         )
     }
 }

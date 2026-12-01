@@ -44,6 +44,7 @@ internal object MediaTypes {
         "video/quicktime" to "mov", "video/3gpp" to "3gp", "video/mp2t" to "ts",
         "video/x-msvideo" to "avi", "video/mpeg" to "mpg", "audio/mp4" to "m4a",
         "application/pdf" to "pdf", "application/mp4" to "mp4", "text/markdown" to "md",
+        "application/vnd.recordare.musicxml+xml" to "musicxml", "application/vnd.recordare.musicxml" to "mxl",
     )
 
     /** Pages, not files: a link answering with these is scanned for a video instead. */
