@@ -4,7 +4,7 @@ Guidance for AI coding agents (and humans) working on **Stillwater**: a private,
 self-hosted file library for Android (videos, PDFs and other files) with LAN streaming between the owner's own devices.
 Full docs: `docs/` (published to GitHub Pages). Architecture: `docs/developer/architecture.md`.
 
-## Locked decisions: do not change without the owner's explicit sign-off
+> **Central product contract:** Read [docs/DESIGN.md](docs/DESIGN.md) before implementing or changing product behavior. The owner's confirmed November 30, 2026 design discussion (and subsequent explicit refinements) takes priority over older product assumptions in issues, plans, and this file. Existing security, data-integrity and platform constraints remain binding; surface conflicts rather than silently overriding them. Do not treat unapproved mockups or assistant proposals as requirements.\n\n## Locked decisions: do not change without the owner's explicit sign-off
 
 1. **Peers come only from an allowlist.** Discovery is automatic (mDNS `_stillwater._tcp`), but only
    install ids added in Settings become sources. No anonymous LAN browsing, no per-session pairing.
