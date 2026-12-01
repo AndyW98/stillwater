@@ -10,7 +10,7 @@ import time
 import psutil
 
 PAGES = {
-    "klose": (181, 182, 183, 184),
+    "rose": (3, 4, 5, 6),
     "andersen": (4, 5, 6, 7),
     "ferling": (4, 5, 6, 7),
     "bach": (6, 7),
@@ -103,4 +103,5 @@ if __name__ == "__main__":
         if args.engine == "render":
             render(args.root)
         else:
-            evaluate(args.root, args.engine, args.images or sorted((args.root / "png").glob("*.png")))
+            scans = [args.root / "png" / f"{name}-{page:03}.png" for name, pages in PAGES.items() for page in pages]
+            evaluate(args.root, args.engine, args.images or scans)

@@ -80,3 +80,32 @@ musicdiff tool on matching MusicXML files, alongside event-level alignment.
 No phone time is measured. Score Reader already has a small mobile-format model,
 though its desktop postprocessing and its accuracy on single-staff parts still
 need validation. Export, INT8 and device measurements are pending.
+
+## Measured Score Reader checkpoint
+
+The primary corpus now includes [Rose's 32 Etudes for Clarinet](https://s9.imslp.org/files/imglnks/usimg/d/d8/IMSLP248657-SIBLEY1802.22147.352f-39087023672902score.pdf),
+PDF pages 3–6, alongside the eight flute and oboe pages. Save it as rose.pdf.
+These four clarinet pages were added after the initial timings below. The two
+piano pages are the stress set.
+
+| Model and condition | XML exports | Event error | Wall seconds per input | Peak RAM | Weights |
+|---|---:|---:|---:|---:|---:|
+| Score Reader, 8 flute and oboe scans | 3/8 | Unscored, exact-edition references pending | 65.33–96.76 | 1.15 GB | 3.91 MB |
+| Score Reader, 2 real CPMS crops of the same excerpt | 2/2 | 64.7%, 41.2% | 8.37, 7.38 | 619, 563 MB | 3.91 MB |
+| Score Reader, 2 piano stress scans | 2/2 | Unscored | 53.22, 55.46 | 1.12 GB | 3.91 MB |
+
+The CPMS scorer counts insertions, deletions and substitutions divided by the
+reference length. A joint event contains spelled pitches including octave and a
+duration. Pitch-only, duration-only and rest-pattern projections use the same
+distance. Pitch error was 47.1% and 41.2%, duration error was 52.9% and 35.3%.
+Both exports had the right key signature, clef, measure count and tie count but
+wrote 4/4 for printed 3/4. Slurs are not scored from these CPMS labels. The two
+crops share notation and are not two independent compositions. Run
+python scripts/omr-eval/cpms_score.py REFERENCE.semantic OUTPUT.musicxml to reproduce.
+
+The published Score Reader TFLite model card specifies two CPU threads by
+default. The benchmark passes four-thread environment hints, but the internal
+TFLite worker count remains unverified. Cropped photo timings do not estimate
+whole-page photo throughput or Android latency. The small model is practical to
+investigate, while the event errors and clean export failure rate rule out
+recommending a port from this checkpoint.

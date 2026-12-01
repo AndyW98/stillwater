@@ -1,0 +1,130 @@
+[
+  {
+    "engine": "score-reader",
+    "image": "andersen-004.png",
+    "seconds": 72.08863969999948,
+    "peak_tree_rss_bytes": 1076518912,
+    "exit_code": 0,
+    "exported": true
+  },
+  {
+    "engine": "score-reader",
+    "image": "andersen-005.png",
+    "seconds": 82.9191324999847,
+    "peak_tree_rss_bytes": 1146171392,
+    "exit_code": 1,
+    "exported": false
+  },
+  {
+    "engine": "score-reader",
+    "image": "andersen-006.png",
+    "seconds": 66.44009079999523,
+    "peak_tree_rss_bytes": 1142317056,
+    "exit_code": 0,
+    "exported": true
+  },
+  {
+    "engine": "score-reader",
+    "image": "andersen-007.png",
+    "seconds": 68.08030510001117,
+    "peak_tree_rss_bytes": 1089826816,
+    "exit_code": 1,
+    "exported": false
+  },
+  {
+    "engine": "score-reader",
+    "image": "bach-006.png",
+    "seconds": 53.22245610001846,
+    "peak_tree_rss_bytes": 1121222656,
+    "exit_code": 0,
+    "exported": true
+  },
+  {
+    "engine": "score-reader",
+    "image": "bach-007.png",
+    "seconds": 55.45821720000822,
+    "peak_tree_rss_bytes": 1113473024,
+    "exit_code": 0,
+    "exported": true
+  },
+  {
+    "engine": "score-reader",
+    "image": "ferling-004.png",
+    "seconds": 65.3270720000146,
+    "peak_tree_rss_bytes": 1032482816,
+    "exit_code": 1,
+    "exported": false
+  },
+  {
+    "engine": "score-reader",
+    "image": "ferling-005.png",
+    "seconds": 85.27076380001381,
+    "peak_tree_rss_bytes": 1045979136,
+    "exit_code": 1,
+    "exported": false
+  },
+  {
+    "engine": "score-reader",
+    "image": "ferling-006.png",
+    "seconds": 96.75520770001458,
+    "peak_tree_rss_bytes": 1117990912,
+    "exit_code": 1,
+    "exported": false
+  },
+  {
+    "engine": "score-reader",
+    "image": "ferling-007.png",
+    "seconds": 84.50410180000472,
+    "peak_tree_rss_bytes": 1032253440,
+    "exit_code": 0,
+    "exported": true
+  },
+  {
+    "engine": "score-reader",
+    "image": "klose-181.png",
+    "seconds": 61.72091780000483,
+    "peak_tree_rss_bytes": 999493632,
+    "exit_code": 0,
+    "exported": true
+  },
+  {
+    "engine": "score-reader",
+    "image": "klose-182.png",
+    "seconds": 55.82921019999776,
+    "peak_tree_rss_bytes": 1132273664,
+    "exit_code": 0,
+    "exported": true
+  },
+  {
+    "engine": "score-reader",
+    "image": "klose-183.png",
+    "seconds": 56.383487200015225,
+    "peak_tree_rss_bytes": 1057030144,
+    "exit_code": 0,
+    "exported": true
+  },
+  {
+    "engine": "score-reader",
+    "image": "klose-184.png",
+    "seconds": 65.15048780001234,
+    "peak_tree_rss_bytes": 1066442752,
+    "exit_code": 0,
+    "exported": true
+  },
+  {
+    "engine": "score-reader",
+    "image": "IMG_1609-1-1.jpeg",
+    "seconds": 8.365530600014608,
+    "peak_tree_rss_bytes": 618827776,
+    "exit_code": 0,
+    "exported": true
+  },
+  {
+    "engine": "score-reader",
+    "image": "IMG_1610-1-1.jpeg",
+    "seconds": 7.38157090000459,
+    "peak_tree_rss_bytes": 563265536,
+    "exit_code": 0,
+    "exported": true
+  }
+]
