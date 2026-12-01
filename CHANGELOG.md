@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.4.2](https://github.com/AndyW98/stillwater/compare/v2.4.1...v2.4.2) (2026-12-01)
+
+### Bug fixes
+
+* **score:** treat .musicxml files as MusicXML even when Android calls them XML ([84d0c04](https://github.com/AndyW98/stillwater/commit/84d0c0441f7d32b540e439833a28e04cf9da76dc))
+
 ## [2.4.1](https://github.com/AndyW98/stillwater/compare/v2.4.0...v2.4.1) (2026-12-01)
 
 ### Bug fixes
