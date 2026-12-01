@@ -63,7 +63,7 @@ Use MusicXML as interchange and measure direct MusicXML against ABC as a compact
 against LEGATO at 43.91%, and 63.97% on historical Polish scans, against SMT++
 at 80.16%. The shift in absolute error is a reason to keep real wind scans
 and phone capture as separate test groups. Measure for Measure releases a 184M
-DINOv2-based recognizer and a measure-aligned metric to complement OMR-NED.
+DINOv2-based recognizer and a measure-aligned metric to complement OMR-NED. The authors report zero-shot 6.38% MCR on SMB versus LEGATO at 35.92%, and 9.91% versus 56.23% on camera quartets. These are MCR results, with a different denominator from OMR-NED.
 [Transcoda paper](https://arxiv.org/html/2605.10835) ·
 [Measure for Measure source](https://github.com/tobiashornbogen/page-omr) ·
 [ISMIR presentation](https://ismir2026program.ismir.net/poster_520.html)
@@ -108,11 +108,14 @@ prior evaluation packages on PYTHONPATH, run:
 
     python scripts/omr-eval/vlm_eval.py ROOT --model Qwen3VL-2B-Instruct-Q4_K_M.gguf --results ROOT/qwen-vl/results.json
 
-The first measurement snapshot is in vlm-results-checkpoint.json. All four
-photo requests reached the cap and failed parsing. MusicXML took 16.57–17.87 s
-and ABC 15.78–16.11 s for the crops. Some ABC responses resemble LilyPond
-commands instead of ABC. Whole-page measurements are still running at this
-checkpoint. Neither format has demonstrated an acceptable draft on the photo pair.
+The completed run covers Rose pages 3–6, Andersen and Ferling pages 4–7, and two CPMS crops. All 28 requests reached the 3,072-token cap and failed parsing. Per-request timings, token counts and parser errors are in vlm-results.json. These results apply to the specified prompt and cap. Raising the cap and using system crops were unrun. Some photo ABC replies began with LilyPond-style commands, so there is also direct evidence of format confusion.
+
+| Condition | Output | Parseable / requests | Reached token cap | Wall seconds per request |
+|---|---|---:|---:|---:|
+| photo_crop | ABC | 0/2 | 2 | 15.78–16.11 |
+| photo_crop | MusicXML | 0/2 | 2 | 16.57–17.87 |
+| scan | ABC | 0/12 | 12 | 21.28–23.48 |
+| scan | MusicXML | 0/12 | 12 | 21.30–23.51 |
 
 ## 3. Path B — Score Reader on Android
 
@@ -214,3 +217,34 @@ pinned checkout with scripts/build_java.py, put its src and evaluation
 packages on PYTHONPATH, then run:
 
     python scripts/omr-eval/score_reader_smoke.py ROOT
+
+## 4. Recommendation
+
+| Path | Accuracy evidence | Latency | Cost | Size and licence | Integration effort |
+|---|---|---|---|---|---|
+| A. Existing AI connection | Local Qwen did not deliver a usable draft in either format. Hosted accuracy is unmeasured. | Local desktop per-request timings above. Phone/network latency unmeasured. | Local run incurred no provider charges. Electricity, hosting and hosted cost per page unmeasured. | This server used approximately 1.93 GB across both files, Apache-2.0 per the card. No model needs bundling on the phone. | Lower transport effort. Crop/ordering, structured validation, retries, review, and per-backend capability checks still needed. |
+| B. Score Reader | Earlier trial exported 3/8 clean flute/oboe pages and had 41–65% event error on the two related real photo crops. The pinned Rose smoke measured execution only. | 54.47 s per page in the four-thread desktop smoke. Android time and memory unmeasured. | No per-page API cost for local inference. Integration and device costs unmeasured. | 3.91 MB Apache-2.0 model. About 8.38 MB model plus unpacked arm64 LiteRT native library, excluding DEX/OCR. Actual APK delta unmeasured. | Higher effort. Remove desktop APIs, reproduce pixel/glyph behavior, and implement MusicXML export, then verify on API 26 and the Fold. |
+
+**Path A.** Keep the existing connection as the transport, but leave this Qwen
+configuration out of an editable-draft workflow. The current application
+serializes JPEG image data URLs and uses a streaming Chat Completions response.
+This harness used original PNG or JPEG input and non-streaming responses, so
+validate the app's actual image encoding and timeout behavior before release.
+Test a stronger vision-capable endpoint with one system at a time and explicit
+carried key, clef and meter. A compact ABC prompt with explicit headers is a
+reasonable first experiment because specialized ABC pipelines have supporting
+evidence. Retain direct MusicXML as the control. Require a nonempty parse and
+validate measure totals, key/meter/clef changes and cross-system ties before
+showing a draft. Use a second image-backed correction pass only on flagged
+systems and measure its incremental benefit and cost. Never silently correct
+the score to be musically plausible. [Stillwater transport and image payload](https://github.com/AndyW98/stillwater/blob/9a348d4/app/src/main/java/app/stillwater/ai/provider/ChatCompletionsJson.kt) · [LEGATO 2 system context](https://arxiv.org/html/2607.05769)
+
+**Path B.** Start with a standalone Android proof of the LiteRT tile pass, then
+port the pixel-array decoder boundary and a minimal single-staff MusicXML
+writer. Verify meter, duration and pitch on matched wind-part pages before
+investing in optional OCR, ornament or multipage parity. The desktop smoke
+confirms the pipeline can execute with modest model storage, while the earlier
+recognition errors and the java.desktop dependency are the key risks. Neither
+path currently supports an unreviewed conversion. Match issue #50's explicit
+Convert action, original image retention and review before playback.
+[Issue #50](https://github.com/AndyW98/stillwater/issues/50)

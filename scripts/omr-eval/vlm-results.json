@@ -1,0 +1,506 @@
+[
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "MusicXML",
+    "image": "IMG_1609-1-1.jpeg",
+    "condition": "photo_crop",
+    "seconds": 17.873316999990493,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 598,
+      "total_tokens": 3670,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ParseError"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "ABC",
+    "image": "IMG_1609-1-1.jpeg",
+    "condition": "photo_crop",
+    "seconds": 15.783527399995364,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 596,
+      "total_tokens": 3668,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ABCHandlerException"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "MusicXML",
+    "image": "IMG_1610-1-1.jpeg",
+    "condition": "photo_crop",
+    "seconds": 16.57035620001261,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 530,
+      "total_tokens": 3602,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ParseError"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "ABC",
+    "image": "IMG_1610-1-1.jpeg",
+    "condition": "photo_crop",
+    "seconds": 16.113424599985592,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 528,
+      "total_tokens": 3600,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ABCHandlerException"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "MusicXML",
+    "image": "rose-003.png",
+    "condition": "scan",
+    "seconds": 23.510812799999258,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4150,
+      "total_tokens": 7222,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ParseError"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "ABC",
+    "image": "rose-003.png",
+    "condition": "scan",
+    "seconds": 21.903744700015523,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4148,
+      "total_tokens": 7220,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ABCHandlerException"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "MusicXML",
+    "image": "rose-004.png",
+    "condition": "scan",
+    "seconds": 22.196544800011907,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4150,
+      "total_tokens": 7222,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ParseError"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "ABC",
+    "image": "rose-004.png",
+    "condition": "scan",
+    "seconds": 22.464861899992684,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4148,
+      "total_tokens": 7220,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ABCHandlerException"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "MusicXML",
+    "image": "rose-005.png",
+    "condition": "scan",
+    "seconds": 22.533133800025098,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4150,
+      "total_tokens": 7222,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ParseError"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "ABC",
+    "image": "rose-005.png",
+    "condition": "scan",
+    "seconds": 23.47780860000057,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4148,
+      "total_tokens": 7220,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ABCHandlerException"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "MusicXML",
+    "image": "rose-006.png",
+    "condition": "scan",
+    "seconds": 22.686925899994094,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4150,
+      "total_tokens": 7222,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ParseError"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "ABC",
+    "image": "rose-006.png",
+    "condition": "scan",
+    "seconds": 23.074377500015544,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4148,
+      "total_tokens": 7220,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ABCHandlerException"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "MusicXML",
+    "image": "andersen-004.png",
+    "condition": "scan",
+    "seconds": 21.871043899998767,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4095,
+      "total_tokens": 7167,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ParseError"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "ABC",
+    "image": "andersen-004.png",
+    "condition": "scan",
+    "seconds": 21.3662596999784,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4093,
+      "total_tokens": 7165,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ABCHandlerException"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "MusicXML",
+    "image": "andersen-005.png",
+    "condition": "scan",
+    "seconds": 21.443670700013172,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4095,
+      "total_tokens": 7167,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ParseError"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "ABC",
+    "image": "andersen-005.png",
+    "condition": "scan",
+    "seconds": 21.283956699975533,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4093,
+      "total_tokens": 7165,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ABCHandlerException"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "MusicXML",
+    "image": "andersen-006.png",
+    "condition": "scan",
+    "seconds": 21.515495800005738,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4095,
+      "total_tokens": 7167,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ParseError"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "ABC",
+    "image": "andersen-006.png",
+    "condition": "scan",
+    "seconds": 22.044357300008414,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4093,
+      "total_tokens": 7165,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ABCHandlerException"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "MusicXML",
+    "image": "andersen-007.png",
+    "condition": "scan",
+    "seconds": 21.604237899999134,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4150,
+      "total_tokens": 7222,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ParseError"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "ABC",
+    "image": "andersen-007.png",
+    "condition": "scan",
+    "seconds": 21.551994800014654,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4148,
+      "total_tokens": 7220,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ABCHandlerException"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "MusicXML",
+    "image": "ferling-004.png",
+    "condition": "scan",
+    "seconds": 21.386786099988967,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4076,
+      "total_tokens": 7148,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ParseError"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "ABC",
+    "image": "ferling-004.png",
+    "condition": "scan",
+    "seconds": 21.418488700001035,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4074,
+      "total_tokens": 7146,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ABCHandlerException"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "MusicXML",
+    "image": "ferling-005.png",
+    "condition": "scan",
+    "seconds": 21.348189600015758,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4076,
+      "total_tokens": 7148,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ParseError"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "ABC",
+    "image": "ferling-005.png",
+    "condition": "scan",
+    "seconds": 21.44091559998924,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4074,
+      "total_tokens": 7146,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ABCHandlerException"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "MusicXML",
+    "image": "ferling-006.png",
+    "condition": "scan",
+    "seconds": 21.345112100010738,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4076,
+      "total_tokens": 7148,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ParseError"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "ABC",
+    "image": "ferling-006.png",
+    "condition": "scan",
+    "seconds": 21.303960799996275,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4074,
+      "total_tokens": 7146,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ABCHandlerException"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "MusicXML",
+    "image": "ferling-007.png",
+    "condition": "scan",
+    "seconds": 21.30444050001097,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4076,
+      "total_tokens": 7148,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ParseError"
+  },
+  {
+    "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+    "format": "ABC",
+    "image": "ferling-007.png",
+    "condition": "scan",
+    "seconds": 21.397173100005602,
+    "tokens": {
+      "completion_tokens": 3072,
+      "prompt_tokens": 4074,
+      "total_tokens": 7146,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish": "length",
+    "parsed": false,
+    "parse_error": "ABCHandlerException"
+  }
+]
