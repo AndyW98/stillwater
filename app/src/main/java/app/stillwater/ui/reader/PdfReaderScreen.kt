@@ -224,8 +224,10 @@ private fun Reader(
     val scope = rememberCoroutineScope()
     val recordings = remember(fileId) { container.versionDao.observeRecordings(fileId) }
     val aiOn by container.aiSettings.enabled.collectAsStateWithLifecycle()
+    val playerPrefs by container.playerPrefs.value.collectAsStateWithLifecycle()
     ReaderContent(
         vm, target.title, ink.takeIf { local }, onBack, actions, onChat,
+        swapPageTurn = playerPrefs.swapPageTurn,
         handleSystemBack = handleSystemBack,
         recordingMessage = recordingError?.text?.takeIf { local && recordingError?.scoreId == fileId },
         record = { if (local) RecordScoreAction(container.scoreRecorder, fileId, score) },
@@ -277,6 +279,7 @@ internal fun <S> ReaderContent(
     recordingIndicator: @Composable () -> Unit = {},
     recordings: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
     convertScore: (@Composable (currentPage: Int, dismiss: () -> Unit) -> Unit)? = null,
+    swapPageTurn: Boolean = false,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val versions by vm.versionList.collectAsStateWithLifecycle()
@@ -394,7 +397,7 @@ internal fun <S> ReaderContent(
                     is ReaderState.Ready -> when {
                         needs != null -> Unit
                         inkLoading -> Centered { Spinner() }
-                        else -> Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool) })
+                        else -> Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool) }, swapPageTurn)
                     }
                 }
             }
@@ -452,6 +455,7 @@ internal fun ReaderFrame(
 @Composable
 private fun <S> Pages(
     vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
+    swapPageTurn: Boolean,
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = ready.currentPage)
     val current by remember(list) { derivedStateOf { pageInView(list, ready.pageCount) } }
@@ -461,7 +465,10 @@ private fun <S> Pages(
 
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Sw.Rail)) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(Sw.Rail)
+            .pageTurnKeys(ready.pageCount, swapPageTurn, current = { pageInView(list, ready.pageCount) }, goTo = list::showPage),
+    ) {
         val widthPx = constraints.maxWidth
         val zoom = rememberTransformableState { _, zoomChange, pan, _ ->
             scale = (scale * zoomChange).coerceIn(1f, 4f)

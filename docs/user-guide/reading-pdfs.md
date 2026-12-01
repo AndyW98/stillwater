@@ -15,6 +15,20 @@ or record a performance.
 - Pages are drawn as you reach them, so a long document opens quickly.
 - Rotating the device keeps your place.
 
+## Turn pages with a pedal or keyboard
+
+A Bluetooth page-turn pedal (AirTurn, PageFlip, Donner and similar) or a keyboard turns pages while
+the reader is open. Pedals pair as a Bluetooth keyboard, so pair it in Android's Bluetooth settings first.
+
+| Next page | Previous page |
+|---|---|
+| Right arrow, Down arrow, Page Down, Space, Enter | Left arrow, Up arrow, Page Up |
+
+Holding a key turns one page, not many, and the first and last page stop where they are. If your pedal
+is mounted the other way round, turn on **Swap directions** in **Settings → Library & playback →
+Page-turn pedal**. Keys only turn pages while the pages have focus, so they don't interfere with typing
+in a dialog.
+
 ## It remembers your page
 
 Stillwater remembers the last page you were on and reopens the file there. This works for a PDF on

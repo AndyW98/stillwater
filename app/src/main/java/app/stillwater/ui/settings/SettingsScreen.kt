@@ -136,6 +136,7 @@ private fun SettingsPageBody(page: SettingsPage, onOpenStorage: () -> Unit) {
                 }
                 SettingsPage.Library -> {
                     PlaybackSection()
+                    PageTurnSection()
                     NotesSection()
                     WatchFoldersSection()
                     SectionLabel("Library storage", Modifier.padding(top = 12.dp))

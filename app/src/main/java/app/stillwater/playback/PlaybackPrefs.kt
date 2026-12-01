@@ -14,6 +14,8 @@ data class PlayerPrefs(
     val speed: Float = 1f,
     /** Double-tap skip distance. */
     val seekSeconds: Int = 10,
+    /** Page-turn pedal or keyboard mounted reversed: swap next and previous. */
+    val swapPageTurn: Boolean = false,
 )
 
 class PlaybackPrefs(context: Context) {
@@ -24,6 +26,7 @@ class PlaybackPrefs(context: Context) {
             pictureInPicture = prefs.getBoolean("pip", true),
             speed = prefs.getFloat("speed", 1f).coerceIn(0.25f, 4f),
             seekSeconds = prefs.getInt("seek", 10).coerceIn(5, 60),
+            swapPageTurn = prefs.getBoolean("swap_page_turn", false),
         ),
     )
     val value: StateFlow<PlayerPrefs> = _value.asStateFlow()
@@ -31,7 +34,7 @@ class PlaybackPrefs(context: Context) {
     fun update(change: (PlayerPrefs) -> PlayerPrefs) {
         val n = change(_value.value)
         prefs.edit().putBoolean("autoplay", n.autoplayNext).putBoolean("pip", n.pictureInPicture)
-            .putFloat("speed", n.speed).putInt("seek", n.seekSeconds).apply()
+            .putFloat("speed", n.speed).putInt("seek", n.seekSeconds).putBoolean("swap_page_turn", n.swapPageTurn).apply()
         _value.value = n
     }
 }

@@ -54,6 +54,22 @@ fun ColumnScope.PlaybackSection() {
     }
 }
 
+/** Reader settings: the keys a Bluetooth page-turn pedal or keyboard sends, and a swap for reversed pedals. */
+@Composable
+fun ColumnScope.PageTurnSection() {
+    val store = appContainer().playerPrefs
+    val p by store.value.collectAsStateWithLifecycle()
+    SectionLabel("Page-turn pedal", Modifier.padding(top = 12.dp))
+    SettingsCard {
+        Text("A Bluetooth pedal or keyboard turns pages in the PDF reader.", style = MaterialTheme.typography.bodyMedium)
+        Text("Next page: Right, Down, Page Down, Space, Enter", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
+        Text("Previous page: Left, Up, Page Up", style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
+        ToggleRow("Swap directions", "For a pedal mounted the other way round: next and previous trade places.", p.swapPageTurn) {
+            store.update { s -> s.copy(swapPageTurn = it) }
+        }
+    }
+}
+
 @Composable
 fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
