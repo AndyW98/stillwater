@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.score.SavedScore
-import app.stillwater.score.ScoreConversions
 import app.stillwater.ui.components.ProgressButton
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.CancellationException
@@ -31,19 +30,18 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * "Convert to MusicXML…" (#71): sends this page or every page, one line of music at a time, to the person's vision
+ * "Convert to MusicXML…" (#71), for a PDF in the reader or a photo: sends this page or every page, one line of music at a time, to the person's vision
  * AI connection and saves the draft next to the score. The result lists what to check.
  */
 @Composable
 internal fun ConvertScoreDialog(
-    conversions: ScoreConversions,
     title: String,
-    sourceId: String,
-    folderId: Long?,
     pageCount: Int,
     currentPage: Int,
-    render: suspend (page: Int) -> android.graphics.Bitmap?,
+    findConnection: suspend () -> AiConnectionEntity?,
+    convert: suspend (pages: List<Int>, onProgress: (Float) -> Unit) -> SavedScore,
     onDismiss: () -> Unit,
+    savedWhere: String = "next to this score",
 ) {
     val scope = rememberCoroutineScope()
     var connection by remember { mutableStateOf<AiConnectionEntity?>(null) }
@@ -53,7 +51,7 @@ internal fun ConvertScoreDialog(
     var job by remember { mutableStateOf<Job?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf<SavedScore?>(null) }
-    LaunchedEffect(Unit) { connection = conversions.connection(); checked = true }
+    LaunchedEffect(Unit) { connection = findConnection(); checked = true }
     val running = job != null
 
     AlertDialog(
@@ -65,7 +63,7 @@ internal fun ConvertScoreDialog(
                 val done = saved
                 when {
                     done != null -> {
-                        Text("Saved \"$title (MusicXML)\" next to this score: ${done.draft.measures} measures from ${done.draft.lines} lines.")
+                        Text("Saved \"$title (MusicXML)\" $savedWhere: ${done.draft.measures} measures from ${done.draft.lines} lines.")
                         if (done.draft.warnings.isEmpty()) {
                             Text("Nothing looked wrong, but check it against the page before you rely on it.", color = Sw.TextDim)
                         } else {
@@ -84,7 +82,7 @@ internal fun ConvertScoreDialog(
                     else -> {
                         Text("Each line of music is sent to ${connection!!.name} (${connection!!.model}) and turned into a " +
                             "MusicXML draft. It works best on clear printed parts for one instrument, and it can make mistakes.")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (pageCount > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = !allPages, enabled = !running, onClick = { allPages = false },
                                 label = { Text("This page") })
                             FilterChip(selected = allPages, enabled = !running, onClick = { allPages = true },
@@ -110,9 +108,7 @@ internal fun ConvertScoreDialog(
                         val pages = if (allPages) (0 until pageCount).toList() else listOf(currentPage)
                         job = scope.launch {
                             try {
-                                saved = conversions.convertAndSave(title, sourceId, folderId, pages.size, render = { i ->
-                                    render(pages[i]) ?: throw AiProviderException("The score closed before it was read.")
-                                }, onProgress = { progress = it })
+                                saved = convert(pages) { progress = it }
                             } catch (e: CancellationException) {
                                 error = "Stopped. Nothing was saved."
                             } catch (e: AiProviderException) {

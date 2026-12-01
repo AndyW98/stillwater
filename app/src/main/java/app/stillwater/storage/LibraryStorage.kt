@@ -48,6 +48,10 @@ class LibraryStorage(
     fun newNoteInput(prefix: String): File =
         File.createTempFile("$prefix-", ".md", recordingInputs.apply { mkdirs() })
 
+    /** A staged photo of sheet music (picked or taken with the camera, #71), removed like a recording once ingested. */
+    fun newCaptureInput(): File =
+        File.createTempFile("capture-", ".jpg", recordingInputs.apply { mkdirs() })
+
     /** A staged MusicXML draft converted from sheet music (#71), removed like a recording once ingested. */
     fun newScoreInput(prefix: String): File =
         File.createTempFile("$prefix-", ".musicxml", recordingInputs.apply { mkdirs() })
@@ -114,4 +118,4 @@ class LibraryStorage(
     private fun sanitizeExt(ext: String) = ext.lowercase().filter { it.isLetterOrDigit() }.take(8).ifBlank { "bin" }
 }
 
-private val STAGED_EXTENSIONS = setOf("m4a", "md", "musicxml")
+private val STAGED_EXTENSIONS = setOf("m4a", "md", "musicxml", "jpg")

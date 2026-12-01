@@ -777,6 +777,7 @@ private fun LibraryPane(
     }
 
     val downloadPrefs by appContainer().downloadSettings.value.collectAsStateWithLifecycle()
+    val aiOn by appContainer().aiSettings.enabled.collectAsStateWithLifecycle()
     if (adding) {
         AddVideoSheet(
             initialUrl = addInitialUrl,
@@ -790,6 +791,7 @@ private fun LibraryPane(
             onSubscribe = vm::subscribe,
             defaultQuality = downloadPrefs.defaultQuality,
             onAddFiles = vm::addFiles,
+            extra = if (aiOn) { folderId -> app.stillwater.ui.reader.SheetMusicPhotoButtons(folderId) } else null,
         )
     }
 }

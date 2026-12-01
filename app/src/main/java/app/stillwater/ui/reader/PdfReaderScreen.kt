@@ -240,8 +240,14 @@ private fun Reader(
         convertScore = if (local && aiOn) {
             { page, dismiss ->
                 ConvertScoreDialog(
-                    container.scoreConversions, target.title, fileId, score?.folderId, vm.pageCount, page,
-                    render = { vm.renderForScore(it) }, onDismiss = dismiss,
+                    target.title, vm.pageCount, page,
+                    findConnection = container.scoreConversions::connection,
+                    convert = { pages, onProgress ->
+                        container.scoreConversions.convertAndSave(target.title, fileId, score?.folderId, pages.size, render = { i ->
+                            vm.renderForScore(pages[i]) ?: throw app.stillwater.ai.provider.AiProviderException("The score closed before it was read.")
+                        }, onProgress = onProgress)
+                    },
+                    onDismiss = dismiss,
                 )
             }
         } else null,
