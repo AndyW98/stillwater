@@ -42,10 +42,11 @@ internal fun ConvertScoreDialog(
     convert: suspend (pages: List<Int>, onProgress: (Float) -> Unit) -> SavedScore,
     onDismiss: () -> Unit,
     savedWhere: String = "next to this score",
-    /** Waits for the saved draft to be in the library and returns how to open it in a notation app. */
-    openSaved: suspend (fileId: String) -> app.stillwater.source.OpenTarget.External? = { null },
+    /** Waits until the saved draft is in the library; false if it didn't make it in time. */
+    awaitReady: suspend (fileId: String) -> Boolean = { false },
+    /** Opens a library file the way tapping it does: a notation app, else Stillwater's viewer. Null hides Open. */
+    openFile: ((fileId: String) -> Unit)? = null,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
     var opening by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var connection by remember { mutableStateOf<AiConnectionEntity?>(null) }
@@ -103,20 +104,15 @@ internal fun ConvertScoreDialog(
             val done = saved
             when {
                 done != null -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ProgressButton(
+                    if (openFile != null) ProgressButton(
                         label = "Open", running = opening, runningLabel = "Adding to library…",
                         onClick = {
                             opening = true
                             error = null
                             scope.launch {
                                 try {
-                                    val target = openSaved(done.fileId)
-                                    error = when {
-                                        target == null -> "It isn't ready to open yet. Find it in your library in a moment."
-                                        !app.stillwater.ui.openExternally(context, target) ->
-                                            "No app on this device opens MusicXML. Install MuseScore or another notation app."
-                                        else -> null
-                                    }
+                                    if (awaitReady(done.fileId)) { onDismiss(); openFile(done.fileId) }
+                                    else error = "It isn't ready to open yet. Find it in your library in a moment."
                                 } finally {
                                     opening = false
                                 }

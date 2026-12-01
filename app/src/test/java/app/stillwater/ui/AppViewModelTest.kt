@@ -281,7 +281,15 @@ class AppViewModelTest {
         val event = await { vm.events.first() } as UiEvent.OpenExternal
         assertEquals("text/plain", event.target.mimeType)
         assertTrue(event.target.uri, event.target.uri.startsWith("content://${ApplicationProvider.getApplicationContext<StillwaterApp>().packageName}.files/"))
+        assertEquals(null, event.fallback)
         assertEquals(Screen.Library, vm.screen.value)
+    }
+
+    @Test fun `MusicXML falls back to Stillwater's viewer, other files and peers' files don't`() {
+        val xml = app.stillwater.source.OpenTarget.External("content://f/x1", "application/vnd.recordare.musicxml+xml", "Etude")
+        assertEquals(Screen.Score("x1"), inAppFallback(xml, SourceId.ThisDevice, "x1"))
+        assertEquals(null, inAppFallback(xml, SourceId.Peer("p"), "x1"))
+        assertEquals(null, inAppFallback(xml.copy(mimeType = "text/plain"), SourceId.ThisDevice, "x1"))
     }
 
     /** A stand-in peer "p" whose files are download-only and downloadable as [kind]. */

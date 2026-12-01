@@ -23,14 +23,9 @@ class ScoreConversions(
     private val client: AiClient,
     private val dao: AiDao,
     private val library: LocalLibrary,
-    /** How the library opens one of this device's files (a FileProvider link for other apps). */
-    private val open: suspend (fileId: String) -> app.stillwater.source.OpenTarget? = { null },
 ) {
-    /**
-     * Waits (up to [timeoutMs]) for a saved draft to finish joining the library, then returns how to hand it to a
-     * notation app. Null if it isn't ready in time or couldn't be added.
-     */
-    suspend fun openDraft(fileId: String, timeoutMs: Long = 60_000): app.stillwater.source.OpenTarget.External? {
+    /** Waits (up to [timeoutMs]) for a saved draft to finish joining the library. False if it isn't ready in time. */
+    suspend fun awaitReady(fileId: String, timeoutMs: Long = 60_000): Boolean {
         val ready = withContext(Dispatchers.IO) {
             kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
                 library.video(fileId).first { f ->
@@ -38,8 +33,7 @@ class ScoreConversions(
                 }
             }
         }
-        if (ready?.status != app.stillwater.core.model.IngestStatus.READY) return null
-        return open(fileId) as? app.stillwater.source.OpenTarget.External
+        return ready?.status == app.stillwater.core.model.IngestStatus.READY
     }
 
     /** The connection to use: the default if it can see images, else the first one that can. Null if none can. */

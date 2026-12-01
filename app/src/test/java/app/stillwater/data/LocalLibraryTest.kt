@@ -243,18 +243,14 @@ class LocalLibraryTest {
             java.io.File(tmp.root, "recordings-pending").listFiles().orEmpty().none { it.extension == "musicxml" })
     }
 
-    @Test fun `a saved draft opens in a notation app once it is in the library`() = runTest {
+    @Test fun `a saved draft is ready to open once it is in the library`() = runTest {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val settings = app.stillwater.ai.AiSettings(context)
-        val conversions = app.stillwater.score.ScoreConversions(app.stillwater.ai.AiClient(settings) { error("unused") }, db.ai(), library) { id ->
-            app.stillwater.source.OpenTarget.External("content://files/$id", "application/vnd.recordare.musicxml+xml", "x")
-        }
+        val conversions = app.stillwater.score.ScoreConversions(app.stillwater.ai.AiClient(settings) { error("unused") }, db.ai(), library)
         val draft = library.addMusicXml(null, "<score-partwise version=\"4.0\"/>", "Etude (MusicXML)", folderId = null)
-        assertNull("not ready until the ingest job has run", conversions.openDraft(draft, timeoutMs = 50))
+        assertFalse("not ready until the ingest job has run", conversions.awaitReady(draft, timeoutMs = 50))
         pipeline.process(draft)
-        val target = conversions.openDraft(draft)!!
-        assertEquals("content://files/$draft", target.uri)
-        assertEquals("application/vnd.recordare.musicxml+xml", target.mimeType)
+        assertTrue(conversions.awaitReady(draft))
     }
 
     @Test fun `a transcript is a note linked to its recording and listed beneath it`() = runTest {

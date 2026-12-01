@@ -37,7 +37,7 @@ import java.util.Date
  * it); it joins the library with the MusicXML only if the conversion succeeds.
  */
 @Composable
-internal fun SheetMusicPhotoButtons(folderId: Long?) {
+internal fun SheetMusicPhotoButtons(folderId: Long?, onOpenFile: ((String) -> Unit)? = null) {
     val context = LocalContext.current
     val container = appContainer()
     val scope = rememberCoroutineScope()
@@ -93,7 +93,8 @@ internal fun SheetMusicPhotoButtons(folderId: Long?) {
                 staged = null
             },
             savedWhere = "with the photo in your library",
-            openSaved = container.scoreConversions::openDraft,
+            awaitReady = container.scoreConversions::awaitReady,
+            openFile = onOpenFile,
         )
     }
 }

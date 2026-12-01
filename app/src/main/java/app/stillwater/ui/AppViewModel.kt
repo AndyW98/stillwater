@@ -36,6 +36,8 @@ sealed interface Screen {
     data class Reader(val source: SourceId, val fileId: String) : Screen
     /** A Markdown note. */
     data class Note(val source: SourceId, val fileId: String) : Screen
+    /** A MusicXML score shown in the app, when no notation app can open it (#48). */
+    data class Score(val fileId: String) : Screen
     /** Settings; [page] opens a specific page (null: the one last viewed). */
     data class Settings(val page: app.stillwater.ui.settings.SettingsPage? = null) : Screen
     data object Downloads : Screen
@@ -62,9 +64,13 @@ fun playerReroute(card: FileCard): PlayerReroute? = when {
 }
 
 /** One-shot requests from the view model to the activity. */
+/** What to show in Stillwater when no other app can open [target]: this device's MusicXML in the score viewer. */
+internal fun inAppFallback(target: OpenTarget.External, source: SourceId, fileId: String): Screen? =
+    if (app.stillwater.score.MusicXml.isMusicXml(target.mimeType) && source == SourceId.ThisDevice) Screen.Score(fileId) else null
+
 sealed interface UiEvent {
-    /** Hand a file to another app (ACTION_VIEW). */
-    data class OpenExternal(val target: OpenTarget.External) : UiEvent
+    /** Hand a file to another app (ACTION_VIEW); if none can open it, show [fallback] instead. */
+    data class OpenExternal(val target: OpenTarget.External, val fallback: Screen? = null) : UiEvent
 }
 
 data class PickedFile(val uri: String, val displayName: String?, val size: Long? = null)
@@ -111,6 +117,14 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
      * Opens a card by kind: videos in the player ([queue] is its "play next" list), PDFs in the
      * reader, anything else in another app. A peer's other files can only be downloaded.
      */
+    /** Opens this device's file [fileId] exactly as tapping it in the library would. */
+    fun openLocalFile(fileId: String) {
+        viewModelScope.launch {
+            val card = c.sources.source(SourceId.ThisDevice)?.file(fileId)?.first()?.card
+            if (card == null) _messages.send("This file is not available") else openFile(card)
+        }
+    }
+
     fun openFile(card: FileCard, queue: List<String> = emptyList()) {
         when {
             // Items still arriving are typed VIDEO until probed, so the player shows their progress.
@@ -123,7 +137,9 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             card.kind == FileKind.MARKDOWN -> open(Screen.Note(card.sourceId, card.id))
             else -> launchReporting {
                 when (val target = c.sources.source(card.sourceId)?.open(card.id)) {
-                    is OpenTarget.External -> { _events.send(UiEvent.OpenExternal(target)); null }
+                    is OpenTarget.External -> {
+                        _events.send(UiEvent.OpenExternal(target, inAppFallback(target, card.sourceId, card.id))); null
+                    }
                     OpenTarget.DownloadOnly -> {
                         val peer = card.sourceId as? SourceId.Peer
                         when {

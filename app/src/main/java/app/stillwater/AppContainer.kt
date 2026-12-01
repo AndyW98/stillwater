@@ -292,7 +292,7 @@ class AppContainer(context: Context) {
     }.also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
     /** Sheet music to MusicXML through a vision AI connection (#71). */
     val scoreConversions by lazy {
-        app.stillwater.score.ScoreConversions(aiClient, db.ai(), localLibrary) { id -> sources.source(app.stillwater.source.SourceId.ThisDevice)?.open(id) }
+        app.stillwater.score.ScoreConversions(aiClient, db.ai(), localLibrary)
     }
     private val aiApprovals = AiApprovals(db.ai())
     private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier)

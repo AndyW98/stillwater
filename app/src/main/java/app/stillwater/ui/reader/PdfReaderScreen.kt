@@ -118,6 +118,8 @@ fun PdfReaderScreen(
     onDownload: (() -> Unit)? = null,
     onChat: ((PdfAttachment?) -> Unit)? = null,
     onOpenRecording: ((FileCard) -> Unit)? = null,
+    /** Opens one of this device's files as the library would (e.g. a converted MusicXML draft). */
+    onOpenFile: ((String) -> Unit)? = null,
     handleSystemBack: Boolean = true,
 ) {
     val container = appContainer()
@@ -139,7 +141,7 @@ fun PdfReaderScreen(
         Opening.Unavailable -> ReaderFrame(title = "", pageLabel = null, onBack = onBack, actions = beforeOpen) {
             ReaderError(ReaderState.Error("This file is not available", canRetry = false), onRetry = {})
         }
-        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions, onChat, onOpenRecording, handleSystemBack)
+        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions, onChat, onOpenRecording, handleSystemBack, onOpenFile)
     }
 }
 
@@ -175,6 +177,7 @@ private fun Reader(
     actions: @Composable () -> Unit, onChat: ((PdfAttachment?) -> Unit)?,
     onOpenRecording: ((FileCard) -> Unit)?,
     handleSystemBack: Boolean,
+    onOpenFile: ((String) -> Unit)?,
 ) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
@@ -248,7 +251,8 @@ private fun Reader(
                         }, onProgress = onProgress)
                     },
                     onDismiss = dismiss,
-                    openSaved = container.scoreConversions::openDraft,
+                    awaitReady = container.scoreConversions::awaitReady,
+                    openFile = onOpenFile,
                 )
             }
         } else null,

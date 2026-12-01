@@ -298,11 +298,18 @@ fun StillwaterRoot(
                                                 handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
                                             )
                                         }
+                                        is Screen.Score -> androidx.compose.runtime.key(s.fileId) {
+                                            app.stillwater.ui.score.ScoreScreen(
+                                                fileId = s.fileId, onBack = { vm.back() }, onMessage = vm::showMessage,
+                                                handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
+                                            )
+                                        }
                                         is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {
                                             app.stillwater.ui.reader.PdfReaderScreen(
                                                 source = s.source, fileId = s.fileId, onBack = { vm.back() },
                                                 onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
                                                 onOpenRecording = { vm.openFile(it) },
+                                                onOpenFile = vm::openLocalFile,
                                                 handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
                                                 onChat = if (aiEnabled) {
                                                     { attachment ->
@@ -791,7 +798,7 @@ private fun LibraryPane(
             onSubscribe = vm::subscribe,
             defaultQuality = downloadPrefs.defaultQuality,
             onAddFiles = vm::addFiles,
-            extra = if (aiOn) { folderId -> app.stillwater.ui.reader.SheetMusicPhotoButtons(folderId) } else null,
+            extra = if (aiOn) { folderId -> app.stillwater.ui.reader.SheetMusicPhotoButtons(folderId, onOpenFile = { adding = false; vm.openLocalFile(it) }) } else null,
         )
     }
 }
