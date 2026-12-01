@@ -21,8 +21,9 @@ an AI model that can see images (see [Connect a provider](ai-assistant.md#connec
 ## Open MusicXML files
 
 Tapping a MusicXML file in your library (a converted draft or one you added) opens it in a notation app,
-such as MuseScore, if one is installed. If no app can open it, Stillwater shows the score itself, drawn on
-your phone without the internet. From there, **Open with another app** tries again once you've installed one.
+such as MuseScore, if one that handles MusicXML is installed. Apps that open any file (file managers,
+terminals such as Termux) aren't offered it. Otherwise Stillwater shows the score itself, drawn on your
+phone without the internet. From there, **Open with another app** lets you pick any app.
 The in-app view is for reading; edit in a notation app.
 
 ## Convert a photo

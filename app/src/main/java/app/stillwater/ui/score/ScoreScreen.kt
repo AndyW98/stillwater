@@ -78,7 +78,7 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
             IconButton(onClick = {
                 scope.launch {
                     val target = container.sources.source(SourceId.ThisDevice)?.open(fileId) as? OpenTarget.External
-                    if (target == null || !openExternally(context, target)) onMessage("No app on this device can open this file")
+                    if (target == null || !openExternally(context, target, anyApp = true)) onMessage("No app on this device can open this file")
                 }
             }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open with another app") }
         }

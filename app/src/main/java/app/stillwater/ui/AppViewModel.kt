@@ -66,7 +66,7 @@ fun playerReroute(card: FileCard): PlayerReroute? = when {
 /** One-shot requests from the view model to the activity. */
 /** What to show in Stillwater when no other app can open [target]: this device's MusicXML in the score viewer. */
 internal fun inAppFallback(target: OpenTarget.External, source: SourceId, fileId: String): Screen? =
-    if (app.stillwater.score.MusicXml.isMusicXml(target.mimeType) && source == SourceId.ThisDevice) Screen.Score(fileId) else null
+    if (target.mimeType == app.stillwater.score.MusicXml.MIME && source == SourceId.ThisDevice) Screen.Score(fileId) else null
 
 sealed interface UiEvent {
     /** Hand a file to another app (ACTION_VIEW); if none can open it, show [fallback] instead. */

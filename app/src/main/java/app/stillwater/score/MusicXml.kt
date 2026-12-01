@@ -5,5 +5,8 @@ object MusicXml {
     /** The registered media type of uncompressed MusicXML (`.musicxml`). */
     const val MIME = "application/vnd.recordare.musicxml+xml"
 
-    fun isMusicXml(mimeType: String?) = mimeType == MIME
+    /** Compressed MusicXML (`.mxl`). */
+    const val MXL_MIME = "application/vnd.recordare.musicxml"
+
+    fun isMusicXml(mimeType: String?) = mimeType == MIME || mimeType == MXL_MIME
 }
