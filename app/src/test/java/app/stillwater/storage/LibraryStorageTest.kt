@@ -59,4 +59,24 @@ class LibraryStorageTest {
         assertFalse(restored.exists())
         assertTrue(elsewhere.exists())
     }
+
+    @Test fun `ids that could escape the root are refused and nothing is written outside it`() {
+        val parent = tmp.root.parentFile
+        for (bad in listOf("../x", "../../escaped", "a/b", "", "x.y")) {
+            assertTrue("tempFile $bad", runCatching { storage.tempFile(bad) }.exceptionOrNull() is IllegalArgumentException)
+            assertTrue("commitTemp $bad", runCatching { storage.commitTemp(bad, null, "xml") }.exceptionOrNull() is IllegalArgumentException)
+            assertTrue("thumbnailFile $bad", runCatching { storage.thumbnailFile(bad) }.exceptionOrNull() is IllegalArgumentException)
+            assertTrue("deleteTemp $bad", runCatching { storage.deleteTemp(bad) }.exceptionOrNull() is IllegalArgumentException)
+            assertTrue("deleteManaged $bad", runCatching { storage.deleteManaged(bad, null) }.exceptionOrNull() is IllegalArgumentException)
+        }
+        assertFalse(File(tmp.root, "escaped.xml").exists())
+        assertFalse(File(parent, "x.jpg").exists())
+    }
+
+    @Test fun `generated uuid ids work`() {
+        val id = java.util.UUID.randomUUID().toString()
+        storage.tempFile(id).writeText("x")
+        assertEquals("library/unsorted/$id.mp4", storage.commitTemp(id, null, "mp4"))
+        assertEquals("$id.jpg", storage.thumbnailFile(id).name)
+    }
 }

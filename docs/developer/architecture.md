@@ -226,7 +226,7 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
 rejected) (the manifest is the same whatever the container) plus optional `videos/<Folder>/<Title>.<ext>` and `files/<Folder>/<Title>.<ext>` copies. Every item,
 videos included, is one entry in the manifest's `files` list; a `videos` list from an earlier
 backup is still read on restore. `RestorePlanner` decides, per file, copy
-from backup / re-download from link / relink a still-readable reference / skip (with reason).
+from backup / re-download from link / relink a still-readable reference / skip (with reason). Entries whose id isn't `[A-Za-z0-9_-]{1,128}` (`SafeIds`) are skipped, and `LibraryStorage` refuses such ids in any path it builds.
 
 Container: `BackupTarget` has three implementations. `ZipBackupTarget` writes the default
 single `.zip` (the manifest and layers DEFLATED, media STORED with a CRC first pass; streamed to the SAF

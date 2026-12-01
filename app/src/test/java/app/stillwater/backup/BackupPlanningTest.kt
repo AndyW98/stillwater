@@ -88,4 +88,18 @@ class BackupPlanningTest {
         assertEquals(RestoreAction.Redownload("https://h/a.mp4"), plan.items[0].action)
         assertEquals(RestoreAction.CopyFile("files/P.pdf"), plan.items[1].action)
     }
+
+    @Test fun `entries with unsafe ids are skipped, even when their file is in the backup`() {
+        val bad = listOf("../x", "../../escaped", "a/b", "a\\b", "", "x.y", "a".repeat(129))
+        val good = "3f2b8c1e-9d4a-4c55-8a37-0e6b7d1f2a90"
+        val m = BackupManifest(
+            exportedAt = 0, appVersion = "1", device = "d",
+            videos = (bad + good).map { v(it, file = "videos/f.mp4") },
+        )
+        val plan = RestorePlanner.plan(m, existingIds = emptySet(), fileExists = { true }, canRead = { true }, redownload = true)
+        for (item in plan.items) {
+            if (item.video.id == good) assertEquals(RestoreAction.CopyFile("videos/f.mp4"), item.action)
+            else assertEquals("Skipped: this backup entry has an invalid id", (item.action as RestoreAction.Skip).reason)
+        }
+    }
 }

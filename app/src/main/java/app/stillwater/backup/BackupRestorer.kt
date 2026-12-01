@@ -9,6 +9,7 @@ import app.stillwater.ingest.IngestRequest
 import app.stillwater.ingest.RestoreInfo
 import app.stillwater.playback.PlaybackStateEntity
 import app.stillwater.storage.LibraryStorage
+import app.stillwater.storage.SafeIds
 import app.stillwater.versions.FileLinkEntity
 import app.stillwater.versions.FileVersionEntity
 import app.stillwater.versions.LocalVersions
@@ -55,6 +56,7 @@ object RestorePlanner {
         canRead: (String) -> Boolean,
         redownload: Boolean,
     ): RestoreAction {
+        if (!SafeIds.isSafe(v.id)) return RestoreAction.Skip("Skipped: this backup entry has an invalid id")
         if (v.id in existing) return RestoreAction.Skip("Already in your library")
         v.file?.let { if (fileExists(it)) return RestoreAction.CopyFile(it) }
         if (v.storageMode == "REFERENCE") {
@@ -141,7 +143,7 @@ class BackupRestorer(
         val dao = db.versions()
         for (v in entry.versions) {
             val path = LocalVersions.payloadPath(v.id, v.kind)
-            require(v.id.matches(Regex("[A-Za-z0-9_-]{1,128}")) && v.payload == path) { "Invalid version payload path" }
+            require(SafeIds.isSafe(v.id) && v.payload == path) { "Invalid version payload path" }
             if (dao.version(v.id) != null) continue
             val row = FileVersionEntity(v.id, entry.id, v.parentId, v.parentPeerId, v.parentVersionId, v.kind,
                 v.name, v.deviceName, v.createdAt, path)

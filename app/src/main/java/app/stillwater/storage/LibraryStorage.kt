@@ -3,6 +3,13 @@ package app.stillwater.storage
 import java.io.File
 import java.net.URI
 
+/** The one rule for ids that become path segments (file ids, version ids): safe on disk, no separators or dots. */
+object SafeIds {
+    private val PATTERN = Regex("[A-Za-z0-9_-]{1,128}")
+    fun isSafe(id: String): Boolean = PATTERN.matches(id)
+    fun require(id: String): String = id.also { require(isSafe(it)) { "Unsafe id for a storage path" } }
+}
+
 /**
  * On-disk layout of this device's library. The database is the source of truth; files follow it.
  *
@@ -28,7 +35,7 @@ class LibraryStorage(
 
     fun tempDir(): File = tmpDir.apply { mkdirs() }
 
-    fun tempFile(videoId: String): File = File(tmpDir.apply { mkdirs() }, "$videoId.part")
+    fun tempFile(videoId: String): File = File(tmpDir.apply { mkdirs() }, "${SafeIds.require(videoId)}.part")
 
     fun deleteTemp(videoId: String) {
         tempFile(videoId).delete()
@@ -36,6 +43,7 @@ class LibraryStorage(
 
     /** Removes any managed media file for [videoId] in [folderId]'s directory (partial-ingest cleanup). */
     fun deleteManaged(videoId: String, folderId: Long?) {
+        SafeIds.require(videoId)
         folderDir(folderId).listFiles { f -> f.name.substringBeforeLast('.') == videoId }?.forEach { it.delete() }
     }
 
@@ -72,17 +80,18 @@ class LibraryStorage(
     }
 
     /** `subtitles/<videoId>/<lang>.srt` */
-    fun subtitleDir(videoId: String): File = File(root, "subtitles/$videoId")
+    fun subtitleDir(videoId: String): File = File(root, "subtitles/${SafeIds.require(videoId)}")
 
     fun subtitles(videoId: String): Map<String, File> =
         subtitleDir(videoId).listFiles { f -> f.extension == "srt" }.orEmpty().associateBy { it.nameWithoutExtension }
 
     fun deleteSubtitles(videoId: String) { subtitleDir(videoId).deleteRecursively() }
 
-    fun thumbnailFile(videoId: String): File = File(thumbsDir.apply { mkdirs() }, "$videoId.jpg")
+    fun thumbnailFile(videoId: String): File = File(thumbsDir.apply { mkdirs() }, "${SafeIds.require(videoId)}.jpg")
 
     /** Moves a finished temp file into its folder and returns the relative path to store. */
     fun commitTemp(videoId: String, folderId: Long?, extension: String): String {
+        SafeIds.require(videoId)
         val dest = File(folderDir(folderId), "$videoId.${sanitizeExt(extension)}")
         val tmp = tempFile(videoId)
         if (!tmp.renameTo(dest)) {
