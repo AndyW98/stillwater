@@ -109,3 +109,22 @@ TFLite worker count remains unverified. Cropped photo timings do not estimate
 whole-page photo throughput or Android latency. The small model is practical to
 investigate, while the event errors and clean export failure rate rule out
 recommending a port from this checkpoint.
+
+## Final checkpoint before stopping
+
+- **oemer compatibility retry.** ONNX Runtime 1.20.1 loaded the public models on
+  the same Andersen page. The pipeline reached measure construction, then failed
+  with IndexError in get_key when there were no accidental candidates. No MusicXML
+  was written. This attempt took 356 s and peaked at 5.80 GB sampled process RAM.
+  Local evidence is ROOT/out/oemer/andersen-004.log. Other pages on 1.20.1 are unrun.
+- **SMT clean clarinet.** The current source checkout failed with checkpoint
+  key mismatches and positional tensor shape errors. The older upstream revision
+  d25acd4373ad868a1e0f1c352d2f5dc8ffa94f54 ran the public grandstaff checkpoint on
+  Rose PDF page 3 in 30.26 s at 3.58 GB peak working set. Music21 wrote MusicXML,
+  but the decoded Humdrum contained two empty staves, zero notes and a 9/16
+  header for a single treble staff printed in common time. The notation failure
+  was verified against local crop ROOT/rose-003-top.png.
+- **Remaining.** Completed paired wind-part photo measurements, exact-edition
+  page-wide accuracy, full Audiveris and homr baselines, SMT camera validation,
+  ONNX export, INT8 and a phone estimate remain pending. The evidence collected
+  supports holding off on a port. No Android app changes were made.
