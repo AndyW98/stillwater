@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.7.0](https://github.com/AndyW98/stillwater/compare/v2.6.0...v2.7.0) (2026-12-02)
+
+### Features
+
+* **ai:** download on-device models from Hugging Face ([d9c1589](https://github.com/AndyW98/stillwater/commit/d9c1589776d4d0dbcb14e288984cf601c5626bf3))
+* **library:** mark files as sheet music, books or programmes ([a765684](https://github.com/AndyW98/stillwater/commit/a765684ca286e37f073eba516f9568f7069f75bb)), closes [#65](https://github.com/AndyW98/stillwater/issues/65)
+* **reader:** float the annotation toolbar over the page with an edge handle ([5479f76](https://github.com/AndyW98/stillwater/commit/5479f76a005426f578ec03ca388127257b5dd9ae))
+* **reader:** read PDF books aloud on the phone ([e9a90d2](https://github.com/AndyW98/stillwater/commit/e9a90d2b2cadcb52a6cd5e8e5d0c851ca2abe592))
+* **score:** play a score back with a metronome ([dfb6210](https://github.com/AndyW98/stillwater/commit/dfb6210c9fc18e2e169a1ec13b9006e5ac7e656d))
+
+### Bug fixes
+
+* **ai:** explain Claude key errors instead of a bare 400 ([d183dbc](https://github.com/AndyW98/stillwater/commit/d183dbc47783db64e6d1914e8a7661c084ad737d))
+
 ## [2.6.0](https://github.com/AndyW98/stillwater/compare/v2.5.0...v2.6.0) (2026-12-01)
 
 ### Features
