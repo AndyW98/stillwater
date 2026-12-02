@@ -37,13 +37,16 @@ class ScoreRecorderTest {
     private lateinit var score: LocalFile
     private lateinit var recorder: ScoreRecorder
     private val microphone = FakeRecorder()
+    private lateinit var store: TakeStore
+    private val finalizer = AudioFinalizer { adts, out -> out.writeBytes(adts.readBytes()); true }
 
     @Before fun setup() = runBlocking {
         lib = TestLibrary(tmp.newFolder("library"))
+        store = TakeStore(tmp.newFolder("in-progress"))
         val folder = lib.library.createFolder("Scores")
         val id = lib.add(IngestRequest.File("file:///Concert.pdf", keepInPlace = false, folderId = folder))
         score = checkNotNull(lib.library.get(id))
-        recorder = ScoreRecorder(microphone, lib.library, lib.storage, scope, clock = { 0L }, zone = ZoneOffset.UTC)
+        recorder = ScoreRecorder(microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC)
     }
 
     @After fun tearDown() {
@@ -64,7 +67,7 @@ class ScoreRecorderTest {
         assertEquals("${score.title} — recording 1970-01-01 00:00", recording.title)
         assertEquals(StorageMode.MANAGED, recording.storageMode)
         assertEquals(FileKind.VIDEO, recording.kind) // the same kind as its isolated parts
-        assertTrue(microphone.output!!.isFile)
+        assertTrue(store.list().isEmpty()) // the in-progress take is cleared once the library has it
         lib.pipeline.process(recording.id)
         assertEquals(IngestStatus.READY, lib.library.get(recording.id)?.status)
         assertFalse(microphone.output!!.exists())
@@ -91,7 +94,7 @@ class ScoreRecorderTest {
 
     @Test fun `the live meter follows the recorder and clipping is kept and reported after the take`() = runBlocking {
         microphone.peaks.addAll(listOf(LevelReading(0.2f), LevelReading(1f), LevelReading(0.1f)))
-        val fast = ScoreRecorder(microphone, lib.library, lib.storage, scope, clock = { 0L }, zone = ZoneOffset.UTC, meterIntervalMs = 5)
+        val fast = ScoreRecorder(microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC, meterIntervalMs = 5)
         fast.start(score, microphoneAllowed = true)
         withTimeout(5_000) { while (fast.meter.value?.clipped != true) delay(5) }
         delay(100)
@@ -103,7 +106,7 @@ class ScoreRecorderTest {
 
     @Test fun `a clipping warning that was seen is not repeated after the take`() = runBlocking {
         microphone.peaks.add(LevelReading(1f))
-        val fast = ScoreRecorder(microphone, lib.library, lib.storage, scope, clock = { 0L }, zone = ZoneOffset.UTC, meterIntervalMs = 5)
+        val fast = ScoreRecorder(microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC, meterIntervalMs = 5)
         fast.start(score, microphoneAllowed = true)
         withTimeout(5_000) { while (fast.meter.value?.clipped != true) delay(5) }
         fast.acknowledgeClip()
@@ -118,7 +121,7 @@ class ScoreRecorderTest {
             override fun close() {}
         }
         val checking = SoundCheck({ input }, scope, Dispatchers.Default)
-        val withCheck = ScoreRecorder(microphone, lib.library, lib.storage, scope, clock = { 0L }, zone = ZoneOffset.UTC, soundCheck = checking)
+        val withCheck = ScoreRecorder(microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC, soundCheck = checking)
         checking.start(null, true)
         assertTrue(checking.running)
         withCheck.start(score, microphoneAllowed = true)
@@ -137,7 +140,7 @@ class ScoreRecorderTest {
 
     private fun recorderWith(choice: RecordingChoice, devices: InputDevices?, unprocessed: Boolean = false) =
         ScoreRecorder(
-            microphone, lib.library, lib.storage, scope, clock = { 0L }, zone = ZoneOffset.UTC,
+            microphone, lib.library, lib.storage, scope, store, finalizer, clock = { 0L }, zone = ZoneOffset.UTC,
             choice = { choice }, devices = devices, unprocessedSupported = { unprocessed },
         )
 
@@ -227,7 +230,7 @@ class ScoreRecorderTest {
 
         override fun stop() {
             stops++
-            checkNotNull(output).writeText("microphone bytes")
+            checkNotNull(output).writeBytes(Adts.frame(100) + Adts.frame(100))
         }
     }
 }

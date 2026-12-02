@@ -1,0 +1,84 @@
+package app.stillwater.recording
+
+import app.stillwater.audio.AacRemuxer
+import app.stillwater.core.model.FileKind
+import app.stillwater.data.local.FileLinkTo
+import app.stillwater.data.local.LocalLibrary
+import app.stillwater.ingest.IngestRequest
+import app.stillwater.storage.LibraryStorage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** Wraps a raw AAC stream in an M4A so the library and player treat it like any other recording. */
+fun interface AudioFinalizer {
+    /** Returns true when [out] now holds a playable M4A of [adts]. Never throws. */
+    suspend fun toM4a(adts: File, out: File): Boolean
+}
+
+class AndroidAudioFinalizer : AudioFinalizer {
+    override suspend fun toM4a(adts: File, out: File): Boolean = withContext(Dispatchers.IO) {
+        runCatching { AacRemuxer.remux(adts, out) }.isSuccess && out.length() > 0
+    }
+}
+
+sealed interface TakeOutcome {
+    /** The take is in the library as [fileId]. */
+    data class Added(val fileId: String) : TakeOutcome
+
+    /** There was no audio in it (or none that could be read), so it was removed. */
+    data object Empty : TakeOutcome
+
+    /** The audio is kept on the phone but couldn't be added yet; it is tried again at the next launch. */
+    data object KeptForRetry : TakeOutcome
+}
+
+/**
+ * Turns a [PendingTake] into a library recording linked `recording_of` its score. The one path for a normal stop and
+ * for recovery after a crash, so both behave the same. The take's files are only removed after the library has
+ * accepted the recording, so audio is never dropped on a failure.
+ */
+class TakeIngest(
+    private val library: LocalLibrary,
+    private val storage: LibraryStorage,
+    private val finalizer: AudioFinalizer,
+    private val store: TakeStore,
+    private val zone: ZoneId = ZoneId.systemDefault(),
+) {
+    suspend fun ingest(take: PendingTake, recovered: Boolean): TakeOutcome {
+        val scan = withContext(Dispatchers.IO) { runCatching { Adts.trimToWholeFrames(take.audio) }.getOrNull() }
+        if (scan == null || scan.frames == 0) {
+            store.discard(take)
+            return TakeOutcome.Empty
+        }
+        val staged = storage.newRecordingInput()
+        if (!finalizer.toM4a(take.audio, staged)) {
+            staged.delete()
+            return TakeOutcome.KeptForRetry
+        }
+        // The score may have been deleted since a crash: then the recording still goes in, unlinked, in the library root.
+        val score = take.scoreId.takeIf { it.isNotEmpty() }?.let { library.get(it) }
+        val timestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(zone).format(Instant.ofEpochMilli(take.startedAt))
+        val title = "${take.scoreTitle} — recording $timestamp" + if (recovered) " (recovered)" else ""
+        val id = try {
+            library.ingest(
+                IngestRequest.File(
+                    staged.toURI().toString(), keepInPlace = false, folderId = score?.folderId,
+                    title = title, expectedKind = FileKind.VIDEO, // audio counts as video
+                ),
+                score?.let { FileLinkTo(it.id, "recording_of") },
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            staged.delete()
+            throw e
+        } catch (_: Exception) {
+            staged.delete()
+            return TakeOutcome.KeptForRetry
+        }
+        store.discard(take)
+        return TakeOutcome.Added(id)
+    }
+}

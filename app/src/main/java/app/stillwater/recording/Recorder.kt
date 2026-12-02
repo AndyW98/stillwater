@@ -33,7 +33,7 @@ class MediaRecorderRecorder(private val context: Context) : Recorder {
                 val audio = context.getSystemService(AudioManager::class.java)
                 AndroidInputDevices.find(audio, config.deviceId)?.let { recorder.setPreferredDevice(it) }
             }
-            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.AAC_ADTS)
             recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             recorder.setAudioSamplingRate(config.profile.sampleRate)
             recorder.setAudioChannels(config.profile.channels)

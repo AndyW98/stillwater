@@ -44,6 +44,8 @@ import app.stillwater.core.model.IngestStatus
 import app.stillwater.data.local.LocalFile
 import app.stillwater.recording.AndroidInputDevices
 import app.stillwater.recording.InputSelection
+import app.stillwater.recording.Preflight
+import app.stillwater.recording.RecordingProfiles
 import app.stillwater.recording.RecordingQuality
 import app.stillwater.recording.ScoreRecorder
 import app.stillwater.ui.theme.Sw
@@ -78,6 +80,9 @@ internal fun RecordOptionsDialog(container: AppContainer, fileId: String, score:
     val choice by container.recordingPrefs.value.collectAsStateWithLifecycle()
     val devices by container.inputDevices.changes.collectAsStateWithLifecycle(emptyList())
     val selected = InputSelection.resolve(choice.inputKey, devices)
+    val warnings = remember(choice.quality, selected?.id) {
+        Preflight.check(container.deviceStatus.read(), RecordingProfiles.candidates(choice.quality, selected).first())
+    }
     var pending by remember { mutableStateOf<PendingAction?>(null) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val action = pending
@@ -116,6 +121,7 @@ internal fun RecordOptionsDialog(container: AppContainer, fileId: String, score:
                     }
                 }
                 Text(choice.quality.summary, color = Sw.TextDim, style = MaterialTheme.typography.bodySmall)
+                warnings.forEach { Text(it, color = Sw.Warning) }
                 if (AndroidInputDevices.canChoose) {
                     Text("Input", color = Sw.TextDim)
                     InputRow("Automatic", choice.inputKey == null, !busy) { container.recordingPrefs.update { it.copy(inputKey = null) } }
