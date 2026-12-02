@@ -175,6 +175,8 @@ class ShellRenderTest {
         onlinePeer: Boolean = true,
         palette: SwPalette = Palettes.default,
         browser: app.stillwater.ai.browser.BrowserSession = c.browserSession,
+        /** Waits (in real time) for content that arrives asynchronously, e.g. from Room flows. */
+        waitForText: String? = null,
         setup: (AppViewModel) -> Unit = {},
     ) {
         seed()
@@ -195,6 +197,14 @@ class ShellRenderTest {
         setup(vm)
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
+        waitForText?.let { text ->
+            compose.waitUntil(10_000) {
+                compose.mainClock.advanceTimeBy(100)
+                compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+        }
         val out = File("build/shell-renders").apply { mkdirs() }
         File(out, "$name.png").outputStream().use {
             compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -205,6 +215,41 @@ class ShellRenderTest {
     @Test fun tabletLibrary() {
         render("tablet-library", WindowWidthSizeClass.Expanded)
         compose.onNodeWithContentDescription("AI assistant").assertDoesNotExist()
+    }
+
+    /** Concerts (#28, #64): a few scores in two concerts, one past. */
+    private fun seedConcerts(): Long = runBlocking {
+        val scores = listOf("s1" to "Bach – Suite No. 1", "s2" to "Elgar – Salut d'amour", "s3" to "Fauré – Après un rêve",
+            "s4" to "Piazzolla – Libertango")
+        scores.forEach { (id, title) ->
+            c.db.localFiles().insert(
+                LocalFileEntity(
+                    id = id, title = title, titleIsExplicit = true, origin = Origin.LOCAL_FILE, storageMode = StorageMode.MANAGED,
+                    input = "", sourceUrl = null, location = "library/unsorted/$id.pdf", folderId = null,
+                    sizeBytes = 1_000_000L, mimeType = "application/pdf", thumbnailPath = null,
+                    addedAt = 1_764_300_000_000L, status = IngestStatus.READY, progress = null, error = null, kind = FileKind.PDF,
+                ),
+            )
+        }
+        val winter = c.concerts.create("Winter recital", java.time.LocalDate.now().plusDays(18), venue = "St Mary's Hall")!!
+        c.concerts.add(winter, listOf("s2", "s1", "s3"), ordered = true)
+        c.concerts.add(winter, listOf("s4"), ordered = false)
+        c.concerts.create("Spring chamber evening")
+        c.concerts.create("Autumn gala", java.time.LocalDate.now().minusDays(60), venue = "Town hall")!!
+            .also { c.concerts.add(it, listOf("s1", "s4"), ordered = true) }
+        winter
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletConcerts() {
+        seedConcerts()
+        render("tablet-concerts", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Autumn gala") { it.open(Screen.Concerts) }
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletConcertProgramme() {
+        val id = seedConcerts()
+        render("tablet-concert-programme", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Libertango") { it.open(Screen.Concert(id)) }
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")

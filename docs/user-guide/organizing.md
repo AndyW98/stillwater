@@ -59,6 +59,8 @@ such as Flute and Clarinet are one tap away. Nothing is required, and labels can
 The genres start as Video Game Music, Classical, Jazz, Film/TV, Pop and Other; rename, hide or delete any of them.
 Labels are kept in backups. Your other devices don't see them yet.
 
+To put scores in a programme, select them and choose **⋮ → Add to concert…**; see [Concerts](concerts.md).
+
 ## Sort, filter and view
 
 Above the files:
@@ -82,7 +84,7 @@ searching: results are shown under each device's name.
 | Your files | Another device's files |
 |---|---|
 | **Move**, **Delete** (with confirmation) | **Download to this device** |
-| ⋮: Select all, Mark watched / unwatched, Add to / remove from favourites, **Add tag…** | ⋮: Select all, Mark watched / unwatched |
+| ⋮: Select all, Mark watched / unwatched, Add to / remove from favourites, **Add tag…**, **Add to concert…** | ⋮: Select all, Mark watched / unwatched |
 
 **Back**, ✕, or switching folder/source clears the selection.
 
