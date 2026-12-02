@@ -15,6 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.rememberUpdatedState
+import app.stillwater.score.LoopEdit
+import app.stillwater.score.LoopRange
+import app.stillwater.ui.score.LoopControls
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -146,6 +152,7 @@ internal fun PlayAlongBar(
     val state by session.state.collectAsStateWithLifecycle()
     val start by session.start.collectAsStateWithLifecycle()
     val settings by session.settings.collectAsStateWithLifecycle()
+    val loop by session.loop.collectAsStateWithLifecycle()
     val idle = state == ScorePlayer.State.STOPPED
     var options by remember { mutableStateOf(false) }
     val cells = remember(session) { PlayBar.cells(session.measureCount, session.linked.playAlong) }
@@ -157,11 +164,15 @@ internal fun PlayAlongBar(
                 Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play from bar ${start + 1}")
             }
             if (!idle) IconButton(onClick = session::stop) { Icon(Icons.Rounded.Stop, "Stop") }
-            IconButton(onClick = { session.updateSettings { it.copy(tempo = it.tempo - 4) } }, enabled = idle) { Icon(Icons.Rounded.Remove, "Slower") }
+            IconButton(onClick = { session.updateSettings { it.copy(tempo = it.tempo - 4) } }) { Icon(Icons.Rounded.Remove, "Slower") }
             Text("♩ = ${settings.tempo}", style = MaterialTheme.typography.labelLarge, color = Sw.Text)
-            IconButton(onClick = { session.updateSettings { it.copy(tempo = it.tempo + 4) } }, enabled = idle) { Icon(Icons.Rounded.Add, "Faster") }
+            IconButton(onClick = { session.updateSettings { it.copy(tempo = it.tempo + 4) } }) { Icon(Icons.Rounded.Add, "Faster") }
             FilterChip(settings.metronome, { session.updateSettings { it.copy(metronome = !it.metronome) } }, { Text("Metronome") },
-                Modifier.padding(horizontal = 4.dp), enabled = idle)
+                Modifier.padding(horizontal = 4.dp))
+            FilterChip(
+                loop != null, { session.setLoop(if (loop == null) LoopEdit.around(start, session.measureCount) else null) },
+                { Text("Loop") }, Modifier.padding(end = 4.dp),
+            )
             Box(Modifier.weight(1f))
             Box {
                 IconButton(onClick = { options = true }) { Icon(Icons.Rounded.Tune, "Play-along options") }
@@ -172,9 +183,24 @@ internal fun PlayAlongBar(
                         onClick = { session.updateSettings { it.copy(countIn = !it.countIn) } },
                     )
                     DropdownMenuItem(
-                        text = { Text("Play the notes") }, enabled = idle,
+                        text = { Text("Play the notes") },
                         trailingIcon = { if (settings.notes) Icon(Icons.Rounded.Check, "On", tint = Sw.Accent) },
                         onClick = { session.updateSettings { it.copy(notes = !it.notes) } },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Count-in each loop") }, enabled = loop != null,
+                        trailingIcon = { if (settings.loopCountIn) Icon(Icons.Rounded.Check, "On", tint = Sw.Accent) },
+                        onClick = { session.updateSettings { it.copy(loopCountIn = !it.loopCountIn) } },
+                    )
+                    if (session.hasJumps) DropdownMenuItem(
+                        text = { Text("Follow repeats") }, enabled = idle,
+                        trailingIcon = { if (settings.repeats) Icon(Icons.Rounded.Check, "On", tint = Sw.Accent) },
+                        onClick = { session.updateSettings { it.copy(repeats = !it.repeats) } },
+                    )
+                    if (session.hasRestBars) DropdownMenuItem(
+                        text = { Text("Skip rests") }, enabled = idle,
+                        trailingIcon = { if (settings.skipRests) Icon(Icons.Rounded.Check, "On", tint = Sw.Accent) },
+                        onClick = { session.updateSettings { it.copy(skipRests = !it.skipRests) } },
                     )
                     HorizontalDivider()
                     listOf(TrackingMode.OFF to "Tracking off", TrackingMode.CURSOR to "Cursor", TrackingMode.HIGHLIGHT to "Note highlight").forEach { (mode, label) ->
@@ -198,8 +224,12 @@ internal fun PlayAlongBar(
                     ) { Text(if (v == ScoreView.ORIGINAL) "Page" else "MusicXML", style = MaterialTheme.typography.labelMedium) }
                 }
             }
-            MeasureStrip(cells.size, cells.map { it.newPage }, cells.map { it.newLine }, start, position, lengths, Modifier.weight(1f), onChoose)
+            MeasureStrip(
+                cells.size, cells.map { it.newPage }, cells.map { it.newLine }, start, loop, position, lengths, Modifier.weight(1f),
+                onChoose, onLoop = { session.setLoop(it) },
+            )
         }
+        loop?.let { LoopControls(it, session.measureCount, session::setLoop, Modifier.horizontalScroll(rememberScrollState())) }
         notice?.let { Text(it, color = Sw.TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) }
     }
 }
@@ -207,9 +237,10 @@ internal fun PlayAlongBar(
 /** Every measure as an equal slice; numbers where they fit, ticks at line breaks and taller ones at page breaks. */
 @Composable
 private fun MeasureStrip(
-    count: Int, newPage: List<Boolean>, newLine: List<Boolean>, start: Int, position: State<Pair<Int, Double>?>,
-    lengths: List<Double>, modifier: Modifier, onChoose: (Int) -> Unit,
+    count: Int, newPage: List<Boolean>, newLine: List<Boolean>, start: Int, loop: LoopRange?, position: State<Pair<Int, Double>?>,
+    lengths: List<Double>, modifier: Modifier, onChoose: (Int) -> Unit, onLoop: (LoopRange) -> Unit,
 ) {
+    val looping by rememberUpdatedState(loop != null)
     val measurer = rememberTextMeasurer()
     val text = Sw.Text
     val dim = Sw.TextDim
@@ -218,11 +249,22 @@ private fun MeasureStrip(
     Box(modifier.height(40.dp)) {
         Canvas(
             Modifier.fillMaxSize()
-                .semantics { contentDescription = "Measures: bar ${start + 1} of $count chosen to start. Tap or drag to choose." }
+                .semantics {
+                    contentDescription = if (loop != null) "Measures: looping bars ${loop.first + 1} to ${loop.last + 1} of $count. Tap to choose where to start, drag to set the loop."
+                    else "Measures: bar ${start + 1} of $count chosen to start. Tap or drag to choose."
+                }
                 .pointerInput(count) { detectTapGestures { onChoose(PlayBar.measureAt(it.x / size.width, count)) } }
                 .pointerInput(count) {
+                    var first = -1
                     var last = -1
-                    detectHorizontalDragGestures(onDragEnd = { if (last >= 0) onChoose(last); last = -1 }) { change, _ ->
+                    // Dragging chooses the start; with a loop on, it sets the loop's bars from where it began to where it ends.
+                    detectHorizontalDragGestures(
+                        onDragStart = { first = PlayBar.measureAt(it.x / size.width, count); last = first },
+                        onDragEnd = {
+                            if (last >= 0) { if (looping) onLoop(LoopEdit.dragged(first, last, count)) else onChoose(last) }
+                            first = -1; last = -1
+                        },
+                    ) { change, _ ->
                         change.consume()
                         last = PlayBar.measureAt(change.position.x / size.width, count)
                     }
@@ -233,6 +275,12 @@ private fun MeasureStrip(
             val slice = w / count
             val mid = size.height * 0.62f
             drawLine(dim.copy(alpha = 0.5f), Offset(0f, mid), Offset(w, mid), strokeWidth = 2.dp.toPx())
+            loop?.let {
+                val l = it.first * slice
+                drawRect(accent.copy(alpha = 0.12f), topLeft = Offset(l, mid - 14.dp.toPx()), size = androidx.compose.ui.geometry.Size(((it.last + 1) * slice - l).coerceAtLeast(3.dp.toPx()), 28.dp.toPx()))
+                drawLine(accent, Offset(l, mid - 14.dp.toPx()), Offset(l, mid + 14.dp.toPx()), strokeWidth = 2.dp.toPx())
+                drawLine(accent, Offset((it.last + 1) * slice, mid - 14.dp.toPx()), Offset((it.last + 1) * slice, mid + 14.dp.toPx()), strokeWidth = 2.dp.toPx())
+            }
             // The chosen start.
             drawRect(accent.copy(alpha = 0.25f), topLeft = Offset(start * slice, mid - 9.dp.toPx()), size = androidx.compose.ui.geometry.Size(slice.coerceAtLeast(3.dp.toPx()), 18.dp.toPx()))
             for (i in 0 until count) {

@@ -10,7 +10,12 @@ import app.stillwater.score.ScoreSynth
 class AudioTrackPcmPlayer : PcmPlayer {
     private var track: AudioTrack? = null
 
-    override fun start(pcm: ShortArray, onDone: () -> Unit) {
+    override fun start(pcm: ShortArray, onDone: () -> Unit) = begin(pcm, -1, onDone)
+
+    /** Loops with the track's own loop points, so the wrap has no gap. Needs a device to check. */
+    override fun start(pcm: ShortArray, loopFromFrame: Int, onDone: () -> Unit) = begin(pcm, loopFromFrame, onDone)
+
+    private fun begin(pcm: ShortArray, loopFromFrame: Int, onDone: () -> Unit) {
         stop()
         val t = AudioTrack.Builder()
             .setAudioAttributes(
@@ -24,11 +29,15 @@ class AudioTrackPcmPlayer : PcmPlayer {
             .setBufferSizeInBytes(pcm.size * 2)
             .build()
         t.write(pcm, 0, pcm.size)
-        t.setNotificationMarkerPosition(pcm.size)
-        t.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
-            override fun onMarkerReached(track: AudioTrack) { onDone() }
-            override fun onPeriodicNotification(track: AudioTrack) {}
-        })
+        if (loopFromFrame in 0 until pcm.size) {
+            t.setLoopPoints(loopFromFrame, pcm.size, -1)
+        } else {
+            t.setNotificationMarkerPosition(pcm.size)
+            t.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
+                override fun onMarkerReached(track: AudioTrack) { onDone() }
+                override fun onPeriodicNotification(track: AudioTrack) {}
+            })
+        }
         track = t
         t.play()
     }

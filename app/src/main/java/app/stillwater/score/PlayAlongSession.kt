@@ -18,7 +18,13 @@ data class PracticeSettings(
     val repeats: Boolean = true,
     /** One bar of clicks before every pass of a loop (#76). */
     val loopCountIn: Boolean = false,
-)
+) {
+    companion object {
+        /** The settings a score opens with: its written tempo (or 100). */
+        fun forScore(score: MusicXmlScore, skipRests: Boolean = false) =
+            PracticeSettings(tempo = runCatching { score.settings().tempo }.getOrNull()?.coerceIn(40, 208) ?: 100, skipRests = skipRests)
+    }
+}
 
 /**
  * Playing a score for practice (#75, #76): play, pause, stop, the measure to start from, seeking (choosing a measure
@@ -40,7 +46,7 @@ class PlayAlongSession(
     val start: StateFlow<Int> = _start.asStateFlow()
 
     private val _settings = MutableStateFlow(
-        initial ?: PracticeSettings(tempo = linked.score.settings().tempo?.coerceIn(40, 208) ?: 100),
+        initial ?: PracticeSettings.forScore(linked.score),
     )
     val settings: StateFlow<PracticeSettings> = _settings.asStateFlow()
 
