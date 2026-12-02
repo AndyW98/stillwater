@@ -54,6 +54,15 @@ class ContentUriAcquirerTest {
         assertEquals(emptyList<String>(), released)
     }
 
+    @Test fun `a file uri photo gets its type from its name, and is stored as jpg`() = runTest {
+        // Android reports no type for file:// URIs (staged camera photos, shared files): the extension decides.
+        val src = tmp.newFile("IMG_2041.JPG").apply { writeBytes(byteArrayOf(-1, -40, -1)) }
+        val storage = LibraryStorage(tmp.newFolder("lib"))
+        val a = acquirer(storage).acquire(AcquireJob("p1", Uri.fromFile(src).toString(), StorageMode.MANAGED, null)) {}
+        assertEquals("image/jpeg", a.mimeType)
+        assertEquals("jpg", (a.location as app.stillwater.core.model.MediaLocation.Managed).relativePath.substringAfterLast('.'))
+    }
+
     @Test fun `unreadable file fails`() = runTest {
         val storage = LibraryStorage(tmp.newFolder("lib"))
         val missing = Uri.fromFile(java.io.File(tmp.root, "nope.mp4")).toString()

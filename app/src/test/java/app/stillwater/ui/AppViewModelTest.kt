@@ -356,6 +356,14 @@ class AppViewModelTest {
         assertFalse(isViewableImage(null))
     }
 
+    @Test fun `a photo saved without a type (as camera photos and shared files were) still opens in the image viewer`() {
+        androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+            .let { (it.get(null) as java.util.HashMap<*, *>).clear() }
+        insertOther("i2", "jpg", null)
+        vm.openFile(card(app.stillwater.core.model.FileKind.OTHER, id = "i2"))
+        assertEquals(Screen.Image("i2"), await { vm.screen.first { it is Screen.Image } })
+    }
+
     @Test fun `Open with on one selected file offers it to other apps through the file provider`() {
         // FileProvider caches its roots statically; each Robolectric test has a new files dir, so start fresh.
         androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }

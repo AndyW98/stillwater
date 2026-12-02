@@ -84,4 +84,12 @@ class NormalizerAndMediaTypesTest {
         assertFalse(MediaTypes.looksLikeFile(null, "https://h/live/master.m3u8"))
         assertFalse(MediaTypes.looksLikeFile("application/octet-stream", "https://h/d/manifest.mpd"))
     }
+
+    @Test fun `image types and extensions map both ways`() {
+        assertEquals("image/jpeg", MediaTypes.mimeForExtension("jpg"))
+        assertEquals("image/jpeg", MediaTypes.mimeForExtension("JPEG"))
+        assertEquals("image/png", MediaTypes.mimeForExtension("png"))
+        assertEquals("jpg", MediaTypes.extensionFor("image/jpeg", null))
+        assertEquals("webp", MediaTypes.extensionFor("image/webp", "photo"))
+    }
 }

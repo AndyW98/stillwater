@@ -45,6 +45,8 @@ internal object MediaTypes {
         "video/x-msvideo" to "avi", "video/mpeg" to "mpg", "audio/mp4" to "m4a",
         "application/pdf" to "pdf", "application/mp4" to "mp4", "text/markdown" to "md",
         "application/vnd.recordare.musicxml+xml" to "musicxml", "application/vnd.recordare.musicxml" to "mxl",
+        // Images: photos of sheet music open in the in-app viewer (#75), which goes by this type.
+        "image/jpeg" to "jpg", "image/png" to "png", "image/webp" to "webp", "image/gif" to "gif", "image/bmp" to "bmp",
     )
 
     /** Pages, not files: a link answering with these is scanned for a video instead. */
@@ -93,6 +95,7 @@ internal object MediaTypes {
     fun mimeForExtension(ext: String): String? =
         extByMime.entries.firstOrNull { it.value == ext.lowercase() }?.key ?: when (ext.lowercase()) {
             "m4v" -> "video/mp4"
+            "jpeg", "jpe" -> "image/jpeg"
             else -> null
         }
 

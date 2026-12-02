@@ -26,7 +26,10 @@ class ContentUriAcquirer(
         withContext(Dispatchers.IO) {
             val uri = Uri.parse(job.input)
             val (name, size) = queryNameAndSize(uri)
-            val mime = resolver.getType(uri)
+            // Android gives no type for file:// URIs (staged photos and shared files): fall back on the name's extension.
+            val mime = resolver.getType(uri)?.takeUnless { app.stillwater.core.model.FileKinds.isGeneric(it) }
+                ?: (name ?: uri.lastPathSegment)?.substringAfterLast('.', "")?.takeIf { it.isNotEmpty() }?.let(MediaTypes::mimeForExtension)
+                ?: resolver.getType(uri)
             when (job.storageMode) {
                 StorageMode.REFERENCE -> {
                     resolver.openFileDescriptor(uri, "r")?.close()
