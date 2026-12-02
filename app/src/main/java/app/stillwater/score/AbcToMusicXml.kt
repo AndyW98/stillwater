@@ -1,7 +1,14 @@
 package app.stillwater.score
 
 /** The result of converting ABC: the MusicXML document and what didn't convert cleanly. */
-data class AbcConversion(val musicXml: String, val measures: Int, val notes: Int, val warnings: List<String>)
+data class AbcConversion(
+    val musicXml: String, val measures: Int, val notes: Int, val warnings: List<String>,
+    /**
+     * Per fragment, the measures (0-based) it became: which measures came from which line of music (#75). A measure
+     * that runs on from one fragment into the next belongs to the first.
+     */
+    val lines: List<IntRange> = emptyList(),
+)
 
 /**
  * Converts single-voice ABC (v2.1 subset) to MusicXML 4.0 (score-partwise, one part). Several fragments (one per line
@@ -17,7 +24,15 @@ data class AbcConversion(val musicXml: String, val measures: Int, val notes: Int
 object AbcToMusicXml {
     private const val DIVISIONS = 48 // per quarter note: exact for triplets down to 32nds
 
-    fun convert(fragments: List<String>): AbcConversion = Parser().apply { fragments.forEach(::fragment) }.finish()
+    fun convert(fragments: List<String>): AbcConversion {
+        val parser = Parser()
+        val lines = fragments.map { text ->
+            val start = parser.measureCount()
+            parser.fragment(text)
+            start until parser.measureCount()
+        }
+        return parser.finish().copy(lines = lines)
+    }
 
     fun convert(abc: String): AbcConversion = convert(listOf(abc))
 
@@ -86,6 +101,9 @@ object AbcToMusicXml {
         var tupletRatio: Pair<Int, Int>? = null // actual to normal
 
         val noteLength get() = unit ?: if (meter.let { it == null || it.first.toDouble() / it.second >= 0.75 }) Frac(1, 8) else Frac(1, 16)
+
+        /** Measures so far, counting one still being filled. */
+        fun measureCount() = measures.size + if (current.events.isNotEmpty()) 1 else 0
 
         fun fragment(text: String) {
             for (raw in text.lines()) {

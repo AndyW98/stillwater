@@ -53,10 +53,18 @@ private const val TAP_BACK_ZONE = 0.3f
 @Composable
 internal fun <S> PagedPages(
     vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
-    swapPageTurn: Boolean, mode: ReadingMode, dividers: HalfDividers, onDivider: (Int, Float) -> Unit,
+    swapPageTurn: Boolean, mode: ReadingMode, dividers: HalfDividers,
+    overlay: PageOverlay? = null, follow: androidx.compose.runtime.State<FollowRequest?>? = null,
+    onDivider: (Int, Float) -> Unit,
 ) {
     val seq = remember(ready.pageCount, mode) { PageSequencer(ready.pageCount, mode) }
     var step by remember(seq) { mutableIntStateOf(seq.stepFor(ready.currentPage)) }
+    // Playing along: turn when the music reaches a line that isn't on screen (forwards only; see PlayAlongFollow).
+    val request = follow?.value
+    LaunchedEffect(request, seq) {
+        val r = request ?: return@LaunchedEffect
+        PlayAlongFollow.turnFor(seq, step, r.page, r.y, dividers, r.jump)?.let { step = it }
+    }
     LaunchedEffect(seq) { snapshotFlow { step }.distinctUntilChanged().collect { vm.onPageVisible(seq.pageOf(it)) } }
     val turn: (PageTurn) -> Unit = { step = seq.turn(step, it) }
 
@@ -92,11 +100,11 @@ internal fun <S> PagedPages(
             when (val view = seq.view(step)) {
                 is PageView.Single -> Unit // SCROLL is laid out by ScrollPages
                 is PageView.Halves -> HalfStack(
-                    vm, view, widthPx, version, draft, ink, dividers, onDivider,
+                    vm, view, widthPx, version, draft, ink, dividers, onDivider, overlay,
                 )
                 is PageView.Spread -> FitLayout(vertical = false, geometry = remember { FitGeometry() }) {
-                    SpreadPage(vm, view.left, widthPx / 2, version, draft, ink)
-                    if (view.right != null) SpreadPage(vm, view.right, widthPx / 2, version, draft, ink)
+                    SpreadPage(vm, view.left, widthPx / 2, version, draft, ink, overlay)
+                    if (view.right != null) SpreadPage(vm, view.right, widthPx / 2, version, draft, ink, overlay)
                 }
             }
         }
@@ -106,8 +114,9 @@ internal fun <S> PagedPages(
 @Composable
 private fun <S> SpreadPage(
     vm: PdfReaderViewModel<S>, index: Int, widthPx: Int, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
+    overlay: PageOverlay?,
 ) = Box(Modifier.fillMaxWidth()) {
-    Page(vm, index, widthPx, version, draft.strokes[index].orEmpty(), draft.erased[index].orEmpty(), ink)
+    Page(vm, index, widthPx, version, draft.strokes[index].orEmpty(), draft.erased[index].orEmpty(), ink, overlay)
 }
 
 /**
@@ -117,7 +126,7 @@ private fun <S> SpreadPage(
 @Composable
 private fun <S> HalfStack(
     vm: PdfReaderViewModel<S>, view: PageView.Halves, widthPx: Int, version: VersionNode?, draft: InkLayer<S>,
-    ink: PageInk<S>?, dividers: HalfDividers, onDivider: (Int, Float) -> Unit,
+    ink: PageInk<S>?, dividers: HalfDividers, onDivider: (Int, Float) -> Unit, overlay: PageOverlay?,
 ) {
     val geometry = remember { FitGeometry() }
     val topDivider = dividers.get(view.top)
@@ -125,11 +134,11 @@ private fun <S> HalfStack(
     geometry.topFraction = topDivider
     FitLayout(vertical = true, geometry = geometry) {
         Box(Modifier.fillMaxWidth().cropped(0f, topDivider)) {
-            Page(vm, view.top, widthPx, version, draft.strokes[view.top].orEmpty(), draft.erased[view.top].orEmpty(), ink)
+            Page(vm, view.top, widthPx, version, draft.strokes[view.top].orEmpty(), draft.erased[view.top].orEmpty(), ink, overlay)
         }
         DividerHandle(view.bottom, bottomDivider, geometry, onDivider)
         Box(Modifier.fillMaxWidth().cropped(bottomDivider, 1f)) {
-            Page(vm, view.bottom, widthPx, version, draft.strokes[view.bottom].orEmpty(), draft.erased[view.bottom].orEmpty(), ink)
+            Page(vm, view.bottom, widthPx, version, draft.strokes[view.bottom].orEmpty(), draft.erased[view.bottom].orEmpty(), ink, overlay)
         }
     }
 }

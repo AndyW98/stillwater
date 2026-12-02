@@ -54,7 +54,9 @@ class ScoreConversions(
         pageCount: Int,
         render: suspend (index: Int) -> Bitmap,
         onProgress: (Float) -> Unit,
-    ): SavedScore = run(title, pageCount, { index ->
+        /** The PDF page each converted page is ([render]'s index → page), so the score map points at the right one. */
+        sourcePages: List<Int> = List(pageCount) { it },
+    ): SavedScore = run(title, pageCount, sourcePages, { index ->
         val bitmap = render(index)
         try { withContext(Dispatchers.Default) { bitmap.toGray() } } finally { bitmap.recycle() }
     }, onProgress) { draft ->
@@ -69,7 +71,7 @@ class ScoreConversions(
     suspend fun convertPhoto(photo: java.io.File, title: String, folderId: Long?, onProgress: (Float) -> Unit): SavedScore {
         var kept = false
         try {
-            return run(title, 1, {
+            return run(title, 1, listOf(0), {
                 withContext(Dispatchers.Default) {
                     val bitmap = decodePhoto(photo)
                     try { bitmap.toGray() } finally { bitmap.recycle() }
@@ -90,6 +92,7 @@ class ScoreConversions(
     private suspend fun run(
         title: String,
         pageCount: Int,
+        sourcePages: List<Int>,
         loadPage: suspend (Int) -> GrayImage,
         onProgress: (Float) -> Unit,
         save: suspend (ScoreDraft) -> String,
@@ -98,7 +101,7 @@ class ScoreConversions(
             ?: throw AiProviderException("Add an AI connection that can see images in Settings › AI first.")
         val provider = client.provider(connection) ?: throw AiProviderException(OFF)
         val converter = ScoreConverter(ScoreConverter.reader(provider, connection.model)) { image, width -> jpeg(image, width) }
-        val draft = converter.convert(pageCount, title, loadPage, onProgress)
+        val draft = converter.convert(pageCount, title, loadPage, { sourcePages.getOrElse(it) { i -> i } }, onProgress)
         SavedScore(save(draft), draft)
     } ?: throw AiProviderException(OFF)
 

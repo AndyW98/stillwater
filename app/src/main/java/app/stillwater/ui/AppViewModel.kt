@@ -38,6 +38,8 @@ sealed interface Screen {
     data class Note(val source: SourceId, val fileId: String) : Screen
     /** A MusicXML score shown in the app, when no notation app can open it (#48). */
     data class Score(val fileId: String) : Screen
+    /** A photo or other image on this device, shown in the app (#7), with play-along for sheet music (#75). */
+    data class Image(val fileId: String) : Screen
     /** Settings; [page] opens a specific page (null: the one last viewed). */
     data class Settings(val page: app.stillwater.ui.settings.SettingsPage? = null) : Screen
     data object Downloads : Screen
@@ -56,6 +58,10 @@ enum class PlayerReroute {
  * Items still arriving are shown in the player (they're typed VIDEO until probed). Once [card] is
  * READY its real kind is known: null keeps it in the player, otherwise where it belongs.
  */
+/** Images the in-app viewer shows (what Android decodes everywhere); other types still need Open with. */
+fun isViewableImage(mimeType: String?): Boolean =
+    mimeType?.lowercase() in setOf("image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "image/bmp")
+
 fun playerReroute(card: FileCard): PlayerReroute? = when {
     card.status != IngestStatus.READY -> null
     card.kind == FileKind.VIDEO -> null
@@ -154,6 +160,9 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
                     is OpenTarget.External -> when {
                         target.mimeType == app.stillwater.score.MusicXml.MIME && card.sourceId == SourceId.ThisDevice -> {
                             open(Screen.Score(card.id)); null
+                        }
+                        isViewableImage(target.mimeType) && card.sourceId == SourceId.ThisDevice -> {
+                            open(Screen.Image(card.id)); null
                         }
                         else -> "Stillwater can't show this kind of file. Select it and choose Open with."
                     }

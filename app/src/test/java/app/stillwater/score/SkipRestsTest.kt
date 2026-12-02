@@ -123,4 +123,16 @@ class SkipRestsTest {
         assertEquals(2, ScorePlayback.stepAt(p.steps, 2100)!!.measure)
         assertEquals(0, ScorePlayback.stepAt(p.steps, 1999)!!.measure)
     }
+
+    @Test fun `play-along position follows the music across skipped bars and waits on the coming bar during its lead-in`() {
+        // 4/4 at 120: a whole note lasts 2000 ms. Bars: C, rest, rest, D. Skipped: bars 2-3; one bar of clicks before D.
+        val p = plan(score(note('C'), wholeRest, wholeRest, note('D')))
+        assertEquals(0 to 0.0, p.positionAt(0))
+        assertEquals(0 to 0.5, p.positionAt(1000))
+        assertEquals("in the clicks before D: the coming bar", 3 to 0.0, p.positionAt(3000))
+        assertEquals(3 to 0.25, p.positionAt(4500))
+        // Without skipping, the same moment is inside the second rest bar.
+        val plain = plan(score(note('C'), wholeRest, wholeRest, note('D')), skip = false)
+        assertEquals(1 to 0.5, plain.positionAt(3000))
+    }
 }

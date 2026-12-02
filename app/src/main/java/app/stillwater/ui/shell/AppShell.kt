@@ -299,6 +299,12 @@ fun StillwaterRoot(
                                                 handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
                                             )
                                         }
+                                        is Screen.Image -> androidx.compose.runtime.key(s.fileId) {
+                                            app.stillwater.ui.image.ImageViewerScreen(
+                                                fileId = s.fileId, onBack = { vm.back() }, onMessage = vm::showMessage,
+                                                handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
+                                            )
+                                        }
                                         is Screen.Score -> androidx.compose.runtime.key(s.fileId) {
                                             app.stillwater.ui.score.ScoreScreen(
                                                 fileId = s.fileId, onBack = { vm.back() }, onMessage = vm::showMessage,

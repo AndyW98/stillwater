@@ -247,7 +247,7 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun ScoreWebView(
+internal fun ScoreWebView(
     xml: String, selected: Pair<Int, Double>?, editing: Boolean, revision: Int,
     onSelect: (measure: Int, onset: Double) -> Unit, onPick: (measure: Int, onset: Double) -> Unit, onStatus: (String?) -> Unit,
 ) {

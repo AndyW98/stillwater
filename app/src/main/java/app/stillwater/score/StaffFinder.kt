@@ -104,10 +104,7 @@ object StaffFinder {
      */
     fun straighten(page: GrayImage, staves: List<Staff>, index: Int): GrayImage {
         val s = staves[index]
-        var up = 6.0 * s.gap
-        var down = 6.0 * s.gap
-        staves.getOrNull(index - 1)?.let { up = min(up, (s.y - it.y) / 2) }
-        staves.getOrNull(index + 1)?.let { down = min(down, (it.y - s.y) / 2) }
+        val (up, down) = window(staves, index)
         val outW = s.x1 - s.x0
         val outH = max(1, (up + down).toInt())
         val out = IntArray(outW * outH)
@@ -117,6 +114,19 @@ object StaffFinder {
             for (oy in 0 until outH) out[oy * outW + ox] = sample(page, x, cy - up + oy)
         }
         return GrayImage(outW, outH, out)
+    }
+
+    /**
+     * How far [straighten] reaches above and below staff [index]'s centre: the centre is row `up` of the straightened
+     * line, and straightened (x, y) is page (x0 + x, centreAt(x0 + x) - up + y).
+     */
+    fun window(staves: List<Staff>, index: Int): Pair<Double, Double> {
+        val s = staves[index]
+        var up = 6.0 * s.gap
+        var down = 6.0 * s.gap
+        staves.getOrNull(index - 1)?.let { up = min(up, (s.y - it.y) / 2) }
+        staves.getOrNull(index + 1)?.let { down = min(down, (it.y - s.y) / 2) }
+        return up to down
     }
 
     /** [line] cut into a left and a right half that overlap by a sixteenth of its width, as read in the #50 bench. */

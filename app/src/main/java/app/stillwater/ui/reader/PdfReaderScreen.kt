@@ -70,6 +70,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -253,11 +254,19 @@ private fun Reader(
     }
     val readAloudOffered = app.stillwater.core.model.ContentRole.isReadable(score?.role) &&
         pdfReadAloudOffered(aiOn, voiceState is app.stillwater.ai.models.ModelState.Ready)
+    // The MusicXML converted from this score and its map of the pages, for playing along (#75). Looked for again
+    // when the reader comes back and after a conversion.
+    var linkRefresh by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { linkRefresh++ }
+    val linkedScore by produceState<app.stillwater.score.LinkedScore?>(null, fileId, local, linkRefresh) {
+        if (local) runCatching { container.playAlongSources.forSource(fileId) }.getOrNull()?.let { value = it }
+    }
     ReaderContent(
         vm, target.title, ink.takeIf { local }, onBack, actions, onChat,
         readAloud = readAloud.takeIf { readAloudOffered }, readAloudVoice = speech.onDeviceVoice,
         swapPageTurn = playerPrefs.swapPageTurn,
         layoutKey = "$source:$fileId",
+        linkedScore = linkedScore,
         handleSide = playerPrefs.toolbarHandle,
         handleSystemBack = handleSystemBack,
         recordingMessage = recordingError?.text?.takeIf { local && recordingError?.scoreId == fileId },
@@ -282,9 +291,9 @@ private fun Reader(
                     convert = { pages, onProgress ->
                         container.scoreConversions.convertAndSave(target.title, fileId, score?.folderId, pages.size, render = { i ->
                             vm.renderForScore(pages[i]) ?: throw app.stillwater.ai.provider.AiProviderException("The score closed before it was read.")
-                        }, onProgress = onProgress)
+                        }, onProgress = onProgress, sourcePages = pages)
                     },
-                    onDismiss = dismiss,
+                    onDismiss = { dismiss(); linkRefresh++ },
                     awaitReady = container.scoreConversions::awaitReady,
                     openFile = onOpenFile,
                 )
@@ -319,6 +328,8 @@ internal fun <S> ReaderContent(
     readAloudVoice: String = "",
     /** Identifies this score for its remembered half-page dividers. */
     layoutKey: String = "",
+    /** The MusicXML converted from this score (and its page map): the play bar and play-along (#75). */
+    linkedScore: app.stillwater.score.LinkedScore? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val versions by vm.versionList.collectAsStateWithLifecycle()
@@ -358,6 +369,15 @@ internal fun <S> ReaderContent(
     // A version whose base can't be shown can't be drawn on either; Concert Mode never draws.
     val drawing = inkActive(ink != null, vm.canDraw, toolbar, needs != null, inkLoading, concert)
     val handles = handleVisible(ink != null, vm.canDraw, needs != null, concert)
+    // Playing along with the converted MusicXML (#75): the play bar is out while practising, not in Concert Mode or
+    // while drawing; the original page stays the default view.
+    val playPrefs = remember(layoutKey) { PlayAlongPrefs(context.applicationContext, layoutKey) }
+    val playAlong = rememberPlayAlong(linkedScore, playPrefs)
+    val barShown by playPrefs.barShown.collectAsStateWithLifecycle()
+    val scoreView by playPrefs.view.collectAsStateWithLifecycle()
+    val trackingMode by playPrefs.tracking.collectAsStateWithLifecycle()
+    val showBar = playAlong != null && barShown && !concert && !drawing
+    val showMusicXml = playAlong != null && scoreView == ScoreView.MUSICXML && !concert && !drawing
 
     ReaderFrame(
         title = title,
@@ -416,6 +436,12 @@ internal fun <S> ReaderContent(
                             onClick = { options = false; showRecordings = true },
                         )
                     }
+                    if (playAlong != null && !barShown) {
+                        DropdownMenuItem(
+                            text = { Text("Play along (MusicXML)") },
+                            onClick = { options = false; playPrefs.setBarShown(true) },
+                        )
+                    }
                     if (convertScore != null) {
                         DropdownMenuItem(
                             text = { Text("Convert to MusicXML…") },
@@ -456,15 +482,16 @@ internal fun <S> ReaderContent(
                     modifier = Modifier.fillMaxWidth().background(Sw.Card).padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            Box(Modifier.fillMaxSize()) {
-                when (val s = state) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (showMusicXml && playAlong != null) MusicXmlPane(playAlong) else when (val s = state) {
                     is ReaderState.Loading -> Centered { Spinner(s.progress) }
                     is ReaderState.Error -> ReaderError(s, onRetry = vm::retry)
                     is ReaderState.Ready -> when {
                         needs != null -> Unit
                         inkLoading -> Centered { Spinner() }
                         else -> Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool, eraserMode = eraserMode, eraserRadius = eraserSize.radius) }, swapPageTurn,
-                            readingMode, dividers, layoutPrefs::setDivider)
+                            readingMode, dividers, layoutPrefs::setDivider,
+                            playAlong?.overlay(taps = showBar), playAlong?.follow)
                     }
                 }
                 // Floats over the pages (never in the Column flow), so showing it can't move, resize or rezoom them.
@@ -486,6 +513,19 @@ internal fun <S> ReaderContent(
                     if (handleSide.left) ToolbarHandle(left = true, open = toolbarOpen) { toolbarOpen = toolbar.toggled().open }
                     if (handleSide.right) ToolbarHandle(left = false, open = toolbarOpen) { toolbarOpen = toolbar.toggled().open }
                 }
+            }
+            if (showBar && playAlong != null) {
+                PlayAlongBar(
+                    playAlong.session, playAlong.position,
+                    tracking = trackingMode, onTracking = playPrefs::setTracking,
+                    view = scoreView, onView = playPrefs::setView,
+                    onChoose = playAlong.choose,
+                    onPlayPause = {
+                        if (!playAlong.session.playPause()) Toast.makeText(context, "Nothing to play here", Toast.LENGTH_SHORT).show()
+                    },
+                    onClose = { playAlong.session.stop(); playPrefs.setBarShown(false) },
+                    notice = remember(playAlong) { playAlong.notice() },
+                )
             }
         }
     }
@@ -552,12 +592,13 @@ internal fun ReaderFrame(
 private fun <S> Pages(
     vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
     swapPageTurn: Boolean, chosen: ReadingMode, dividers: HalfDividers, onDivider: (Int, Float) -> Unit,
+    overlay: PageOverlay? = null, follow: androidx.compose.runtime.State<FollowRequest?>? = null,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Two pages need a landscape (or unfolded) screen; otherwise it scrolls.
         when (val mode = effectiveMode(chosen, constraints.maxWidth, constraints.maxHeight)) {
-            ReadingMode.SCROLL -> ScrollPages(vm, ready, version, draft, ink, swapPageTurn)
-            else -> PagedPages(vm, ready, version, draft, ink, swapPageTurn, mode, dividers, onDivider)
+            ReadingMode.SCROLL -> ScrollPages(vm, ready, version, draft, ink, swapPageTurn, overlay, follow)
+            else -> PagedPages(vm, ready, version, draft, ink, swapPageTurn, mode, dividers, overlay, follow, onDivider)
         }
     }
 }
@@ -565,12 +606,19 @@ private fun <S> Pages(
 @Composable
 private fun <S> ScrollPages(
     vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
-    swapPageTurn: Boolean,
+    swapPageTurn: Boolean, overlay: PageOverlay? = null, follow: androidx.compose.runtime.State<FollowRequest?>? = null,
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = ready.currentPage)
     val current by remember(list) { derivedStateOf { pageInView(list, ready.pageCount) } }
     LaunchedEffect(list) {
         snapshotFlow { current }.distinctUntilChanged().collect { vm.onPageVisible(it) }
+    }
+    // Playing along: scroll on to the page the music has reached (forwards only, unless a start was chosen).
+    val request = follow?.value
+    LaunchedEffect(request) {
+        val r = request ?: return@LaunchedEffect
+        PlayAlongFollow.turnFor(PageSequencer(ready.pageCount, ReadingMode.SCROLL), pageInView(list, ready.pageCount), r.page, r.y, HalfDividers.None, r.jump)
+            ?.let { list.animateScrollToItem(it) }
     }
 
     var scale by remember { mutableFloatStateOf(1f) }
@@ -597,7 +645,7 @@ private fun <S> ScrollPages(
                 .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offsetX },
         ) {
             items(ready.pageCount) { index ->
-                Page(vm, index, widthPx, version, draft.strokes[index].orEmpty(), draft.erased[index].orEmpty(), ink)
+                Page(vm, index, widthPx, version, draft.strokes[index].orEmpty(), draft.erased[index].orEmpty(), ink, overlay)
             }
         }
     }
@@ -617,6 +665,7 @@ private class Shown(val bitmap: Bitmap, val version: VersionNode?, val erased: L
 internal fun <S> Page(
     vm: PdfReaderViewModel<S>, index: Int, widthPx: Int, version: VersionNode?, draft: List<S>, erased: List<StrokeRef>,
     ink: PageInk<S>?,
+    playOverlay: PageOverlay? = null,
 ) = key(index, widthPx) {
     var shown by remember { mutableStateOf<Shown?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -663,6 +712,8 @@ internal fun <S> Page(
                 drawIntoCanvas { ink.canvas.draw(it.nativeCanvas, overlay, size.width) }
             }
         }
+        // The play-along cursor or marker (#75), in the same page fractions as ink; under the ink input.
+        if (playOverlay != null) PageOverlayLayer(playOverlay, index)
         if (ink != null && ink.input && current != null) {
             ink.canvas.Input(
                 tool = ink.tool, fingerDraws = ink.fingerDraws,
