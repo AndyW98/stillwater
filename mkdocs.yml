@@ -70,4 +70,9 @@ nav:
       - Releasing: developer/releasing.md
       - CI and Pages: developer/ci-and-pages.md
       - Design decisions: developer/decisions.md
+  - Product design:
+      - Design contract: DESIGN.md
+      - Roadmap: ROADMAP.md
+      - UX and screens: UX_DESIGN.md
+      - Musician acceptance template: testing/MUSICIAN_ACCEPTANCE.md
   - Test & coverage reports: reports/index.md
