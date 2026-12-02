@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.11.1](https://github.com/AndyW98/stillwater/compare/v2.11.0...v2.11.1) (2026-12-02)
+
+### Bug fixes
+
+* **library:** open JPG and PNG photos in the image viewer ([788e1a1](https://github.com/AndyW98/stillwater/commit/788e1a182418c866c2af8f4b6b51bed0de8e0164)), closes [#75](https://github.com/AndyW98/stillwater/issues/75)
+
 ## [2.11.0](https://github.com/AndyW98/stillwater/compare/v2.10.0...v2.11.0) (2026-12-02)
 
 ### Features
