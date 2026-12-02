@@ -282,7 +282,7 @@ private fun Reader(
                     convert = { pages, onProgress ->
                         container.scoreConversions.convertAndSave(target.title, fileId, score?.folderId, pages.size, render = { i ->
                             vm.renderForScore(pages[i]) ?: throw app.stillwater.ai.provider.AiProviderException("The score closed before it was read.")
-                        }, onProgress = onProgress)
+                        }, onProgress = onProgress, sourcePages = pages)
                     },
                     onDismiss = dismiss,
                     awaitReady = container.scoreConversions::awaitReady,

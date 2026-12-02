@@ -22,7 +22,11 @@ fun interface ScoreImageEncoder {
 }
 
 /** A converted score, to review before trusting it. */
-data class ScoreDraft(val musicXml: String, val lines: Int, val measures: Int, val notes: Int, val warnings: List<String>)
+data class ScoreDraft(
+    val musicXml: String, val lines: Int, val measures: Int, val notes: Int, val warnings: List<String>,
+    /** Where the music is on the pages (#75), also stored inside [musicXml]; null if it couldn't be made. */
+    val map: ScoreMap? = null,
+)
 
 /**
  * Photo/PDF page → MusicXML draft (#71): cleans the page ([PageCleanup]), finds and straightens each staff
@@ -45,17 +49,23 @@ class ScoreConverter(
         pageCount: Int,
         title: String,
         loadPage: suspend (index: Int) -> GrayImage,
+        /** The source's own page number for each converted page (a PDF's chosen pages), for the score map. */
+        sourcePage: (index: Int) -> Int = { it },
         onProgress: (Float) -> Unit = {},
     ): ScoreDraft {
         val warnings = mutableListOf<String>()
         val fragments = mutableListOf<String>()
         var context = Context(title = title)
         var lines = 0
+        // For the score map (#75): each page's size and staves, and each line's page and what was found in it.
+        val mapPages = mutableListOf<MapPage>()
+        val scans = mutableListOf<Pair<Int, LineScan?>>()
         onProgress(0f)
         for (index in 0 until pageCount) {
             currentCoroutineContext().ensureActive()
             val page = PageCleanup.normalize(loadPage(index))
             val staves = StaffFinder.find(page)
+            mapPages += MapPage(sourcePage(index), page.width, page.height, staves.map(MapLine::of))
             if (staves.isEmpty() && StaffFinder.hasInk(page)) {
                 warnings += "Page ${index + 1}: the staff lines couldn't be found, so the whole page was read at once. Check it closely."
                 val reply = reader.read(listOf(encoder.jpeg(page, min(page.width, page.width * PAGE_EDGE / max(page.width, page.height)))),
@@ -64,6 +74,7 @@ class ScoreConverter(
                 lines++
                 if (abc.isBlank()) warnings += "Page ${index + 1} came back empty."
                 fragments += abc
+                scans += sourcePage(index) to null
                 context = context.updatedBy(abc)
             } else if (staves.isEmpty()) {
                 warnings += "No music was found on page ${index + 1}."
@@ -76,6 +87,7 @@ class ScoreConverter(
                 lines++
                 if (abc.isBlank()) warnings += "Line $lines came back empty."
                 fragments += abc
+                scans += sourcePage(index) to LineScan(sourcePage(index), i, staves[i], ScoreMapper.detect(line, staves[i].gap, StaffFinder.window(staves, i).first))
                 context = context.updatedBy(abc)
                 onProgress((index + (i + 1f) / staves.size) / pageCount)
             }
@@ -83,7 +95,11 @@ class ScoreConverter(
         }
         if (lines == 0) throw AiProviderException("No music was found. Use a clear, level page of printed music.")
         val result = AbcToMusicXml.convert(listOf("T:$title") + fragments)
-        return ScoreDraft(result.musicXml, lines, result.measures, result.notes, warnings + result.warnings)
+        val map = runCatching {
+            ScoreMapper.build(mapPages, scans, result.lines.drop(1), MusicXmlScore.parse(result.musicXml))
+        }.getOrNull()
+        val xml = map?.let { ScoreMap.embed(result.musicXml, it) } ?: result.musicXml
+        return ScoreDraft(xml, lines, result.measures, result.notes, warnings + result.warnings, map)
     }
 
     /** What carries from one line to the next. */
