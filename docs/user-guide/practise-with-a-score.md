@@ -30,8 +30,50 @@ If the score is for a transposing instrument (set in **Score settings**), playba
 pitch**, the pitch that actually sounds. Use the **Concert pitch / Written pitch** chip to hear the
 notes as written instead.
 
+## Play along on the original page
+
+A PDF or photo you converted with **Convert to MusicXML** stays on the **original page**: your edition,
+your page breaks and your pencil marks. A **play bar** along the bottom plays the converted MusicXML, and
+a cursor moves across the page in time with it.
+
+![The play bar under a converted part, with bar 17 chosen and marked on its line](../assets/screens/phone-reader-play-along.png)
+
+- **The measures** run along the play bar in order, numbered, with a short tick where a new line starts and
+  a tall one where a new page starts. **Tap** a measure, or **drag** along the bar, to choose where to start.
+  The page turns to it and marks the measure for a moment. While playing, the dot on the bar follows the
+  music, and choosing a measure moves playback there.
+- You can also **tap a measure on the page** to start there, where Stillwater is sure which measure it is.
+  If a tap doesn't choose anything, use the play bar.
+- **Play / Pause**, **Stop**, **− / +** for the tempo and **Metronome** sit on the bar. The options button
+  (sliders) has **Count-in bar**, **Play the notes** and the tracking choice.
+- **Tracking:** **Cursor** (the default) draws a thin line across the staff at the note being played,
+  moving smoothly with the beat. **Note highlight** draws a soft box over the note instead. **Tracking off**
+  draws nothing. The choice is kept for all your scores.
+- **Page / MusicXML** switches between the original page and the rendered MusicXML, even while playing:
+  the music carries on from where it is. Each score remembers which view you last used. Tap a note in the
+  MusicXML view to start from its bar. To correct notes, open the MusicXML file itself (see
+  [Fix a score](convert-sheet-music.md#fix-a-score)).
+- **Pages turn by themselves** when the music reaches a line that isn't on screen, in every layout. In
+  **Half pages**, reaching the bottom half of a page brings the top of the next page in above it. Your own
+  turns always win: turn early with the pedal and Stillwater never turns you back.
+- **×** hides the play bar for this score. **⋮ → Play along (MusicXML)** brings it back. It's hidden in
+  Concert Mode and while you draw (the music keeps playing).
+
+### When Stillwater isn't sure
+
+Stillwater never guesses note by note. Where it couldn't match the printed notes to the MusicXML, it
+marks the **whole measure** (a soft box), and where it couldn't even find the bar lines, the **whole
+line**. The play bar says how much of the score is followed note by note. If you edit the MusicXML so
+that a measure's notes change, that measure is followed by the bar from then on; if you add or delete
+measures, tracking stops for that score and the bar says to convert the pages again.
+
+Photos work the same way: tap the photo in your library to open it in Stillwater (pinch to zoom,
+double-tap to fit), and the play bar appears if it has a converted MusicXML.
+
 ## Limits in this version
 
 - Repeats, tempo changes within the piece and other parts or voices are not followed.
+- Play-along needs a score converted by this version of Stillwater (convert older ones again). Piano and
+  other multi-staff scores, and handwritten music, aren't followed yet.
 - Looping a passage and an end point are not available yet.
 - The sound is a plain tone, meant for pitch and rhythm rather than for listening pleasure.

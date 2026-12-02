@@ -109,10 +109,17 @@ reader needs the whole file on this device.
   the reader's top bar (it reads **Downloaded** once the copy is in your library), or long-press it
   in the list and tap ⬇.
 
+## Play along with a converted score
+
+If you converted the PDF with **Convert to MusicXML**, a play bar under the pages plays the music while a
+cursor follows it on the page, and the pages turn as it goes. See
+[Play along on the original page](practise-with-a-score.md#play-along-on-the-original-page).
+
 ## Open a file in another app
 
 Tapping a file always opens it inside Stillwater: videos in the player, PDFs in the reader, notes in
-the note view and MusicXML in the score viewer. Stillwater never sends a file to another app on its own.
+the note view, MusicXML in the score viewer and photos (JPEG, PNG, WebP, GIF) in the image viewer, where you
+pinch to zoom and double-tap to fit. Stillwater never sends a file to another app on its own.
 
 To use another app, long-press the file to select it and tap **Open with** (↗) in the selection bar.
 Android lists the apps that can open it, and you pick one. This works for any single file on this
