@@ -64,5 +64,19 @@ sealed interface IncomingShare {
             }.getOrNull() ?: (null to null)
             PickedFile(uri.toString(), name ?: uri.lastPathSegment, size)
         }
+
+    /**
+     * Copies each shared file into the app's staging area while the sender's temporary grant is still valid, so the
+     * import can't fail later when the grant lapses. Files that can't be read are left out. Call off the main thread.
+     */
+    fun stage(resolver: android.content.ContentResolver, files: List<app.stillwater.ui.PickedFile>, newFile: (String?) -> java.io.File): List<app.stillwater.ui.PickedFile> =
+        files.mapNotNull { f ->
+            val target = newFile(f.displayName)
+            runCatching {
+                val input = resolver.openInputStream(android.net.Uri.parse(f.uri)) ?: error("unreadable")
+                input.use { i -> target.outputStream().use { i.copyTo(it) } }
+                app.stillwater.ui.PickedFile(target.toURI().toString(), f.displayName, target.length())
+            }.getOrElse { target.delete(); null }
+        }
     }
 }

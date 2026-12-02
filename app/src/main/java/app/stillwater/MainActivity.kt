@@ -118,8 +118,14 @@ class MainActivity : FragmentActivity() {
                     for (share in shareIntents) when (share) {
                         is app.stillwater.ui.IncomingShare.Text -> vm.handleSharedText(share.text)
                         // Imported as copies: the grant on these URIs is temporary. Never opened in another app.
-                        is app.stillwater.ui.IncomingShare.Files ->
-                            vm.addSharedFiles(app.stillwater.ui.IncomingShare.pick(contentResolver, share.uris))
+                        // Copied into staging now, while the sender's grant is valid, then imported from the copy.
+                        is app.stillwater.ui.IncomingShare.Files -> {
+                            val staged = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val picked = app.stillwater.ui.IncomingShare.pick(contentResolver, share.uris)
+                                app.stillwater.ui.IncomingShare.stage(contentResolver, picked, container.storage::newSharedInput)
+                            }
+                            vm.addSharedFiles(staged)
+                        }
                     }
                 }
                 LaunchedEffect(vm) {

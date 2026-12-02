@@ -32,6 +32,9 @@ data class MusicFilter(val group: Long? = null, val instruments: Set<Long> = emp
 
     /** Drops ids of labels that no longer exist (deleted, or hidden from the library). */
     fun keepOnly(ids: Set<Long>) = MusicFilter(group?.takeIf { it in ids }, instruments intersect ids, genres intersect ids)
+
+    /** The same filter without label [id] (deleted or hidden). */
+    fun without(id: Long) = MusicFilter(group?.takeIf { it != id }, instruments - id, genres - id)
 }
 
 /** Kind chips show only when there is a choice to make, or a kind filter that needs clearing. */

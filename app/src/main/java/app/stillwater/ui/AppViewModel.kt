@@ -427,16 +427,15 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         if (c.localLibrary.renameMusicLabel(id, name)) null else "There's already one called \"${name.trim()}\""
     }
 
-    fun setMusicLabelHidden(id: Long, hidden: Boolean) = launchReporting {
-        c.localLibrary.setMusicLabelHidden(id, hidden)
-        updateListOptions { it.copy(music = it.music.keepOnly(musicLabels.value.filter { l -> l.id != id || !hidden }.map { l -> l.id }.toSet())) }
-        null
+    /** Hiding a label also takes it out of the current filter (first, so the list never shows a filter on a gone label). */
+    fun setMusicLabelHidden(id: Long, hidden: Boolean) {
+        if (hidden) updateListOptions { it.copy(music = it.music.without(id)) }
+        launchReporting { c.localLibrary.setMusicLabelHidden(id, hidden); null }
     }
 
-    fun deleteMusicLabel(id: Long) = launchReporting {
-        c.localLibrary.deleteMusicLabel(id)
-        updateListOptions { it.copy(music = it.music.keepOnly(musicLabels.value.map { l -> l.id }.toSet() - id)) }
-        null
+    fun deleteMusicLabel(id: Long) {
+        updateListOptions { it.copy(music = it.music.without(id)) }
+        launchReporting { c.localLibrary.deleteMusicLabel(id); null }
     }
 
     private fun selectedIds(): List<String> = _selection.value.toList().also { clearSelection() }

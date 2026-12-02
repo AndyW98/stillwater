@@ -107,4 +107,24 @@ class IncomingShareTest {
         assertEquals(PickedFile(nameless.toString(), "nameless", null), picked[1])
         assertEquals(PickedFile(broken.toString(), "broken", null), picked[2])
     }
+
+    @Test fun `shared files are copied into staging right away, unreadable ones are skipped, and staging is cleaned after ingest`() {
+        val dir = java.nio.file.Files.createTempDirectory("share").toFile()
+        val source = java.io.File(dir, "Etude.pdf").apply { writeText("%PDF-fake") }
+        val storage = app.stillwater.storage.LibraryStorage(java.io.File(dir, "lib"))
+        val resolver = ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver
+        val staged = IncomingShare.stage(resolver, listOf(
+            PickedFile(Uri.fromFile(source).toString(), "Etude.pdf", 9),
+            PickedFile(Uri.fromFile(java.io.File(dir, "gone.pdf")).toString(), "gone.pdf", 1),
+        ), storage::newSharedInput)
+        assertEquals(1, staged.size)
+        val copy = java.io.File(java.net.URI(staged.single().uri))
+        assertEquals("%PDF-fake", copy.readText())
+        assertEquals("pdf", copy.extension)
+        assertEquals("Etude.pdf", staged.single().displayName)
+        assertEquals("the failed copy leaves nothing behind", 1, copy.parentFile!!.listFiles()!!.size)
+        storage.deleteRecordingInput(staged.single().uri)
+        assertEquals(false, copy.exists())
+        assertEquals("odd names get no extension", "", storage.newSharedInput("weird.name with space").extension)
+    }
 }
