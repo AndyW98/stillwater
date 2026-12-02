@@ -171,6 +171,9 @@ class AppContainer(context: Context) {
         openUri = { uri -> appContext.contentResolver.openInputStream(Uri.parse(uri)) },
     ).also { store -> aiSettings.onDisabled { store.cancelAllSetups() } }
 
+    /** Looks up a public Hugging Face repo's files when the owner asks (Settings → AI → Customise models). */
+    val huggingFaceModels = app.stillwater.ai.models.HuggingFaceModels(http)
+
     val modelSetup = app.stillwater.ai.models.ModelSetup(
         http,
         preparers = mapOf(app.stillwater.ai.models.ModelPreparation.BS_ROFORMER_CHECKPOINT to app.stillwater.isolation.CheckpointConverter.preparer),

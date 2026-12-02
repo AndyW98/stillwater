@@ -1,0 +1,17 @@
+{
+  "_id": "6650aa",
+  "id": "example/Tiny-Chat-GGUF",
+  "modelId": "example/Tiny-Chat-GGUF",
+  "private": false,
+  "gated": false,
+  "sha": "0123456789abcdef0123456789abcdef01234567",
+  "tags": ["gguf", "text-generation", "license:apache-2.0"],
+  "cardData": { "license": "apache-2.0" },
+  "siblings": [
+    { "rfilename": ".gitattributes", "size": 1519 },
+    { "rfilename": "README.md", "size": 4200 },
+    { "rfilename": "Tiny-Chat-Q4_K_M.gguf", "size": 532517120, "lfs": { "sha256": "BD258782E35F7F458F8ACED1ADC053E6E92E89BC735BA3BE89D38A06121DC517", "size": 532517120, "pointerSize": 135 } },
+    { "rfilename": "quants/Tiny-Chat-Q8_0.gguf", "size": 900000000, "lfs": { "sha256": "aa11", "size": 900000000, "pointerSize": 135 } },
+    { "rfilename": "ggml-tiny.bin", "size": 77691713, "lfs": { "sha256": "bb22", "size": 77691713, "pointerSize": 134 } }
+  ]
+}

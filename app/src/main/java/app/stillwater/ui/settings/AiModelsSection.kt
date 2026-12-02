@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
@@ -25,6 +28,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stillwater.ai.models.HfException
+import app.stillwater.ai.models.HfRepo
+import app.stillwater.ai.models.HuggingFaceModels
 import app.stillwater.ai.models.ModelState
 import app.stillwater.ai.models.ModelStore
 import app.stillwater.ai.models.UseCase
@@ -37,7 +43,7 @@ import kotlinx.coroutines.launch
 
 /** Settings → AI → "What do you want to use it for?": on-device use cases and their models (shown only with AI on). */
 @Composable
-internal fun AiUseCases(store: ModelStore) {
+internal fun AiUseCases(store: ModelStore, hf: HuggingFaceModels? = null) {
     val wifiOnly by store.wifiOnly.collectAsStateWithLifecycle()
     var customise by remember { mutableStateOf(false) }
     SettingsCard {
@@ -45,7 +51,7 @@ internal fun AiUseCases(store: ModelStore) {
         offeredUseCases.forEach { UseCaseRow(store, it) }
         AiToggle("Download on Wi-Fi only", wifiOnly, subtitle = "Models are large; mobile data may cost you.", onChange = store::setWifiOnly)
         TextButton(onClick = { customise = !customise }) { Text(if (customise) "Customise models ⌄" else "Customise models ›") }
-        if (customise) offeredUseCases.forEach { CustomModelRow(store, it) }
+        if (customise) offeredUseCases.forEach { CustomModelRow(store, it, hf) }
     }
 }
 
@@ -77,7 +83,7 @@ private fun UseCaseRow(store: ModelStore, useCase: UseCase) {
             Text(useCase.title, style = MaterialTheme.typography.bodyMedium)
             val custom = (state as? ModelState.Ready)?.isCustom == true
             Text(
-                if (custom) "Using a file from this device" else sizeLine(spec),
+                if (custom) "Using a custom model" else sizeLine(spec),
                 style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
             )
         }
@@ -136,7 +142,8 @@ private fun UseCaseRow(store: ModelStore, useCase: UseCase) {
 
 /** "Customise models ›": use a file from this device instead of the default, or go back to it. */
 @Composable
-private fun CustomModelRow(store: ModelStore, useCase: UseCase) {
+private fun CustomModelRow(store: ModelStore, useCase: UseCase, hf: HuggingFaceModels?) {
+    var pickFromHub by remember { mutableStateOf(false) }
     val state by store.state(useCase).collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var copying by remember { mutableStateOf(false) }
@@ -158,7 +165,7 @@ private fun CustomModelRow(store: ModelStore, useCase: UseCase) {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(useCase.title, style = MaterialTheme.typography.bodyMedium)
         Text(
-            if (custom) "Model: a file from this device" else "Model: ${store.defaultSpec(useCase).name} (default)",
+            if (custom) "Model: a custom model" else "Model: ${store.defaultSpec(useCase).name} (default)",
             style = MaterialTheme.typography.bodySmall, color = Sw.TextDim,
         )
         if (custom) {
@@ -173,6 +180,78 @@ private fun CustomModelRow(store: ModelStore, useCase: UseCase) {
             }
             if (custom) TextButton(onClick = { store.backToDefault(useCase) }) { Text("Back to default") }
         }
+        if (hf != null) {
+            OutlinedButton(onClick = { pickFromHub = true }, shape = MaterialTheme.shapes.medium) { Text("Choose from Hugging Face…") }
+        }
         error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Sw.Danger) }
     }
+    if (pickFromHub && hf != null) HuggingFacePicker(store, useCase, hf) { pickFromHub = false }
+}
+
+/**
+ * "Choose from Hugging Face…": type or paste a public repo (owner/name), see its files this use case can load
+ * with size and licence, and download one. Talks to huggingface.co only when Look up is tapped; gated repos are refused.
+ */
+@Composable
+private fun HuggingFacePicker(store: ModelStore, useCase: UseCase, hf: HuggingFaceModels, onDone: () -> Unit) {
+    val format = store.defaultSpec(useCase).format
+    val scope = rememberCoroutineScope()
+    var repoText by remember { mutableStateOf("") }
+    var looking by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var repo by remember { mutableStateOf<HfRepo?>(null) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Hugging Face: ${useCase.title}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Enter a public repo, like owner/name. Stillwater lists its ${format.label} files. Nothing is sent until you tap Look up. No account is used, so gated models can't be downloaded.",
+                    style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
+                )
+                OutlinedTextField(
+                    value = repoText, onValueChange = { repoText = it; error = null }, singleLine = true,
+                    label = { Text("Repo") }, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedButton(
+                    enabled = !looking && repoText.isNotBlank(), shape = MaterialTheme.shapes.medium,
+                    onClick = {
+                        looking = true
+                        error = null
+                        repo = null
+                        scope.launch {
+                            try {
+                                repo = hf.lookUp(repoText, format)
+                            } catch (e: HfException) {
+                                error = e.message
+                            } finally {
+                                looking = false
+                            }
+                        }
+                    },
+                ) { Text(if (looking) "Looking up…" else "Look up") }
+                error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Sw.Danger) }
+                repo?.let { r ->
+                    Text("${r.id}  ·  licence: ${r.licence ?: "not stated"}", style = MaterialTheme.typography.bodySmall)
+                    r.files.forEach { f ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(f.path, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    f.sizeBytes?.let(::formatModelSize) ?: "size unknown",
+                                    style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
+                                )
+                            }
+                            TextButton(onClick = {
+                                store.useHuggingFace(useCase, hf.specFor(f, format))
+                                onDone()
+                            }) { Text("Download") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDone) { Text("Close") } },
+        containerColor = Sw.Sidebar,
+    )
 }

@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
+import org.json.JSONObject
 import java.io.IOException
 import java.io.InputStream
 
@@ -92,10 +93,38 @@ class ModelStore(
         jobs.enqueue(useCase, wifiOnly.value)
     }
 
+    /**
+     * Downloads [spec] (one public Hugging Face file, see [HuggingFaceModels.specFor]) as [useCase]'s custom model, in
+     * place of the default. Resumes like any set-up. A queued or running set-up of the use case is replaced.
+     */
+    fun useHuggingFace(useCase: UseCase, spec: ModelSpec) {
+        if (pending(useCase)) cancelSetup(useCase)
+        setSelected(useCase, true)
+        prefs.edit().putBoolean(pendingKey(useCase), true).putString(hfSpecKey(useCase), encodeSpec(spec)).apply()
+        states.getValue(useCase).value = ModelState.Downloading(downloadedFraction(useCase))
+        jobs.enqueue(useCase, wifiOnly.value)
+    }
+
+    /** What the worker downloads for [useCase]: the chosen Hugging Face file, else the default model. */
+    fun activeSpec(useCase: UseCase): ModelSpec = prefs.getString(hfSpecKey(useCase), null)?.let(::decodeSpec) ?: defaultSpec(useCase)
+
+    /** Where the worker installs [useCase]'s model. */
+    fun activeFile(useCase: UseCase): File =
+        if (prefs.getString(hfSpecKey(useCase), null) != null) customFile(useCase) else defaultFile(useCase)
+
+    /** SHA-256 recorded when the custom model was downloaded (null for a file picked from the device), for integrity checks. */
+    fun customSha256(useCase: UseCase): String? = prefs.getString(customShaKey(useCase), null)
+
+    /** Whether [useCase]'s downloaded custom model still matches the hash recorded for it (true if none was recorded). */
+    suspend fun verifyCustom(useCase: UseCase): Boolean = withContext(Dispatchers.IO) {
+        val expected = customSha256(useCase) ?: return@withContext true
+        customFile(useCase).takeIf { it.isFile }?.let { ModelSetup.sha256(it).equals(expected, ignoreCase = true) } ?: false
+    }
+
     /** Stops a queued or running set-up and deletes its partial downloads. */
     fun cancelSetup(useCase: UseCase) {
         jobs.cancel(useCase)
-        prefs.edit().putBoolean(pendingKey(useCase), false).apply()
+        prefs.edit().putBoolean(pendingKey(useCase), false).remove(hfSpecKey(useCase)).apply()
         setupDir(useCase).deleteRecursively()
         states.getValue(useCase).value = resolve(useCase)
     }
@@ -141,7 +170,7 @@ class ModelStore(
 
     /** Drops the custom file; the default model is used again if it's on the phone. */
     fun backToDefault(useCase: UseCase) {
-        prefs.edit().putBoolean(customKey(useCase), false).apply()
+        prefs.edit().putBoolean(customKey(useCase), false).remove(customShaKey(useCase)).apply()
         customFile(useCase).delete()
         states.getValue(useCase).value = if (pending(useCase)) ModelState.Downloading(downloadedFraction(useCase)) else resolve(useCase)
     }
@@ -149,7 +178,7 @@ class ModelStore(
     /** Deletes every file of [useCase]'s model (and stops its set-up). */
     fun delete(useCase: UseCase) {
         cancelSetup(useCase)
-        prefs.edit().putBoolean(customKey(useCase), false).apply()
+        prefs.edit().putBoolean(customKey(useCase), false).remove(customShaKey(useCase)).apply()
         customFile(useCase).delete()
         defaultFile(useCase).delete()
         states.getValue(useCase).value = ModelState.Missing
@@ -178,6 +207,23 @@ class ModelStore(
     }
 
     internal fun finishSetup(useCase: UseCase) {
+        val hf = prefs.getString(hfSpecKey(useCase), null)
+        if (hf != null) {
+            val spec = decodeSpec(hf)
+            val file = customFile(useCase)
+            prefs.edit().putBoolean(pendingKey(useCase), false).remove(hfSpecKey(useCase)).apply()
+            val problem = if (spec == null) "Couldn't read the chosen model" else checkDownloaded(file, spec)
+            if (problem != null) {
+                file.delete()
+                states.getValue(useCase).value = ModelState.Failed(problem)
+                return
+            }
+            // The hub's hash was checked during the download; if it gave none, record the file's own for later checks.
+            val sha = spec?.downloads?.singleOrNull()?.sha256 ?: ModelSetup.sha256(file)
+            prefs.edit().putBoolean(customKey(useCase), true).putString(customShaKey(useCase), sha).apply()
+            states.getValue(useCase).value = resolve(useCase)
+            return
+        }
         prefs.edit().putBoolean(pendingKey(useCase), false).apply()
         states.getValue(useCase).value = resolve(useCase)
         refreshSharing(useCase)
@@ -191,7 +237,7 @@ class ModelStore(
     }
 
     internal fun failSetup(useCase: UseCase, message: String) {
-        prefs.edit().putBoolean(pendingKey(useCase), false).apply()
+        prefs.edit().putBoolean(pendingKey(useCase), false).remove(hfSpecKey(useCase)).apply()
         states.getValue(useCase).value = ModelState.Failed(message)
     }
 
@@ -209,8 +255,14 @@ class ModelStore(
         return if (default.isFile) ModelState.Ready(default, isCustom = false) else ModelState.Missing
     }
 
+    private fun checkDownloaded(file: File, spec: ModelSpec): String? {
+        val head = ByteArray(GGUF_MAGIC.size)
+        val n = runCatching { file.inputStream().use { it.readNBytesCompat(head) } }.getOrDefault(0)
+        return if (matches(spec.format, head.copyOf(n))) null else "That file isn't a ${spec.format.label} model"
+    }
+
     private fun downloadedFraction(useCase: UseCase): Float {
-        val spec = defaultSpec(useCase)
+        val spec = activeSpec(useCase)
         val total = spec.downloadBytes
         if (total <= 0) return 0f
         return (downloadedBytes(spec, setupDir(useCase)).toFloat() / total).coerceIn(0f, 1f)
@@ -219,6 +271,31 @@ class ModelStore(
     private fun selectedKey(u: UseCase) = "selected_${u.id}"
     private fun pendingKey(u: UseCase) = "pending_${u.id}"
     private fun customKey(u: UseCase) = "custom_${u.id}"
+    private fun customShaKey(u: UseCase) = "custom_sha256_${u.id}"
+    private fun hfSpecKey(u: UseCase) = "hf_spec_${u.id}"
+
+    private fun encodeSpec(spec: ModelSpec): String {
+        val d = spec.downloads.single()
+        return JSONObject()
+            .put("id", spec.id).put("name", spec.name).put("url", d.url).put("file", d.fileName)
+            .put("size", d.sizeBytes ?: JSONObject.NULL).put("sha256", d.sha256 ?: JSONObject.NULL)
+            .put("format", spec.format.name).put("licence", spec.licence.name).put("licenceUrl", spec.licence.url)
+            .put("source", spec.sourceUrl).toString()
+    }
+
+    private fun decodeSpec(text: String): ModelSpec? = try {
+        val o = JSONObject(text)
+        val size = if (o.isNull("size")) null else o.getLong("size")
+        ModelSpec(
+            id = o.getString("id"), name = o.getString("name"),
+            downloads = listOf(ModelDownload(o.getString("url"), o.getString("file"), size, if (o.isNull("sha256")) null else o.getString("sha256"))),
+            preparation = ModelPreparation.NONE, installedFileName = o.getString("file"), installedBytes = size ?: 0L,
+            format = ModelFormat.valueOf(o.getString("format")),
+            licence = ModelLicence(o.getString("licence"), o.getString("licenceUrl")), sourceUrl = o.getString("source"),
+        )
+    } catch (_: Exception) {
+        null
+    }
 
     companion object {
         private const val WIFI_ONLY = "wifi_only"

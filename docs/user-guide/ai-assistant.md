@@ -188,6 +188,30 @@ the chat says how much the model needs: close other apps or choose a smaller mod
 **Customise models**. Replies are limited in length, and a long conversation can fill the
 model's context: start a new chat when it does.
 
+### Custom models from Hugging Face
+
+Under **Settings → AI → Customise models**, **Choose from Hugging Face…** lets you use a
+public model instead of the default for a use case. Type or paste a repo as `owner/name` (a
+huggingface.co page link works too) and tap **Look up**. Stillwater lists that repo's files the use
+case can load (`.gguf` files, or `ggml-*.bin` for speech to text) with their size and the repo's
+licence. Tap **Download** next to one.
+
+- Stillwater contacts huggingface.co only when you tap **Look up** or **Download**, never in the
+  background, and sends no account, token or personal data.
+- **Gated and private repos are refused.** They need a Hugging Face account and accepting terms
+  on the website, which Stillwater doesn't support.
+- The download is pinned to the repo's current version, so it is the exact file you were shown.
+  It resumes if interrupted, checks free space first and follows the Wi-Fi-only setting. Progress
+  shows in the button.
+- Stillwater checks the file's format, uses the hub's checksum when it gives one, and otherwise
+  records the file's checksum so later checks can spot damage.
+- The model stays in Stillwater's private storage like the defaults. It never appears in your
+  library, to other devices, or in backups. **Back to default** deletes it and uses the default
+  model again.
+
+Hugging Face may host a model with a licence that limits use: read it on the model's page. Stillwater
+can't tell whether a model runs well on your phone; a large one may fail to load.
+
 ## Approvals
 
 Connections that can use tools can offer the model a search of your library on this device.
