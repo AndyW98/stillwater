@@ -75,7 +75,7 @@ class BackupExporter(
                 id = v.id, title = v.title, folderId = v.folderId, origin = v.origin.name, storageMode = v.storageMode.name,
                 sourceUrl = v.sourceUrl, referenceUri = reference, sizeBytes = v.sizeBytes, mimeType = v.mimeType,
                 durationMs = row.video?.durationMs, width = row.video?.width, height = row.video?.height,
-                addedAt = v.addedAt, file = file, kind = v.kind.name, pageCount = row.pdf?.pageCount, lastPage = row.pdf?.lastPage ?: 0,
+                addedAt = v.addedAt, file = file, kind = v.kind.name, pageCount = row.pdf?.pageCount, lastPage = row.pdf?.lastPage ?: 0, role = v.role?.name,
                 favorite = v.favorite, tagIds = tagLinks[v.id].orEmpty(), versions = versions,
             )
         }

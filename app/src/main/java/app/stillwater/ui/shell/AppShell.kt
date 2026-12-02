@@ -712,6 +712,7 @@ private fun LibraryPane(
                     onFavorite = vm::setSelectedFavorite, onDownload = vm::downloadSelected, onTag = vm::tagSelected,
                     allVideos = videos.orEmpty().filter { it.id in selection }.all { it.kind == app.stillwater.core.model.FileKind.VIDEO },
                     onOpenWith = if (!readOnly && selection.size == 1) vm::openSelectedWith else null,
+                    onSetRole = if (!readOnly) vm::setSelectedRole else null,
                 )
             } else {
                 val searchAll by vm.searchAll.collectAsStateWithLifecycle()
@@ -784,6 +785,13 @@ private fun LibraryPane(
         }
     }
 
+    val rolePrompt by vm.rolePrompt.collectAsStateWithLifecycle()
+    rolePrompt?.let { ids ->
+        app.stillwater.ui.library.RoleDialog(
+            title = if (ids.size == 1) "What type of file is this?" else "What type are these ${ids.size} PDFs?",
+            allowClear = false, onPick = vm::answerRolePrompt, onDismiss = { vm.answerRolePrompt(null) },
+        )
+    }
     val downloadPrefs by appContainer().downloadSettings.value.collectAsStateWithLifecycle()
     val aiOn by appContainer().aiSettings.enabled.collectAsStateWithLifecycle()
     if (adding) {

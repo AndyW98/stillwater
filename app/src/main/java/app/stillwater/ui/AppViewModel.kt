@@ -287,6 +287,24 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    private val _rolePrompt = MutableStateFlow<List<String>?>(null)
+    /** Files just added whose type to ask about ("What type of file is this?"); null when not asking. */
+    val rolePrompt: StateFlow<List<String>?> = _rolePrompt.asStateFlow()
+
+    /** Answers the prompt (null role: Skip, nothing is set). */
+    fun answerRolePrompt(role: app.stillwater.core.model.ContentRole?) {
+        val ids = _rolePrompt.value ?: return
+        _rolePrompt.value = null
+        if (role != null) viewModelScope.launch { c.localLibrary.setRole(ids, role) }
+    }
+
+    /** Sets what the selected files are for (#65); null clears it. */
+    fun setSelectedRole(role: app.stillwater.core.model.ContentRole?) = launchReporting {
+        val ids = selectedIds()
+        c.localLibrary.setRole(ids, role)
+        if (role == null) "File type cleared" else "Marked ${files(ids.size)} as ${role.label.lowercase()}"
+    }
+
     private fun selectedIds(): List<String> = _selection.value.toList().also { clearSelection() }
 
     fun moveSelected(folderId: Long?) = launchReporting {
@@ -454,7 +472,10 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         val (dupes, fresh) = files.partition { f ->
             f.displayName != null && c.localLibrary.findSimilarFile(app.stillwater.ingest.TitleHeuristics.fromFileName(f.displayName), f.size) != null
         }
-        fresh.forEach { f -> c.localLibrary.ingest(IngestRequest.File(f.uri, keepInPlace, folderId, f.displayName)) }
+        val ids = fresh.map { f -> f to c.localLibrary.ingest(IngestRequest.File(f.uri, keepInPlace, folderId, f.displayName)) }
+        // A PDF could be sheet music, a book or anything else: ask once for the batch (#65). Never guessed.
+        val pdfs = ids.filter { (f, _) -> f.displayName?.endsWith(".pdf", ignoreCase = true) == true }.map { it.second }
+        if (pdfs.isNotEmpty()) _rolePrompt.value = pdfs
         val adding = "Adding ${files(fresh.size)}…"
         when {
             fresh.isEmpty() -> if (dupes.size == 1) "Already in your library" else "All ${dupes.size} are already in your library"

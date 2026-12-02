@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -123,7 +124,10 @@ fun SelectionBar(
     allVideos: Boolean = true,
     /** "Open with" another app, for exactly one of this device's files; null hides it. */
     onOpenWith: (() -> Unit)? = null,
+    /** Sets what the selected files are for (#65); null hides it. */
+    onSetRole: ((app.stillwater.core.model.ContentRole?) -> Unit)? = null,
 ) {
+    var choosingRole by remember { mutableStateOf(false) }
     var tagging by remember { mutableStateOf(false) }
     var moveOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -158,12 +162,19 @@ fun SelectionBar(
                         DropdownMenuItem(text = { Text("Add to favourites") }, leadingIcon = { Icon(Icons.Rounded.Star, null) }, onClick = { more = false; onFavorite(true) })
                         DropdownMenuItem(text = { Text("Remove from favourites") }, leadingIcon = { Icon(Icons.Rounded.StarBorder, null) }, onClick = { more = false; onFavorite(false) })
                         DropdownMenuItem(text = { Text("Add tag…") }, leadingIcon = { Icon(Icons.Rounded.Tag, null) }, onClick = { more = false; tagging = true })
+                        if (onSetRole != null) {
+                            DropdownMenuItem(text = { Text("File type…") }, leadingIcon = { Icon(Icons.Rounded.Category, null) }, onClick = { more = false; choosingRole = true })
+                        }
                     }
                 }
             }
         }
     }
     if (tagging) app.stillwater.ui.shell.NameDialog("Add tag to $count files", "", "Add", { tagging = false }) { onTag(it); tagging = false }
+    if (choosingRole && onSetRole != null) {
+        RoleDialog(title = "What type of file is this?", allowClear = true, onPick = { choosingRole = false; onSetRole(it) },
+            onDismiss = { choosingRole = false })
+    }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -174,4 +185,28 @@ fun SelectionBar(
             containerColor = Sw.Sidebar,
         )
     }
+}
+
+/**
+ * "What type of file is this?" (#65): sheet music, book, concert programme or other. [allowClear] offers "Not set";
+ * otherwise "Skip" picks nothing ([onPick] gets null either way).
+ */
+@Composable
+fun RoleDialog(title: String, allowClear: Boolean, onPick: (app.stillwater.core.model.ContentRole?) -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sw.Sidebar,
+        title = { Text(title) },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                Text("Sheet music gets the music tools (conversion, recordings, Concert Mode). Unset files keep them all. " +
+                    "You can change this later.", style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
+                app.stillwater.core.model.ContentRole.entries.forEach { role ->
+                    TextButton(onClick = { onPick(role) }) { Text(if (role == app.stillwater.core.model.ContentRole.OTHER) "Other PDF" else role.label) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onPick(null) }) { Text(if (allowClear) "Not set" else "Skip") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

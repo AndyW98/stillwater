@@ -79,6 +79,7 @@ class ScoreConversions(
                 val photoId = library.ingest(app.stillwater.ingest.IngestRequest.File(
                     photo.toURI().toString(), keepInPlace = false, folderId = folderId, title = title,
                 ))
+                library.setRole(listOf(photoId), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
                 kept = true
                 library.addMusicXml(photoId, draft.musicXml, "$title (MusicXML)", folderId)
             }
