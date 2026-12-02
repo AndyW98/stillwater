@@ -47,17 +47,26 @@ object PageTurnKeys {
 internal fun Modifier.pageTurnKeys(
     pageCount: Int, swapped: Boolean, current: () -> Int, goTo: suspend (Int) -> Unit,
 ): Modifier {
-    val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
+    return pageTurnKeys(swapped) { turn ->
+        val from = current()
+        val to = PageTurnKeys.target(from, pageCount, turn)
+        if (to != from) scope.launch { goTo(to) }
+    }
+}
+
+/**
+ * The same key handling for layouts that step by more than a page (half pages, two pages): [onTurn] gets the
+ * direction, already reversed when [swapped], and the layout decides what a turn means.
+ */
+@Composable
+internal fun Modifier.pageTurnKeys(swapped: Boolean, onTurn: (PageTurn) -> Unit): Modifier {
+    val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     return this.focusRequester(focus).focusable().onPreviewKeyEvent { event ->
         val turn = PageTurnKeys.actionFor(event.key.nativeKeyCode, swapped) ?: return@onPreviewKeyEvent false
         // Consume repeats and key-ups of our keys too, so they don't scroll or click anything.
-        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
-            val from = current()
-            val to = PageTurnKeys.target(from, pageCount, turn)
-            if (to != from) scope.launch { goTo(to) }
-        }
+        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) onTurn(turn)
         true
     }
 }
