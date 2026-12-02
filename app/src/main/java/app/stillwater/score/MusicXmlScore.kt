@@ -412,6 +412,58 @@ class MusicXmlScore private constructor(private val doc: Document) {
         return Barline.entries.firstOrNull { it.style == style } ?: Barline.REGULAR
     }
 
+    /**
+     * What each measure says about the order it is played in (#76): repeat barlines, 1st/2nd endings, segno and coda
+     * signs and the jumps (`<sound dacapo / dalsegno / fine / tocoda>`). Read-only; see [PlayOrder].
+     */
+    fun measureMarks(): List<MeasureMarks> {
+        var active: Set<Int>? = null // the ending bracket the walk is inside
+        return measures.map { m ->
+            var forward = false
+            var backward = false
+            var times = 2
+            var closes = false
+            for (b in m.childElements("barline")) {
+                b.child("repeat")?.let { r ->
+                    if (r.getAttribute("direction") == "forward") forward = true
+                    else { backward = true; r.getAttribute("times").toIntOrNull()?.let { t -> times = t.coerceAtLeast(1) } }
+                }
+                b.child("ending")?.let { e ->
+                    when (e.getAttribute("type")) {
+                        "start" -> active = parseEndingNumbers(e.getAttribute("number"))
+                        "stop", "discontinue" -> closes = true
+                    }
+                }
+            }
+            val sounds = m.elementsDeep("sound")
+            fun label(attr: String): String? = sounds.firstOrNull { it.hasAttribute(attr) }?.getAttribute(attr)
+            val marks = MeasureMarks(
+                forward = forward, backward = backward, times = times, endings = active,
+                segno = label("segno") ?: "".takeIf { m.elementsDeep("segno").isNotEmpty() },
+                coda = label("coda") ?: "".takeIf { m.elementsDeep("coda").isNotEmpty() && label("tocoda") == null },
+                daCapo = sounds.any { it.getAttribute("dacapo").equals("yes", true) },
+                dalSegno = label("dalsegno"),
+                fine = sounds.any { it.hasAttribute("fine") },
+                toCoda = label("tocoda"),
+            )
+            if (closes) active = null
+            marks
+        }
+    }
+
+    private fun parseEndingNumbers(text: String): Set<Int> {
+        val out = LinkedHashSet<Int>()
+        for (part in text.split(',')) {
+            val p = part.trim()
+            val range = p.split('-').map { it.trim().toIntOrNull() }
+            when {
+                range.size == 2 && range[0] != null && range[1] != null -> for (n in range[0]!!..range[1]!!) out += n
+                p.toIntOrNull() != null -> out += p.toInt()
+            }
+        }
+        return out
+    }
+
     // ---- score settings (#73) ----
 
     fun settings(): ScoreSettings {

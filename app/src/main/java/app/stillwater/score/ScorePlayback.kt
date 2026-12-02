@@ -3,6 +3,7 @@ package app.stillwater.score
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToLong
 import kotlin.math.sin
@@ -16,6 +17,24 @@ data class ClickEvent(val startMs: Long, val accent: Boolean)
 /** The note or rest at ([measure], [onset] whole notes) is current from [startMs]: drives the viewer's highlight. */
 data class PlayStep(val startMs: Long, val measure: Int, val onset: Double)
 
+/** Bars [first]..[last] (0-based, written measures, inclusive) to repeat while practising (#76). */
+data class LoopRange(val first: Int, val last: Int) {
+    init { require(first <= last) { "A loop runs from its first bar to a later or equal one" } }
+    companion object {
+        /** The range between two bars in either order. */
+        fun between(a: Int, b: Int) = LoopRange(minOf(a, b), maxOf(a, b))
+    }
+}
+
+/**
+ * Where a run continues from: [index] into the played order ([PlayOrder]) and [onset] whole notes into that measure.
+ * Used to re-plan while playing (a tempo change) without losing the place, even in a repeated measure.
+ */
+data class Resume(val index: Int, val onset: Double)
+
+/** Where the music is: the [index] into the played order, the written [measure] and whole notes [into] it. */
+data class PlaySpot(val index: Int, val measure: Int, val into: Double)
+
 /** Everything to sound for one run, timed from the start of the count-in (or of the first note without one). */
 data class PlayPlan(
     val tones: List<ToneEvent>, val clicks: List<ClickEvent>, val steps: List<PlayStep>,
@@ -24,34 +43,55 @@ data class PlayPlan(
     val from: Int = 0, val msPerWhole: Double = 0.0,
     /**
      * The measures played, in order: (measure, where it starts after the count-in in whole notes, its length). With
-     * skipped rest bars (#80) the timeline has gaps, each filled by a bar of clicks before the next played bar.
+     * skipped rest bars (#80) the timeline has gaps, each filled by a bar of clicks before the next played bar. A
+     * written measure that is repeated has an entry for each time it is played.
      */
     val bars: List<Triple<Int, Double, Double>> = emptyList(),
-) {
+    /** For each of [bars], its index in the played order ([PlayOrder]). */
+    val indexes: List<Int> = emptyList(),
     /**
-     * Where the music is [positionMs] into this run: (measure, whole notes into it), moving continuously. Null
-     * during the count-in. In a bar of clicks before a re-entry it is the coming bar, at its start.
+     * Looping (#76): when the audio reaches [totalMs] it goes back to this time and plays on to [totalMs] again,
+     * for ever. -1 when the run plays once.
      */
-    fun positionAt(positionMs: Long): Pair<Int, Double>? {
-        if (positionMs < countInMs || bars.isEmpty() || msPerWhole <= 0) return null
-        val t = (positionMs - countInMs) / msPerWhole
+    val loopStartMs: Long = -1,
+) {
+    val loops: Boolean get() = loopStartMs in 0 until totalMs
+
+    /** [positionMs] as a time in the plan: past the end of a looping plan it wraps into the loop. */
+    fun fold(positionMs: Long): Long =
+        if (!loops || positionMs < totalMs) positionMs else loopStartMs + (positionMs - loopStartMs) % (totalMs - loopStartMs)
+
+    /**
+     * Where the music is [positionMs] into this run: the played-order index, the written measure and whole notes into
+     * it, moving continuously (and wrapping with the loop). Null during the count-in. In a bar of clicks before an
+     * entry (a re-entry after skipped bars, or a loop's count-in) it is the coming bar, at its start.
+     */
+    fun locate(positionMs: Long): PlaySpot? {
+        val pos = fold(positionMs)
+        if (pos < countInMs || bars.isEmpty() || msPerWhole <= 0) return null
+        val t = (pos - countInMs) / msPerWhole
         val i = bars.indexOfLast { it.second <= t + 1e-9 }.coerceAtLeast(0)
         val (m, start, length) = bars[i]
         val into = t - start
-        if (into <= length + 1e-9) return m to into.coerceIn(0.0, length)
+        if (into <= length + 1e-9) return PlaySpot(indexes.getOrElse(i) { i }, m, into.coerceIn(0.0, length))
         // Past this bar: in the clicks leading the next played bar, or after the end.
-        return bars.getOrNull(i + 1)?.let { it.first to 0.0 } ?: (m to length)
+        return bars.getOrNull(i + 1)?.let { PlaySpot(indexes.getOrElse(i + 1) { i + 1 }, it.first, 0.0) }
+            ?: PlaySpot(indexes.getOrElse(i) { i }, m, length)
     }
+
+    /** [locate] as (written measure, whole notes into it). */
+    fun positionAt(positionMs: Long): Pair<Int, Double>? = locate(positionMs)?.let { it.measure to it.into }
 }
 
 /**
  * Turns part 1, voice 1 of a score into timed tones (#49). Pure: no audio here. [bpm] is quarter notes per minute.
  * Rests are silent, a tied note is merged into the next note of the same pitch, and a transposing part sounds at
- * concert pitch unless `concert` is false. Repeats and tempo changes aren't followed (v1). Rest-only bars can be skipped (#80).
+ * concert pitch unless `concert` is false. Rest-only bars can be skipped (#80); repeats, endings and D.S./D.C. are
+ * followed ([PlayOrder]) and a range of bars can be looped (#76). Tempo changes written in the score aren't followed.
  */
 object ScorePlayback {
     fun events(score: MusicXmlScore, bpm: Int, concert: Boolean = true, fromMeasure: Int = 0): List<ToneEvent> =
-        plan(score, bpm, concert, fromMeasure, countIn = false, metronome = false).tones
+        plan(score, bpm, concert, fromMeasure, countIn = false, metronome = false, repeats = false).tones
 
     /**
      * The 0-based measures where the played part (part 1, voice 1) only rests, or has no notes: whole-bar rests,
@@ -70,84 +110,150 @@ object ScorePlayback {
         return result
     }
 
+    /** Whether the score has anything [PlayOrder] would follow: a repeat, an ending or a jump. */
+    fun hasJumps(score: MusicXmlScore): Boolean = score.measureMarks().any { it != MeasureMarks() }
+
     /**
-     * The plan for one run. With [skipRests], bars where the part only rests ([restOnlyMeasures]) are left out: the
-     * timeline closes up over them, a bar of clicks at the current tempo leads each bar that follows skipped bars (so
-     * the player can come in), and trailing rests aren't played. Starting inside a rest run begins at the next
-     * playing bar, with that same lead-in. [countIn] still adds its bar of clicks at the start.
+     * The plan for one run.
+     *
+     * - [repeats]: follow repeat barlines, endings and D.S./D.C. ([PlayOrder]); a repeated measure is played, timed and
+     *   reported each time. [fromMeasure] starts at its first appearance in that order.
+     * - [skipRests]: bars where the part only rests ([restOnlyMeasures]) are left out; the timeline closes up over
+     *   them, a bar of clicks at the current tempo leads each bar that follows skipped bars (so the player can come
+     *   in), and trailing rests aren't played. Starting inside a rest run begins at the next playing bar, with that
+     *   same lead-in.
+     * - [loop]: loop the played order from the first time a bar of the range is played to the last time one is
+     *   (so a range inside a repeat includes the repeated bars and endings between). The run starts in the loop: at
+     *   [fromMeasure] when that is inside it (the first pass is then partial), otherwise at the loop's start. With
+     *   [loopCountIn] one bar of clicks leads every pass, the first included; [countIn] otherwise leads the first
+     *   pass only. The plan holds the start-up and one pass; [PlayPlan.loopStartMs] says where the audio goes back to.
+     * - [resume]: continue from this place (a played-order index and onset) instead of [fromMeasure], with no count-in:
+     *   how a tempo change keeps the position.
      */
     fun plan(
         score: MusicXmlScore, bpm: Int, concert: Boolean = true, fromMeasure: Int = 0,
         countIn: Boolean, metronome: Boolean, skipRests: Boolean = false,
+        repeats: Boolean = true, loop: LoopRange? = null, loopCountIn: Boolean = false, resume: Resume? = null,
     ): PlayPlan {
         val msPerWhole = 4 * 60_000.0 / bpm.coerceAtLeast(1)
         val shift = score.settings().transposition.takeIf { concert }?.let { it.chromatic + 12 * it.octave } ?: 0
         val times = score.measureTimes()
         val none = PlayPlan(emptyList(), emptyList(), emptyList(), 0, 0)
         if (times.isEmpty()) return none
-        val requested = fromMeasure.coerceIn(0, times.lastIndex)
+        val order = if (repeats) PlayOrder.of(score) else times.indices.toList()
+        if (order.isEmpty()) return none
         val skipped = if (skipRests) restOnlyMeasures(score) else emptySet()
-        val played = (requested until times.size).filter { it !in skipped }
-        if (played.isEmpty()) return none
-        val from = played.first()
+        fun played(idx: Int) = order[idx] !in skipped
         fun ms(wholes: Double) = (wholes * msPerWhole).roundToLong()
 
-        // Where each played bar starts, in whole notes from the first one. A bar that follows skipped bars is pushed
-        // back by one bar of clicks, which starts where that bar would have.
-        val at = HashMap<Int, Double>()
-        val leadIn = ArrayList<Int>()
-        var cursor = 0.0
-        var previous = from - 1
-        for (m in played) {
-            if (m != previous + 1 && m != from) { leadIn += m; cursor += times[m].wholes }
-            at[m] = cursor
-            cursor += times[m].wholes
-            previous = m
+        // The loop, as a range of the played order.
+        val span: IntRange? = loop?.let { l ->
+            val a = l.first.coerceIn(0, times.lastIndex)
+            val b = l.last.coerceIn(a, times.lastIndex)
+            val hits = order.indices.filter { order[it] in a..b }
+            if (hits.isEmpty()) null else hits.first()..hits.last()
         }
-        val startLead = countIn || from != requested
-        val lead = if (startLead) ms(times[from].wholes) else 0L
+        val requested = fromMeasure.coerceIn(0, times.lastIndex)
+        var startIdx = resume?.index?.coerceIn(0, order.lastIndex) ?: order.indexOfFirst { it >= requested }
+        if (startIdx < 0) return none
+        var onset = resume?.onset ?: 0.0
+        if (span != null && startIdx !in span) { startIdx = span.first; onset = 0.0 }
+
+        // What plays before the loop (from the start to its end, first pass) and the loop body itself.
+        val head = if (span != null && resume == null && startIdx == span.first) emptyList()
+        else (startIdx..(span?.last ?: order.lastIndex)).filter(::played)
+        val body = span?.filter(::played).orEmpty()
+        if (span != null && body.isEmpty()) return none
+        if (head.isEmpty() && body.isEmpty()) return none
+        // A bar of clicks leads each pass when asked for, and when rests at either end of the loop were skipped.
+        val bodyLead = span != null && (loopCountIn || !played(span.first) || !played(span.last))
+
+        class Entry(val idx: Int, val measure: Int, var lead: Boolean)
+        val entries = ArrayList<Entry>()
+        fun add(run: List<Int>, first: Boolean) = run.forEachIndexed { k, idx ->
+            entries += Entry(idx, order[idx], if (k == 0) first else idx != run[k - 1] + 1)
+        }
+        add(head, false)
+        val bodyStart = entries.size
+        add(body, bodyLead)
+        if (resume != null) entries[0].lead = false
+        val first = entries[0]
+        val firstOnset = if (first.idx == startIdx) onset else 0.0
+
+        // The first bar of clicks: a count-in, or leading a start inside a rest run.
+        val startLead = when {
+            resume != null -> false
+            head.isEmpty() -> countIn && !bodyLead
+            else -> countIn || head.first() != startIdx
+        }
+        val lead = if (startLead) ms(times[first.measure].wholes) else 0L
+
+        // Where each entry starts, in whole notes from the first one. An entry that follows skipped bars (or leads a
+        // loop pass) is pushed back by one bar of clicks, which starts where that bar would have.
+        val at = DoubleArray(entries.size)
+        val leadAt = DoubleArray(entries.size) { Double.NaN }
+        var cursor = 0.0 - firstOnset
+        var loopStartWholes = -1.0
+        for ((k, e) in entries.withIndex()) {
+            if (span != null && k == bodyStart) loopStartWholes = cursor
+            if (e.lead) { leadAt[k] = cursor; cursor += times[e.measure].wholes }
+            at[k] = cursor
+            cursor += times[e.measure].wholes
+        }
 
         val tones = ArrayList<ToneEvent>()
         val steps = ArrayList<PlayStep>()
         var open: ToneEvent? = null // the last tone, when it is tied into the next note
-        val notes = score.notes()
-        for (m in leadIn) {
+        var previous = -2 // the written measure played just before
+        val notesBy = score.notes().groupBy { it.measure }
+        for ((k, e) in entries.withIndex()) {
+            val notes = notesBy[e.measure].orEmpty()
             // While the clicks lead in, the coming bar's first note is already the one shown.
-            val first = notes.firstOrNull { it.measure == m } ?: continue
-            steps += PlayStep(lead + ms(at.getValue(m) - times[m].wholes), m, first.onset)
-        }
-        for (n in notes) {
-            val bar = at[n.measure]
-            if (bar == null) { open = null; continue }
-            val start = lead + ms(bar + n.onset)
-            val end = lead + ms(bar + n.onset + n.wholes)
-            steps += PlayStep(start, n.measure, n.onset)
-            if (n.isRest || n.step == null || n.octave == null) { open = null; continue }
-            val midi = 12 * (n.octave + 1) + SEMITONE.getValue(n.step) + n.alter + shift
-            val prev = open
-            if (prev != null && prev.midi == midi) {
-                val merged = prev.copy(durationMs = end - prev.startMs)
-                tones[tones.lastIndex] = merged
-                open = merged.takeIf { n.tiedToNext }
-            } else {
-                val tone = ToneEvent(start, end - start, midi)
-                tones += tone
-                open = tone.takeIf { n.tiedToNext }
+            if (!leadAt[k].isNaN()) notes.firstOrNull()?.let { steps += PlayStep(lead + ms(leadAt[k]), e.measure, it.onset) }
+            if (e.lead || previous + 1 != e.measure || (span != null && k == bodyStart)) open = null
+            previous = e.measure
+            for (n in notes) {
+                val from = at[k] + n.onset
+                val to = from + n.wholes
+                if (to <= 1e-9) continue // ended before a resumed run begins
+                val start = lead + ms(max(from, 0.0))
+                val end = lead + ms(to)
+                steps += PlayStep(start, e.measure, n.onset)
+                if (n.isRest || n.step == null || n.octave == null) { open = null; continue }
+                val midi = 12 * (n.octave + 1) + SEMITONE.getValue(n.step) + n.alter + shift
+                val prev = open
+                if (prev != null && prev.midi == midi) {
+                    val merged = prev.copy(durationMs = end - prev.startMs)
+                    tones[tones.lastIndex] = merged
+                    open = merged.takeIf { n.tiedToNext }
+                } else {
+                    val tone = ToneEvent(start, end - start, midi)
+                    tones += tone
+                    open = tone.takeIf { n.tiedToNext }
+                }
             }
         }
         steps.sortBy { it.startMs }
 
         val clicks = ArrayList<ClickEvent>()
-        fun bar(i: Int, startWholes: Double, offsetMs: Long) {
-            val beat = 1.0 / times[i].beatType
-            val count = (times[i].wholes / beat + 1e-6).toInt().coerceAtLeast(1)
-            for (b in 0 until count) clicks += ClickEvent(offsetMs + ms(startWholes + b * beat), b == 0)
+        fun bar(measure: Int, startWholes: Double, offsetMs: Long) {
+            val beat = 1.0 / times[measure].beatType
+            val count = (times[measure].wholes / beat + 1e-6).toInt().coerceAtLeast(1)
+            for (b in 0 until count) {
+                val t = startWholes + b * beat
+                if (t >= -1e-9) clicks += ClickEvent(offsetMs + ms(max(t, 0.0)), b == 0)
+            }
         }
-        if (startLead) bar(from, 0.0, 0) // one bar of the first played bar's metre, ahead of it
-        for (m in leadIn) bar(m, at.getValue(m) - times[m].wholes, lead)
-        if (metronome) for (m in played) bar(m, at.getValue(m), lead)
-        val bars = played.map { m -> Triple(m, at.getValue(m), times[m].wholes) }
-        return PlayPlan(tones, clicks.sortedBy { it.startMs }, steps, lead + ms(cursor), lead, from, msPerWhole, bars)
+        if (startLead) bar(first.measure, 0.0, 0) // one bar of the first played bar's metre, ahead of it
+        for ((k, e) in entries.withIndex()) {
+            if (!leadAt[k].isNaN()) bar(e.measure, leadAt[k], lead)
+            if (metronome) bar(e.measure, at[k], lead)
+        }
+        val bars = entries.mapIndexed { k, e -> Triple(e.measure, at[k], times[e.measure].wholes) }
+        return PlayPlan(
+            tones, clicks.sortedBy { it.startMs }, steps, lead + ms(cursor), lead, first.measure, msPerWhole, bars,
+            entries.map { it.idx }, if (span != null) lead + ms(loopStartWholes) else -1,
+        )
     }
 
     /** The step current at [positionMs] (the last one that has started); null before the first. */
@@ -160,13 +266,16 @@ object ScorePlayback {
 object ScoreSynth {
     const val SAMPLE_RATE = 44_100
 
+    /** A looping plan is exactly its length, so the audio can wrap without a gap; others end with a short tail. */
     fun render(plan: PlayPlan, notes: Boolean = true): ShortArray {
-        val n = (plan.totalMs * SAMPLE_RATE / 1000).toInt() + SAMPLE_RATE / 4
+        val n = frameOf(plan.totalMs) + if (plan.loops) 0 else SAMPLE_RATE / 4
         val mix = FloatArray(n)
         if (notes) for (e in plan.tones) tone(mix, e)
         for (c in plan.clicks) click(mix, c)
         return ShortArray(n) { (mix[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort() }
     }
+
+    fun frameOf(ms: Long): Int = (ms * SAMPLE_RATE / 1000).toInt()
 
     private fun tone(mix: FloatArray, e: ToneEvent) {
         val first = (e.startMs * SAMPLE_RATE / 1000).toInt()
@@ -196,27 +305,67 @@ object ScoreSynth {
 interface PcmPlayer {
     /** Starts [pcm] (mono, [ScoreSynth.SAMPLE_RATE]) from the beginning; [onDone] runs when it has played out. */
     fun start(pcm: ShortArray, onDone: () -> Unit)
+    /**
+     * Starts [pcm] and, when it reaches its end, goes back to frame [loopFromFrame] and plays on to the end again, for
+     * ever and without a gap ([onDone] never runs). A port that can't loop plays [pcm] once.
+     */
+    fun start(pcm: ShortArray, loopFromFrame: Int, onDone: () -> Unit) = start(pcm, onDone)
     fun pause()
     fun resume()
     /** Stops and releases; safe to call at any time. */
     fun stop()
-    /** How far playback has got, in ms from the start. */
+    /** How far playback has got, in ms from the start (a looping player may keep counting past the end, or wrap). */
     fun positionMs(): Long
 }
 
 /** Play, pause and stop for one run, and which note it is on. Pure logic over a [PcmPlayer]. */
-class ScorePlayer(private val audio: PcmPlayer) {
+class ScorePlayer(
+    private val audio: PcmPlayer,
+    /** The clock for [play]'s `compensate`, in ms. */
+    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
     enum class State { STOPPED, PLAYING, PAUSED }
 
     var state: State = State.STOPPED
         private set
     private var plan: PlayPlan? = null
+    /** Plan time of the first audio frame (a run that started part-way in), and where a loop begins in audio time. */
+    private var skipMs = 0L
+    private var loopFromAudioMs = -1L
 
-    fun play(plan: PlayPlan, notes: Boolean, onFinished: () -> Unit) {
-        stop()
+    /**
+     * Plays [plan] from its start. With [compensate] (restarting a run that was already playing, as a tempo change
+     * does) the time it takes to render the audio is skipped, so the music resumes where it would have been rather
+     * than that much late; the restart itself still leaves a short gap.
+     */
+    fun play(plan: PlayPlan, notes: Boolean, compensate: Boolean = false, onFinished: () -> Unit) {
+        val began = now()
+        val oldAudio = state != State.STOPPED
+        val full = ScoreSynth.render(plan, notes)
+        // The old audio keeps sounding until the new is ready.
+        val skip = if (compensate && oldAudio) (now() - began).coerceAtLeast(0) else 0L
+        if (oldAudio) audio.stop()
         this.plan = plan
         state = State.PLAYING
-        audio.start(ScoreSynth.render(plan, notes)) { if (state != State.STOPPED) { stop(); onFinished() } }
+        val done: () -> Unit = { if (state != State.STOPPED) { stop(); onFinished() } }
+        val skipFrames = ScoreSynth.frameOf(skip).coerceIn(0, full.size)
+        skipMs = skip
+        if (!plan.loops) {
+            loopFromAudioMs = -1
+            audio.start(if (skipFrames == 0) full else full.copyOfRange(skipFrames, full.size), done)
+            return
+        }
+        val loopFrame = ScoreSynth.frameOf(plan.loopStartMs)
+        if (skipFrames <= loopFrame) {
+            loopFromAudioMs = plan.loopStartMs - skip
+            audio.start(full.copyOfRange(skipFrames, full.size), loopFrame - skipFrames, done)
+        } else {
+            // Already inside the loop: the rest of this pass, then the whole loop again.
+            val rest = full.copyOfRange(skipFrames, full.size)
+            loopFromAudioMs = plan.totalMs - skip
+            skipMs = skip
+            audio.start(rest + full.copyOfRange(loopFrame, full.size), rest.size, done)
+        }
     }
 
     fun pause() { if (state == State.PLAYING) { audio.pause(); state = State.PAUSED } }
@@ -228,12 +377,22 @@ class ScorePlayer(private val audio: PcmPlayer) {
         plan = null
     }
 
+    /** The plan time for the audio's position: past a loop's end it wraps. */
+    private fun planTime(p: PlayPlan): Long {
+        val a = audio.positionMs()
+        if (!p.loops || loopFromAudioMs < 0 || a < loopFromAudioMs) return skipMs + a
+        return p.loopStartMs + (a - loopFromAudioMs) % (p.totalMs - p.loopStartMs)
+    }
+
+    /** Where the music is now; null when stopped or during the count-in. */
+    fun locate(): PlaySpot? = plan?.let { it.locate(planTime(it)) }
+
     /** Where the music is now (measure, whole notes into it); null when stopped or during the count-in. */
-    fun position(): Pair<Int, Double>? = plan?.positionAt(audio.positionMs())
+    fun position(): Pair<Int, Double>? = locate()?.let { it.measure to it.into }
 
     /** The note or rest to highlight now; null when stopped or during the count-in. */
     fun current(): PlayStep? = plan?.let { p ->
-        val pos = audio.positionMs()
+        val pos = planTime(p)
         if (pos < p.countInMs) null else ScorePlayback.stepAt(p.steps, pos)
     }
 }

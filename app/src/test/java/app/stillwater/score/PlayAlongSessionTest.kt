@@ -83,11 +83,11 @@ class PlayAlongSessionTest {
         assertTrue(audio.paused)
     }
 
-    @Test fun `settings change only while stopped, the end of the audio stops, and positions follow the clock`() {
+    @Test fun `most settings change only while stopped, the end of the audio stops, and positions follow the clock`() {
         val (session, audio) = session()
         session.playPause()
-        session.updateSettings { it.copy(tempo = 60) }
-        assertEquals(120, session.settings.value.tempo)
+        session.updateSettings { it.copy(countIn = true, skipRests = true, repeats = false) }
+        assertEquals(PracticeSettings(tempo = 120), session.settings.value)
         audio.pos = 4500 // 2 bars and a quarter in
         assertEquals(2 to 0.25, session.position()!!.let { it.first to it.second })
         audio.done()
