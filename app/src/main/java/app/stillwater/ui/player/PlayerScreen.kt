@@ -148,25 +148,12 @@ fun PlayerScreen(
 
     // Immersive fullscreen.
     val activity = androidx.activity.compose.LocalActivity.current
-    DisposableEffect(fullscreen) {
-        onFullscreenChange(fullscreen)
-        val window = activity?.window
-        if (window != null) {
-            val ctl = WindowCompat.getInsetsController(window, window.decorView)
-            if (fullscreen) {
-                ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                ctl.hide(WindowInsetsCompat.Type.systemBars())
-            } else {
-                ctl.show(WindowInsetsCompat.Type.systemBars())
-            }
-        }
-        onDispose {}
-    }
+    DisposableEffect(fullscreen) { onFullscreenChange(fullscreen); onDispose {} }
+    app.stillwater.ui.SystemBars(hidden = fullscreen)
     DisposableEffect(Unit) {
         onDispose {
             onFullscreenChange(false)
             if (activity?.isChangingConfigurations != true) vm.player.pause()
-            activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars()) }
         }
     }
 

@@ -748,19 +748,10 @@ private fun BoxScope.ConcertEdge(
 private fun ConcertModeWindow(on: Boolean) {
     val view = LocalView.current
     DisposableEffect(on, view) {
-        val window = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }
-            .filterIsInstance<Activity>().firstOrNull()?.window
         view.keepScreenOn = on
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        if (on) {
-            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller?.hide(WindowInsetsCompat.Type.systemBars())
-        }
-        onDispose {
-            view.keepScreenOn = false
-            if (on) controller?.show(WindowInsetsCompat.Type.systemBars())
-        }
+        onDispose { view.keepScreenOn = false }
     }
+    app.stillwater.ui.SystemBars(hidden = on)
 }
 
 /** What is being read, with play/pause, speed, next page and stop; or why reading isn't possible. */

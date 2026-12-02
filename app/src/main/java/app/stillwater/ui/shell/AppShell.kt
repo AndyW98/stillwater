@@ -167,7 +167,8 @@ fun StillwaterRoot(
     val wide = widthClass != WindowWidthSizeClass.Compact
     var fullscreenRequested by remember { mutableStateOf(false) }
     val pip = app.stillwater.ui.player.LocalPip.current
-    val fullscreen = fullscreenRequested || pip.inPip
+    // Only the player asks for full screen; a stale flag must never strip the insets from another screen.
+    val fullscreen = (fullscreenRequested && screen is Screen.Player) || pip.inPip
 
     val showChat = aiEnabled && chatOpen && chatScreen && !locked
     val dockChat = showChat && widthClass == WindowWidthSizeClass.Expanded && !fullscreen && chatScreen
