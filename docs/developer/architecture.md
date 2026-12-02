@@ -56,6 +56,15 @@ seekable file. The copy is deleted when the reader closes and any leftovers when
 it never enters the library (locked decision 2). The last page is stored in `pdf_details` for
 local files and under `peer/<installId>/<id>` in `playback_state` for a peer's.
 
+Reader layouts (#31): `PageSequencer` is the pure turn logic for `ReadingMode` SCROLL / HALF_PAGE / TWO_UP
+(a step per turn; half-page steps alternate "replace the top half" and "replace the bottom half", two-up steps
+are page pairs). `PagedPages` lays the same `Page` composables out per step: a half is a crop (`layout`
+modifier) of the full page, so the ink canvas keeps full-page coordinates and strokes map as in the scrolling
+layout; `FitLayout` scales the layer down to fit the screen. Turns come from `pageTurnKeys(swapped, onTurn)`
+(the pedal path, shared with scrolling) and taps. The chosen mode (global) and each score's `HalfDividers`
+(per page, `ReaderLayoutPrefs`, SharedPreferences `reader_layout`) are device preferences, not database
+state. Two-up only applies when the screen is wider than tall (`effectiveMode`).
+
 Read aloud for PDFs (#66): `PdfDoc.pageText(index)` returns the embedded text layer (no OCR) through
 `PdfRenderer.Page.getTextContents()`, Android 15 / API 35+ only (null below that, "" for a scan).
 `PdfSpeechText` tidies it (hyphens, whitespace, page numbers, repeated headers), and `PdfReadAloud`

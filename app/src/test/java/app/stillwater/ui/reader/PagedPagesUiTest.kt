@@ -1,0 +1,111 @@
+package app.stillwater.ui.reader
+
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
+import app.stillwater.ingest.PdfDoc
+import app.stillwater.ingest.PdfPages
+import app.stillwater.source.OpenTarget
+import app.stillwater.versions.InkLayer
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Half-page and two-up layouts through the real pedal handling. Real ink and rendering need a device. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+@OptIn(ExperimentalTestApi::class)
+class PagedPagesUiTest {
+    @get:Rule val compose = createComposeRule()
+    @get:Rule val tmp = TemporaryFolder()
+
+    private class Pages(private val count: Int) : PdfPages {
+        override fun open(fd: ParcelFileDescriptor): PdfDoc = object : PdfDoc {
+            override val pageCount = count
+            override fun renderPage(index: Int, maxEdge: Int): Bitmap =
+                Bitmap.createBitmap(maxEdge * 3 / 4, maxEdge, Bitmap.Config.ARGB_8888)
+            override fun pageText(index: Int): String? = null
+            override fun close() = fd.close()
+        }
+    }
+
+    private fun show(count: Int, mode: ReadingMode, swapped: Boolean = false, last: Int = 0): PdfReaderViewModel<String> {
+        val f = tmp.newFile("doc.pdf").apply { writeBytes("%PDF-1.4 fake".toByteArray()) }
+        val target = OpenTarget.Pdf(Uri.fromFile(f).toString(), "Doc", last, false)
+        val vm = PdfReaderViewModel<String>(target, Pages(count), onPage = {})
+        compose.setContent {
+            val ready = vm.state.collectAsStateWithLifecycle().value as? ReaderState.Ready
+            DisposableEffect(vm) { vm.reopen(target); onDispose { vm.close() } }
+            Box(Modifier.size(400.dp, 700.dp)) {
+                if (ready != null) PagedPages(vm, ready, null, InkLayer<String>(), null, swapped, mode, HalfDividers.None) { _, _ -> }
+            }
+        }
+        compose.waitForIdle()
+        return vm
+    }
+
+    private fun shown(): List<String> =
+        (1..9).flatMap { n -> List(compose.onAllNodesWithContentDescription("Page $n").fetchSemanticsNodes().size) { "$n" } }
+
+    private fun waitForPages(vararg expected: String) {
+        compose.waitUntil(10_000) { shown().sorted() == expected.sorted() }
+        assertEquals(expected.sorted(), shown().sorted())
+    }
+
+    private fun press(key: Key) {
+        compose.onRoot().performKeyInput { pressKey(key) }
+        compose.waitForIdle()
+    }
+
+    @Test fun halfPageTurnsReplaceTheHalfYouFinished() {
+        val vm = show(3, ReadingMode.HALF_PAGE)
+        waitForPages("1", "1")
+        press(Key.PageDown)
+        waitForPages("2", "1") // top of page 2 over the bottom of page 1
+        press(Key.PageDown)
+        waitForPages("2", "2")
+        assertEquals(1, (vm.state.value as ReaderState.Ready).currentPage)
+        press(Key.PageUp)
+        waitForPages("2", "1")
+    }
+
+    @Test fun swappedPedalGoesBackInHalfPageMode() {
+        show(3, ReadingMode.HALF_PAGE, swapped = true, last = 1)
+        waitForPages("2", "2")
+        press(Key.PageDown) // swapped: the "next" key goes back
+        waitForPages("2", "1")
+    }
+
+    @Test fun twoUpShowsPairsThenALonePage() {
+        show(3, ReadingMode.TWO_UP)
+        waitForPages("1", "2")
+        press(Key.DirectionRight)
+        waitForPages("3")
+        press(Key.DirectionRight)
+        waitForPages("3") // already last
+        press(Key.DirectionLeft)
+        waitForPages("1", "2")
+    }
+
+    @Test fun reopensOnTheSpreadHoldingTheLastPage() {
+        show(5, ReadingMode.TWO_UP, last = 3)
+        waitForPages("3", "4")
+    }
+}

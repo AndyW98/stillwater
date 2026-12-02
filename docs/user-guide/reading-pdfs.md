@@ -29,6 +29,26 @@ is mounted the other way round, turn on **Swap directions** in **Settings → Li
 Page-turn pedal**. Keys only turn pages while the pages have focus, so they don't interfere with typing
 in a dialog.
 
+## Half pages and two pages side by side
+
+By default pages scroll. Open the reader's **⋮ menu** to choose another layout; Stillwater remembers the
+choice on this device.
+
+- **Half pages** (best in portrait). The screen shows the top half of a page above the bottom half. Each
+  turn replaces the half you have finished: the first turn puts the top of the next page above the bottom of
+  the current one, so you can read on while you finish the bottom; the next turn brings in the bottom of the
+  next page. Drag the divider between the halves to move it. Each page keeps its own divider position for
+  that score, the way forScore does.
+- **Two pages** (landscape, or a tablet or foldable that is wider than it is tall). Pages 1 and 2 show
+  together, then 3 and 4, and so on; an odd last page is shown on its own. In portrait this falls back to
+  scrolling. For one page at a time, choose **Scroll**.
+
+Pedals and keyboard keys turn in these layouts too (including **Swap directions**), and so do taps when
+you aren't drawing: tap the left side to go back, anywhere else to go forward. While drawing, use the pedal
+or keys. Pinch to zoom as usual. Drawing works in every layout and lands on the page you draw on, and
+**Concert Mode** uses the layout you chose. Your place is saved as the page you are on (the left page in
+two-page mode, the page you are finishing in half-page mode).
+
 ## Concert Mode
 
 For a performance, open the reader's **⋮ menu** and choose **Concert Mode**. The score stays on the

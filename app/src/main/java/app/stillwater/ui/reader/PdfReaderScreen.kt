@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Edit
@@ -256,6 +257,7 @@ private fun Reader(
         vm, target.title, ink.takeIf { local }, onBack, actions, onChat,
         readAloud = readAloud.takeIf { readAloudOffered }, readAloudVoice = speech.onDeviceVoice,
         swapPageTurn = playerPrefs.swapPageTurn,
+        layoutKey = "$source:$fileId",
         handleSide = playerPrefs.toolbarHandle,
         handleSystemBack = handleSystemBack,
         recordingMessage = recordingError?.text?.takeIf { local && recordingError?.scoreId == fileId },
@@ -315,6 +317,8 @@ internal fun <S> ReaderContent(
     /** Offers "Read aloud" in the menu when non-null ([pdfReadAloudOffered]); [readAloudVoice] is the Kokoro voice. */
     readAloud: PdfReadAloud? = null,
     readAloudVoice: String = "",
+    /** Identifies this score for its remembered half-page dividers. */
+    layoutKey: String = "",
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val versions by vm.versionList.collectAsStateWithLifecycle()
@@ -334,6 +338,9 @@ internal fun <S> ReaderContent(
     val eraserPrefs = remember { EraserPrefs(context) }
     val eraserMode by eraserPrefs.mode.collectAsStateWithLifecycle()
     val eraserSize by eraserPrefs.size.collectAsStateWithLifecycle()
+    val layoutPrefs = remember(layoutKey) { ReaderLayoutPrefs(context, layoutKey) }
+    val readingMode by layoutPrefs.mode.collectAsStateWithLifecycle()
+    val dividers by layoutPrefs.dividers.collectAsStateWithLifecycle()
     var options by remember { mutableStateOf(false) }
     var showRecordings by rememberSaveable { mutableStateOf(false) }
     var showConvert by rememberSaveable { mutableStateOf(false) }
@@ -384,6 +391,13 @@ internal fun <S> ReaderContent(
                             }
                         },
                     )
+                    ReadingMode.entries.forEach { m ->
+                        DropdownMenuItem(
+                            text = { Text(if (m == ReadingMode.TWO_UP) "Two pages (landscape)" else m.label) },
+                            trailingIcon = { if (m == readingMode) Icon(Icons.Rounded.Check, "Selected", tint = Sw.Accent) },
+                            onClick = { options = false; layoutPrefs.setMode(m) },
+                        )
+                    }
                     if (concertAvailable) DropdownMenuItem(
                         text = { Text("Concert Mode") },
                         enabled = ready != null,
@@ -449,7 +463,8 @@ internal fun <S> ReaderContent(
                     is ReaderState.Ready -> when {
                         needs != null -> Unit
                         inkLoading -> Centered { Spinner() }
-                        else -> Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool, eraserMode = eraserMode, eraserRadius = eraserSize.radius) }, swapPageTurn)
+                        else -> Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool, eraserMode = eraserMode, eraserRadius = eraserSize.radius) }, swapPageTurn,
+                            readingMode, dividers, layoutPrefs::setDivider)
                     }
                 }
                 // Floats over the pages (never in the Column flow), so showing it can't move, resize or rezoom them.
@@ -485,7 +500,7 @@ internal fun <S> ReaderContent(
 }
 
 /** What the pages need to show and take ink. */
-private class PageInk<S>(val canvas: InkCanvas<S>, val input: Boolean, val fingerDraws: Boolean, val tool: InkTool, val eraserMode: EraserMode, val eraserRadius: Float)
+internal class PageInk<S>(val canvas: InkCanvas<S>, val input: Boolean, val fingerDraws: Boolean, val tool: InkTool, val eraserMode: EraserMode, val eraserRadius: Float)
 
 /** Top bar in the player's style, then the content. */
 @Composable
@@ -532,8 +547,23 @@ internal fun ReaderFrame(
     }
 }
 
+/** The pages in the chosen layout: continuous scroll, or turns by half pages / spreads (see [PagedPages]). */
 @Composable
 private fun <S> Pages(
+    vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
+    swapPageTurn: Boolean, chosen: ReadingMode, dividers: HalfDividers, onDivider: (Int, Float) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Two pages need a landscape (or unfolded) screen; otherwise it scrolls.
+        when (val mode = effectiveMode(chosen, constraints.maxWidth, constraints.maxHeight)) {
+            ReadingMode.SCROLL -> ScrollPages(vm, ready, version, draft, ink, swapPageTurn)
+            else -> PagedPages(vm, ready, version, draft, ink, swapPageTurn, mode, dividers, onDivider)
+        }
+    }
+}
+
+@Composable
+private fun <S> ScrollPages(
     vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
     swapPageTurn: Boolean,
 ) {
@@ -584,7 +614,7 @@ private fun pageInView(list: LazyListState, pageCount: Int): Int {
 private class Shown(val bitmap: Bitmap, val version: VersionNode?, val erased: List<StrokeRef>)
 
 @Composable
-private fun <S> Page(
+internal fun <S> Page(
     vm: PdfReaderViewModel<S>, index: Int, widthPx: Int, version: VersionNode?, draft: List<S>, erased: List<StrokeRef>,
     ink: PageInk<S>?,
 ) = key(index, widthPx) {
