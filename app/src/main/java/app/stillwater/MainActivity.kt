@@ -48,13 +48,26 @@ class MainActivity : FragmentActivity() {
         pip.inPip = isInPictureInPictureMode
     }
 
-    private val shareIntents = kotlinx.coroutines.channels.Channel<String?>(kotlinx.coroutines.channels.Channel.BUFFERED)
+    /** "Save a copy…": the picker needs the file's name and type, so the pending request waits here. */
+    private var pendingSaveCopy: app.stillwater.ui.UiEvent.SaveCopy? = null
+    private var saveCopyVm: AppViewModel? = null
+    private val saveCopyPicker = registerForActivityResult(app.stillwater.ui.CreateDocumentOfType()) { dest ->
+        val event = pendingSaveCopy.also { pendingSaveCopy = null }
+        if (dest != null && event != null) saveCopyVm?.saveCopyTo(event, dest.toString(), resolverIo)
+    }
+
+    private val resolverIo = object : app.stillwater.ui.ContentIo {
+        override fun openInput(uri: String) = contentResolver.openInputStream(android.net.Uri.parse(uri))
+        override fun openOutput(uri: String) = contentResolver.openOutputStream(android.net.Uri.parse(uri), "wt")
+    }
+
+    /** What other apps shared or opened with us, buffered until the UI is ready. */
+    private val shareIntents = kotlinx.coroutines.channels.Channel<app.stillwater.ui.IncomingShare>(kotlinx.coroutines.channels.Channel.BUFFERED)
 
     private fun handleIntent(intent: android.content.Intent?) {
-        if (intent?.action == android.content.Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
-            shareIntents.trySend(intent.getStringExtra(android.content.Intent.EXTRA_TEXT))
-            intent.action = null // don't re-handle on recreation
-        }
+        val share = app.stillwater.ui.IncomingShare.parse(intent) ?: return
+        shareIntents.trySend(share)
+        intent?.action = null // don't re-handle on recreation
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -102,13 +115,25 @@ class MainActivity : FragmentActivity() {
                 val vm: AppViewModel = viewModel { AppViewModel(container) }
                 LaunchedEffect(vm) {
                     // Share intents arrive at launch or (singleTask) via onNewIntent.
-                    for (text in shareIntents) vm.handleSharedText(text)
+                    for (share in shareIntents) when (share) {
+                        is app.stillwater.ui.IncomingShare.Text -> vm.handleSharedText(share.text)
+                        // Imported as copies: the grant on these URIs is temporary. Never opened in another app.
+                        is app.stillwater.ui.IncomingShare.Files ->
+                            vm.addSharedFiles(app.stillwater.ui.IncomingShare.pick(contentResolver, share.uris))
+                    }
                 }
                 LaunchedEffect(vm) {
                     repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                         vm.events.collect { e ->
                             when (e) {
                                 is app.stillwater.ui.UiEvent.OpenWith -> openWith(e.target, vm)
+                                is app.stillwater.ui.UiEvent.Share ->
+                                    if (!app.stillwater.ui.ShareFiles.start(this@MainActivity, e.files)) vm.showMessage("No app on this device can take these files")
+                                is app.stillwater.ui.UiEvent.SaveCopy -> {
+                                    pendingSaveCopy = e
+                                    saveCopyVm = vm
+                                    saveCopyPicker.launch(e)
+                                }
                             }
                         }
                     }

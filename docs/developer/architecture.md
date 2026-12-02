@@ -464,6 +464,27 @@ sent, scaled to 1568 px wide, in one request per line. A page with ink but no st
 These choices come from the #50 bench (synthetic renders with known notes, simulated phone photos, blind
 transcription): halves cut note errors on photos from about 25% to about 6%, and binarizing made reading worse.
 The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic pages.
+## Interop with other apps (share, receive, save a copy)
+
+All of it is user-initiated and goes through the existing seams; no peer or database changes.
+
+- **Receive** (`ui/IncomingShare.kt`): `MainActivity` has intent filters for `ACTION_SEND` (specific types plus `*/*`),
+  `ACTION_SEND_MULTIPLE` and `ACTION_VIEW` (content URIs of PDF/MusicXML types, or `.musicxml`/`.mxl` by path).
+  `IncomingShare.parse(intent)` is pure and returns `Text` (the existing link flow; text with an
+  `EXTRA_TEXT` always wins over a stream) or `Files(uris)`. `IncomingShare.pick` reads `OpenableColumns`
+  names and sizes. `AppViewModel.addSharedFiles` calls `addFiles(keepInPlace = false)`: a copy through the one
+  `IngestPipeline`, because the grant on a received URI is temporary. PDFs then get the usual role question.
+- **Share** (`ui/ShareFiles.kt`): `AppViewModel.shareSelected` takes `LibrarySource.shareTarget` for each file
+  (FileProvider `content://` URIs, with `externalType` deciding the MIME type, so MusicXML is
+  `application/vnd.recordare.musicxml+xml`) and emits `UiEvent.Share`. `ShareFiles.intent` builds `ACTION_SEND` or
+  `ACTION_SEND_MULTIPLE` with `EXTRA_STREAM`, `ClipData` and `FLAG_GRANT_READ_URI_PERMISSION`; the activity wraps it in
+  `Intent.createChooser`. Recordings (`recording_of` links, `READY` only) are never added silently: `SharePrompt`
+  asks first. Only `ThisDevice` can share; a peer's files must be downloaded first (locked decision 2).
+- **Save a copy**: `UiEvent.SaveCopy` launches `CreateDocumentOfType` (`ACTION_CREATE_DOCUMENT` with the file's own
+  type and name); `AppViewModel.saveCopyTo` copies the bytes on `Dispatchers.IO` through the `ContentIo` port.
+- Receivers see the stored file name (`<id>.<ext>`) from the FileProvider, not the title; the extension is
+  preserved. The FileProvider paths (`res/xml/file_paths.xml`) are unchanged.
+
 ## UI
 
 - **`StillwaterRoot`** picks a layout from the window width class:
