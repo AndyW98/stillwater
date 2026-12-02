@@ -75,4 +75,5 @@ nav:
       - Roadmap: ROADMAP.md
       - UX and screens: UX_DESIGN.md
       - Musician acceptance template: testing/MUSICIAN_ACCEPTANCE.md
+      - "Checkpoint 1: music stand": testing/checkpoints/iteration-1-music-stand.md
   - Test & coverage reports: reports/index.md
