@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.0](https://github.com/AndyW98/stillwater/compare/v2.8.0...v2.9.0) (2026-12-02)
+
+### Features
+
+* **library:** music groups, instruments and genres for sheet music ([0d8a533](https://github.com/AndyW98/stillwater/commit/0d8a533172ca1afc1b428d43eb76755521b2f524)), closes [#68](https://github.com/AndyW98/stillwater/issues/68)
+* **reader:** half-page turns and two pages side by side ([21a37cf](https://github.com/AndyW98/stillwater/commit/21a37cf3fd37c7f219b6027a8d07014faf5dcc70))
+
 ## [2.8.0](https://github.com/AndyW98/stillwater/compare/v2.7.0...v2.8.0) (2026-12-02)
 
 ### Features
