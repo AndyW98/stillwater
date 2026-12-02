@@ -63,7 +63,7 @@ class ScoreConversions(
 
     /**
      * Converts a photo of sheet music staged in [photo] (see [app.stillwater.storage.LibraryStorage.newCaptureInput]).
-     * The photo is evened out and straightened first. After a successful conversion the photo is added to the library
+     * The page is cleaned and each staff straightened while it's read. After a successful conversion the photo is added to the library
      * too, with the MusicXML linked to it; on failure or cancel it is deleted.
      */
     suspend fun convertPhoto(photo: java.io.File, title: String, folderId: Long?, onProgress: (Float) -> Unit): SavedScore {
@@ -72,8 +72,7 @@ class ScoreConversions(
             return run(title, 1, {
                 withContext(Dispatchers.Default) {
                     val bitmap = decodePhoto(photo)
-                    val gray = try { bitmap.toGray() } finally { bitmap.recycle() }
-                    PhotoCleanup.prepare(gray)
+                    try { bitmap.toGray() } finally { bitmap.recycle() }
                 }
             }, onProgress) { draft ->
                 val photoId = library.ingest(app.stillwater.ingest.IngestRequest.File(
@@ -98,15 +97,13 @@ class ScoreConversions(
         val connection = connection()
             ?: throw AiProviderException("Add an AI connection that can see images in Settings › AI first.")
         val provider = client.provider(connection) ?: throw AiProviderException(OFF)
-        val converter = ScoreConverter(ScoreConverter.reader(provider, connection.model)) { page, staff -> cropJpeg(page, staff) }
+        val converter = ScoreConverter(ScoreConverter.reader(provider, connection.model)) { image, width -> jpeg(image, width) }
         val draft = converter.convert(pageCount, title, loadPage, onProgress)
         SavedScore(save(draft), draft)
     } ?: throw AiProviderException(OFF)
 
     companion object {
         private const val OFF = "The AI assistant is off."
-        /** Crops wider than this are scaled down: plenty for a model to read notes, and smaller to send. */
-        private const val MAX_CROP_WIDTH = 1600
 
         /** Photos are read at most this size on the long edge: enough for staff lines, small enough to process. */
         private const val PHOTO_EDGE = 2000
@@ -155,18 +152,17 @@ class ScoreConversions(
             return GrayImage(width, height, argb)
         }
 
-        /** The staff's band of [page] as a JPEG. */
-        fun cropJpeg(page: GrayImage, staff: Staff): ByteArray {
-            val top = staff.cropTop.coerceIn(0, page.height - 1)
-            val height = (staff.cropBottom.coerceIn(top, page.height - 1) - top + 1)
-            val pixels = IntArray(page.width * height) { i ->
-                val v = page.pixels[top * page.width + i]
+        /** [image] as a JPEG [width] pixels wide, scaled smoothly up or down. */
+        fun jpeg(image: GrayImage, width: Int): ByteArray {
+            val pixels = IntArray(image.pixels.size) { i ->
+                val v = image.pixels[i]
                 (0xFF shl 24) or (v shl 16) or (v shl 8) or v
             }
-            var bitmap = Bitmap.createBitmap(pixels, page.width, height, Bitmap.Config.ARGB_8888)
-            if (bitmap.width > MAX_CROP_WIDTH) {
-                val scaled = Bitmap.createScaledBitmap(bitmap, MAX_CROP_WIDTH, height * MAX_CROP_WIDTH / page.width, true)
-                bitmap.recycle()
+            var bitmap = Bitmap.createBitmap(pixels, image.width, image.height, Bitmap.Config.ARGB_8888)
+            if (width != image.width) {
+                val height = maxOf(1, (image.height.toLong() * width / image.width).toInt())
+                val scaled = Bitmap.createScaledBitmap(bitmap, width, height, true)
+                if (scaled !== bitmap) bitmap.recycle()
                 bitmap = scaled
             }
             return try {

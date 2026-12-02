@@ -2,7 +2,7 @@ package app.stillwater.score
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import app.stillwater.score.ScoreConversions.Companion.cropJpeg
+import app.stillwater.score.ScoreConversions.Companion.jpeg
 import app.stillwater.score.ScoreConversions.Companion.toGray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ScoreConversionsTest {
-    @Test fun `bitmaps become grayscale and a staff crops to a JPEG of its band`() {
+    @Test fun `bitmaps become grayscale and an image encodes as a JPEG at the asked width`() {
         val bitmap = Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888).apply {
             eraseColor(0xFFFFFFFF.toInt())
             for (x in 0 until 40) setPixel(x, 10, 0xFF000000.toInt())
@@ -24,10 +24,12 @@ class ScoreConversionsTest {
         assertEquals(255, gray[5, 5])
         assertEquals(0, gray[3, 10])
         assertEquals(255, gray[0, 0])
-        val jpeg = cropJpeg(gray, Staff(firstLine = 10, lastLine = 10, lineGap = 2, cropTop = 5, cropBottom = 14))
+        val jpeg = jpeg(gray, 80)
         val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
-        assertEquals(40, decoded.width)
-        assertEquals(10, decoded.height)
+        assertEquals("scaled up to the width", 80, decoded.width)
+        assertEquals(60, decoded.height)
+        val same = jpeg(gray, 40).let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        assertEquals(40, same.width)
         assertTrue(jpeg.size > 100)
     }
 

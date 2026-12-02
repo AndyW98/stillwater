@@ -21,9 +21,10 @@ class ScoreConverterTest {
             "Here is the transcription:\n```abc\nL:1/4\nM:4/4\nK:G\n|G A B c|\n```",
             "d e f g|]",
         ))
-        val cropped = mutableListOf<Staff>()
-        val converter = ScoreConverter({ _, prompt -> prompts += prompt; replies.removeFirst() }) { _, staff ->
-            cropped += staff; byteArrayOf(1)
+        val encoded = mutableListOf<Int>()
+        val sent = mutableListOf<Int>()
+        val converter = ScoreConverter({ jpegs, prompt -> sent += jpegs.size; prompts += prompt; replies.removeFirst() }) { _, width ->
+            encoded += width; byteArrayOf(1)
         }
         val progress = mutableListOf<Float>()
         val draft = converter.convert(1, "Etude", { twoStaffPage() }) { progress += it }
@@ -35,7 +36,9 @@ class ScoreConverterTest {
         assertTrue(prompts[0].contains("Start with the header fields"))
         assertTrue(prompts[1], prompts[1].contains("L:1/4, M:4/4, K:G"))
         assertEquals(listOf(0f, .5f, 1f, 1f), progress)
-        assertEquals(2, cropped.size)
+        assertEquals("each line goes as two halves in one request", listOf(2, 2), sent)
+        assertEquals(List(4) { ScoreConverter.LINE_WIDTH }, encoded)
+        assertTrue(prompts[0].contains("left and right halves"))
     }
 
     @Test fun `a page without staff lines is refused with advice`() = runBlocking {
@@ -46,6 +49,19 @@ class ScoreConverterTest {
         } catch (e: AiProviderException) {
             assertTrue(e.message!!.contains("No music was found"))
         }
+    }
+
+    @Test fun `a page with music but no findable staves is read whole, with a warning`() = runBlocking {
+        // Ink, but no five-line staves: scattered blobs.
+        val w = 300
+        val px = IntArray(w * 200) { 255 }
+        for (b in 0 until 20) for (y in 40 + b * 7 until 44 + b * 7) for (x in 20 + b * 12 until 28 + b * 12) px[y * w + x] = 0
+        val prompts = mutableListOf<String>()
+        val converter = ScoreConverter({ jpegs, prompt -> assertEquals(1, jpegs.size); prompts += prompt; "L:1/4\nM:4/4\nK:C\n|C D E F|" }) { _, _ -> byteArrayOf(1) }
+        val draft = converter.convert(1, "Page", { GrayImage(w, 200, px) })
+        assertEquals(1, draft.lines)
+        assertTrue(prompts.single().contains("every line in order"))
+        assertTrue(draft.warnings.toString(), draft.warnings.any { it.contains("whole page was read") })
     }
 
     @Test fun `replies are cleaned of fences and chatter`() {
@@ -70,18 +86,18 @@ class ScoreConverterTest {
             app.stillwater.ai.provider.AiEvent.Failed("busy", retryable = true),
             app.stillwater.ai.provider.AiEvent.Text("K:C\nC D|"),
         )
-        val reply = ScoreConverter.reader(provider, "m", retryDelaysMs = listOf(1, 1, 1)).read(byteArrayOf(1), "p")
+        val reply = ScoreConverter.reader(provider, "m", retryDelaysMs = listOf(1, 1, 1)).read(listOf(byteArrayOf(1)), "p")
         assertEquals("K:C\nC D|", reply)
         assertEquals(3, calls())
     }
 
     @Test fun `other failures and too many busy replies stop with the provider's message`() = runBlocking {
         val (rejected, rejectedCalls) = fakeProvider(app.stillwater.ai.provider.AiEvent.Failed("The server rejected the API key"))
-        try { ScoreConverter.reader(rejected, "m", listOf(1, 1)).read(byteArrayOf(1), "p"); fail() }
+        try { ScoreConverter.reader(rejected, "m", listOf(1, 1)).read(listOf(byteArrayOf(1)), "p"); fail() }
         catch (e: AiProviderException) { assertEquals("The server rejected the API key", e.message) }
         assertEquals(1, rejectedCalls())
         val (busy, busyCalls) = fakeProvider(*Array(3) { app.stillwater.ai.provider.AiEvent.Failed("still busy", retryable = true) })
-        try { ScoreConverter.reader(busy, "m", listOf(1, 1)).read(byteArrayOf(1), "p"); fail() }
+        try { ScoreConverter.reader(busy, "m", listOf(1, 1)).read(listOf(byteArrayOf(1)), "p"); fail() }
         catch (e: AiProviderException) { assertEquals("still busy", e.message) }
         assertEquals(3, busyCalls())
     }

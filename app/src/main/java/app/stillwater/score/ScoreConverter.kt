@@ -8,23 +8,34 @@ import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.ai.provider.AiRequest
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlin.math.max
+import kotlin.math.min
 
-/** Reads one line of music from an image (JPEG) and returns the model's reply. A port: the AI connection in the app. */
+/** Reads music from images (JPEGs, in order) and returns the model's reply. A port: the AI connection in the app. */
 fun interface ScoreReader {
-    suspend fun read(jpeg: ByteArray, prompt: String): String
+    suspend fun read(jpegs: List<ByteArray>, prompt: String): String
+}
+
+/** Encodes an image as a JPEG [width] pixels wide (scaled up or down, keeping its shape). */
+fun interface ScoreImageEncoder {
+    fun jpeg(image: GrayImage, width: Int): ByteArray
 }
 
 /** A converted score, to review before trusting it. */
 data class ScoreDraft(val musicXml: String, val lines: Int, val measures: Int, val notes: Int, val warnings: List<String>)
 
 /**
- * Photo/PDF page → MusicXML draft (#71): finds each staff, asks the [reader] for that line in ABC (carrying key,
- * metre and note length from the line before), converts the ABC with [AbcToMusicXml] and checks it. [crop] turns a
- * staff's band of a page into a JPEG.
+ * Photo/PDF page → MusicXML draft (#71): cleans the page ([PageCleanup]), finds and straightens each staff
+ * ([StaffFinder]), asks the [reader] for that line in ABC (carrying key, metre and note length from the line before),
+ * converts the ABC with [AbcToMusicXml] and checks it.
+ *
+ * Each line is sent as two overlapping halves, each scaled to [LINE_WIDTH] pixels, in one request: in the #50 bench
+ * that cut note errors on phone photos from about 25% (whole-line crops) to about 6%. A page where no staff is found
+ * but there is ink is read whole, rather than failing.
  */
 class ScoreConverter(
     private val reader: ScoreReader,
-    private val crop: (page: GrayImage, staff: Staff) -> ByteArray,
+    private val encoder: ScoreImageEncoder,
 ) {
     /**
      * Converts [pageCount] pages, loading each with [loadPage] only while it's read (pages are large).
@@ -43,12 +54,24 @@ class ScoreConverter(
         onProgress(0f)
         for (index in 0 until pageCount) {
             currentCoroutineContext().ensureActive()
-            val page = loadPage(index)
+            val page = PageCleanup.normalize(loadPage(index))
             val staves = StaffFinder.find(page)
-            if (staves.isEmpty()) warnings += "No staff lines were found on page ${index + 1}. A photo may need to be straighter or brighter."
-            staves.forEachIndexed { i, staff ->
+            if (staves.isEmpty() && StaffFinder.hasInk(page)) {
+                warnings += "Page ${index + 1}: the staff lines couldn't be found, so the whole page was read at once. Check it closely."
+                val reply = reader.read(listOf(encoder.jpeg(page, min(page.width, page.width * PAGE_EDGE / max(page.width, page.height)))),
+                    pagePrompt(context, lines == 0))
+                val abc = clean(reply)
+                lines++
+                if (abc.isBlank()) warnings += "Page ${index + 1} came back empty."
+                fragments += abc
+                context = context.updatedBy(abc)
+            } else if (staves.isEmpty()) {
+                warnings += "No music was found on page ${index + 1}."
+            }
+            staves.forEachIndexed { i, _ ->
                 currentCoroutineContext().ensureActive()
-                val reply = reader.read(crop(page, staff), prompt(context, lines == 0))
+                val line = StaffFinder.straighten(page, staves, i)
+                val reply = reader.read(StaffFinder.halves(line).map { encoder.jpeg(it, LINE_WIDTH) }, prompt(context, lines == 0))
                 val abc = clean(reply)
                 lines++
                 if (abc.isBlank()) warnings += "Line $lines came back empty."
@@ -74,8 +97,20 @@ class ScoreConverter(
     companion object {
         /** The instruction for one line of music. Fixed wording, so results are comparable (#50 research). */
         internal fun prompt(context: Context, first: Boolean): String = buildString {
-            append("This image shows one line (staff) of printed sheet music for a single instrument. ")
-            append("Transcribe exactly what is printed into ABC notation (version 2.1). ")
+            append("These two images show the left and right halves of one line (staff) of printed sheet music for a ")
+            append("single instrument, in that order. They overlap slightly: transcribe the line once, without repeating ")
+            append("the overlapped notes. Transcribe exactly what is printed into ABC notation (version 2.1). ")
+            headersAndRules(context, first)
+        }
+
+        /** The instruction for a whole page read at once, when its staves couldn't be found. */
+        internal fun pagePrompt(context: Context, first: Boolean): String = buildString {
+            append("This image is a page of printed sheet music for a single instrument. Transcribe exactly what is ")
+            append("printed, every line in order, into ABC notation (version 2.1). ")
+            headersAndRules(context, first)
+        }
+
+        private fun StringBuilder.headersAndRules(context: Context, first: Boolean) {
             if (first) {
                 append("Start with the header fields L:, M: and K: (add clef=bass or clef=alto to K: if the clef isn't treble), ")
                 append("then the notes. ")
@@ -89,6 +124,11 @@ class ScoreConverter(
             append("Leave out dynamics, articulations, fingerings and text. Do not guess notes that aren't visible. ")
             append("Reply with only the ABC, with no explanation and no code block.")
         }
+
+        /** Width each half line is scaled to: Claude's long-edge limit on most models (larger images are shrunk). */
+        const val LINE_WIDTH = 1568
+        /** Long edge for a whole page read at once. */
+        private const val PAGE_EDGE = 2000
 
         /** Strips code fences and any text before the ABC starts. */
         internal fun clean(reply: String): String {
@@ -105,12 +145,12 @@ class ScoreConverter(
          * limited or unreachable) is retried after each of [retryDelaysMs]; other failures stop at once.
          */
         fun reader(provider: AiProvider, model: String, retryDelaysMs: List<Long> = listOf(2_000, 6_000, 15_000)) =
-            ScoreReader { jpeg, prompt ->
+            ScoreReader { jpegs, prompt ->
                 var attempt = 0
                 while (true) {
                     val text = StringBuilder()
                     var failure: AiEvent.Failed? = null
-                    provider.chat(AiRequest(model, listOf(AiMessage(AiRole.USER, prompt, images = listOf(jpeg))))).collect { event ->
+                    provider.chat(AiRequest(model, listOf(AiMessage(AiRole.USER, prompt, images = jpegs)))).collect { event ->
                         when (event) {
                             is AiEvent.Text -> text.append(event.delta)
                             is AiEvent.Failed -> failure = event
