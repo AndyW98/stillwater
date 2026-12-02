@@ -444,8 +444,49 @@ viewing never stores a copy. Web pictures go through Coil only when the owner al
 
 The print adapter flattens the selected branch through `PrintedPdfDocument`. It renders one
 bitmap per page and recycles it before requesting the next. `ScoreRecorder` uses the Android
-microphone through a `Recorder` port. It stages AAC audio for normal library ingest and submits
-the library item and its `recording_of` link in one Room transaction.
+microphone through a `Recorder` port (see [Recording](#recording)).
+
+### Recording
+
+`recording/` holds one microphone session per install, started from **Reader options → Record this
+score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopRecordingAction`,
+`ScoreRecordingIndicator`). Nothing in it touches Concert Mode, setlists or the database schema.
+
+- **Profiles and sources (#26).** `RecordingQuality` (`STANDARD`, `HIGH`, remembered by
+  `RecordingPrefs`) maps through `RecordingProfiles.candidates` to AAC profiles (sample rate,
+  channels, bitrate), filtered by what the chosen `InputDevice` reports. `RecordingProfiles.attempts`
+  orders the configurations to try: each profile on `AudioSource.UNPROCESSED` first when
+  `PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED` is `"true"`, then `MIC`, then the same on the default
+  input. `ScoreRecorder.startTake` tries them until `Recorder.start(out, config)` succeeds and
+  tells the player when it fell back.
+- **Inputs.** `InputDevices` (`AndroidInputDevices`: `AudioManager.getDevices(GET_DEVICES_INPUTS)` plus an
+  `AudioDeviceCallback` flow) lists built-in, USB and wired inputs. A device is remembered by `key`
+  (type, name, address), not by its id, which changes on every plug-in. `setPreferredDevice` is used on
+  API 28+ only; below that the list is hidden. While a take runs on a chosen device, `InputSelection.change`
+  detects its removal and the player is told; the platform reroutes the recording.
+- **Level meter (#27).** `LevelMath` (peak, RMS, dB position, clip threshold -0.1 dBFS) and `MeterState`
+  (current, average, peak hold, latched clip flag, advice) are pure. During a take the meter polls
+  `Recorder.peak()` (`MediaRecorder.getMaxAmplitude`: peak only, so the "average" is a smoothed peak). The
+  **Sound check** (`SoundCheck`) reads an `AudioRecord` behind the `LevelInput` port and computes peak and
+  RMS from the samples. It stops when a take starts; the two never share the microphone. There is no gain
+  control: Android has no API for it, and USB interfaces have their own knob.
+- **Crash safety (#30).** The recorder writes **ADTS** (`OutputFormat.AAC_ADTS`) to
+  `noBackupFilesDir/recordings-in-progress/<id>.aac`. `TakeStore.begin` writes `<id>.take` (a `Properties`
+  marker: score id and title, folder, start time) first. `Adts` scans the stream and trims a torn last
+  frame. On stop, `TakeIngest` wraps the stream into an M4A with `AacRemuxer` (`MediaExtractor` +
+  `MediaMuxer`, no re-encode) in the normal recording staging area, ingests it with the `recording_of`
+  link, and only then removes the take's files. `RecordingRecovery` runs from
+  `StillwaterApp.startBackgroundWork`: every marker (and any `.aac` without one) goes through the same
+  `TakeIngest`; empty or unreadable takes are removed, takes that can't be finished are kept for the next
+  launch, and each outcome is a message (a toast).
+- **Limits.** If the process dies between the library accepting the take and the files being removed, the
+  next launch adds it again (a duplicate, never a loss). A stream with only a torn frame is reported as
+  empty. `Preflight` estimates free space as three copies of a 90-minute take and warns below 20% battery
+  while not charging; it never blocks. Lossless (WAV/FLAC) recording is not implemented.
+- **Tests.** `LevelsTest`, `SoundCheckTest`, `RecordingProfilesTest`, `AdtsAndPreflightTest`,
+  `RecordingRecoveryTest` and `ScoreRecorderTest` use fakes for `Recorder`, `LevelInput`, `InputDevices` and
+  `AudioFinalizer`. Real levels, USB microphones, `MediaExtractor`/`MediaMuxer` on ADTS and process death
+  need a device.
 
 Backup format 1 carries local version rows, their original ink bytes, and recording links.
 Peer metadata is refreshed from peers. The backup includes ink layers even when copies of

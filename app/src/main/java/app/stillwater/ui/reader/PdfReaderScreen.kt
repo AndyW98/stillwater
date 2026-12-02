@@ -270,7 +270,10 @@ private fun Reader(
         handleSide = playerPrefs.toolbarHandle,
         handleSystemBack = handleSystemBack,
         recordingMessage = recordingError?.text?.takeIf { local && recordingError?.scoreId == fileId },
-        record = { if (local) RecordScoreAction(container.scoreRecorder, fileId, score) },
+        record = { if (local) StopRecordingAction(container.scoreRecorder, fileId) },
+        recordOptions = if (local) {
+            { dismiss -> RecordOptionsDialog(container, fileId, score, dismiss) }
+        } else null,
         recordingIndicator = { if (local) ScoreRecordingIndicator(container.scoreRecorder, fileId) },
         recordings = if (local && music && onOpenRecording != null) {
             { dismiss ->
@@ -319,6 +322,8 @@ internal fun <S> ReaderContent(
     record: @Composable () -> Unit = {},
     recordingIndicator: @Composable () -> Unit = {},
     recordings: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
+    /** The recording options (sound check, quality, input), opened from the Reader options menu. */
+    recordOptions: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
     concertAvailable: Boolean = true,
     convertScore: (@Composable (currentPage: Int, dismiss: () -> Unit) -> Unit)? = null,
     swapPageTurn: Boolean = false,
@@ -354,6 +359,7 @@ internal fun <S> ReaderContent(
     val dividers by layoutPrefs.dividers.collectAsStateWithLifecycle()
     var options by remember { mutableStateOf(false) }
     var showRecordings by rememberSaveable { mutableStateOf(false) }
+    var showRecordOptions by rememberSaveable { mutableStateOf(false) }
     var showConvert by rememberSaveable { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     val ready = state as? ReaderState.Ready
@@ -428,6 +434,13 @@ internal fun <S> ReaderContent(
                             text = { Text("Read aloud") },
                             enabled = ready != null && needs == null,
                             onClick = { options = false; ready?.let { readAloud.start(it.currentPage, readAloudVoice) } },
+                        )
+                    }
+                    if (recordOptions != null) {
+                        DropdownMenuItem(
+                            text = { Text("Record this score\u2026") },
+                            enabled = ready != null,
+                            onClick = { options = false; showRecordOptions = true },
                         )
                     }
                     if (recordings != null) {
@@ -530,6 +543,7 @@ internal fun <S> ReaderContent(
         }
     }
     if (showRecordings) recordings?.invoke { showRecordings = false }
+    if (showRecordOptions) recordOptions?.invoke { showRecordOptions = false }
     if (showConvert && ready != null) convertScore?.invoke(ready.currentPage) { showConvert = false }
     if (naming) {
         SaveVersionDialog(

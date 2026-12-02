@@ -61,11 +61,36 @@ printers and **Save as PDF**. The printed pages include the chosen version's sav
 
 ## Record while you play
 
-1. Open a score in **This device** and tap the microphone. Allow microphone access when Android
-   asks. A red timer shows while the microphone is recording.
-2. Tap **Stop recording**, leave the reader, or put the app in the background to finish the recording.
-3. Open **Reader options → Recordings of this score** to play it. Stillwater stores the AAC audio
+Recording starts from a menu, so there is no record button in the way while you read.
+
+1. Open a score in **This device**, then **Reader options → Record this score…**.
+2. Optional: tap **Sound check** and play. A level meter shows the loudest moment (the tick holds
+   the peak) and a thinner bar the average. Nothing is saved. Stillwater tells you if it is too
+   quiet or too loud, so you can move the phone or lower the volume before the concert.
+3. Choose the **Quality**: **High** (stereo, 48 kHz, 256 kbps AAC where the microphone allows;
+   about 110 MB an hour) or **Standard** (mono, 44.1 kHz, 128 kbps; about 55 MB an hour).
+4. Choose the **Input** (Android 9 or later): **Automatic**, the phone's microphone, a USB
+   microphone or interface, or a wired headset. If the input you chose is not connected, or is
+   unplugged during the take, Stillwater carries on with the phone's microphone and tells you.
+   Bluetooth microphones are not offered: they are too low in quality for music.
+5. Tap **Start recording** and allow microphone access when Android asks. The dialog warns you
+   first if storage or battery is too low for a 90-minute take. A red timer and the level meter
+   show while recording. If the sound clips (peaks at full scale), a red warning stays on screen
+   until you tap it, and is repeated once after the take if you never saw it.
+6. Tap **Stop recording**, leave the reader, or put the app in the background to finish.
+7. Open **Reader options → Recordings of this score** to play it. Stillwater stores the AAC audio
    in the score's folder as `<score title> — recording <yyyy-MM-dd HH:mm>`.
+
+In Concert Mode nothing about recording appears on screen.
+
+### If the app closes during a take
+
+A take is saved as it is recorded, so a crash, a force-close or a flat battery should not lose it.
+The next time Stillwater opens, it adds the unfinished take to your library, linked to its score
+and titled `… (recovered)`, and shows a message. If nothing had been saved, it tells you that
+instead. The last fraction of a second before the interruption may be missing. If a take can't be
+added yet (for example the phone is out of space), it stays on the phone and Stillwater tries
+again at the next start.
 
 Backups include the local version layers. Restoring the score brings its layers back. A recording
 link is restored when both the score and the recording are in the library.
