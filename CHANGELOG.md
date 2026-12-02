@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.10.0](https://github.com/AndyW98/stillwater/compare/v2.9.0...v2.10.0) (2026-12-02)
+
+### Features
+
+* share files with other apps and receive them from Android's share sheet ([8585f6e](https://github.com/AndyW98/stillwater/commit/8585f6ebfd464d214d1062fb1dbec6301a61fdc2))
+
+### Bug fixes
+
+* copy files shared from other apps before importing them ([f07e44a](https://github.com/AndyW98/stillwater/commit/f07e44ae1c74d5783e6766ea3356c8cd0f2af0ca)), closes [#52](https://github.com/AndyW98/stillwater/issues/52) [#68](https://github.com/AndyW98/stillwater/issues/68)
+
 ## [2.9.0](https://github.com/AndyW98/stillwater/compare/v2.8.0...v2.9.0) (2026-12-02)
 
 ### Features
