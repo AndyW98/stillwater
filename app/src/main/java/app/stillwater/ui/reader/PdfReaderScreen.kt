@@ -46,6 +46,10 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditOff
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -238,8 +242,19 @@ private fun Reader(
     // Music tools unless the file was marked as a book, programme or other PDF (#65).
     val music = app.stillwater.core.model.ContentRole.isMusic(score?.role)
     val playerPrefs by container.playerPrefs.value.collectAsStateWithLifecycle()
+    val voiceState by container.modelStore.state(app.stillwater.ai.models.UseCase.READ_ALOUD).collectAsStateWithLifecycle()
+    val speech by container.aiSettings.speech.collectAsStateWithLifecycle()
+    val readAloud = remember(vm) {
+        PdfReadAloud(
+            scope, app.stillwater.ai.speech.SpeakerSource { voice, block -> container.localReadAloud.withSpeaker(voice, block) },
+            pageCount = { vm.pageCount }, pageText = vm::pageText,
+        )
+    }
+    val readAloudOffered = app.stillwater.core.model.ContentRole.isReadable(score?.role) &&
+        pdfReadAloudOffered(aiOn, voiceState is app.stillwater.ai.models.ModelState.Ready)
     ReaderContent(
         vm, target.title, ink.takeIf { local }, onBack, actions, onChat,
+        readAloud = readAloud.takeIf { readAloudOffered }, readAloudVoice = speech.onDeviceVoice,
         swapPageTurn = playerPrefs.swapPageTurn,
         handleSide = playerPrefs.toolbarHandle,
         handleSystemBack = handleSystemBack,
@@ -297,6 +312,9 @@ internal fun <S> ReaderContent(
     convertScore: (@Composable (currentPage: Int, dismiss: () -> Unit) -> Unit)? = null,
     swapPageTurn: Boolean = false,
     handleSide: HandleSide = HandleSide.RIGHT,
+    /** Offers "Read aloud" in the menu when non-null ([pdfReadAloudOffered]); [readAloudVoice] is the Kokoro voice. */
+    readAloud: PdfReadAloud? = null,
+    readAloudVoice: String = "",
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val versions by vm.versionList.collectAsStateWithLifecycle()
@@ -321,6 +339,8 @@ internal fun <S> ReaderContent(
     var showConvert by rememberSaveable { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     val ready = state as? ReaderState.Ready
+    DisposableEffect(readAloud) { onDispose { readAloud?.stop() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { readAloud?.stop() }
     val concert by vm.concertMode.collectAsStateWithLifecycle()
     val concertControls by vm.concertControlsShown.collectAsStateWithLifecycle()
     val leave = { vm.requestLeave(onBack) }
@@ -369,6 +389,13 @@ internal fun <S> ReaderContent(
                         enabled = ready != null,
                         onClick = { options = false; vm.enterConcertMode() },
                     )
+                    if (readAloud != null) {
+                        DropdownMenuItem(
+                            text = { Text("Read aloud") },
+                            enabled = ready != null && needs == null,
+                            onClick = { options = false; ready?.let { readAloud.start(it.currentPage, readAloudVoice) } },
+                        )
+                    }
                     if (recordings != null) {
                         DropdownMenuItem(
                             text = { Text("Recordings of this score") },
@@ -395,6 +422,7 @@ internal fun <S> ReaderContent(
     ) {
         Column(Modifier.fillMaxSize()) {
             if (!concert) recordingIndicator()
+            if (readAloud != null && !concert) ReadAloudBar(readAloud)
             recordingMessage?.takeIf { !concert }?.let {
                 Text(it, color = Sw.Danger, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
@@ -701,6 +729,43 @@ private fun ConcertModeWindow(on: Boolean) {
         onDispose {
             view.keepScreenOn = false
             if (on) controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+}
+
+/** What is being read, with play/pause, speed, next page and stop; or why reading isn't possible. */
+@Composable
+internal fun ReadAloudBar(readAloud: PdfReadAloud) {
+    val s by readAloud.state.collectAsStateWithLifecycle()
+    if (s.phase == ReadAloudPhase.IDLE) return
+    Column(Modifier.fillMaxWidth().background(Sw.Card).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 2.dp)) {
+        when (s.phase) {
+            ReadAloudPhase.NO_TEXT, ReadAloudPhase.UNSUPPORTED, ReadAloudPhase.FAILED -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s.message.orEmpty(), color = Sw.TextDim, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = readAloud::stop) { Text("Dismiss") }
+            }
+            else -> {
+                Text(
+                    if (s.phase == ReadAloudPhase.LOADING) "Getting ready to read…" else s.sentence,
+                    color = Sw.Text, style = MaterialTheme.typography.bodyMedium, maxLines = 3,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = readAloud::toggle, enabled = s.phase != ReadAloudPhase.LOADING) {
+                        if (s.phase == ReadAloudPhase.PAUSED) Icon(Icons.Rounded.PlayArrow, "Resume reading")
+                        else Icon(Icons.Rounded.Pause, "Pause reading")
+                    }
+                    IconButton(onClick = readAloud::skipToNextPage, enabled = s.phase != ReadAloudPhase.LOADING) {
+                        Icon(Icons.Rounded.SkipNext, "Read next page")
+                    }
+                    TextButton(onClick = {
+                        val i = READ_ALOUD_SPEEDS.indexOf(s.speed)
+                        readAloud.setSpeed(READ_ALOUD_SPEEDS[(i + 1) % READ_ALOUD_SPEEDS.size])
+                    }) { Text("${"%.2f".format(s.speed).trimEnd('0').trimEnd('.')}×") }
+                    Text("Page ${s.page + 1}", color = Sw.TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    IconButton(onClick = readAloud::stop) { Icon(Icons.Rounded.Stop, "Stop reading") }
+                }
+            }
         }
     }
 }
