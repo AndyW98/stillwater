@@ -41,6 +41,24 @@ The type decides what the reader offers:
 The **Sheet music** filter lists only files marked as sheet music. File types are kept in backups.
 Peers don't see your file types yet.
 
+## Music library: groups, instruments and genres
+
+Choose **Filter → Sheet music** to see your scores with the music tools above them:
+
+- **Groups** are collections you make, such as a recital or an ensemble's folder. Tap a group to see its scores,
+  or **New group** to make one. Long-press a group to rename, hide or delete it. A score can be in many groups,
+  and deleting a group never deletes its scores.
+- **Instrument** and **Genre** narrow the list and combine: Clarinet with Video Game Music shows clarinet scores
+  of video game music. Choosing two instruments shows scores for either.
+- **⚙ (Manage)** lists every group, instrument and genre to rename, hide, show again or delete.
+
+To label scores, select them and choose **⋮ → Music details…**. Tick groups, instruments and genres (a half-filled
+box means only some of the selected scores have it), or type a new one and tap **Add**. Instrument suggestions
+such as Flute and Clarinet are one tap away. Nothing is required, and labels can be changed any time.
+
+The genres start as Video Game Music, Classical, Jazz, Film/TV, Pop and Other; rename, hide or delete any of them.
+Labels are kept in backups. Your other devices don't see them yet.
+
 ## Sort, filter and view
 
 Above the files:

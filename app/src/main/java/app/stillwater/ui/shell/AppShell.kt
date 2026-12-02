@@ -713,6 +713,7 @@ private fun LibraryPane(
                     allVideos = videos.orEmpty().filter { it.id in selection }.all { it.kind == app.stillwater.core.model.FileKind.VIDEO },
                     onOpenWith = if (!readOnly && selection.size == 1) vm::openSelectedWith else null,
                     onSetRole = if (!readOnly) vm::setSelectedRole else null,
+                    onMusicDetails = if (!readOnly) vm::openMusicDetails else null,
                 )
             } else {
                 val searchAll by vm.searchAll.collectAsStateWithLifecycle()
@@ -732,6 +733,17 @@ private fun LibraryPane(
             val kindsShown by vm.kindsShown.collectAsStateWithLifecycle()
             if (selection.isEmpty() && app.stillwater.ui.library.showKindChips(kindsShown, options.kind)) {
                 app.stillwater.ui.library.KindChips(options.kind, { k -> vm.updateListOptions { it.copy(kind = k) } })
+            }
+            if (selection.isEmpty() && !readOnly && options.filter == app.stillwater.ui.library.QuickFilter.SHEET_MUSIC) {
+                val musicLabels by vm.musicLabels.collectAsStateWithLifecycle()
+                app.stillwater.ui.library.MusicBar(
+                    musicLabels, options.music,
+                    onFilter = { f -> vm.updateListOptions { it.copy(music = f) } },
+                    onCreate = vm::createMusicLabel,
+                    onRename = { l, name -> vm.renameMusicLabel(l.id, name) },
+                    onHide = { l, hidden -> vm.setMusicLabelHidden(l.id, hidden) },
+                    onDelete = { l -> vm.deleteMusicLabel(l.id) },
+                )
             }
             val searchAllOn by vm.searchAll.collectAsStateWithLifecycle()
             val groups by vm.searchGroups.collectAsStateWithLifecycle()
@@ -786,6 +798,18 @@ private fun LibraryPane(
     }
 
     val rolePrompt by vm.rolePrompt.collectAsStateWithLifecycle()
+    val musicDetails by vm.musicDetails.collectAsStateWithLifecycle()
+    musicDetails?.let { ids ->
+        val labels by vm.musicLabels.collectAsStateWithLifecycle()
+        val links by vm.musicLabelLinks.collectAsStateWithLifecycle()
+        val carried = ids.flatMap { links[it].orEmpty() }.groupingBy { it }.eachCount()
+        app.stillwater.ui.library.MusicDetailsSheet(
+            ids.size, labels, carried,
+            onToggle = { l, on -> vm.setMusicLabelOnDetails(l.id, on) },
+            onCreate = vm::createMusicLabel,
+            onDismiss = vm::closeMusicDetails,
+        )
+    }
     rolePrompt?.let { ids ->
         app.stillwater.ui.library.RoleDialog(
             title = if (ids.size == 1) "What type of file is this?" else "What type are these ${ids.size} PDFs?",

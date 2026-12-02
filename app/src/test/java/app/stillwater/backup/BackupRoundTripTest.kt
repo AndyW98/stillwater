@@ -209,6 +209,10 @@ class BackupRoundTripTest {
         a.library.setLastPage(pdf, 7)
         a.library.setFavorite(pdf, true)
         a.library.setRole(listOf(pdf), app.stillwater.core.model.ContentRole.BOOK)
+        val group = a.library.createMusicLabel(app.stillwater.data.db.MusicLabelKind.GROUP, "Recital")!!
+        val hiddenGenre = a.library.createMusicLabel(app.stillwater.data.db.MusicLabelKind.GENRE, "Folk")!!
+        a.library.setMusicLabelHidden(hiddenGenre, true)
+        a.library.setMusicLabel(listOf(pdf), group, true)
         a.db.versions().link(app.stillwater.versions.FileLinkEntity(video, pdf, "recording_of"))
 
         val baseLayer = byteArrayOf(0x53, 0x57, 0x4e, 0x4b, 0, 0, 0, 2, 1)
@@ -251,6 +255,11 @@ class BackupRoundTripTest {
         assertEquals(12, restored.pdf!!.pageCount)
         assertTrue(restored.favorite)
         assertEquals(app.stillwater.core.model.ContentRole.BOOK, restored.role)
+        val labels = b.library.musicLabels().first()
+        val recital = labels.single { it.name == "Recital" }
+        assertEquals(app.stillwater.data.db.MusicLabelKind.GROUP, recital.kind)
+        assertTrue("hidden stays hidden", labels.single { it.name == "Folk" }.hidden)
+        assertEquals(mapOf(pdf to setOf(recital.id)), b.library.musicLabelLinks().first())
         assertEquals(null, b.library.get(video)!!.role)
         val restoredVersions = b.db.versions().versionsOf(pdf).associateBy { it.id }
         assertEquals(setOf(baseId, childId), restoredVersions.keys)

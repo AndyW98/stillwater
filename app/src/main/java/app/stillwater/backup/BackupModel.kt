@@ -23,6 +23,9 @@ data class BackupManifest(
     val tags: List<BackupTag> = emptyList(),
     val subscriptions: List<BackupSubscription> = emptyList(),
     val links: List<BackupLink> = emptyList(),
+    /** Music groups, instruments and genres (#68), and which files carry them. */
+    val musicLabels: List<BackupMusicLabel> = emptyList(),
+    val musicLinks: List<BackupMusicLink> = emptyList(),
 ) {
     companion object {
         const val FORMAT = 1
@@ -124,6 +127,9 @@ data class BackupVersion(
 @Serializable data class BackupPeer(val installId: String, val name: String)
 @Serializable data class BackupTag(val id: Long, val name: String)
 @Serializable data class BackupLink(val fromId: String, val toId: String, val relation: String)
+/** [kind] is a [app.stillwater.data.db.MusicLabelKind] name. */
+@Serializable data class BackupMusicLabel(val id: Long, val kind: String, val name: String, val hidden: Boolean = false)
+@Serializable data class BackupMusicLink(val fileId: String, val labelId: Long)
 @Serializable data class BackupSubscription(val url: String, val title: String? = null, val folderId: Long? = null, val quality: String? = null)
 
 /** Readable, unique file names for the backup's videos/ folder. */

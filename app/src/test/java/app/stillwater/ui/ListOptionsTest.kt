@@ -91,4 +91,22 @@ class ListOptionsTest {
         assertEquals(false, r.isMusic(app.stillwater.core.model.ContentRole.CONCERT_PROGRAM))
         assertEquals(false, r.isReadable(app.stillwater.core.model.ContentRole.OTHER))
     }
+
+    @Test fun `music filters combine groups, instruments and genres`() {
+        val role = app.stillwater.core.model.ContentRole.SHEET_MUSIC
+        val scores = listOf(
+            c("a", kind = FileKind.PDF, role = role).copy(musicLabels = setOf(1L, 10L, 20L)), // group 1, clarinet, VGM
+            c("b", kind = FileKind.PDF, role = role).copy(musicLabels = setOf(10L, 21L)),     // clarinet, jazz
+            c("c", kind = FileKind.PDF, role = role).copy(musicLabels = setOf(1L, 11L, 20L)), // group 1, flute, VGM
+        )
+        fun ids(m: app.stillwater.ui.library.MusicFilter) =
+            ListOptions(filter = QuickFilter.SHEET_MUSIC, music = m, sort = SortOrder.TITLE).apply(scores).map { it.id }
+        assertEquals(listOf("a", "b", "c"), ids(app.stillwater.ui.library.MusicFilter()))
+        assertEquals(listOf("a", "c"), ids(app.stillwater.ui.library.MusicFilter(group = 1)))
+        assertEquals(listOf("a", "b"), ids(app.stillwater.ui.library.MusicFilter(instruments = setOf(10))))
+        assertEquals("Clarinet + Video Game Music", listOf("a"), ids(app.stillwater.ui.library.MusicFilter(instruments = setOf(10), genres = setOf(20))))
+        assertEquals("any of several instruments", listOf("a", "b", "c"), ids(app.stillwater.ui.library.MusicFilter(instruments = setOf(10, 11))))
+        val kept = app.stillwater.ui.library.MusicFilter(group = 1, instruments = setOf(10, 11), genres = setOf(20)).keepOnly(setOf(11, 20))
+        assertEquals(app.stillwater.ui.library.MusicFilter(null, setOf(11), setOf(20)), kept)
+    }
 }
