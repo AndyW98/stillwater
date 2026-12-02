@@ -55,7 +55,10 @@ class OpenAiCompatibleProvider(
                 override fun onResponse(call: Call, response: Response) {
                     try {
                         val models = response.use {
-                            if (!it.isSuccessful) throw AiProviderException(errorText(it.code, modelCall = false))
+                            if (!it.isSuccessful) {
+                                val body = runCatching { it.body.string() }.getOrNull()
+                                throw AiProviderException(failureText(it.code, body, modelCall = false))
+                            }
                             val body = it.body.string()
                             try {
                                 parseModelIds(body)
@@ -125,12 +128,8 @@ class OpenAiCompatibleProvider(
                 when {
                     response == null -> finish(UNREACHABLE, retryable = true)
                     !response.isSuccessful -> {
-                        // Shown to the person, so never with the key in it (a server may echo it back).
-                        val key = apiKey()?.takeIf { it.isNotBlank() }
-                        val detail = runCatching { response.body.string() }.getOrNull()?.let(::providerMessage)
-                            ?.let { m -> if (key != null) m.replace(key, "•••") else m }
-                        finish(errorText(response.code, modelCall = true) + (detail?.let { ". The provider said: $it" } ?: ""),
-                            retryable = isRetryable(response.code))
+                        val body = runCatching { response.body.string() }.getOrNull()
+                        finish(failureText(response.code, body, modelCall = true), retryable = isRetryable(response.code))
                     }
                     opened -> finish("The connection closed during the reply", retryable = true)
                     else -> finish("The server did not return a chat stream")
@@ -139,6 +138,17 @@ class OpenAiCompatibleProvider(
         })
         awaitClose { source.cancel() }
     }.buffer(Channel.UNLIMITED).flowOn(Dispatchers.IO) // preserve all deltas for slow collectors
+
+    /**
+     * What to tell the person about a failed request: a plain explanation, then the provider's own message when it
+     * sent one. Shown on screen, so never with the key in it (a server may echo it back).
+     */
+    private fun failureText(code: Int, body: String?, modelCall: Boolean): String {
+        val key = apiKey()?.takeIf { it.isNotBlank() }
+        val detail = body?.let(::providerMessage)?.let { m -> if (key != null) m.replace(key, "•••") else m }
+        knownFix(detail)?.let { return it }
+        return errorText(code, modelCall) + (detail?.let { ". The provider said: $it" } ?: "")
+    }
 
     private fun errorText(code: Int, modelCall: Boolean) = when {
         code == 401 || code == 403 -> "The server rejected the API key"
@@ -153,6 +163,19 @@ class OpenAiCompatibleProvider(
     private companion object {
         const val UNREACHABLE = "Couldn't reach the server"
     }
+}
+
+/**
+ * Plain instructions for provider errors a person can fix themselves, or null. Claude: a key scoped to the whole
+ * organization needs a workspace named on every request (the anthropic-workspace-id header), which this app doesn't
+ * send, so the fix is a key scoped to one workspace.
+ */
+internal fun knownFix(providerMessage: String?): String? = when {
+    providerMessage == null -> null
+    providerMessage.contains("anthropic-workspace-id", ignoreCase = true) ->
+        "This Claude key works across your whole organization, so Claude needs to be told which workspace to use. " +
+            "In the Claude Console, create a new key and set Scope to one workspace (Default is fine), then paste that key"
+    else -> null
 }
 
 /** Temporary provider problems worth retrying: rate limits and server-side overload or outages. */

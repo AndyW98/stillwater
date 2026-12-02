@@ -14,7 +14,7 @@ and opens the right page for you; there are no addresses or model names to type.
 | **OpenRouter** | Tap **Sign in with OpenRouter**, sign in or create an account, approve Stillwater and come back. One account reaches ChatGPT, Claude, Gemini and other models. | Pay as you go: add credit on OpenRouter. |
 | **Gemini (Google)** | Tap **Get a key**, sign in with Google, tap **Create API key** and **Copy**, come back and tap **Paste key**, then **Connect**. | Free to start; some models need billing. |
 | **ChatGPT (OpenAI)** | Tap **Get a key**, sign in, add credit under Billing, create a secret key and copy it, come back and tap **Paste key**, then **Connect**. | Prepaid credit, separate from a ChatGPT subscription. |
-| **Claude (Anthropic)** | Tap **Get a key**, sign in to the Claude Console, add credit, create a key and copy it (it's shown once), come back and tap **Paste key**, then **Connect**. | Prepaid credit, separate from a Claude subscription. |
+| **Claude (Anthropic)** | Tap **Get a key**, sign in to the Claude Console, add credit, create a key with **Scope** set to one workspace (Default is fine) and copy it (it's shown once), come back and tap **Paste key**, then **Connect**. | Prepaid credit, separate from a Claude subscription. |
 | **On this device** | Set up the model; nothing to sign in to. | Free; runs on the phone. |
 | **Your own server (advanced)** | See [Connect your own server](#connect-your-own-server). | — |
 
@@ -25,7 +25,9 @@ chose the wrong one. Requests are billed to your account with the provider, neve
 Messages, and the pages you attach, go to the provider you connect.
 
 If a request fails with "needs credit", add credit on the provider's site. "Limiting requests"
-means you sent many requests quickly or used up a free allowance.
+means you sent many requests quickly or used up a free allowance. Other errors end with the provider's own
+explanation ("The provider said: …"). A Claude key scoped to the whole organization fails until it
+names a workspace, so Stillwater asks for a key scoped to one workspace instead.
 
 !!! note "Signing in with OpenRouter"
     While you sign in, Stillwater listens for OpenRouter's reply on this phone only (address
