@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.11.0](https://github.com/AndyW98/stillwater/compare/v2.10.0...v2.11.0) (2026-12-02)
+
+### Features
+
+* **library:** open photos in an in-app image viewer with play-along ([35d64c2](https://github.com/AndyW98/stillwater/commit/35d64c2a38dc9cc30fa3225565928e337258151a))
+* **reader:** play along on the original page with a measure play bar ([9fd81f9](https://github.com/AndyW98/stillwater/commit/9fd81f9e867663145093979260bb53fe36e3281e))
+* **score:** map converted music to where it is on the page ([9267a0c](https://github.com/AndyW98/stillwater/commit/9267a0cf1b615ff1a07edf0cd4a4980defe3bcdc))
+* **score:** play-along session, measure play bar and page following ([3d15e12](https://github.com/AndyW98/stillwater/commit/3d15e12a6ce1686c4251f013c3a1e6815469567b)), closes [#49](https://github.com/AndyW98/stillwater/issues/49)
+* **score:** skip rest-only bars while practising ([1a3d7d8](https://github.com/AndyW98/stillwater/commit/1a3d7d8cfe08c12a7c224ac49ae268290b2c0e8c))
+* **theme:** add Royal Purple and Royal Blue colour themes ([de38df1](https://github.com/AndyW98/stillwater/commit/de38df14ef104382c9f5af807911be956e477848))
+
+### Bug fixes
+
+* **score:** always show a way out of the score and restore the system bars ([901242b](https://github.com/AndyW98/stillwater/commit/901242bfb22aaa9360eecd758ea62971bc3339f3))
+
 ## [2.10.0](https://github.com/AndyW98/stillwater/compare/v2.9.0...v2.10.0) (2026-12-02)
 
 ### Features
