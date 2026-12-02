@@ -5,7 +5,7 @@ assessment and the owner's decision are still to be recorded.
 
 ## Candidate
 - Checkpoint / iteration label: `iteration:1-music-stand`
-- Candidate commit and APK download: CANDIDATE (filled in when the release with #52 is published)
+- Candidate commit and APK download: [v2.10.0](https://github.com/AndyW98/stillwater/releases/tag/v2.10.0) (code from merge `05df2ae`). For the Fold or a recent tablet use `stillwater-2.10.0-arm64-v8a.apk`.
 - Device(s), Android version, tablet orientation, stylus/pedal: to record at the session (Galaxy Z Fold unfolded and folded; stylus; Bluetooth pedal)
 - Evaluator:
 - Date:
@@ -41,11 +41,11 @@ Let the musician do these without coaching, on the tablet or the unfolded Fold.
 | 10. Share a score and its recording with someone | The app asks whether to include the recording; nothing is added silently | | | |
 
 ## Reliability and engineering evidence
-- Automated tests / lint / build: CI on the candidate commit (link to be added); each feature branch ran the affected tests and lint with 0 errors.
+- Automated tests / lint / build: [CI on 05df2ae](https://github.com/AndyW98/stillwater/actions/runs/46800614425) passed (full test suite and lint), and the release build passed; each feature branch also ran its affected tests and lint with 0 errors.
 - Offline operation: all checkpoint 1 tasks work without network (AI is off by default and not needed).
 - Data safety / recovery: originals are never changed; markings are versions; labels and file types are kept in backups.
 - Stylus, pedal, recording and device checks: not yet done on a device. Check ink in scroll, half-page and two-page layouts (including near the divider and zoomed), both erasers, the toolbar handle, real pedals, the recording, and sharing to and from real apps.
-- Known issues, linked GitHub issues: #18, #23, #31, #52, #62, #63, #65, #68 stay open until this checkpoint is accepted.
+- Known issues, linked GitHub issues: the built issues (#23, #31, #52, #62, #63, #65, #68) are closed as done; problems found here get new issues. Still open: #18 (umbrella), #78 (music library follow-ups), #77 (Concert Mode page one, checkpoint 2).
 
 ## Decision
 - Musician assessment: **Accept / Needs changes / Defer** and explanation
