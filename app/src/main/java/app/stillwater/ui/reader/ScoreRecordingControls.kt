@@ -5,17 +5,23 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +42,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.AppContainer
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.data.local.LocalFile
+import app.stillwater.recording.AndroidInputDevices
+import app.stillwater.recording.InputSelection
+import app.stillwater.recording.RecordingQuality
 import app.stillwater.recording.ScoreRecorder
 import app.stillwater.ui.theme.Sw
 import app.stillwater.versions.ScoreRecordingEntry
@@ -66,13 +75,16 @@ internal fun RecordOptionsDialog(container: AppContainer, fileId: String, score:
     val meter by soundCheck.meter.collectAsStateWithLifecycle()
     val soundCheckMessage by soundCheck.message.collectAsStateWithLifecycle()
     val currentScore by rememberUpdatedState(score)
+    val choice by container.recordingPrefs.value.collectAsStateWithLifecycle()
+    val devices by container.inputDevices.changes.collectAsStateWithLifecycle(emptyList())
+    val selected = InputSelection.resolve(choice.inputKey, devices)
     var pending by remember { mutableStateOf<PendingAction?>(null) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val action = pending
         pending = null
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || action == null) return@rememberLauncherForActivityResult
         when (action) {
-            PendingAction.SOUND_CHECK -> soundCheck.start(deviceId = null, microphoneAllowed = granted)
+            PendingAction.SOUND_CHECK -> soundCheck.start(selected?.id, microphoneAllowed = granted)
             PendingAction.RECORD -> {
                 currentScore?.let { recorder.start(it, microphoneAllowed = granted) }
                 if (granted) onDismiss()
@@ -92,13 +104,34 @@ internal fun RecordOptionsDialog(container: AppContainer, fileId: String, score:
         onDismissRequest = onDismiss,
         title = { Text("Record this score") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Quality", color = Sw.TextDim)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RecordingQuality.entries.forEach { q ->
+                        FilterChip(
+                            selected = choice.quality == q, enabled = !busy,
+                            onClick = { container.recordingPrefs.update { it.copy(quality = q) } },
+                            label = { Text(q.label) },
+                        )
+                    }
+                }
+                Text(choice.quality.summary, color = Sw.TextDim, style = MaterialTheme.typography.bodySmall)
+                if (AndroidInputDevices.canChoose) {
+                    Text("Input", color = Sw.TextDim)
+                    InputRow("Automatic", choice.inputKey == null, !busy) { container.recordingPrefs.update { it.copy(inputKey = null) } }
+                    devices.forEach { d ->
+                        InputRow(d.label, choice.inputKey == d.key, !busy) { container.recordingPrefs.update { it.copy(inputKey = d.key) } }
+                    }
+                    if (InputSelection.missing(choice.inputKey, devices)) {
+                        Text("The microphone you chose isn't connected. The phone's microphone will be used.", color = Sw.Warning)
+                    }
+                }
                 Text("Check the level before you play: Sound check listens without saving anything.", color = Sw.TextDim)
                 meter?.let { LevelMeterWithNotice(it, soundCheck = true, onAcknowledge = soundCheck::acknowledgeClip) }
                 soundCheckMessage?.let { Text(it, color = Sw.Danger) }
                 OutlinedButton(
                     enabled = !busy,
-                    onClick = { if (meter != null) soundCheck.stop() else request(PendingAction.SOUND_CHECK) { soundCheck.start(null, true) } },
+                    onClick = { if (meter != null) soundCheck.stop() else request(PendingAction.SOUND_CHECK) { soundCheck.start(selected?.id, true) } },
                 ) { Text(if (meter != null) "Stop sound check" else "Sound check") }
             }
         },
@@ -112,6 +145,14 @@ internal fun RecordOptionsDialog(container: AppContainer, fileId: String, score:
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
         containerColor = Sw.Sidebar,
     )
+}
+
+@Composable
+private fun InputRow(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        Text(label, modifier = Modifier.weight(1f))
+        if (selected) Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = Sw.Accent)
+    }
 }
 
 private enum class PendingAction { SOUND_CHECK, RECORD }

@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.SystemClock
@@ -114,6 +115,8 @@ class AudioRecordLevelInputs(private val context: Context) : LevelInputFactory {
         )
         try {
             check(record.state == AudioRecord.STATE_INITIALIZED) { "audio input unavailable" }
+            deviceId?.let { id -> AndroidInputDevices.find(context.getSystemService(AudioManager::class.java), id) }
+                ?.let { record.preferredDevice = it }
             record.startRecording()
         } catch (e: Exception) {
             record.release()

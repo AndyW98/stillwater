@@ -35,6 +35,9 @@ class ScoreRecorder(
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val elapsedClock: () -> Long = SystemClock::elapsedRealtime,
     private val soundCheck: SoundCheck? = null,
+    private val choice: () -> RecordingChoice = { RecordingChoice() },
+    private val devices: InputDevices? = null,
+    private val unprocessedSupported: () -> Boolean = { false },
     private val meterIntervalMs: Long = 100,
 ) {
     private data class Session(val score: LocalFile, val file: File, val startedAt: Long)
@@ -50,6 +53,7 @@ class ScoreRecorder(
     private var active: Session? = null
     private var timer: Job? = null
     private var metering: Job? = null
+    private var deviceWatch: Job? = null
 
     /** The player has seen the clipping warning. */
     fun acknowledgeClip() {
@@ -69,8 +73,14 @@ class ScoreRecorder(
         try {
             val output = storage.newRecordingInput()
             file = output
-            recorder.start(output)
+            val setup = startTake(output)
+            if (setup == null) {
+                output.delete()
+                messages.value = RecordingMessage(score.id, "Couldn't start recording")
+                return
+            }
             active = Session(score, output, clock())
+            notices(score.id, setup)
         } catch (_: Exception) {
             file?.delete()
             messages.value = RecordingMessage(score.id, "Couldn't start recording")
@@ -94,6 +104,49 @@ class ScoreRecorder(
         }
     }
 
+    /** What a take started on, for telling the player when it isn't what they asked for. */
+    private class Setup(val wanted: InputDevice?, val missing: Boolean, val first: RecordingConfig, val used: RecordingConfig)
+
+    /** Tries each configuration in turn until the recorder starts; null if none did. */
+    private fun startTake(output: File): Setup? {
+        val chosen = choice()
+        val connected = runCatching { devices?.list() }.getOrNull().orEmpty()
+        val wanted = InputSelection.resolve(chosen.inputKey, connected)
+        val attempts = RecordingProfiles.attempts(chosen.quality, wanted, unprocessedSupported())
+        for (config in attempts) {
+            try {
+                recorder.start(output, config)
+                return Setup(wanted, InputSelection.missing(chosen.inputKey, connected), attempts.first(), config)
+            } catch (_: Exception) {
+                runCatching { output.delete() }
+            }
+        }
+        return null
+    }
+
+    private fun notices(scoreId: String, setup: Setup) {
+        val text = when {
+            setup.missing -> "The microphone you chose isn't connected. Recording on the phone's microphone."
+            setup.wanted != null && setup.used.deviceId == null ->
+                "Couldn't record on ${setup.wanted.name}. Recording on the phone's microphone."
+            setup.used.profile != setup.first.profile ->
+                "This input can't do the quality you chose. Recording at ${setup.used.profile.sampleRate / 1000.0} kHz, " +
+                    if (setup.used.profile.channels == 2) "stereo." else "mono."
+            else -> null
+        }
+        if (text != null) messages.value = RecordingMessage(scoreId, text)
+        val key = setup.wanted?.takeIf { setup.used.deviceId != null }?.key
+        deviceWatch?.cancel()
+        deviceWatch = if (key != null && devices != null) scope.launch {
+            devices.changes.collect { now ->
+                if (InputSelection.change(key, now) == InputChange.Lost) {
+                    messages.value = RecordingMessage(scoreId, "The microphone was disconnected. The take continues on the phone's microphone.")
+                    deviceWatch?.cancel()
+                }
+            }
+        } else null
+    }
+
     /** Stops the microphone immediately. The returned job submits and links the finished recording. */
     @MainThread
     fun stop(scoreId: String): Job? {
@@ -111,6 +164,8 @@ class ScoreRecorder(
             timer = null
             metering?.cancel()
             metering = null
+            deviceWatch?.cancel()
+            deviceWatch = null
             val clips = meterState.value?.takeIf { it.clipped }?.clipCount
             meterState.value = null
             recording.value = null

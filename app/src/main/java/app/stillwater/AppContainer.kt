@@ -246,9 +246,15 @@ class AppContainer(context: Context) {
     /** Listens to the microphone without saving, so levels can be checked before a take. */
     val soundCheck = app.stillwater.recording.SoundCheck(app.stillwater.recording.AudioRecordLevelInputs(appContext), appScope)
 
+    val recordingPrefs = app.stillwater.recording.RecordingPrefs(appContext)
+    val inputDevices: app.stillwater.recording.InputDevices = app.stillwater.recording.AndroidInputDevices(appContext)
+
     val scoreRecorder = app.stillwater.recording.ScoreRecorder(
         app.stillwater.recording.MediaRecorderRecorder(appContext), localLibrary, storage, appScope,
         soundCheck = soundCheck,
+        choice = { recordingPrefs.value.value },
+        devices = inputDevices,
+        unprocessedSupported = { app.stillwater.recording.unprocessedSupported(appContext) },
     )
 
     /** True while the microphone records; part isolation steps aside meanwhile. Overridable for tests. */
