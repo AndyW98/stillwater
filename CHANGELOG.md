@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.8.0](https://github.com/AndyW98/stillwater/compare/v2.7.0...v2.8.0) (2026-12-02)
+
+### Features
+
+* **score:** read sheet music photos line by line, straightened and in halves ([39d2edb](https://github.com/AndyW98/stillwater/commit/39d2edb22ff0f95adea450847dabd7feb8772330)), closes [#50](https://github.com/AndyW98/stillwater/issues/50)
+
 ## [2.7.0](https://github.com/AndyW98/stillwater/compare/v2.6.0...v2.7.0) (2026-12-02)
 
 ### Features
