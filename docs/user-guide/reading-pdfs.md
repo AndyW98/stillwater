@@ -46,13 +46,13 @@ choice on this device.
 Pedals and keyboard keys turn in these layouts too (including **Swap directions**), and so do taps when
 you aren't drawing: tap the left side to go back, anywhere else to go forward. While drawing, use the pedal
 or keys. Pinch to zoom as usual. Drawing works in every layout and lands on the page you draw on, and
-**Concert Mode** uses the layout you chose. Your place is saved as the page you are on (the left page in
+**Concert Mode** uses the layout you chose. Outside Concert Mode, your place is saved as the page you are on (the left page in
 two-page mode, the page you are finishing in half-page mode).
 
 ## Concert Mode
 
-For a performance, open the reader's **⋮ menu** and choose **Concert Mode**. The score stays on the
-same page at the same zoom, and everything else gets out of the way:
+For a performance, open the reader's **⋮ menu** and choose **Concert Mode**. The score goes to
+page one, and everything else gets out of the way:
 
 - The top bar, drawing tools, annotation handle and banners are hidden, and the system bars go too (swipe in from the
   screen edge to see them for a moment).
@@ -64,6 +64,12 @@ A small handle sits at the top edge of the screen. Tap it to bring back the titl
 Mode**; they hide again after a few seconds. The Back button also leaves Concert Mode (it closes the
 controls first, if they are showing) before it does anything else. Concert Mode is for this reading
 session only: the next time you open a score it is off.
+
+Leaving Concert Mode takes you back to the page you were practising on. Page turns during the
+performance are never saved as your place, so practice always resumes where you left it.
+
+To play several scores in a row, make a [concert](concerts.md): **Start concert** opens each piece in
+Concert Mode at page one, and turning past the last page opens the next one.
 
 ## It remembers your page
 

@@ -178,14 +178,69 @@ class PdfReaderViewModelTest {
         vm.close()
     }
 
-    @Test fun `entering and leaving concert mode keeps the page`() = runTest(dispatcher) {
+    @Test fun `concert mode starts at page one and leaving it goes back to the practice page`() = runTest(dispatcher) {
         val vm = vm(FakePages(5))
         advanceUntilIdle()
         vm.onPageVisible(3)
+        val jumps = vm.pageJumps.value
         vm.enterConcertMode()
-        assertEquals(ReaderState.Ready(5, 3), vm.state.value)
+        assertEquals(ReaderState.Ready(5, 0), vm.state.value)
+        assertTrue("the pages are laid out again at page one", vm.pageJumps.value > jumps)
+        vm.onPageVisible(1)
         vm.exitConcertMode()
         assertEquals(ReaderState.Ready(5, 3), vm.state.value)
+    }
+
+    @Test fun `concert page turns never overwrite the saved practice position`() = runTest(dispatcher) {
+        val saved = mutableListOf<Int>()
+        val vm = vm(FakePages(8), target(lastPage = 4), saved = saved)
+        advanceUntilIdle()
+        assertEquals(ReaderState.Ready(8, 4), vm.state.value)
+        vm.enterConcertMode()
+        vm.onPageVisible(1)
+        vm.onPageVisible(6)
+        advanceTimeBy(PdfReaderViewModel.SAVE_DEBOUNCE_MS * 3)
+        runCurrent()
+        assertEquals("nothing saved while performing", emptyList<Int>(), saved)
+        vm.close() // leaving the reader from Concert Mode
+        advanceUntilIdle()
+        assertEquals("the practice page was already saved: nothing to write", emptyList<Int>(), saved)
+    }
+
+    @Test fun `a practice page not yet saved when the concert starts is the one saved`() = runTest(dispatcher) {
+        val saved = mutableListOf<Int>()
+        val vm = vm(FakePages(8), target(lastPage = 0), saved = saved)
+        advanceUntilIdle()
+        vm.onPageVisible(5) // practice; the debounced save hasn't run yet
+        vm.enterConcertMode()
+        vm.onPageVisible(7)
+        advanceUntilIdle()
+        vm.close()
+        advanceUntilIdle()
+        assertEquals(listOf(5), saved.distinct())
+    }
+
+    @Test fun `concert mode asked for before the score opens starts it at page one`() = runTest(dispatcher) {
+        val saved = mutableListOf<Int>()
+        val vm = vm(FakePages(6), target(lastPage = 3), saved = saved)
+        vm.enterConcertMode() // a concert's next piece: Concert Mode from the start
+        advanceUntilIdle()
+        assertEquals(ReaderState.Ready(6, 0), vm.state.value)
+        vm.exitConcertMode()
+        assertEquals(ReaderState.Ready(6, 3), vm.state.value)
+        vm.close()
+        advanceUntilIdle()
+        assertEquals(emptyList<Int>(), saved)
+    }
+
+    @Test fun `concert mode from page one keeps the layout`() = runTest(dispatcher) {
+        val vm = vm(FakePages(4), target(lastPage = 0))
+        advanceUntilIdle()
+        val jumps = vm.pageJumps.value
+        vm.enterConcertMode()
+        vm.exitConcertMode()
+        assertEquals(jumps, vm.pageJumps.value)
+        assertEquals(ReaderState.Ready(4, 0), vm.state.value)
     }
 
     @Test fun `opens at the saved page`() = runTest(dispatcher) {

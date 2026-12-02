@@ -81,7 +81,11 @@ import org.json.JSONObject
  * ([ScoreEditor], [app.stillwater.score.MusicXmlScore]) is unit-tested.
  */
 @Composable
-fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit, handleSystemBack: Boolean = true) {
+fun ScoreScreen(
+    fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit, handleSystemBack: Boolean = true,
+    /** Playing a concert (#28): the piece controls above the score. */
+    setlist: app.stillwater.ui.concerts.ConcertSetlist? = null,
+) {
     val container = appContainer()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -177,6 +181,7 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
                 }
             },
         )
+        setlist?.let { app.stillwater.ui.concerts.SetlistControls(title, it) }
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.White /* paper behind the engraving */)) {
             editor?.let { e ->
                 val sel = e.selectedNote()
