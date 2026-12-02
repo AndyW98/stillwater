@@ -241,7 +241,7 @@ fun InkToolbar(
     onCollapse: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().background(Sw.Card).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {

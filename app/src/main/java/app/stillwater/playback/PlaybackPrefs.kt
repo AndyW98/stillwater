@@ -16,7 +16,17 @@ data class PlayerPrefs(
     val seekSeconds: Int = 10,
     /** Page-turn pedal or keyboard mounted reversed: swap next and previous. */
     val swapPageTurn: Boolean = false,
+    /** Which screen edge carries the handle that shows the reader's annotation toolbar. */
+    val toolbarHandle: HandleSide = HandleSide.RIGHT,
 )
+
+/** Where the annotation toolbar's edge handle sits; [BOTH] suits left- and right-handed use alike. */
+enum class HandleSide(val label: String) {
+    LEFT("Left"), RIGHT("Right"), BOTH("Both");
+
+    val left get() = this != RIGHT
+    val right get() = this != LEFT
+}
 
 class PlaybackPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("player", Context.MODE_PRIVATE)
@@ -27,6 +37,7 @@ class PlaybackPrefs(context: Context) {
             speed = prefs.getFloat("speed", 1f).coerceIn(0.25f, 4f),
             seekSeconds = prefs.getInt("seek", 10).coerceIn(5, 60),
             swapPageTurn = prefs.getBoolean("swap_page_turn", false),
+            toolbarHandle = HandleSide.entries.firstOrNull { it.name == prefs.getString("toolbar_handle", null) } ?: HandleSide.RIGHT,
         ),
     )
     val value: StateFlow<PlayerPrefs> = _value.asStateFlow()
@@ -34,7 +45,8 @@ class PlaybackPrefs(context: Context) {
     fun update(change: (PlayerPrefs) -> PlayerPrefs) {
         val n = change(_value.value)
         prefs.edit().putBoolean("autoplay", n.autoplayNext).putBoolean("pip", n.pictureInPicture)
-            .putFloat("speed", n.speed).putInt("seek", n.seekSeconds).putBoolean("swap_page_turn", n.swapPageTurn).apply()
+            .putFloat("speed", n.speed).putInt("seek", n.seekSeconds).putBoolean("swap_page_turn", n.swapPageTurn)
+            .putString("toolbar_handle", n.toolbarHandle.name).apply()
         _value.value = n
     }
 }

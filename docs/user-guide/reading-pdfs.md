@@ -34,7 +34,7 @@ in a dialog.
 For a performance, open the reader's **⋮ menu** and choose **Concert Mode**. The score stays on the
 same page at the same zoom, and everything else gets out of the way:
 
-- The top bar, drawing tools and banners are hidden, and the system bars go too (swipe in from the
+- The top bar, drawing tools, annotation handle and banners are hidden, and the system bars go too (swipe in from the
   screen edge to see them for a moment).
 - The screen stays on.
 - Drawing is off, so a stray stylus or finger can't mark the score.

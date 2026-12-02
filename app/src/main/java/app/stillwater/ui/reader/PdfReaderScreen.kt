@@ -89,6 +89,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stillwater.ingest.AndroidPdfPages
 import app.stillwater.core.model.IngestStatus
+import app.stillwater.playback.HandleSide
 import app.stillwater.playback.PlaybackKeys
 import app.stillwater.source.FileCard
 import app.stillwater.source.PeerLinks
@@ -240,6 +241,7 @@ private fun Reader(
     ReaderContent(
         vm, target.title, ink.takeIf { local }, onBack, actions, onChat,
         swapPageTurn = playerPrefs.swapPageTurn,
+        handleSide = playerPrefs.toolbarHandle,
         handleSystemBack = handleSystemBack,
         recordingMessage = recordingError?.text?.takeIf { local && recordingError?.scoreId == fileId },
         record = { if (local) RecordScoreAction(container.scoreRecorder, fileId, score) },
@@ -294,6 +296,7 @@ internal fun <S> ReaderContent(
     concertAvailable: Boolean = true,
     convertScore: (@Composable (currentPage: Int, dismiss: () -> Unit) -> Unit)? = null,
     swapPageTurn: Boolean = false,
+    handleSide: HandleSide = HandleSide.RIGHT,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val versions by vm.versionList.collectAsStateWithLifecycle()
@@ -306,8 +309,8 @@ internal fun <S> ReaderContent(
     val saveError by vm.saveError.collectAsStateWithLifecycle()
     // Going to the background may be the last chance: keep unsaved ink as a version.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.flushDraft() }
-    var inkMode by rememberSaveable { mutableStateOf(false) }
     var toolbarOpen by rememberSaveable { mutableStateOf(false) }
+    val toolbar = InkToolbarState(toolbarOpen)
     var tool by rememberSaveable { mutableStateOf(InkTool.PEN_BLACK) }
     val context = LocalContext.current
     val eraserPrefs = remember { EraserPrefs(context) }
@@ -326,7 +329,8 @@ internal fun <S> ReaderContent(
     BackHandler(enabled = handleSystemBack && concert, onBack = { vm.backInConcertMode() })
     ConcertModeWindow(concert)
     // A version whose base can't be shown can't be drawn on either; Concert Mode never draws.
-    val drawing = ink != null && vm.canDraw && inkMode && needs == null && !inkLoading && !concert
+    val drawing = inkActive(ink != null, vm.canDraw, toolbar, needs != null, inkLoading, concert)
+    val handles = handleVisible(ink != null, vm.canDraw, needs != null, concert)
 
     ReaderFrame(
         title = title,
@@ -342,9 +346,9 @@ internal fun <S> ReaderContent(
             if (vm.canDraw || versions.isNotEmpty()) VersionPicker(versions, selected, onSelect = vm::select)
             if (ink != null && vm.canDraw) {
                 IconToggleButton(
-                    checked = inkMode, enabled = needs == null,
-                    onCheckedChange = { on -> inkMode = on; toolbarOpen = on },
-                ) { Icon(if (inkMode) Icons.Rounded.EditOff else Icons.Rounded.Edit, if (inkMode) "Stop drawing" else "Draw") }
+                    checked = toolbarOpen, enabled = needs == null,
+                    onCheckedChange = { on -> toolbarOpen = if (on) toolbar.opened().open else toolbar.closed().open },
+                ) { Icon(if (toolbarOpen) Icons.Rounded.EditOff else Icons.Rounded.Edit, if (toolbarOpen) "Stop drawing" else "Draw") }
             }
             Box {
                 IconButton(onClick = { options = true }) { Icon(Icons.Rounded.MoreVert, "Reader options") }
@@ -410,20 +414,6 @@ internal fun <S> ReaderContent(
                     modifier = Modifier.fillMaxWidth().background(Sw.Card).padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            if (drawing && toolbarOpen) {
-                InkToolbar(
-                    tool = tool, onTool = { tool = it },
-                    eraserMode = eraserMode, eraserSize = eraserSize, onEraserMode = eraserPrefs::setMode, onEraserSize = eraserPrefs::setSize,
-                    canUndo = canUndo, canRedo = canRedo, canSave = !draft.isEmpty(),
-                    onUndo = vm::undo, onRedo = vm::redo, onSave = { naming = true; vm.holdAutosave(true) }, onCollapse = { toolbarOpen = false },
-                )
-            } else if (drawing) {
-                // Collapsed: the stylus still draws, fingers turn pages.
-                TextButton(onClick = { toolbarOpen = true }, modifier = Modifier.padding(start = 8.dp)) {
-                    Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp))
-                    Text("Stylus draws · show tools", Modifier.padding(start = 6.dp))
-                }
-            }
             Box(Modifier.fillMaxSize()) {
                 when (val s = state) {
                     is ReaderState.Loading -> Centered { Spinner(s.progress) }
@@ -433,6 +423,25 @@ internal fun <S> ReaderContent(
                         inkLoading -> Centered { Spinner() }
                         else -> Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool, eraserMode = eraserMode, eraserRadius = eraserSize.radius) }, swapPageTurn)
                     }
+                }
+                // Floats over the pages (never in the Column flow), so showing it can't move, resize or rezoom them.
+                if (drawing) {
+                    Surface(
+                        Modifier.align(Alignment.TopCenter).padding(top = 8.dp, start = 24.dp, end = 24.dp),
+                        shape = RoundedCornerShape(16.dp), color = Sw.Card, shadowElevation = 8.dp,
+                    ) {
+                        InkToolbar(
+                            tool = tool, onTool = { tool = it },
+                            eraserMode = eraserMode, eraserSize = eraserSize, onEraserMode = eraserPrefs::setMode, onEraserSize = eraserPrefs::setSize,
+                            canUndo = canUndo, canRedo = canRedo, canSave = !draft.isEmpty(),
+                            onUndo = vm::undo, onRedo = vm::redo, onSave = { naming = true; vm.holdAutosave(true) },
+                            onCollapse = { toolbarOpen = toolbar.closed().open },
+                        )
+                    }
+                }
+                if (handles) {
+                    if (handleSide.left) ToolbarHandle(left = true, open = toolbarOpen) { toolbarOpen = toolbar.toggled().open }
+                    if (handleSide.right) ToolbarHandle(left = false, open = toolbarOpen) { toolbarOpen = toolbar.toggled().open }
                 }
             }
         }
