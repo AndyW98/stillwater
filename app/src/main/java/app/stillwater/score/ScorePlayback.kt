@@ -20,7 +20,20 @@ data class PlayStep(val startMs: Long, val measure: Int, val onset: Double)
 data class PlayPlan(
     val tones: List<ToneEvent>, val clicks: List<ClickEvent>, val steps: List<PlayStep>,
     val totalMs: Long, val countInMs: Long,
-)
+    /** The measure it starts from, how long a whole note lasts, and where each measure starts (whole notes). */
+    val from: Int = 0, val msPerWhole: Double = 0.0, val starts: List<Double> = emptyList(),
+) {
+    /**
+     * Where the music is [positionMs] into this run: (measure, whole notes into it), moving continuously. Null
+     * during the count-in.
+     */
+    fun positionAt(positionMs: Long): Pair<Int, Double>? {
+        if (positionMs < countInMs || starts.size < 2 || msPerWhole <= 0) return null
+        val t = starts[from] + (positionMs - countInMs) / msPerWhole
+        val m = (from until starts.size - 1).lastOrNull { starts[it] <= t + 1e-9 } ?: from
+        return m to (t - starts[m]).coerceAtMost(starts[m + 1] - starts[m])
+    }
+}
 
 /**
  * Turns part 1, voice 1 of a score into timed tones (#49). Pure: no audio here. [bpm] is quarter notes per minute.
@@ -76,7 +89,7 @@ object ScorePlayback {
         }
         if (countIn) bar(from, 0) // one bar of the start measure's metre, ahead of the first note
         if (metronome) for (i in from until times.size) bar(i, lead)
-        return PlayPlan(tones, clicks, steps, lead + ms(starts[times.size] - base), lead)
+        return PlayPlan(tones, clicks, steps, lead + ms(starts[times.size] - base), lead, from, msPerWhole, starts.toList())
     }
 
     /** The step current at [positionMs] (the last one that has started); null before the first. */
@@ -156,6 +169,9 @@ class ScorePlayer(private val audio: PcmPlayer) {
         state = State.STOPPED
         plan = null
     }
+
+    /** Where the music is now (measure, whole notes into it); null when stopped or during the count-in. */
+    fun position(): Pair<Int, Double>? = plan?.positionAt(audio.positionMs())
 
     /** The note or rest to highlight now; null when stopped or during the count-in. */
     fun current(): PlayStep? = plan?.let { p ->

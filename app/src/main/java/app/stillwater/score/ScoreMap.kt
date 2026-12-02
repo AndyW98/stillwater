@@ -160,6 +160,14 @@ class PlayAlong(val map: ScoreMap, score: MusicXmlScore) {
     /** How many lines measure [index]'s page has, and which it is on (-1: none). */
     fun lineOf(index: Int): Int = map.measures.getOrNull(index)?.line ?: -1
 
+    /** How far down its page measure [index]'s line is (0..1), for turning pages; null when not on a found line. */
+    fun lineY(index: Int): Float? {
+        val m = map.measures.getOrNull(index) ?: return null
+        val page = map.pages.firstOrNull { it.page == m.page } ?: return null
+        val line = page.lines.getOrNull(m.line) ?: return null
+        return (line.centreAt((line.x0 + line.x1) / 2.0) / max(1, page.h)).toFloat().coerceIn(0f, 1f)
+    }
+
     /** Where measure [index] is, as a box (measure span, or the whole line), to show where playback will start. */
     fun measureMarker(index: Int): PageMarker? {
         if (!available) return null
