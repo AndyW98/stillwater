@@ -442,6 +442,18 @@ Peer metadata is refreshed from peers. The backup includes ink layers even when 
 original files are excluded.
 
 
+
+### Converting sheet music (`score/`)
+
+`ScoreConverter` turns PDF pages and photos into a MusicXML draft. Each page goes through `PageCleanup.normalize`
+(the table around a photographed page becomes white, light is evened out by dividing by a local paper estimate),
+then `StaffFinder.find`, which looks for five evenly spaced lines in each of 16 vertical strips and joins them into
+staves with a fitted centre curve, so tilted, keystoned and curled lines and short last lines are found.
+`StaffFinder.straighten` resamples each staff along its curve; `halves` cuts it into two overlapping halves that are
+sent, scaled to 1568 px wide, in one request per line. A page with ink but no staves is sent whole as a fallback.
+These choices come from the #50 bench (synthetic renders with known notes, simulated phone photos, blind
+transcription): halves cut note errors on photos from about 25% to about 6%, and binarizing made reading worse.
+The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic pages.
 ## UI
 
 - **`StillwaterRoot`** picks a layout from the window width class:

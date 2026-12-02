@@ -61,14 +61,16 @@ but can't be edited here.
 1. Choose **+** (Add files). With the AI assistant on, **Sheet music to MusicXML** appears at the bottom.
 2. Choose **Choose a photo** to pick one from your gallery, or **Take a photo** to use the camera. Hold the
    phone level over a flat, well-lit page and fill the frame with the music.
-3. Choose **Convert**. Stillwater evens out shadows and straightens the photo by up to 6°, then reads it
-   like a PDF page.
+3. Choose **Convert**. Stillwater whitens the table around the page, evens out shadows and straightens each
+   line of music along its own slope or curve, then reads it like a PDF page.
 4. If it works, the photo and **"‹title› (MusicXML)"** are added to the folder chosen in the sheet, linked
    together. If you cancel, or nothing could be read, the photo isn't kept.
 
-How it works: Stillwater finds each line of music on the page and sends that line as a picture to your AI
-connection. It asks for the notes in ABC notation, then builds and checks the MusicXML on your phone.
-The key, time signature and note length carry over from line to line.
+How it works: Stillwater finds each line of music on the page, straightens it, and sends it to your AI
+connection as two overlapping halves, so the model sees the notes larger. It asks for the notes in ABC
+notation, then builds and checks the MusicXML on your phone. The key, time signature and note length carry
+over from line to line. If no lines of music can be found on a page that has music on it, the whole page is
+sent at once instead, with a warning to check it closely: that is less accurate than line by line.
 
 ## What works best
 
@@ -76,8 +78,9 @@ The key, time signature and note length carry over from line to line.
   multi-staff scores, chords, lyrics and grace notes aren't supported yet.
 - **A strong vision model.** In published tests the largest models read music much better than small or
   "flash" ones.
-- **Level, clean pages.** Photos are straightened by up to 6° and shadows are evened out, but a page photographed
-  at an angle (a trapezoid rather than a rectangle), curled, or partly out of frame may not read well.
+- **Photos that fill the frame with the music.** Tilt, a slight angle and page curl are straightened out line
+  by line, and shadows are evened out. A small page in a big photo, with lots of table around it, is harder:
+  lines can be missed. Compare the draft with the page.
 
 Requests are billed by your AI provider. A page usually takes one request per line of music. Keep the reader
 open while it runs.
