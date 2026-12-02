@@ -60,6 +60,17 @@ class LibraryStorage(
     fun newCaptureInput(): File =
         File.createTempFile("capture-", ".jpg", recordingInputs.apply { mkdirs() })
 
+    private val sharedInputs get() = File(root, "shared-pending")
+
+    /**
+     * A staged copy of a file another app shared with us (#52), named like [displayName] so its kind is detected.
+     * Shared URIs only grant temporary access, so they're copied here before ingest; removed once ingested.
+     */
+    fun newSharedInput(displayName: String?): File {
+        val ext = displayName?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.isNotEmpty() && it.length <= 8 && it.all(Char::isLetterOrDigit) }
+        return File.createTempFile("shared-", ext?.let { ".$it" } ?: "", sharedInputs.apply { mkdirs() })
+    }
+
     /** A staged MusicXML draft converted from sheet music (#71), removed like a recording once ingested. */
     fun newScoreInput(prefix: String): File =
         File.createTempFile("$prefix-", ".musicxml", recordingInputs.apply { mkdirs() })
@@ -75,7 +86,8 @@ class LibraryStorage(
             val parent = file.parentFile
             val ownRecording = parent == recordingInputs.canonicalFile && file.extension in STAGED_EXTENSIONS
             val restored = restoreStaging != null && parent == restoreStaging.canonicalFile
-            if (ownRecording || restored) file.delete()
+            val shared = parent == sharedInputs.canonicalFile
+            if (ownRecording || restored || shared) file.delete()
         }
     }
 

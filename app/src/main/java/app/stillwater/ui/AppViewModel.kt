@@ -67,6 +67,23 @@ fun playerReroute(card: FileCard): PlayerReroute? = when {
 sealed interface UiEvent {
     /** "Open with": let the person choose another app for a file (Android's chooser, never automatic). */
     data class OpenWith(val target: OpenTarget.External) : UiEvent
+
+    /** "Share…": Android's chooser with these files (only ever on request). */
+    data class Share(val files: List<OpenTarget.External>) : UiEvent
+
+    /** "Save a copy…": open the system "save as" picker for [fileId] with this name and type. */
+    data class SaveCopy(val fileId: String, val suggestedName: String, val mimeType: String) : UiEvent
+}
+
+/**
+ * Asked before sharing scores that have recordings: audio is never included silently (owner-confirmed).
+ * [fileIds] are the files the person selected; [recordingIds] their linked recordings.
+ */
+data class SharePrompt(val fileIds: List<String>, val recordingIds: List<String>) {
+    val recordingCount get() = recordingIds.size
+    val scoreOnlyLabel get() = if (fileIds.size == 1) "Share the score only" else "Share the scores only"
+    val withRecordingsLabel get() = (if (fileIds.size == 1) "Score and its " else "Scores and their ") +
+        (if (recordingCount == 1) "recording" else "$recordingCount recordings")
 }
 
 data class PickedFile(val uri: String, val displayName: String?, val size: Long? = null)
@@ -287,6 +304,78 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    private val _sharePrompt = MutableStateFlow<SharePrompt?>(null)
+    /** Set when a selected score has recordings: the person chooses whether they go too. Null when not asking. */
+    val sharePrompt: StateFlow<SharePrompt?> = _sharePrompt.asStateFlow()
+
+    /**
+     * "Share…" for the selected files on this device. A peer's files must be downloaded first (nothing is relayed).
+     * Scores with recordings ask first ([sharePrompt]); otherwise Android's chooser opens straight away.
+     */
+    fun shareSelected() {
+        val ids = _selection.value.toList().takeIf { it.isNotEmpty() } ?: return
+        val source = c.sources.source(selected.value)
+        launchReporting {
+            if (source == null || source.readOnly) return@launchReporting "Download these files to this device before sharing them"
+            clearSelection()
+            // Recordings linked to a selected score that aren't already in the selection.
+            val recordings = ids.flatMap { c.versionDao.linkedFrom(it, "recording_of") }.distinct()
+                .filter { it !in ids && c.localLibrary.get(it)?.status == IngestStatus.READY }
+            if (recordings.isEmpty()) share(ids) else { _sharePrompt.value = SharePrompt(ids, recordings); null }
+        }
+    }
+
+    /** Answers the recordings question: true shares the score and its recordings, false the score only, null cancels. */
+    fun answerSharePrompt(includeRecordings: Boolean?) {
+        val prompt = _sharePrompt.value ?: return
+        _sharePrompt.value = null
+        if (includeRecordings == null) return
+        launchReporting { share(if (includeRecordings) prompt.fileIds + prompt.recordingIds else prompt.fileIds) }
+    }
+
+    private suspend fun share(ids: List<String>): String? {
+        val local = c.sources.source(SourceId.ThisDevice) ?: return null
+        // Only content:// URIs (FileProvider) can be granted; a file:// path would be refused by Android.
+        val targets = ids.mapNotNull { local.shareTarget(it) }.filter { it.uri.startsWith("content://") }
+        if (targets.isEmpty()) return "Nothing to share yet: the selected files are still being added"
+        _events.send(UiEvent.Share(targets))
+        return if (targets.size < ids.size) "Some files weren't ready yet and were left out" else null
+    }
+
+    /** "Save a copy…" for the one selected file on this device: asks the activity for a destination. */
+    fun saveCopySelected() {
+        val id = _selection.value.singleOrNull() ?: return
+        val source = c.sources.source(selected.value)
+        launchReporting {
+            if (source == null || source.readOnly) return@launchReporting "Download this file to this device before saving a copy"
+            val target = source.shareTarget(id) ?: return@launchReporting "This file isn't ready yet"
+            clearSelection()
+            val ext = app.stillwater.source.fileExtension(target.uri.substringBefore('?').substringAfterLast('/'))
+            _events.send(UiEvent.SaveCopy(id, suggestedFileName(target.title, ext), target.mimeType ?: "application/octet-stream")); null
+        }
+    }
+
+    /** Copies the file's bytes to [destination] (the document the person picked), off the main thread. */
+    fun saveCopyTo(event: UiEvent.SaveCopy, destination: String, io: ContentIo) {
+        viewModelScope.launch {
+            val message = try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val file = c.localLibrary.get(event.fileId) ?: error("This file is no longer in your library")
+                    val (path, uri) = c.localLibrary.mediaFileOrUri(file)
+                    val input = path?.takeIf { it.exists() }?.inputStream() ?: uri?.let(io::openInput) ?: error("The file is missing")
+                    val output = io.openOutput(destination) ?: run { input.close(); error("Couldn't write to that location") }
+                    copyTo(input, output)
+                }
+                "Saved a copy"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Couldn't save a copy: ${e.message ?: "unknown error"}"
+            }
+            _messages.send(message)
+        }
+    }
+
     private val _rolePrompt = MutableStateFlow<List<String>?>(null)
     /** Files just added whose type to ask about ("What type of file is this?"); null when not asking. */
     val rolePrompt: StateFlow<List<String>?> = _rolePrompt.asStateFlow()
@@ -338,16 +427,15 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         if (c.localLibrary.renameMusicLabel(id, name)) null else "There's already one called \"${name.trim()}\""
     }
 
-    fun setMusicLabelHidden(id: Long, hidden: Boolean) = launchReporting {
-        c.localLibrary.setMusicLabelHidden(id, hidden)
-        updateListOptions { it.copy(music = it.music.keepOnly(musicLabels.value.filter { l -> l.id != id || !hidden }.map { l -> l.id }.toSet())) }
-        null
+    /** Hiding a label also takes it out of the current filter (first, so the list never shows a filter on a gone label). */
+    fun setMusicLabelHidden(id: Long, hidden: Boolean) {
+        if (hidden) updateListOptions { it.copy(music = it.music.without(id)) }
+        launchReporting { c.localLibrary.setMusicLabelHidden(id, hidden); null }
     }
 
-    fun deleteMusicLabel(id: Long) = launchReporting {
-        c.localLibrary.deleteMusicLabel(id)
-        updateListOptions { it.copy(music = it.music.keepOnly(musicLabels.value.map { l -> l.id }.toSet() - id)) }
-        null
+    fun deleteMusicLabel(id: Long) {
+        updateListOptions { it.copy(music = it.music.without(id)) }
+        launchReporting { c.localLibrary.deleteMusicLabel(id); null }
     }
 
     private fun selectedIds(): List<String> = _selection.value.toList().also { clearSelection() }
@@ -527,6 +615,17 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             dupes.isNotEmpty() -> "$adding Skipped ${dupes.size} already in your library."
             else -> adding
         }
+    }
+
+    /**
+     * Files other apps shared to Stillwater (or opened with it): added to this device's library as copies (their
+     * content URIs only carry a temporary grant), through the same path as the file picker, so PDFs get the role question.
+     */
+    fun addSharedFiles(files: List<PickedFile>) {
+        if (files.isEmpty()) return
+        selectSource(SourceId.ThisDevice)
+        _stack.value = listOf(Screen.Library)
+        addFiles(files, keepInPlace = false, folderId = null)
     }
 
     fun retry(id: String) = launchReporting { c.localLibrary.retry(id); null }

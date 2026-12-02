@@ -714,6 +714,8 @@ private fun LibraryPane(
                     onOpenWith = if (!readOnly && selection.size == 1) vm::openSelectedWith else null,
                     onSetRole = if (!readOnly) vm::setSelectedRole else null,
                     onMusicDetails = if (!readOnly) vm::openMusicDetails else null,
+                    onShare = if (!readOnly) vm::shareSelected else null,
+                    onSaveCopy = if (!readOnly && selection.size == 1) vm::saveCopySelected else null,
                 )
             } else {
                 val searchAll by vm.searchAll.collectAsStateWithLifecycle()
@@ -798,6 +800,28 @@ private fun LibraryPane(
     }
 
     val rolePrompt by vm.rolePrompt.collectAsStateWithLifecycle()
+    val sharePrompt by vm.sharePrompt.collectAsStateWithLifecycle()
+    sharePrompt?.let { prompt ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { vm.answerSharePrompt(null) },
+            containerColor = Sw.Sidebar,
+            title = { Text("Share recordings too?") },
+            text = {
+                Text(
+                    (if (prompt.fileIds.size == 1) "This score has " else "These scores have ") +
+                        "${prompt.recordingCount} recording${if (prompt.recordingCount == 1) "" else "s"}. Audio is only shared if you choose to.",
+                    style = MaterialTheme.typography.bodyMedium, color = Sw.TextDim,
+                )
+            },
+            confirmButton = { TextButton(onClick = { vm.answerSharePrompt(true) }) { Text(prompt.withRecordingsLabel) } },
+            dismissButton = {
+                androidx.compose.foundation.layout.Row {
+                    TextButton(onClick = { vm.answerSharePrompt(null) }) { Text("Cancel") }
+                    TextButton(onClick = { vm.answerSharePrompt(false) }) { Text(prompt.scoreOnlyLabel) }
+                }
+            },
+        )
+    }
     val musicDetails by vm.musicDetails.collectAsStateWithLifecycle()
     musicDetails?.let { ids ->
         val labels by vm.musicLabels.collectAsStateWithLifecycle()

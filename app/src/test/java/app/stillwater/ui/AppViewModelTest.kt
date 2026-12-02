@@ -38,6 +38,9 @@ class AppViewModelTest {
 
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        // FileProvider caches its roots statically, per authority; each Robolectric test has a new files dir.
+        androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+            .let { (it.get(null) as java.util.HashMap<*, *>).clear() }
         vm = ViewModelProvider.create(viewModels, viewModelFactory { initializer { AppViewModel(c) } })[AppViewModel::class]
     }
 

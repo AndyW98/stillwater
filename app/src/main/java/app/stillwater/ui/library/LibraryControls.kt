@@ -23,7 +23,9 @@ import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Tag
@@ -129,6 +131,10 @@ fun SelectionBar(
     onSetRole: ((app.stillwater.core.model.ContentRole?) -> Unit)? = null,
     /** Opens Music details (groups, instruments, genres; #68). */
     onMusicDetails: (() -> Unit)? = null,
+    /** "Share…" through Android's chooser (this device's files only); null hides it. */
+    onShare: (() -> Unit)? = null,
+    /** "Save a copy…" of exactly one of this device's files to Files, Drive, etc.; null hides it. */
+    onSaveCopy: (() -> Unit)? = null,
 ) {
     var choosingRole by remember { mutableStateOf(false) }
     var tagging by remember { mutableStateOf(false) }
@@ -157,6 +163,12 @@ fun SelectionBar(
                 IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, "More actions") }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                     DropdownMenuItem(text = { Text("Select all") }, leadingIcon = { Icon(Icons.Rounded.SelectAll, null) }, onClick = { more = false; onSelectAll() })
+                    if (onShare != null) {
+                        DropdownMenuItem(text = { Text("Share…") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { more = false; onShare() })
+                    }
+                    if (onSaveCopy != null) {
+                        DropdownMenuItem(text = { Text("Save a copy…") }, leadingIcon = { Icon(Icons.Rounded.SaveAlt, null) }, onClick = { more = false; onSaveCopy() })
+                    }
                     if (allVideos) {
                         DropdownMenuItem(text = { Text("Mark watched") }, leadingIcon = { Icon(Icons.Rounded.Visibility, null) }, onClick = { more = false; onWatched(true) })
                         DropdownMenuItem(text = { Text("Mark unwatched") }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, onClick = { more = false; onWatched(false) })

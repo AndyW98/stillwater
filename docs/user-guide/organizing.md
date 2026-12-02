@@ -86,6 +86,23 @@ searching: results are shown under each device's name.
 
 **Back**, ✕, or switching folder/source clears the selection.
 
+## Share and save copies
+
+Files you own can leave Stillwater only when you ask. Select them and open **⋮**:
+
+- **Share…** opens Android's share sheet (to a notation app such as MuseScore, a chat, mail, Drive and so on)
+  with the selected files. One file is sent on its own and several together. Each goes with its right type, so
+  MusicXML is offered to apps that read MusicXML. The receiving app gets temporary read access to the files.
+- **Save a copy…** (one file) opens Android's "save as" picker so you can put a copy in Files, Drive or any
+  storage app. The name is the file's title plus its extension (a score is saved as `.musicxml`).
+
+**Recordings are never included silently.** If a selected score has recordings, Stillwater asks:
+**Share the score only**, or **Score and its 2 recordings**. Pick the second to send the audio too.
+
+These menu items appear for your own files only. Another device's files are streamed, never copied: download
+one to this device first, then share it. Tapping a file in the library still opens it inside Stillwater, never
+in another app.
+
 ## One video at a time
 
 On the video screen: **Move**, **Rename**, **Tags**, **Favourite**, **Re-index** (re-reads length

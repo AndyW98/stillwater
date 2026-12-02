@@ -18,8 +18,26 @@ Tap **Add files** while *This device* is selected. One sheet covers both ways of
     In YouTube, your browser or any app, tap **Share → Add to Stillwater**. Stillwater opens with the
     link already pasted and the preview loading.
 
+!!! tip "Receive files from other apps"
+    Files can come in from other apps as well. Share a PDF, a MusicXML score, a recording, an image or a note
+    from Files, your mail app, a chat or a notation app and choose **Add to Stillwater**, or open a PDF or
+    MusicXML file and choose **Stillwater**. See [Receiving files from other apps](#receiving-files-from-other-apps).
+
 At the top, **Folder** chooses where the new files go. It defaults to the folder you're
 currently viewing, or *Unsorted*.
+
+## Receiving files from other apps
+
+Other apps can hand files to Stillwater:
+
+- **Share → Add to Stillwater** for one or several files: PDFs, MusicXML (`.musicxml`, `.mxl`), recordings and other
+  audio, videos, images and Markdown notes. Links still work as before (the link is pasted and previewed).
+- **Open with → Stillwater** for a PDF or MusicXML file in a file manager, mail app or chat.
+
+Stillwater **adds a copy** to *This device* (Unsorted) and shows **Adding 2 files…** while it does. The other app
+only lets Stillwater read the file for a short time, so it can't be linked in place. A PDF then asks what type
+of file it is (sheet music, book, programme or other), like a PDF you pick yourself. Stillwater never opens a
+shared file in another app on its own, and it skips files that are already in your library.
 
 ## From a link
 
