@@ -344,6 +344,18 @@ class AppViewModelTest {
         assertEquals(Screen.Library, vm.screen.value)
     }
 
+    @Test fun `tapping a photo opens it in the in-app image viewer, not another app`() {
+        // FileProvider caches its roots statically; each Robolectric test has a new files dir, so start fresh.
+        androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+            .let { (it.get(null) as java.util.HashMap<*, *>).clear() }
+        insertOther("i1", "jpg", "image/jpeg")
+        vm.openFile(card(app.stillwater.core.model.FileKind.OTHER, id = "i1"))
+        assertEquals(Screen.Image("i1"), await { vm.screen.first { it is Screen.Image } })
+        assertTrue(isViewableImage("image/PNG"))
+        assertFalse(isViewableImage("image/heic"))
+        assertFalse(isViewableImage(null))
+    }
+
     @Test fun `Open with on one selected file offers it to other apps through the file provider`() {
         // FileProvider caches its roots statically; each Robolectric test has a new files dir, so start fresh.
         androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
