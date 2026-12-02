@@ -305,6 +305,51 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         if (role == null) "File type cleared" else "Marked ${files(ids.size)} as ${role.label.lowercase()}"
     }
 
+    // ---- music library (#68) ----
+
+    val musicLabels: StateFlow<List<app.stillwater.data.local.MusicLabel>> = c.localLibrary.musicLabels()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Each file's music label ids, for the Music details sheet. */
+    val musicLabelLinks: StateFlow<Map<String, Set<Long>>> = c.localLibrary.musicLabelLinks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    private val _musicDetails = MutableStateFlow<List<String>?>(null)
+    /** The scores whose Music details are open; null when the sheet is closed. */
+    val musicDetails: StateFlow<List<String>?> = _musicDetails.asStateFlow()
+
+    /** Opens Music details for the selected files (the selection is cleared). */
+    fun openMusicDetails() { _musicDetails.value = selectedIds().takeIf { it.isNotEmpty() } }
+    fun closeMusicDetails() { _musicDetails.value = null }
+
+    fun setMusicLabelOnDetails(labelId: Long, on: Boolean) {
+        val ids = _musicDetails.value ?: return
+        viewModelScope.launch { c.localLibrary.setMusicLabel(ids, labelId, on) }
+    }
+
+    /** Makes a group, instrument or genre; from Music details it's added to those scores too. */
+    fun createMusicLabel(kind: app.stillwater.data.db.MusicLabelKind, name: String) = launchReporting {
+        val id = c.localLibrary.createMusicLabel(kind, name) ?: return@launchReporting null
+        _musicDetails.value?.let { ids -> c.localLibrary.setMusicLabel(ids, id, true) }
+        null
+    }
+
+    fun renameMusicLabel(id: Long, name: String) = launchReporting {
+        if (c.localLibrary.renameMusicLabel(id, name)) null else "There's already one called \"${name.trim()}\""
+    }
+
+    fun setMusicLabelHidden(id: Long, hidden: Boolean) = launchReporting {
+        c.localLibrary.setMusicLabelHidden(id, hidden)
+        updateListOptions { it.copy(music = it.music.keepOnly(musicLabels.value.filter { l -> l.id != id || !hidden }.map { l -> l.id }.toSet())) }
+        null
+    }
+
+    fun deleteMusicLabel(id: Long) = launchReporting {
+        c.localLibrary.deleteMusicLabel(id)
+        updateListOptions { it.copy(music = it.music.keepOnly(musicLabels.value.map { l -> l.id }.toSet() - id)) }
+        null
+    }
+
     private fun selectedIds(): List<String> = _selection.value.toList().also { clearSelection() }
 
     fun moveSelected(folderId: Long?) = launchReporting {

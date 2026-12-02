@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -126,6 +127,8 @@ fun SelectionBar(
     onOpenWith: (() -> Unit)? = null,
     /** Sets what the selected files are for (#65); null hides it. */
     onSetRole: ((app.stillwater.core.model.ContentRole?) -> Unit)? = null,
+    /** Opens Music details (groups, instruments, genres; #68). */
+    onMusicDetails: (() -> Unit)? = null,
 ) {
     var choosingRole by remember { mutableStateOf(false) }
     var tagging by remember { mutableStateOf(false) }
@@ -164,6 +167,9 @@ fun SelectionBar(
                         DropdownMenuItem(text = { Text("Add tag…") }, leadingIcon = { Icon(Icons.Rounded.Tag, null) }, onClick = { more = false; tagging = true })
                         if (onSetRole != null) {
                             DropdownMenuItem(text = { Text("File type…") }, leadingIcon = { Icon(Icons.Rounded.Category, null) }, onClick = { more = false; choosingRole = true })
+                        }
+                        if (onMusicDetails != null) {
+                            DropdownMenuItem(text = { Text("Music details…") }, leadingIcon = { Icon(Icons.Rounded.LibraryMusic, null) }, onClick = { more = false; onMusicDetails() })
                         }
                     }
                 }

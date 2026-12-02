@@ -177,6 +177,21 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v15 gets the music label tables with the starter genres and no groups or instruments`() {
+        helper.createDatabase(DB, 15).apply {
+            execSQL("INSERT INTO folders (id, name, createdAt) VALUES (1, 'Scores', 0)")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT name FROM music_labels WHERE kind = 'GENRE' ORDER BY name").use { c ->
+                val names = buildList { while (c.moveToNext()) add(c.getString(0)) }
+                assertEquals(listOf("Classical", "Film/TV", "Jazz", "Other", "Pop", "Video Game Music"), names)
+            }
+            db.query("SELECT COUNT(*) FROM music_labels WHERE kind != 'GENRE'").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM file_music_labels").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
     @Test fun `v11 approvals survive and the site rules table starts empty`() {
         helper.createDatabase(DB, 11).apply {
             execSQL("INSERT INTO ai_approvals (actionId, tier) VALUES ('search_library', 'NEVER')")
@@ -220,5 +235,5 @@ class MigrationTest {
 
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 15 }
+        const val LATEST = 16 }
 }

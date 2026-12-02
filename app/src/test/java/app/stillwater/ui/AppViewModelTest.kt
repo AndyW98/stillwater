@@ -207,6 +207,28 @@ class AppViewModelTest {
         runBlocking { assertEquals(null, c.localLibrary.get(ids[0])!!.role) }
     }
 
+    @Test fun `music details tag the selected scores, and new labels join them straight away`() {
+        val ids = runBlocking { listOf("a", "b").map { c.localLibrary.ingest(IngestRequest.Link("https://h/$it.mp4")) } }
+        await { vm.videos.first { it?.size == 2 } }
+        vm.toggleSelect(ids[0]); vm.toggleSelect(ids[1])
+        vm.openMusicDetails()
+        assertEquals(ids.toSet(), vm.musicDetails.value!!.toSet())
+        assertTrue("the selection is cleared", vm.selection.value.isEmpty())
+        vm.createMusicLabel(app.stillwater.data.db.MusicLabelKind.INSTRUMENT, "Clarinet")
+        val links = await { vm.musicLabelLinks.first { it.size == 2 } }
+        val clarinet = links.getValue(ids[0]).single()
+        vm.setMusicLabelOnDetails(clarinet, false)
+        await { vm.musicLabelLinks.first { it.isEmpty() } }
+        vm.closeMusicDetails()
+        assertEquals(null, vm.musicDetails.value)
+
+        vm.updateListOptions { it.copy(music = app.stillwater.ui.library.MusicFilter(instruments = setOf(clarinet))) }
+        await { vm.musicLabels.first { l -> l.any { it.id == clarinet } } }
+        vm.deleteMusicLabel(clarinet)
+        await { vm.musicLabels.first { l -> l.none { it.id == clarinet } } }
+        assertEquals("a deleted label leaves the filter", app.stillwater.ui.library.MusicFilter(), vm.listOptions.value.music)
+    }
+
     @Test fun `deleting selected items says files and pluralises`() {
         val ids = runBlocking { listOf("a", "b", "c").map { c.localLibrary.ingest(IngestRequest.Link("https://h/$it.mp4")) } }
         await { vm.videos.first { it?.size == 3 } }
