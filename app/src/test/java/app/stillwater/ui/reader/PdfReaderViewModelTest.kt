@@ -128,6 +128,16 @@ class PdfReaderViewModelTest {
         vm.close()
     }
 
+    @Test fun `leaving the reader ends concert mode so reopening the file is not full screen`() = runTest(dispatcher) {
+        val vm = vm(FakePages(5))
+        advanceUntilIdle()
+        vm.enterConcertMode()
+        vm.showConcertControls()
+        vm.close()
+        assertEquals(false, vm.concertMode.value)
+        assertEquals(false, vm.concertControlsShown.value)
+    }
+
     @Test fun `back closes summoned controls, then leaves concert mode, then is not handled`() = runTest(dispatcher) {
         val vm = vm(FakePages(5))
         advanceUntilIdle()

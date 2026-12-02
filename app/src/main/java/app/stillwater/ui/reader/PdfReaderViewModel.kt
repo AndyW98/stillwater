@@ -691,6 +691,7 @@ class PdfReaderViewModel<S>(
         if (closed) return
         closed = true
         readerOpen.value = null
+        exitConcertMode() // "this reader session only": reopening the file must not start hidden and full screen
         saveJob?.cancel()
         idleSave?.cancel()
         // Leaving with unsaved ink keeps it as an unnamed version.
