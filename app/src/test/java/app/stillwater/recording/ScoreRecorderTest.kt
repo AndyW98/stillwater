@@ -10,7 +10,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,11 +87,53 @@ class ScoreRecorderTest {
         assertEquals(listOf(score.id), lib.db.localFiles().allIds())
     }
 
+    @Test fun `the live meter follows the recorder and clipping is kept and reported after the take`() = runBlocking {
+        microphone.peaks.addAll(listOf(LevelReading(0.2f), LevelReading(1f), LevelReading(0.1f)))
+        val fast = ScoreRecorder(microphone, lib.library, lib.storage, scope, clock = { 0L }, zone = ZoneOffset.UTC, meterIntervalMs = 5)
+        fast.start(score, microphoneAllowed = true)
+        withTimeout(5_000) { while (fast.meter.value?.clipped != true) delay(5) }
+        delay(100)
+        assertTrue(fast.meter.value!!.clipped) // still flagged after the signal fell back
+        fast.stop(score.id)?.join()
+        assertNull(fast.meter.value)
+        assertEquals(true, fast.message.value?.text?.startsWith("This take clipped"))
+    }
+
+    @Test fun `a clipping warning that was seen is not repeated after the take`() = runBlocking {
+        microphone.peaks.add(LevelReading(1f))
+        val fast = ScoreRecorder(microphone, lib.library, lib.storage, scope, clock = { 0L }, zone = ZoneOffset.UTC, meterIntervalMs = 5)
+        fast.start(score, microphoneAllowed = true)
+        withTimeout(5_000) { while (fast.meter.value?.clipped != true) delay(5) }
+        fast.acknowledgeClip()
+        assertFalse(fast.meter.value!!.clipped)
+        fast.stop(score.id)?.join()
+        assertNull(fast.message.value)
+    }
+
+    @Test fun `starting a take stops the sound check`() = runBlocking {
+        val input = object : LevelInput {
+            override fun read(buffer: ShortArray): Int { Thread.sleep(5); return buffer.size }
+            override fun close() {}
+        }
+        val checking = SoundCheck({ input }, scope, Dispatchers.Default)
+        val withCheck = ScoreRecorder(microphone, lib.library, lib.storage, scope, clock = { 0L }, zone = ZoneOffset.UTC, soundCheck = checking)
+        checking.start(null, true)
+        assertTrue(checking.running)
+        withCheck.start(score, microphoneAllowed = true)
+        assertFalse(checking.running)
+        withCheck.stop(score.id)?.join()
+        Unit
+    }
+
     private class FakeRecorder : Recorder {
         var output: File? = null
         var stops = 0
 
+        val peaks = ArrayDeque<LevelReading>()
+
         override fun start(out: File) { output = out }
+
+        override fun peak(): LevelReading? = peaks.removeFirstOrNull() ?: LevelReading(0f)
 
         override fun stop() {
             stops++

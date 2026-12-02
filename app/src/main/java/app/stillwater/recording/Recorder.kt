@@ -10,6 +10,9 @@ import java.io.File
 interface Recorder {
     fun start(out: File)
     fun stop()
+
+    /** The loudest sample since the last call, as a fraction of full scale; null when not recording. */
+    fun peak(): LevelReading?
 }
 
 class MediaRecorderRecorder(private val context: Context) : Recorder {
@@ -33,6 +36,9 @@ class MediaRecorderRecorder(private val context: Context) : Recorder {
             throw e
         }
     }
+
+    override fun peak(): LevelReading? =
+        runCatching { active?.maxAmplitude?.let(LevelMath::fromMaxAmplitude) }.getOrNull()
 
     override fun stop() {
         val recorder = active ?: return

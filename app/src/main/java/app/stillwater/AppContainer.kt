@@ -243,8 +243,12 @@ class AppContainer(context: Context) {
     val transcription = app.stillwater.ai.speech.TranscriptionScheduler(appContext)
         .also { scheduler -> aiSettings.onDisabled { scheduler.cancelAll() } }
 
+    /** Listens to the microphone without saving, so levels can be checked before a take. */
+    val soundCheck = app.stillwater.recording.SoundCheck(app.stillwater.recording.AudioRecordLevelInputs(appContext), appScope)
+
     val scoreRecorder = app.stillwater.recording.ScoreRecorder(
         app.stillwater.recording.MediaRecorderRecorder(appContext), localLibrary, storage, appScope,
+        soundCheck = soundCheck,
     )
 
     /** True while the microphone records; part isolation steps aside meanwhile. Overridable for tests. */
