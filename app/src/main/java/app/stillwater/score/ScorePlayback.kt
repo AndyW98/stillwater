@@ -25,34 +25,80 @@ data class PlayPlan(
 /**
  * Turns part 1, voice 1 of a score into timed tones (#49). Pure: no audio here. [bpm] is quarter notes per minute.
  * Rests are silent, a tied note is merged into the next note of the same pitch, and a transposing part sounds at
- * concert pitch unless `concert` is false. Repeats and tempo changes aren't followed (v1).
+ * concert pitch unless `concert` is false. Repeats and tempo changes aren't followed (v1). Rest-only bars can be skipped (#80).
  */
 object ScorePlayback {
     fun events(score: MusicXmlScore, bpm: Int, concert: Boolean = true, fromMeasure: Int = 0): List<ToneEvent> =
         plan(score, bpm, concert, fromMeasure, countIn = false, metronome = false).tones
 
+    /**
+     * The 0-based measures where the played part (part 1, voice 1) only rests, or has no notes: whole-bar rests,
+     * runs of rests and the bars of a multi-measure rest. A bar that follows a note tied onward still sounds, so
+     * it is not in the set.
+     */
+    fun restOnlyMeasures(score: MusicXmlScore): Set<Int> {
+        val byMeasure = score.notes().groupBy { it.measure }
+        val result = LinkedHashSet<Int>()
+        var held = false // the previous bar ends in a note tied onward
+        for (m in score.measureTimes().indices) {
+            val notes = byMeasure[m].orEmpty()
+            if (!held && notes.all { it.isRest }) result += m
+            held = notes.lastOrNull()?.let { !it.isRest && it.tiedToNext } ?: false
+        }
+        return result
+    }
+
+    /**
+     * The plan for one run. With [skipRests], bars where the part only rests ([restOnlyMeasures]) are left out: the
+     * timeline closes up over them, a bar of clicks at the current tempo leads each bar that follows skipped bars (so
+     * the player can come in), and trailing rests aren't played. Starting inside a rest run begins at the next
+     * playing bar, with that same lead-in. [countIn] still adds its bar of clicks at the start.
+     */
     fun plan(
         score: MusicXmlScore, bpm: Int, concert: Boolean = true, fromMeasure: Int = 0,
-        countIn: Boolean, metronome: Boolean,
+        countIn: Boolean, metronome: Boolean, skipRests: Boolean = false,
     ): PlayPlan {
         val msPerWhole = 4 * 60_000.0 / bpm.coerceAtLeast(1)
         val shift = score.settings().transposition.takeIf { concert }?.let { it.chromatic + 12 * it.octave } ?: 0
         val times = score.measureTimes()
-        if (times.isEmpty()) return PlayPlan(emptyList(), emptyList(), emptyList(), 0, 0)
-        val from = fromMeasure.coerceIn(0, times.lastIndex)
-        val starts = DoubleArray(times.size + 1)
-        times.forEachIndexed { i, t -> starts[i + 1] = starts[i] + t.wholes }
+        val none = PlayPlan(emptyList(), emptyList(), emptyList(), 0, 0)
+        if (times.isEmpty()) return none
+        val requested = fromMeasure.coerceIn(0, times.lastIndex)
+        val skipped = if (skipRests) restOnlyMeasures(score) else emptySet()
+        val played = (requested until times.size).filter { it !in skipped }
+        if (played.isEmpty()) return none
+        val from = played.first()
         fun ms(wholes: Double) = (wholes * msPerWhole).roundToLong()
-        val base = starts[from]
-        val lead = if (countIn) ms(times[from].wholes) else 0L
+
+        // Where each played bar starts, in whole notes from the first one. A bar that follows skipped bars is pushed
+        // back by one bar of clicks, which starts where that bar would have.
+        val at = HashMap<Int, Double>()
+        val leadIn = ArrayList<Int>()
+        var cursor = 0.0
+        var previous = from - 1
+        for (m in played) {
+            if (m != previous + 1 && m != from) { leadIn += m; cursor += times[m].wholes }
+            at[m] = cursor
+            cursor += times[m].wholes
+            previous = m
+        }
+        val startLead = countIn || from != requested
+        val lead = if (startLead) ms(times[from].wholes) else 0L
 
         val tones = ArrayList<ToneEvent>()
         val steps = ArrayList<PlayStep>()
         var open: ToneEvent? = null // the last tone, when it is tied into the next note
-        for (n in score.notes()) {
-            if (n.measure < from) continue
-            val start = lead + ms(starts[n.measure] + n.onset - base)
-            val end = lead + ms(starts[n.measure] + n.onset + n.wholes - base)
+        val notes = score.notes()
+        for (m in leadIn) {
+            // While the clicks lead in, the coming bar's first note is already the one shown.
+            val first = notes.firstOrNull { it.measure == m } ?: continue
+            steps += PlayStep(lead + ms(at.getValue(m) - times[m].wholes), m, first.onset)
+        }
+        for (n in notes) {
+            val bar = at[n.measure]
+            if (bar == null) { open = null; continue }
+            val start = lead + ms(bar + n.onset)
+            val end = lead + ms(bar + n.onset + n.wholes)
             steps += PlayStep(start, n.measure, n.onset)
             if (n.isRest || n.step == null || n.octave == null) { open = null; continue }
             val midi = 12 * (n.octave + 1) + SEMITONE.getValue(n.step) + n.alter + shift
@@ -67,16 +113,18 @@ object ScorePlayback {
                 open = tone.takeIf { n.tiedToNext }
             }
         }
+        steps.sortBy { it.startMs }
 
         val clicks = ArrayList<ClickEvent>()
-        fun bar(i: Int, offsetMs: Long) {
+        fun bar(i: Int, startWholes: Double, offsetMs: Long) {
             val beat = 1.0 / times[i].beatType
             val count = (times[i].wholes / beat + 1e-6).toInt().coerceAtLeast(1)
-            for (b in 0 until count) clicks += ClickEvent(offsetMs + ms(starts[i] - base + b * beat), b == 0)
+            for (b in 0 until count) clicks += ClickEvent(offsetMs + ms(startWholes + b * beat), b == 0)
         }
-        if (countIn) bar(from, 0) // one bar of the start measure's metre, ahead of the first note
-        if (metronome) for (i in from until times.size) bar(i, lead)
-        return PlayPlan(tones, clicks, steps, lead + ms(starts[times.size] - base), lead)
+        if (startLead) bar(from, 0.0, 0) // one bar of the first played bar's metre, ahead of it
+        for (m in leadIn) bar(m, at.getValue(m) - times[m].wholes, lead)
+        if (metronome) for (m in played) bar(m, at.getValue(m), lead)
+        return PlayPlan(tones, clicks.sortedBy { it.startMs }, steps, lead + ms(cursor), lead)
     }
 
     /** The step current at [positionMs] (the last one that has started); null before the first. */

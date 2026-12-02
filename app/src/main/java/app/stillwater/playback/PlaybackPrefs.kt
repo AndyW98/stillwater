@@ -18,6 +18,8 @@ data class PlayerPrefs(
     val swapPageTurn: Boolean = false,
     /** Which screen edge carries the handle that shows the reader's annotation toolbar. */
     val toolbarHandle: HandleSide = HandleSide.RIGHT,
+    /** Score practice: leave out the bars where the played part only rests (#80). */
+    val skipRestBars: Boolean = false,
 )
 
 /** Where the annotation toolbar's edge handle sits; [BOTH] suits left- and right-handed use alike. */
@@ -38,6 +40,7 @@ class PlaybackPrefs(context: Context) {
             seekSeconds = prefs.getInt("seek", 10).coerceIn(5, 60),
             swapPageTurn = prefs.getBoolean("swap_page_turn", false),
             toolbarHandle = HandleSide.entries.firstOrNull { it.name == prefs.getString("toolbar_handle", null) } ?: HandleSide.RIGHT,
+            skipRestBars = prefs.getBoolean("skip_rest_bars", false),
         ),
     )
     val value: StateFlow<PlayerPrefs> = _value.asStateFlow()
@@ -46,7 +49,7 @@ class PlaybackPrefs(context: Context) {
         val n = change(_value.value)
         prefs.edit().putBoolean("autoplay", n.autoplayNext).putBoolean("pip", n.pictureInPicture)
             .putFloat("speed", n.speed).putInt("seek", n.seekSeconds).putBoolean("swap_page_turn", n.swapPageTurn)
-            .putString("toolbar_handle", n.toolbarHandle.name).apply()
+            .putString("toolbar_handle", n.toolbarHandle.name).putBoolean("skip_rest_bars", n.skipRestBars).apply()
         _value.value = n
     }
 }

@@ -2,7 +2,8 @@
 
 When you open a MusicXML score, a bar under the music lets you hear it played back and practise
 with a metronome. It works offline and never needs AI. Playback is optional: leave the bar alone
-and the score is just a score.
+and the score is just a score. The score always shows the system bars and a **Back** button at the top;
+it never goes full screen (Concert Mode is for PDFs).
 
 ## Play it back
 
@@ -23,6 +24,19 @@ to the start of the score.
 - **Metronome** clicks every beat of the time signature, with an accent on beat 1.
 - **Count-in** plays one bar of clicks before the music starts.
 - Switch **Notes** off to hear only the clicks, with the highlight still moving across the score.
+
+## Skip the bars you don't play
+
+When the part has bars that are only rests (a whole-bar rest, a run of rests or a multi-measure
+rest), a **Skip rests** chip appears under the music. Switch it on and playback jumps over those
+bars, so a rehearsal goes straight from one entry to the next:
+
+- Before each bar that follows skipped bars you hear **one bar of clicks** at the current tempo, so
+  you can count yourself in; the highlight is already on the note you come in on.
+- A bar that is still sounding a note tied from the bar before is played, not skipped.
+- Tap a note in a rest run (or press Play from one) and playback starts at the next bar you play,
+  with the same bar of clicks. Rests at the very end are not played.
+- It is off by default and Stillwater remembers your choice. It can only be changed while stopped.
 
 ## Transposing instruments
 
