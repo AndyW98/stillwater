@@ -30,7 +30,12 @@ data class ScoreNote(
     val articulations: Set<Articulation> = emptySet(),
     /** The dynamic written just before it, e.g. "mf". */
     val dynamic: String? = null,
+    /** Sounding length in whole notes, from `<duration>` (so dots and tuplets are already in it). */
+    val wholes: Double = 0.0,
 )
+
+/** One measure's metre and length in whole notes (what the voice-1 notes add up to), for playback timing (#49). */
+data class MeasureTime(val beats: Int, val beatType: Int, val wholes: Double)
 
 /** Transposing-instrument presets (MusicXML `<transpose>`: written → sounding). */
 enum class Transposition(val label: String, val diatonic: Int, val chromatic: Int, val octave: Int = 0) {
@@ -87,8 +92,26 @@ class MusicXmlScore private constructor(private val doc: Document) {
 
     /** The editable notes, in order. */
     fun notes(): List<ScoreNote> {
-        val onsets = onsets()
-        return editable().mapIndexed { i, (m, e) -> describe(i, m, e).copy(onset = onsets[i]) }
+        val timing = timing()
+        return editable().mapIndexed { i, (m, e) -> describe(i, m, e).copy(onset = timing[i].first, wholes = timing[i].second) }
+    }
+
+    /** Each measure's metre and length, for playback; a measure with no notes counts as a full bar. */
+    fun measureTimes(): List<MeasureTime> {
+        var beats = 4
+        var beatType = 4
+        var divisions = 1.0
+        return measures.map { m ->
+            m.child("attributes")?.let { a ->
+                a.childText("divisions")?.toDoubleOrNull()?.let { divisions = it }
+                a.child("time")?.let { t ->
+                    t.childText("beats")?.toIntOrNull()?.let { beats = it }
+                    t.childText("beat-type")?.toIntOrNull()?.let { beatType = it }
+                }
+            }
+            val sum = m.childElements("note").filter(::countsInVoiceOne).sumOf { it.childText("duration")?.toDoubleOrNull() ?: 0.0 }
+            MeasureTime(beats, beatType, if (sum > 0) sum / (4 * divisions) else beats.toDouble() / beatType)
+        }
     }
 
     /**
@@ -99,15 +122,16 @@ class MusicXmlScore private constructor(private val doc: Document) {
         notes().firstOrNull { it.measure == measure && kotlin.math.abs(it.onset - onset) < 1e-6 }?.index
 
     /** Each editable note's start within its measure, in whole notes, from the durations before it. */
-    private fun onsets(): List<Double> {
+    private fun timing(): List<Pair<Double, Double>> {
         var divisions = 1.0
-        val out = ArrayList<Double>()
+        val out = ArrayList<Pair<Double, Double>>()
         measures.forEach { measure ->
             measure.child("attributes")?.childText("divisions")?.toDoubleOrNull()?.let { divisions = it }
             var at = 0.0
             measure.childElements("note").filter(::countsInVoiceOne).forEach { n ->
-                out += at / (4 * divisions)
-                at += n.childText("duration")?.toDoubleOrNull() ?: 0.0
+                val d = n.childText("duration")?.toDoubleOrNull() ?: 0.0
+                out += (at / (4 * divisions)) to (d / (4 * divisions))
+                at += d
             }
         }
         return out

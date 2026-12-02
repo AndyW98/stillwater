@@ -6,6 +6,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +21,21 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditOff
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Slider
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import app.stillwater.audio.AudioTrackPcmPlayer
+import app.stillwater.score.MusicXmlScore
+import app.stillwater.score.PlayStep
+import app.stillwater.score.ScorePlayback
+import app.stillwater.score.ScorePlayer
+import app.stillwater.score.Transposition
+import kotlinx.coroutines.delay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
@@ -27,7 +44,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +90,22 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
     var showSettings by remember { mutableStateOf(false) }
     // Bumped after every edit so the screen redraws from the (non-observable) editor.
     var revision by remember { mutableIntStateOf(0) }
+    // Practice playback (#49): the audio is a port; the settings below are per visit.
+    val player = remember { ScorePlayer(AudioTrackPcmPlayer()) }
+    var playState by remember { mutableStateOf(ScorePlayer.State.STOPPED) }
+    var playStep by remember { mutableStateOf<PlayStep?>(null) }
+    var tempo by remember { mutableIntStateOf(100) }
+    var metronome by remember { mutableStateOf(false) }
+    var countIn by remember { mutableStateOf(false) }
+    var sound by remember { mutableStateOf(true) }
+    var concert by remember { mutableStateOf(true) }
+    var startAt by remember { mutableStateOf<Pair<Int, Double>?>(null) }
+    fun stopPlayback() { player.stop(); playState = ScorePlayer.State.STOPPED; playStep = null }
+    DisposableEffect(Unit) { onDispose { player.stop() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { stopPlayback() }
+    LaunchedEffect(playState) {
+        while (playState == ScorePlayer.State.PLAYING) { playStep = player.current(); delay(40) }
+    }
 
     LaunchedEffect(fileId) {
         val versions = container.localVersions.scores
@@ -91,7 +123,9 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
             }.getOrNull()
         }
         if (text == null) status = "This score can't be read." else {
-            editor = ScoreEditor(text)
+            editor = ScoreEditor(text).also { e ->
+                tempo = runCatching { e.settings().tempo }.getOrNull()?.coerceIn(40, 208) ?: 100
+            }
             parent = latest?.let { VersionRef.Local(it.id) }
         }
     }
@@ -126,6 +160,7 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
                 IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Tune, "Score settings") }
                 IconToggleButton(checked = editing, onCheckedChange = { on ->
                     editing = on
+                    if (on) stopPlayback()
                     if (!on) { editor?.select(null); revision++ }
                 }) { Icon(if (editing) Icons.Rounded.EditOff else Icons.Rounded.Edit, if (editing) "Stop editing" else "Edit") }
             }
@@ -139,13 +174,35 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.White /* paper behind the engraving */)) {
             editor?.let { e ->
                 val sel = e.selectedNote()
-                ScoreWebView(e.xml, sel?.let { it.measure to it.onset }, editing, revision,
-                    onSelect = { m, onset -> if (e.selectAt(m, onset)) revision++ }) { error -> status = error }
+                val shown = playStep?.let { it.measure to it.onset } ?: if (editing) sel?.let { it.measure to it.onset } else startAt
+                ScoreWebView(e.xml, shown, editing, revision,
+                    onSelect = { m, onset -> if (e.selectAt(m, onset)) revision++ },
+                    onPick = { m, onset -> if (player.state == ScorePlayer.State.STOPPED) startAt = m to onset }) { error -> status = error }
             }
             status?.let { Text(it, Modifier.align(Alignment.Center), color = Color.DarkGray) }
         }
         editor?.let { e ->
             if (editing) EditPanel(e, revision, saving, onChanged = { revision++ }, onSave = { save() })
+            else PlaybackBar(
+                state = playState, tempo = tempo, onTempo = { tempo = it },
+                metronome = metronome, onMetronome = { metronome = it }, countIn = countIn, onCountIn = { countIn = it },
+                sound = sound, onSound = { sound = it }, concert = concert, onConcert = { concert = it },
+                transposes = remember(e.xml) { runCatching { e.settings().transposition != Transposition.CONCERT }.getOrDefault(false) },
+                startBar = startAt?.let { it.first + 1 }, onClearStart = { startAt = null },
+                onPlayPause = {
+                    when (playState) {
+                        ScorePlayer.State.PLAYING -> { player.pause(); playState = ScorePlayer.State.PAUSED }
+                        ScorePlayer.State.PAUSED -> { player.resume(); playState = ScorePlayer.State.PLAYING }
+                        ScorePlayer.State.STOPPED -> runCatching {
+                            val plan = ScorePlayback.plan(MusicXmlScore.parse(e.xml), tempo, concert, startAt?.first ?: 0, countIn, metronome)
+                            if (plan.totalMs <= 0) { onMessage("Nothing to play here"); return@runCatching }
+                            player.play(plan, sound) { playState = ScorePlayer.State.STOPPED; playStep = null }
+                            playState = ScorePlayer.State.PLAYING
+                        }.onFailure { onMessage("Couldn't play this score (${it.message ?: it.javaClass.simpleName})") }
+                    }
+                },
+                onStop = { stopPlayback() },
+            )
         }
     }
 
@@ -184,8 +241,9 @@ fun ScoreScreen(fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit,
 @Composable
 private fun ScoreWebView(
     xml: String, selected: Pair<Int, Double>?, editing: Boolean, revision: Int,
-    onSelect: (measure: Int, onset: Double) -> Unit, onStatus: (String?) -> Unit,
+    onSelect: (measure: Int, onset: Double) -> Unit, onPick: (measure: Int, onset: Double) -> Unit, onStatus: (String?) -> Unit,
 ) {
+    val pick by rememberUpdatedState(onPick)
     val select by rememberUpdatedState(onSelect)
     val status by rememberUpdatedState(onStatus)
     var ready by remember { mutableStateOf(false) }
@@ -203,6 +261,7 @@ private fun ScoreWebView(
                 addJavascriptInterface(ScoreBridge(
                     onDone = { error -> post { status(error.takeIf { it.isNotBlank() }?.let { "This MusicXML couldn't be shown: $it" }) } },
                     onSelect = { m, onset -> post { select(m, onset) } },
+                    onPick = { m, onset -> post { pick(m, onset) } },
                 ), "Stillwater")
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String?) { ready = true }
@@ -226,9 +285,12 @@ private fun ScoreWebView(
 }
 
 /** Called from the page: drawing done (empty) or failed (the error); a note tapped while editing, by position. */
-private class ScoreBridge(private val onDone: (String) -> Unit, private val onSelect: (Int, Double) -> Unit) {
+private class ScoreBridge(
+    private val onDone: (String) -> Unit, private val onSelect: (Int, Double) -> Unit, private val onPick: (Int, Double) -> Unit,
+) {
     @JavascriptInterface fun done(error: String) = onDone(error)
     @JavascriptInterface fun select(measure: Int, onset: Double) = onSelect(measure, onset)
+    @JavascriptInterface fun pick(measure: Int, onset: Double) = onPick(measure, onset)
 }
 
 private const val BASE_URL = "file:///android_asset/osmd/"
@@ -289,7 +351,7 @@ function highlight(m, onset) {
   }
 }
 document.addEventListener("click", function (ev) {
-  if (!editing || !notes.length) return;
+  if (!notes.length) return;
   var best = null, bestD = Infinity;
   for (var i = 0; i < notes.length; i++) {
     var el = elementOf(notes[i]); if (!el) continue;
@@ -298,6 +360,43 @@ document.addEventListener("click", function (ev) {
     var d = dx * dx + dy * dy;
     if (d < bestD) { bestD = d; best = notes[i]; }
   }
-  if (best) Stillwater.select(best.m, best.t);
+  if (best) { if (editing) Stillwater.select(best.m, best.t); else Stillwater.pick(best.m, best.t); }
 });
 </script></body></html>"""
+
+/**
+ * Practice controls under the score (#49): play or pause, tempo, and switches for the metronome, a one-bar count-in,
+ * the notes' sound and (for a transposing part) concert or written pitch. A tap on a note while not editing sets the
+ * bar to start from. Playing the notes and the cursor need a device; the timing is [ScorePlayback].
+ */
+@Composable
+private fun PlaybackBar(
+    state: ScorePlayer.State, tempo: Int, onTempo: (Int) -> Unit,
+    metronome: Boolean, onMetronome: (Boolean) -> Unit, countIn: Boolean, onCountIn: (Boolean) -> Unit,
+    sound: Boolean, onSound: (Boolean) -> Unit, concert: Boolean, onConcert: (Boolean) -> Unit, transposes: Boolean,
+    startBar: Int?, onClearStart: () -> Unit, onPlayPause: () -> Unit, onStop: () -> Unit,
+) {
+    val idle = state == ScorePlayer.State.STOPPED
+    Column(Modifier.fillMaxWidth().background(Sw.Sidebar).padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onPlayPause) {
+                val playing = state == ScorePlayer.State.PLAYING
+                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play")
+            }
+            if (!idle) TextButton(onClick = onStop) { Text("Stop") }
+            Text("$tempo", style = MaterialTheme.typography.labelLarge)
+            Slider(
+                value = tempo.toFloat(), onValueChange = { onTempo(it.toInt().coerceIn(40, 208)) }, valueRange = 40f..208f,
+                enabled = idle, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+            Text(startBar?.let { "From bar $it" } ?: "From the start", style = MaterialTheme.typography.labelMedium)
+            if (startBar != null && idle) TextButton(onClick = onClearStart) { Text("Clear") }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(metronome, { onMetronome(!metronome) }, { Text("Metronome") }, Modifier.padding(end = 8.dp), enabled = idle)
+            FilterChip(countIn, { onCountIn(!countIn) }, { Text("Count-in") }, Modifier.padding(end = 8.dp), enabled = idle)
+            FilterChip(sound, { onSound(!sound) }, { Text("Notes") }, Modifier.padding(end = 8.dp), enabled = idle)
+            if (transposes) FilterChip(concert, { onConcert(!concert) }, { Text(if (concert) "Concert pitch" else "Written pitch") }, enabled = idle)
+        }
+    }
+}
