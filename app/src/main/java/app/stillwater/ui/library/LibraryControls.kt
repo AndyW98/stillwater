@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Sort
@@ -131,6 +132,8 @@ fun SelectionBar(
     onSetRole: ((app.stillwater.core.model.ContentRole?) -> Unit)? = null,
     /** Opens Music details (groups, instruments, genres; #68). */
     onMusicDetails: (() -> Unit)? = null,
+    /** "Add to concert…" (#64); null hides it. */
+    onAddToConcert: (() -> Unit)? = null,
     /** "Share…" through Android's chooser (this device's files only); null hides it. */
     onShare: (() -> Unit)? = null,
     /** "Save a copy…" of exactly one of this device's files to Files, Drive, etc.; null hides it. */
@@ -182,6 +185,9 @@ fun SelectionBar(
                         }
                         if (onMusicDetails != null) {
                             DropdownMenuItem(text = { Text("Music details…") }, leadingIcon = { Icon(Icons.Rounded.LibraryMusic, null) }, onClick = { more = false; onMusicDetails() })
+                        }
+                        if (onAddToConcert != null) {
+                            DropdownMenuItem(text = { Text("Add to concert…") }, leadingIcon = { Icon(Icons.Rounded.Event, null) }, onClick = { more = false; onAddToConcert() })
                         }
                     }
                 }
