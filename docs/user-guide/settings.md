@@ -31,6 +31,8 @@ chat, open the right page directly.
 |---|---|
 | **Still Water** (default) | Slate greys with a calm teal accent |
 | **Midnight Indigo** | Deep blue with periwinkle |
+| **Royal Purple** | Royal purple with a lilac-purple accent |
+| **Royal Blue** | Deep royal blue with a bright blue accent |
 | **Plum** | Dark purple with pink |
 | **Forest** | Dark green with fresh green |
 | **Ember** | Warm charcoal with orange |

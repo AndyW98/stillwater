@@ -50,6 +50,28 @@ object Palettes {
         offline = Color(0xFF5A6188),
     )
 
+    /** Royal purple surfaces with a lifted purple accent. */
+    val RoyalPurple = SwPalette(
+        id = "royal_purple", name = "Royal Purple", isDark = true,
+        rail = Color(0xFF120A1F), sidebar = Color(0xFF1A1030), content = Color(0xFF21153C),
+        card = Color(0xFF2A1C4A), cardHigh = Color(0xFF332357), elevated = Color(0xFF3D2A66),
+        hairline = Color(0xFF31234F),
+        text = Color(0xFFF1EBFA), textDim = Color(0xFFBCAEDB), textMuted = Color(0xFF8676A8),
+        accent = Color(0xFFB38BFF), accentDeep = Color(0xFF4B2A85), onAccent = Color(0xFF1E0B45),
+        offline = Color(0xFF6D5E92),
+    )
+
+    /** Deep royal blue surfaces with a bright royal blue accent. */
+    val RoyalBlue = SwPalette(
+        id = "royal_blue", name = "Royal Blue", isDark = true,
+        rail = Color(0xFF070F24), sidebar = Color(0xFF0C1733), content = Color(0xFF101E40),
+        card = Color(0xFF16274F), cardHigh = Color(0xFF1D305D), elevated = Color(0xFF253A6C),
+        hairline = Color(0xFF1F3158),
+        text = Color(0xFFE9EFFC), textDim = Color(0xFFA9BAE0), textMuted = Color(0xFF6F82AD),
+        accent = Color(0xFF6E93FF), accentDeep = Color(0xFF1F3C9A), onAccent = Color(0xFF061433),
+        offline = Color(0xFF56688F),
+    )
+
     val Plum = SwPalette(
         id = "plum", name = "Plum", isDark = true,
         rail = Color(0xFF140C17), sidebar = Color(0xFF1D1221), content = Color(0xFF241829),
@@ -100,7 +122,7 @@ object Palettes {
         online = Color(0xFF2E9E5E), offline = Color(0xFFA3AAB5), danger = Color(0xFFD64545), warning = Color(0xFFB87A10),
     )
 
-    val all = listOf(StillWater, MidnightIndigo, Plum, Forest, Ember, Amoled, Daylight)
+    val all = listOf(StillWater, MidnightIndigo, RoyalPurple, RoyalBlue, Plum, Forest, Ember, Amoled, Daylight)
     val default = StillWater
 
     fun byId(id: String?): SwPalette = all.firstOrNull { it.id == id } ?: default

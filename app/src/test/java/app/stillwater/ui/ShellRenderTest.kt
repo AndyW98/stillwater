@@ -380,6 +380,8 @@ class ShellRenderTest {
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phonePlum() = render("phone-plum", WindowWidthSizeClass.Compact, palette = Palettes.Plum)
+    @Test fun phoneRoyalPurple() = render("phone-royal-purple", WindowWidthSizeClass.Compact, palette = Palettes.RoyalPurple)
+    @Test fun phoneRoyalBlue() = render("phone-royal-blue", WindowWidthSizeClass.Compact, palette = Palettes.RoyalBlue)
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phoneLibrary() = render("phone-library", WindowWidthSizeClass.Compact)
