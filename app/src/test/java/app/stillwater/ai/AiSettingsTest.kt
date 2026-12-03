@@ -39,18 +39,6 @@ class AiSettingsTest {
         assertEquals("Be terse.", AiSettings(context).customInstructions.value)
     }
 
-    @Test fun `the browser home page defaults to Google, accepts web addresses and persists`() {
-        val settings = AiSettings(context)
-        assertEquals("https://www.google.com/", settings.browserHomePage.value)
-        assertTrue(settings.setBrowserHomePage(" en.wikipedia.org "))
-        assertEquals("https://en.wikipedia.org/", AiSettings(context).browserHomePage.value)
-        assertFalse(settings.setBrowserHomePage("file:///sdcard/page.html"))
-        assertFalse(settings.setBrowserHomePage("not an address"))
-        assertEquals("https://en.wikipedia.org/", settings.browserHomePage.value)
-        assertTrue(settings.setBrowserHomePage(""))
-        assertEquals("https://www.google.com/", AiSettings(context).browserHomePage.value)
-    }
-
     @Test fun `sandbox network access defaults off and requires AI and Python`() {
         val settings = AiSettings(context)
         assertFalse(settings.sandboxNetworkEnabled.value)

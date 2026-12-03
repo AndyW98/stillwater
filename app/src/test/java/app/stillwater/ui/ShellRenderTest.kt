@@ -174,14 +174,13 @@ class ShellRenderTest {
         width: WindowWidthSizeClass,
         onlinePeer: Boolean = true,
         palette: SwPalette = Palettes.default,
-        browser: app.stillwater.ai.browser.BrowserSession = c.browserSession,
         /** Waits (in real time) for content that arrives asynchronously, e.g. from Room flows. */
         waitForText: String? = null,
         setup: (AppViewModel) -> Unit = {},
     ) {
         seed()
         val vm = AppViewModel(c)
-        compose.setContent { StillwaterTheme(palette) { StillwaterRoot(vm, width, browser) } }
+        compose.setContent { StillwaterTheme(palette) { StillwaterRoot(vm, width) } }
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
         if (onlinePeer) {
@@ -356,23 +355,6 @@ class ShellRenderTest {
         val out = File("build/video-context-review.png")
         out.outputStream().use {
             compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-    }
-
-    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    @Test fun tabletBrowser() {
-        val fixture = BrowserFixture()
-        render("tablet-browser", WindowWidthSizeClass.Expanded, browser = fixture.session) {
-            c.aiSettings.setEnabled(true)
-            compose.onNodeWithContentDescription("AI assistant").performClick()
-            compose.onNodeWithContentDescription("Assistant options").performClick()
-            compose.onNodeWithText("Open browser").performClick()
-            compose.runOnIdle {
-                runBlocking { fixture.page.open("https://example.com/stillwater-guide") }
-                fixture.session.handBack()
-            }
-            compose.onNodeWithText("Hand back").assertDoesNotExist()
-            compose.onNodeWithText("Take over").assertExists()
         }
     }
 

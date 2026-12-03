@@ -17,11 +17,6 @@ import kotlinx.coroutines.flow.map
 import app.stillwater.ai.actions.SearchLibraryAction
 import app.stillwater.ai.agent.AiAgent
 import app.stillwater.ai.agent.AiApprovals
-import app.stillwater.ai.browser.AndroidWebProfiles
-import app.stillwater.ai.browser.BrowserAction
-import app.stillwater.ai.browser.BrowserActions
-import app.stillwater.ai.browser.BrowserSession
-import app.stillwater.ai.browser.WebViewBrowserPage
 import app.stillwater.ai.keys.AiKeyStore
 import app.stillwater.ai.keys.TinkAiKeyStore
 import app.stillwater.core.model.FileKind
@@ -72,7 +67,6 @@ class AppContainer(context: Context) {
     val downloadGate = app.stillwater.downloads.DownloadGate { downloadSettings.value.value.maxConcurrent }
 
     val themeStore = app.stillwater.ui.theme.ThemeStore(appContext)
-    val debugSettings = app.stillwater.debug.DebugSettings(appContext)
     val settingsPrefs = app.stillwater.ui.settings.SettingsPrefs(appContext)
     val noteSettings = app.stillwater.ui.note.NoteSettings(appContext)
     val viewPrefs = app.stillwater.ui.library.ViewPrefs(appContext)
@@ -309,10 +303,6 @@ class AppContainer(context: Context) {
         else localSource.files(app.stillwater.data.local.FolderFilter.All, title.orEmpty()).first()
             .filter { it.title.equals(title, ignoreCase = true) }
     }
-    /** The assistant's browser; one clean profile per session. Main thread only. */
-    val browserSession = BrowserSession(AndroidWebProfiles()) { profile ->
-        WebViewBrowserPage(appContext, profile)
-    }.also { session -> aiSettings.onDisabled { appScope.launch(Dispatchers.Main) { session.end() } } }
     /** Sheet music to MusicXML through a vision AI connection (#71). */
     val scoreConversions by lazy {
         app.stillwater.score.ScoreConversions(aiClient, db.ai(), localLibrary)
@@ -340,18 +330,14 @@ class AppContainer(context: Context) {
         )
     }
     private val aiApprovals = AiApprovals(db.ai())
-    private val browserActions = BrowserActions(browserSession, aiApprovals::browseTier)
     val aiActions = AiActionRegistry(
-        listOf(SearchLibraryAction(localLibrary), aiOpenFiles, QueueDownloadAction(localLibrary), assistantPlugins.proposalAction) +
-            browserActions.actions,
+        listOf(SearchLibraryAction(localLibrary), aiOpenFiles, QueueDownloadAction(localLibrary), assistantPlugins.proposalAction),
     ) {
         val sandbox = aiSettings.sandboxEnabled.value
         aiWorkspace.actions.takeIf { sandbox }.orEmpty() + assistantPlugins.enabledActions(sandbox)
     }
     val aiAgent = AiAgent(
         aiActions, aiApprovals,
-        currentHost = { browserSession.active.value?.currentHost() },
-        isOffered = { it !is BrowserAction || (aiClient.enabled && browserSession.supported()) },
     )
 
     val subscriptions = app.stillwater.subscriptions.SubscriptionManager(db.subscriptions(), linkExtractor, localLibrary)

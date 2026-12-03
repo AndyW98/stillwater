@@ -41,7 +41,6 @@ app/src/main/java/app/stillwater/
                       open() returns an OpenTarget (Video | Pdf | External | DownloadOnly)
   peer                protocol, Ktor LAN server, NSD discovery, PeerManager, SharingService
   ai                  AI settings, encrypted keys, provider, action approvals and chat persistence
-  ai/browser          BrowserPage port, clean WebView profiles and per-site policy
   ai/connect          one-click cloud connections: CloudProvider presets (key pages, model preference), OpenRouter PKCE sign-in
   ai/models           on-device model manager: UseCase + ModelRegistry (default model per use case, licence),
                       ModelStore (filesDir/models/), ModelSetupWorker, OnDeviceJobs (one at a time, gate)
@@ -115,8 +114,8 @@ compileSdk 37.2 (`release(37) { minorApiLevel = 2 }`), minSdk 26, JDK 17+.
 - Robolectric can't run the real `PdfRenderer`: test PDF code through the `PdfPages` port with a
   fake; real rendering needs a device.
 - `app/src/debug` assets include the Room schemas (for `MigrationTestHelper`); release builds don't.
-- Robolectric can't render real WebView pages: test browser behavior through `BrowserPage` and
-  `WebProfiles` fakes. Check real pages and profile isolation on an Android device.
+- Robolectric can't render real WebView pages. Check offline MusicXML rendering and the Python
+  sandbox in Android System WebView on a device.
 - Store API keys only through `AiKeyStore`. Test key storage with the injected ports on Robolectric.
 - yt-dlp runs only on Android; test extraction through the `LinkExtractor` port with fixtures in
   `app/src/test/resources/ytdlp/`.

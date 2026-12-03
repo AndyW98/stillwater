@@ -143,29 +143,12 @@ interface AiDao {
     @Query("SELECT * FROM ai_approvals")
     fun observeApprovals(): Flow<List<AiApprovalEntity>>
 
-    // Site rules
+    // Legacy site rules, retained so deleting AI data still clears rules saved by older installs.
     @Query("SELECT * FROM ai_site_rules ORDER BY host, capability")
     suspend fun siteRules(): List<AiSiteRuleEntity>
 
-    @Query("SELECT * FROM ai_site_rules ORDER BY host, capability")
-    fun observeSiteRules(): Flow<List<AiSiteRuleEntity>>
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSiteRule(rule: AiSiteRuleEntity)
-
-    /** Stores the rule under its canonical host; a host that can't be normalised is ignored. */
-    suspend fun setSiteRule(rule: AiSiteRuleEntity) {
-        val host = app.stillwater.ai.browser.SiteRules.normalizeHost(rule.host) ?: return
-        insertSiteRule(rule.copy(host = host))
-    }
-
-    @Query("DELETE FROM ai_site_rules WHERE host = :host AND capability = :capability")
-    suspend fun deleteSiteRuleRow(host: String, capability: String)
-
-    /** Deletes by canonical host, matching how [setSiteRule] stores it. */
-    suspend fun deleteSiteRule(host: String, capability: String) {
-        deleteSiteRuleRow(app.stillwater.ai.browser.SiteRules.normalizeHost(host) ?: return, capability)
-    }
 
     // Wipe
     @Query("DELETE FROM ai_messages") suspend fun deleteAllMessages()

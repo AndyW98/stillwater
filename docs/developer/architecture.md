@@ -333,24 +333,13 @@ gated by the AI master switch only; turning AI off cancels its jobs and model se
 
 Speed and memory on real phones, library loading on each ABI and the notification flow need a device.
 
-### Assistant browser
+### Music-first navigation
 
-`ai/browser` exposes eight tools over the `BrowserPage` port. `WebViewBrowserPage` uses Android
-System WebView and Mozilla Readability. The shell presents it in the Browser tab and acknowledges
-visibility before the assistant can drive it. The session is available in the library, player and
-reader, with a docked chat on wide layouts and a collapsible sheet on phones.
-
-`BrowserSession` creates a fresh AndroidX WebKit profile for each session. Ending the session
-destroys its WebView and deletes the profile. The app sweeps leftover assistant profiles on
-startup with AI enabled. Browser support requires `MULTI_PROFILE`.
-
-`AiAgent` checks Browse or Interact against the destination for `browser_open` and the committed
-host for other tools. A parent Never rule overrides subdomain allowances. Main-frame cross-host
-navigation is gated during assistant control. Form POSTs require Take over, so the owner can
-submit them directly. Download links use the separately approved `queue_download` action.
-
-Browser tool responses label page content as untrusted. The transcript stores tool text and a
-screenshot marker. Image bytes stay in the live model request.
+The library, player and score readers occupy the main pane directly (#88). The assistant remains
+a contextual panel on those screens when AI is on. Score rendering uses a local OpenSheetMusicDisplay
+WebView. OpenRouter sign-in and ordinary web links open in the system browser. Existing chat history
+and library files are preserved on upgrade. The legacy `ai_site_rules` table stays in the Room
+schema and is still cleared by **Delete all AI data**.
 
 ## On-device models (`ai/models`)
 

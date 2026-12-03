@@ -1,13 +1,12 @@
 package app.stillwater.ui
 
+import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.ai.AiClient
 import app.stillwater.ai.AiDataWiper
 import app.stillwater.ai.AiSettings
 import app.stillwater.ai.actions.AiActionRegistry
-import app.stillwater.ai.browser.BrowserAction
-import app.stillwater.ai.browser.BrowserCapability
 import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiDao
 import app.stillwater.ai.keys.AiKeyStore
@@ -22,8 +21,6 @@ import app.stillwater.ui.settings.AiConnectionDraft
 import app.stillwater.ui.settings.ConnectOutcome
 import app.stillwater.ui.settings.AiSettingsResult
 import app.stillwater.ui.settings.AiSettingsViewModel
-import app.stillwater.ui.settings.overriddenByNever
-import app.stillwater.ai.data.AiTier
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -60,39 +57,12 @@ class AiSettingsViewModelTest {
                 override fun chat(request: AiRequest) = flowOf(reply, AiEvent.Done)
             }
         }
-        vm = AiSettingsViewModel(settings, dao, keys, client, AiDataWiper(dao, keys, client), AiActionRegistry(listOf(object : BrowserAction {
-            override val id = "browser_read"
-            override val description = "Read web page"
-            override val parametersJsonSchema = """{"type":"object"}"""
-            override val capability = BrowserCapability.BROWSE
-            override val readOnly = true
-            override fun hostFor(argumentsJson: String, currentHost: String?) = currentHost
-            override suspend fun run(argumentsJson: String) = ""
-        })))
+        vm = AiSettingsViewModel(settings, dao, keys, client, AiDataWiper(dao, keys, client), AiActionRegistry(emptyList()))
     }
 
     @After fun tearDown() {
         settings.setEnabled(false)
         db.close()
-    }
-
-    @Test fun `individual browser actions are excluded from the approval rows`() {
-        assertTrue(vm.actions.none { it is BrowserAction })
-    }
-
-    @Test fun `save capability tiers and add or remove a site exception`() = runBlocking {
-        assertTrue(vm.setTier(BrowserCapability.BROWSE.id, AiTier.ASK) is AiSettingsResult.Success)
-        assertTrue(vm.setTier(BrowserCapability.INTERACT.id, AiTier.NEVER) is AiSettingsResult.Success)
-        assertEquals(AiTier.ASK, dao.getApproval(BrowserCapability.BROWSE.id)?.tier)
-        assertEquals(AiTier.NEVER, dao.getApproval(BrowserCapability.INTERACT.id)?.tier)
-        assertTrue(vm.saveSiteRule("https://example.com/path", BrowserCapability.BROWSE, AiTier.NEVER) is AiSettingsResult.Success)
-        assertTrue(vm.saveSiteRule("sub.example.com", BrowserCapability.BROWSE, AiTier.ALLOW) is AiSettingsResult.Success)
-        assertTrue(vm.saveSiteRule("bad host", BrowserCapability.BROWSE, AiTier.ALLOW) is AiSettingsResult.Error)
-        val rules = vm.siteRules.first()
-        assertEquals(listOf("example.com", "sub.example.com"), rules.map { it.host })
-        assertEquals("example.com", overriddenByNever(rules.last(), rules))
-        assertTrue(vm.deleteSiteRule(rules.first()) is AiSettingsResult.Success)
-        assertNull(overriddenByNever(rules.last(), vm.siteRules.first()))
     }
 
     @Test fun `save encrypts the key and makes the first connection default`() = runBlocking {
@@ -148,6 +118,9 @@ class AiSettingsViewModelTest {
     @Test fun `turning off retains data unless delete is selected`() = runBlocking {
         vm.save(draft)
         settings.setCustomInstructions("Be brief")
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val legacyPrefs = context.getSharedPreferences("ai", Context.MODE_PRIVATE)
+        legacyPrefs.edit().putString("browser_home", "https://example.org/").apply()
         val speech = SpeechSettings(input = SpeechBackend.ANDROID, output = SpeechBackend.SERVER,
             outputConnectionId = "audio", speechModel = "speech-model")
         vm.setSpeech(speech)
@@ -157,6 +130,7 @@ class AiSettingsViewModelTest {
         assertFalse(settings.enabled.value)
         assertEquals(1, dao.observeConnections().first().size)
         assertEquals(0, keys.destroyed)
+        assertEquals("https://example.org/", legacyPrefs.getString("browser_home", null))
         assertTrue(vm.testConnection(draft) is AiSettingsResult.Error)
         assertEquals(0, providerCalls)
         settings.setEnabled(true)
@@ -164,6 +138,7 @@ class AiSettingsViewModelTest {
         assertFalse(settings.enabled.value)
         assertEquals(1, keys.destroyed)
         assertEquals("", settings.customInstructions.value)
+        assertFalse(legacyPrefs.contains("browser_home"))
         assertEquals(SpeechSettings(), settings.speech.value)
         assertTrue(dao.observeConnections().first().isEmpty())
     }

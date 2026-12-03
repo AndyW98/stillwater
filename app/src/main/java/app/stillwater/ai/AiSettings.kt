@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** The AI master switch (off by default) and the owner's custom instructions, persisted per device. */
@@ -78,29 +77,10 @@ class AiSettings(context: Context) {
         if (!on) disabledCallbacks.forEach { it() }
     }
 
-    private val _browserHomePage = MutableStateFlow(prefs.getString("browser_home", null) ?: DEFAULT_HOME_PAGE)
-    /** Where the browser starts when the owner opens it. */
-    val browserHomePage: StateFlow<String> = _browserHomePage.asStateFlow()
-
-    /** Saves an http(s) address (blank restores the default); false and unchanged for anything else. */
-    fun setBrowserHomePage(input: String): Boolean {
-        val url = homePageUrl(input) ?: return false
-        prefs.edit().putString("browser_home", url).apply()
-        _browserHomePage.value = url
-        return true
-    }
+    internal fun clearLegacyBrowserHome() { prefs.edit().remove("browser_home").apply() }
 
     fun setCustomInstructions(text: String) {
         prefs.edit().putString("custom_instructions", text).apply()
         _customInstructions.value = text
-    }
-
-    companion object {
-        const val DEFAULT_HOME_PAGE = "https://www.google.com/"
-
-        internal fun homePageUrl(input: String): String? {
-            val text = input.trim().ifEmpty { return DEFAULT_HOME_PAGE }
-            return (if ("://" in text) text else "https://$text").toHttpUrlOrNull()?.toString()
-        }
     }
 }

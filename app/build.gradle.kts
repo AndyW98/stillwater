@@ -192,7 +192,6 @@ dependencies {
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment) // biometric 1.1.0 pulls an older Fragment
-    implementation(libs.androidx.webkit) // browser sessions: ProfileStore, MULTI_PROFILE
 
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)

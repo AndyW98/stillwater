@@ -29,8 +29,6 @@ import java.util.UUID
 data class PendingApproval(
     val action: AiAction,
     val argumentsJson: String,
-    val host: String? = null,
-    val elementLabel: String? = null,
 )
 
 @Serializable
@@ -172,7 +170,7 @@ class ChatSession(
                 }
                 if (!retrying) add(AiMessage(AiRole.USER, text, images))
             }
-            agent.run(provider, connection.model, history, connection.canUseTools, connection.canSeeImages, ::ask).collect { event ->
+            agent.run(provider, connection.model, history, connection.canUseTools, ::ask).collect { event ->
                 val current = checkNotNull(draft)
                 when (event) {
                     is AgentEvent.Text -> {

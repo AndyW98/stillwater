@@ -50,8 +50,6 @@ import app.stillwater.ai.agent.Decision
 import app.stillwater.ai.agent.MessageDetails
 import app.stillwater.ai.agent.PendingApproval
 import app.stillwater.ai.agent.estimateContextTokens
-import app.stillwater.ai.browser.BrowserAction
-import app.stillwater.ai.browser.BrowserActions
 import app.stillwater.ai.data.AiChatEntity
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiMessageEntity
@@ -92,8 +90,6 @@ internal fun ChatPanel(
     focused: Boolean,
     onFocus: () -> Unit,
     onDismiss: () -> Unit,
-    browserSupported: Boolean,
-    onOpenBrowser: () -> Unit,
     onOpenSettings: () -> Unit = {},
 ) {
     val container = appContainer()
@@ -132,14 +128,13 @@ internal fun ChatPanel(
         }
     }
 
-    val openBrowser: (() -> Unit)? = onOpenBrowser.takeIf { browserSupported }
     val corner = app.stillwater.ui.shell.PanelCorner
     val shape = RoundedCornerShape(topStart = if (focused) 0.dp else corner, topEnd = if (!focused && !docked) corner else 0.dp)
     Surface(color = Sw.Card, contentColor = Sw.Text, modifier = modifier, shape = shape) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             ChatContents(
                 vm, target, onDismiss, Modifier.widthIn(max = 780.dp).fillMaxSize(),
-                openBrowser, docked && !focused, focused, onFocus, onOpenSettings,
+                docked && !focused, focused, onFocus, onOpenSettings,
             )
         }
     }
@@ -148,13 +143,12 @@ internal fun ChatPanel(
 @Composable
 private fun ChatContents(
     vm: ChatViewModel, target: ChatTarget?, onDismiss: () -> Unit, modifier: Modifier,
-    onOpenBrowser: (() -> Unit)?, docked: Boolean, focused: Boolean, onFocus: () -> Unit, onOpenSettings: () -> Unit,
+    docked: Boolean, focused: Boolean, onFocus: () -> Unit, onOpenSettings: () -> Unit,
 ) {
     val chats by vm.chats.collectAsStateWithLifecycle(emptyList())
     val session by vm.selected.collectAsStateWithLifecycle()
     val connections by vm.connections.collectAsStateWithLifecycle(emptyList())
     var history by remember { mutableStateOf(false) }
-    var options by remember { mutableStateOf(false) }
     val selected = session
     val chat = chats.firstOrNull { it.id == selected?.chatId }
     val connection = connections.firstOrNull { it.id == chat?.connectionId } ?: connections.firstOrNull { it.isDefault }
@@ -168,25 +162,6 @@ private fun ChatContents(
             ChatIconTooltip(focusLabel) {
                 IconButton(onClick = onFocus) {
                     Icon(if (focused) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, focusLabel)
-                }
-            }
-            Box {
-                IconButton(onClick = { options = true }) {
-                    Icon(Icons.Rounded.MoreVert, "Assistant options", tint = Sw.TextDim)
-                }
-                DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text("Open browser")
-                                if (onOpenBrowser == null) Text(
-                                    BrowserActions.UNSUPPORTED, style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        },
-                        enabled = onOpenBrowser != null,
-                        onClick = { options = false; onOpenBrowser?.invoke() },
-                    )
                 }
             }
             IconButton(onClick = onDismiss) {
@@ -651,27 +626,18 @@ internal fun ApprovalCard(approval: PendingApproval, onDecision: (Decision) -> U
     Surface(color = Sw.Card, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Text(approval.action.description, style = MaterialTheme.typography.titleSmall)
-            approval.host?.let { Text("On $it", color = Sw.TextDim) }
             val args = remember(approval.argumentsJson) {
                 runCatching { Json.parseToJsonElement(approval.argumentsJson) as JsonObject }.getOrNull()
             }
             Column(Modifier.heightIn(max = 128.dp).verticalScroll(rememberScrollState())) {
                 args?.forEach { (name, value) ->
                     val content = (value as? JsonPrimitive)?.content ?: value.toString()
-                    val label = approval.elementLabel?.takeIf { name == "element" }
-                    Text(
-                        if (label == null) "${name.replace('_', ' ')} · $content" else "#$content · $label",
-                        color = Sw.TextDim,
-                    )
+                    Text("${name.replace('_', ' ')} · $content", color = Sw.TextDim)
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 TextButton(onClick = { onDecision(Decision.ALLOW_ONCE) }) { Text("Allow once") }
-                if (approval.action !is BrowserAction || approval.host != null) {
-                    TextButton(onClick = { onDecision(Decision.ALWAYS_ALLOW) }) {
-                        Text(if (approval.action is BrowserAction) "Always allow on this site" else "Always allow")
-                    }
-                }
+                TextButton(onClick = { onDecision(Decision.ALWAYS_ALLOW) }) { Text("Always allow") }
                 TextButton(onClick = { onDecision(Decision.DENY) }) { Text("Deny") }
             }
         }
