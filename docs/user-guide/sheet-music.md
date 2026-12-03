@@ -5,6 +5,8 @@ version with its date, device, and optional name. The PDF you added stays intact
 
 ![A sheet-music PDF with the ink toolbar and the selected Concert version on a tablet](../assets/screens/tablet-reader-ink.png){ .screen }
 
+If a page fails to display, tap **Retry page** on the score. The reader keeps your place.
+
 ## Draw and save a version
 
 1. Tap **Draw**, or the small handle on the screen edge, to open the toolbar. Choose one of the three pens, the highlighter, or the eraser.
