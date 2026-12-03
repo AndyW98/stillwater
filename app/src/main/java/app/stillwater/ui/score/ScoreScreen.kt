@@ -120,7 +120,7 @@ fun ScoreScreen(
 
     LaunchedEffect(fileId) {
         val versions = container.localVersions.scores
-        val latest = versions.observe(fileId).first().filter { it.local && it.available }.maxByOrNull { it.createdAt }
+        val latest = app.stillwater.versions.VersionTree.newestLocalSnapshot(versions.observe(fileId).first())
         val text = withContext(Dispatchers.IO) {
             val file = container.localLibrary.get(fileId) ?: return@withContext null
             title = file.title

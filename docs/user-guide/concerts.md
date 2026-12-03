@@ -51,6 +51,21 @@ library).
 
 The programme is only edited here. Nothing in Concert Mode can reorder it.
 
+## Check before playing
+
+Tap the check or warning icon in the programme header to open **Pre-concert check**. It checks the
+pieces in **Performance order** and shows which scores have a readable copy on this device. A linked
+file can depend on another app or storage provider. Open it offline to verify it, or import a copy.
+The check also flags recent PDF annotations that depend on another device and missing local version
+files. To add a score from another device, first use **Download to this device** in that device’s
+library, then add the local copy to your programme.
+
+The checklist shows battery, Do Not Disturb and possible pedal or keyboard input. Press the pedal
+while the checklist is open to verify that it sends a page-turn key. Enter your expected recording
+length to compare free space with the estimate at your current recording quality. Use 0 if you won’t
+record. If you won’t need Wi-Fi on stage, you can turn it off in Android Quick Settings. Tap **Check
+again** after making changes. The checklist is available from the programme before you start playing.
+
 ## Play the concert
 
 Tap **Start concert**. The first piece of the performance order opens in Concert Mode at page one

@@ -21,12 +21,18 @@ enum class PageTurn { NEXT, PREVIOUS }
 
 /** Which hardware keys turn pages. Bluetooth page-turn pedals present themselves as a keyboard. */
 object PageTurnKeys {
+    private val forwardKeys = intArrayOf(
+        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_DPAD_DOWN,
+        KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+    )
+    private val backwardKeys = intArrayOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_DPAD_UP)
+    internal fun supportedKeys(): IntArray = forwardKeys + backwardKeys
+
     /** The page turn for [keyCode], or null when the key isn't a page-turn key. [swapped] reverses the directions. */
     fun actionFor(keyCode: Int, swapped: Boolean): PageTurn? {
-        val turn = when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_DPAD_DOWN,
-            KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> PageTurn.NEXT
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_DPAD_UP -> PageTurn.PREVIOUS
+        val turn = when {
+            keyCode in forwardKeys -> PageTurn.NEXT
+            keyCode in backwardKeys -> PageTurn.PREVIOUS
             else -> return null
         }
         if (!swapped) return turn
