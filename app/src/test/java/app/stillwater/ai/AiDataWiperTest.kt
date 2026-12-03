@@ -50,7 +50,7 @@ class AiDataWiperTest {
             ),
         )
         dao.createChat(AiChatEntity(id = "chat1", connectionId = "c1", title = "t", createdAt = 1, updatedAt = 1))
-        dao.setSiteRule(app.stillwater.ai.data.AiSiteRuleEntity("example.com", "browser.browse", app.stillwater.ai.data.AiTier.NEVER))
+        dao.insertSiteRule(app.stillwater.ai.data.AiSiteRuleEntity("example.com", "browser.browse", app.stillwater.ai.data.AiTier.NEVER))
         var cancelled = 0
 
         AiDataWiper(dao, keys) { cancelled++ }.wipe()

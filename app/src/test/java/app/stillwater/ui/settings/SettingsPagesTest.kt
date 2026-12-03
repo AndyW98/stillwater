@@ -62,7 +62,7 @@ class SettingsPagesTest {
         compose.onNodeWithText("Backup").performClick()
         assertPage("BACKUP & RESTORE")
         compose.onNodeWithText("About").performClick()
-        assertPage("TROUBLESHOOTING", "Open-source licences ›", absent = listOf("BACKUP & RESTORE"))
+        assertPage("Open-source licences ›", absent = listOf("BACKUP & RESTORE", "TROUBLESHOOTING"))
     }
 
     @Test fun `About offers manual updates while AI is off`() {

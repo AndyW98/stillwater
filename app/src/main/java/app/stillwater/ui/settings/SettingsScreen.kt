@@ -172,10 +172,7 @@ private fun SettingsPageBody(page: SettingsPage, onOpenStorage: () -> Unit) {
                     if (assistantEnabled) PluginsSection()
                 }
                 SettingsPage.Backup -> BackupSection()
-                SettingsPage.About -> {
-                    AboutSection()
-                    DebugSection()
-                }
+                SettingsPage.About -> AboutSection()
             }
             Spacer(Modifier.height(24.dp))
         }

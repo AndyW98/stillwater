@@ -77,13 +77,10 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,11 +91,7 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import app.stillwater.ai.browser.BrowserSession
 import app.stillwater.data.local.FolderFilter
 import app.stillwater.data.local.FolderOverview
 import app.stillwater.source.SourceEntry
@@ -110,8 +103,6 @@ import app.stillwater.ui.appContainer
 import app.stillwater.ui.ai.ChatAction
 import app.stillwater.ui.ai.ChatPanel
 import app.stillwater.ui.ai.ChatTarget
-import app.stillwater.ui.browser.BrowserPane
-import app.stillwater.ui.browser.CentreTabs
 import app.stillwater.ui.components.EmptyState
 import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.components.SourceAvatar
@@ -121,14 +112,12 @@ import app.stillwater.ui.library.VideoGrid
 import app.stillwater.ui.player.PlayerScreen
 import app.stillwater.ui.settings.SettingsScreen
 import app.stillwater.ui.theme.Sw
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 
 @Composable
 fun StillwaterRoot(
     vm: AppViewModel,
     widthClass: WindowWidthSizeClass,
-    browser: BrowserSession = vm.browserSession,
     locked: Boolean = false,
 ) {
     val screen by vm.screen.collectAsStateWithLifecycle()
@@ -137,29 +126,16 @@ fun StillwaterRoot(
     var chatOpen by rememberSaveable { mutableStateOf(false) }
     var chatFocused by rememberSaveable { mutableStateOf(false) }
     var chatTarget by remember { mutableStateOf<ChatTarget?>(null) }
-    var browserSelected by rememberSaveable { mutableStateOf(false) }
-    var chatCollapsed by rememberSaveable { mutableStateOf(false) }
-    val page by browser.active.collectAsStateWithLifecycle()
-    val request by browser.visibilityRequests.collectAsStateWithLifecycle()
-    var handledRequest by rememberSaveable { mutableLongStateOf(request) }
     // Not while a concert is played: Concert Mode keeps everything else off the screen.
     val chatScreen = screen == Screen.Library || screen is Screen.Player || (screen is Screen.Reader && (screen as Screen.Reader).run == null) ||
         screen is Screen.Note
     val closeChat = {
         chatOpen = false
         chatFocused = false
-        chatCollapsed = false
         chatTarget = null
     }
-    LaunchedEffect(aiEnabled, chatScreen) {
-        if (!aiEnabled || !chatScreen) {
-            closeChat()
-            browser.end()
-        }
-    }
+    LaunchedEffect(aiEnabled, chatScreen) { if (!aiEnabled || !chatScreen) closeChat() }
     LaunchedEffect(screen) { if (screen == Screen.Library) chatTarget = null }
-    // The session ended (menu, AI off, the page died): go back to Files.
-    LaunchedEffect(page) { if (page == null) browserSelected = false }
     val openLibraryChat: (() -> Unit)? = if (aiEnabled) {
         { if (chatOpen) closeChat() else { chatTarget = null; chatOpen = true } }
     } else null
@@ -175,47 +151,10 @@ fun StillwaterRoot(
 
     val showChat = aiEnabled && chatOpen && chatScreen && !locked
     val dockChat = showChat && widthClass == WindowWidthSizeClass.Expanded && !fullscreen && chatScreen
-    val browserSupported = remember(aiEnabled) { aiEnabled && browser.supported() }
-    // Files and Browser tabs stay up whenever the browser can run, chat open or not.
-    val showTabs = browserSupported && chatScreen && !fullscreen && !locked
-    val browsing = showTabs && page != null
-    val showBrowser = browsing && browserSelected && !chatFocused
-    val phoneSheet = showChat && !dockChat && !fullscreen && (!chatCollapsed || !browsing)
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val fileState = rememberSaveableStateHolder()
-    val homePage by appContainer().aiSettings.browserHomePage.collectAsStateWithLifecycle()
-    val openBrowser = {
-        browser.startForOwner(homePage)?.let {
-            chatFocused = false
-            browserSelected = true
-            chatCollapsed = showChat && !dockChat
-        }
-        Unit
-    }
-    LaunchedEffect(request, browsing) {
-        if (browsing && request != handledRequest) {
-            handledRequest = request
-            chatFocused = false
-            browserSelected = true
-            chatCollapsed = !dockChat
-        }
-    }
-    LaunchedEffect(page, showBrowser, phoneSheet, request, handledRequest, lifecycle) {
-        if (showBrowser && !phoneSheet && request == handledRequest) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                withFrameNanos { }
-                browser.present(request)
-                try {
-                    awaitCancellation()
-                } finally {
-                    browser.hide()
-                }
-            }
-        }
-    }
+    val phoneSheet = showChat && !dockChat && !fullscreen
     val target = if (showChat) {
         when (val current = screen) {
-            is Screen.Player -> chatTarget?.takeIf { !showBrowser && it.source == current.source && it.fileId == current.videoId }
+            is Screen.Player -> chatTarget?.takeIf { it.source == current.source && it.fileId == current.videoId }
                 ?: ChatTarget(current.source, current.videoId)
             is Screen.Note -> ChatTarget(current.source, current.fileId)
             is Screen.Reader -> chatTarget?.takeIf { it.source == current.source && it.fileId == current.fileId }
@@ -226,7 +165,6 @@ fun StillwaterRoot(
     BackHandler(enabled = dockChat || phoneSheet) {
         if (chatFocused) chatFocused = false else closeChat()
     }
-    BackHandler(enabled = showBrowser && !phoneSheet) { browser.hide(); browserSelected = false }
 
     // Surface sets the default content colour; without it, text outside other surfaces is black.
     Surface(color = Sw.Rail, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) { BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -240,133 +178,107 @@ fun StillwaterRoot(
                     Modifier.weight(1f).fillMaxHeight()
                         .then(if (dockChat && !chatFocused) Modifier.clip(RoundedCornerShape(topEnd = PanelCorner)) else Modifier),
                 ) {
-                    Column(Modifier.fillMaxSize()) {
-                        if (showTabs) CentreTabs(browserSelected && page != null) { selected ->
-                            if (!selected) browser.hide()
-                            if (selected && page == null) openBrowser() else browserSelected = selected
-                        }
-                        val activePage = page
-                        if (showBrowser && activePage != null) {
-                            BrowserPane(activePage, browser, Modifier.weight(1f))
+                    when (val s = screen) {
+                        Screen.Library -> if (wide) {
+                            WideLibrary(
+                                vm, showSidebar = widthClass == WindowWidthSizeClass.Expanded && foldersExpanded,
+                                onToggleSidebar = if (widthClass == WindowWidthSizeClass.Expanded) {
+                                    { foldersExpanded = !foldersExpanded }
+                                } else null,
+                                onChat = openLibraryChat,
+                            )
                         } else {
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                fileState.SaveableStateProvider("files") {
-                                    when (val s = screen) {
-                                        Screen.Library -> if (wide) {
-                                            WideLibrary(
-                                                vm, showSidebar = widthClass == WindowWidthSizeClass.Expanded && foldersExpanded,
-                                                onToggleSidebar = if (widthClass == WindowWidthSizeClass.Expanded) {
-                                                    { foldersExpanded = !foldersExpanded }
-                                                } else null,
-                                                onChat = openLibraryChat,
-                                            )
-                                        } else {
-                                            CompactLibrary(vm, onChat = openLibraryChat)
-                                        }
-                                        is Screen.Player -> androidx.compose.runtime.key(s.videoId) {
-                                            PlayerScreen(
-                                                source = s.source, videoId = s.videoId, wide = wide,
-                                                onBack = { vm.back() }, onFullscreenChange = { fullscreenRequested = it },
-                                                onPlayNext = app.stillwater.playback.nextInQueue(s.queue, s.videoId)?.let { next ->
-                                                    { vm.replaceTop(s.copy(videoId = next)) }
-                                                },
-                                                onItemChanged = vm::onPlayerItemChanged,
-                                                onVideoAttachment = if (showChat) {
-                                                    { video -> chatTarget = ChatTarget(s.source, s.videoId, video = video) }
-                                                } else null,
-                                                onChat = if (aiEnabled) {
-                                                    { video ->
-                                                        if (chatOpen) closeChat()
-                                                        else {
-                                                            chatTarget = ChatTarget(s.source, s.videoId, video = video)
-                                                            chatOpen = true
-                                                        }
-                                                    }
-                                                } else null,
-                                            )
-                                        }
-                                        is Screen.Note -> androidx.compose.runtime.key(s.source, s.fileId) {
-                                            app.stillwater.ui.note.NoteScreen(
-                                                source = s.source, fileId = s.fileId, onBack = { vm.back() },
-                                                onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
-                                                onChat = if (aiEnabled) {
-                                                    {
-                                                        if (chatOpen) closeChat()
-                                                        else {
-                                                            chatTarget = ChatTarget(s.source, s.fileId)
-                                                            chatOpen = true
-                                                        }
-                                                    }
-                                                } else null,
-                                                onMessage = vm::showMessage,
-                                                handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
-                                            )
-                                        }
-                                        is Screen.Image -> androidx.compose.runtime.key(s.fileId) {
-                                            app.stillwater.ui.image.ImageViewerScreen(
-                                                fileId = s.fileId, onBack = { vm.back() }, onMessage = vm::showMessage,
-                                                handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
-                                            )
-                                        }
-                                        is Screen.Score -> androidx.compose.runtime.key(s.fileId) {
-                                            app.stillwater.ui.score.ScoreScreen(
-                                                fileId = s.fileId, onBack = { vm.back() }, onMessage = vm::showMessage,
-                                                handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
-                                                setlist = s.run?.let { app.stillwater.ui.concerts.ConcertSetlist.of(it, vm::playConcertPiece) { vm.back() } },
-                                            )
-                                        }
-                                        is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {
-                                            app.stillwater.ui.reader.PdfReaderScreen(
-                                                source = s.source, fileId = s.fileId, onBack = { vm.back() },
-                                                onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
-                                                onOpenRecording = { vm.openFile(it) },
-                                                onOpenFile = vm::openLocalFile,
-                                                handleSystemBack = !dockChat && !phoneSheet && !showBrowser,
-                                                setlist = s.run?.let { app.stillwater.ui.concerts.ConcertSetlist.of(it, vm::playConcertPiece) { vm.back() } },
-                                                onChat = if (aiEnabled) {
-                                                    { attachment ->
-                                                        if (chatOpen) closeChat()
-                                                        else {
-                                                            chatTarget = ChatTarget(s.source, s.fileId, attachment)
-                                                            chatOpen = true
-                                                        }
-                                                    }
-                                                } else null,
-                                            )
-                                        }
-                                        is Screen.Settings -> SettingsScreen(
-                                            onBack = { vm.back() }, onOpenStorage = { vm.open(Screen.Storage) },
-                                            widthClass = widthClass, page = s.page,
-                                        )
-                                        Screen.Storage -> app.stillwater.ui.storage.StorageScreen(onBack = { vm.back() })
-                                        Screen.Concerts -> app.stillwater.ui.concerts.ConcertsScreen(
-                                            onBack = { vm.back() }, onOpen = { vm.open(Screen.Concert(it)) },
-                                        )
-                                        is Screen.Concert -> androidx.compose.runtime.key(s.id) {
-                                            app.stillwater.ui.concerts.ConcertScreen(s.id, onBack = { vm.back() }, onStart = vm::startConcert)
-                                        }
-                                        Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() }) {
-                                            app.stillwater.ui.downloads.SubscriptionsList()
+                            CompactLibrary(vm, onChat = openLibraryChat)
+                        }
+                        is Screen.Player -> androidx.compose.runtime.key(s.videoId) {
+                            PlayerScreen(
+                                source = s.source, videoId = s.videoId, wide = wide,
+                                onBack = { vm.back() }, onFullscreenChange = { fullscreenRequested = it },
+                                onPlayNext = app.stillwater.playback.nextInQueue(s.queue, s.videoId)?.let { next ->
+                                    { vm.replaceTop(s.copy(videoId = next)) }
+                                },
+                                onItemChanged = vm::onPlayerItemChanged,
+                                onVideoAttachment = if (showChat) {
+                                    { video -> chatTarget = ChatTarget(s.source, s.videoId, video = video) }
+                                } else null,
+                                onChat = if (aiEnabled) {
+                                    { video ->
+                                        if (chatOpen) closeChat()
+                                        else {
+                                            chatTarget = ChatTarget(s.source, s.videoId, video = video)
+                                            chatOpen = true
                                         }
                                     }
-                                }
-                            }
+                                } else null,
+                            )
+                        }
+                        is Screen.Note -> androidx.compose.runtime.key(s.source, s.fileId) {
+                            app.stillwater.ui.note.NoteScreen(
+                                source = s.source, fileId = s.fileId, onBack = { vm.back() },
+                                onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
+                                onChat = if (aiEnabled) {
+                                    {
+                                        if (chatOpen) closeChat()
+                                        else {
+                                            chatTarget = ChatTarget(s.source, s.fileId)
+                                            chatOpen = true
+                                        }
+                                    }
+                                } else null,
+                                onMessage = vm::showMessage,
+                                handleSystemBack = !dockChat && !phoneSheet,
+                            )
+                        }
+                        is Screen.Image -> androidx.compose.runtime.key(s.fileId) {
+                            app.stillwater.ui.image.ImageViewerScreen(
+                                fileId = s.fileId, onBack = { vm.back() }, onMessage = vm::showMessage,
+                                handleSystemBack = !dockChat && !phoneSheet,
+                            )
+                        }
+                        is Screen.Score -> androidx.compose.runtime.key(s.fileId) {
+                            app.stillwater.ui.score.ScoreScreen(
+                                fileId = s.fileId, onBack = { vm.back() }, onMessage = vm::showMessage,
+                                handleSystemBack = !dockChat && !phoneSheet,
+                                setlist = s.run?.let { app.stillwater.ui.concerts.ConcertSetlist.of(it, vm::playConcertPiece) { vm.back() } },
+                            )
+                        }
+                        is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {
+                            app.stillwater.ui.reader.PdfReaderScreen(
+                                source = s.source, fileId = s.fileId, onBack = { vm.back() },
+                                onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
+                                onOpenRecording = { vm.openFile(it) },
+                                onOpenFile = vm::openLocalFile,
+                                handleSystemBack = !dockChat && !phoneSheet,
+                                setlist = s.run?.let { app.stillwater.ui.concerts.ConcertSetlist.of(it, vm::playConcertPiece) { vm.back() } },
+                                onChat = if (aiEnabled) {
+                                    { attachment ->
+                                        if (chatOpen) closeChat()
+                                        else {
+                                            chatTarget = ChatTarget(s.source, s.fileId, attachment)
+                                            chatOpen = true
+                                        }
+                                    }
+                                } else null,
+                            )
+                        }
+                        is Screen.Settings -> SettingsScreen(
+                            onBack = { vm.back() }, onOpenStorage = { vm.open(Screen.Storage) },
+                            widthClass = widthClass, page = s.page,
+                        )
+                        Screen.Storage -> app.stillwater.ui.storage.StorageScreen(onBack = { vm.back() })
+                        Screen.Concerts -> app.stillwater.ui.concerts.ConcertsScreen(
+                            onBack = { vm.back() }, onOpen = { vm.open(Screen.Concert(it)) },
+                        )
+                        is Screen.Concert -> androidx.compose.runtime.key(s.id) {
+                            app.stillwater.ui.concerts.ConcertScreen(s.id, onBack = { vm.back() }, onStart = vm::startConcert)
+                        }
+                        Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() }) {
+                            app.stillwater.ui.downloads.SubscriptionsList()
                         }
                     }
                 }
                 if (dockChat && !chatFocused) {
                     Spacer(Modifier.width(dockWidth))
-                }
-            }
-            if (showChat && browsing && chatCollapsed && !dockChat) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = Sw.Card, contentColor = Sw.Text,
-                ) {
-                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Assistant is browsing", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { browser.hide(); chatCollapsed = false }) { Text("Open chat") }
-                    }
                 }
             }
         }
@@ -382,12 +294,8 @@ fun StillwaterRoot(
                 }
                 ChatPanel(
                     target, modifier = panel, docked = dockChat, focused = chatFocused,
-                    onFocus = {
-                        if (!chatFocused) browser.hide()
-                        chatFocused = !chatFocused
-                    },
+                    onFocus = { chatFocused = !chatFocused },
                     onDismiss = closeChat,
-                    browserSupported = browserSupported, onOpenBrowser = openBrowser,
                     onOpenSettings = { vm.open(Screen.Settings(app.stillwater.ui.settings.SettingsPage.Ai)) },
                 )
             }
