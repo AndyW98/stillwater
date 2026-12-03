@@ -2,6 +2,7 @@ package app.stillwater.ui.score
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,10 +11,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -22,7 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -30,8 +36,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.score.LoopEdit
 import app.stillwater.score.LoopRange
 import app.stillwater.score.PlayAlongSession
+import app.stillwater.score.PracticeSettings
 import app.stillwater.score.ScorePlayer
-import app.stillwater.score.Transposition
 import app.stillwater.ui.theme.Sw
 
 /**
@@ -74,7 +80,8 @@ internal fun PracticeBar(
     val loop by session.loop.collectAsStateWithLifecycle()
     val start by session.start.collectAsStateWithLifecycle()
     val idle = state == ScorePlayer.State.STOPPED
-    val transposes = remember(session) { session.linked.score.settings().transposition != Transposition.CONCERT }
+    val voice = session.voiceChoice(settings.voice)
+    var chooseVoice by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(Sw.Sidebar).padding(horizontal = 8.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onPlayPause) {
@@ -92,6 +99,14 @@ internal fun PracticeBar(
             if (startBar != null && idle && loop == null) TextButton(onClick = onClearStart) { Text("Clear") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+            if (session.voices.size > 1) {
+                Box {
+                    TextButton(onClick = { chooseVoice = true }, enabled = idle) { Text(voice?.label ?: "Part and voice") }
+                    DropdownMenu(expanded = chooseVoice, onDismissRequest = { chooseVoice = false }) {
+                        PracticeVoiceOptions(session, settings, idle, onSelected = { chooseVoice = false })
+                    }
+                }
+            }
             FilterChip(settings.metronome, { session.updateSettings { it.copy(metronome = !it.metronome) } }, { Text("Metronome") }, Modifier.padding(end = 8.dp))
             FilterChip(settings.countIn, { session.updateSettings { it.copy(countIn = !it.countIn) } }, { Text("Count-in") }, Modifier.padding(end = 8.dp), enabled = idle)
             FilterChip(
@@ -105,7 +120,7 @@ internal fun PracticeBar(
                 FilterChip(settings.repeats, { session.updateSettings { it.copy(repeats = !it.repeats) } }, { Text("Repeats") }, Modifier.padding(end = 8.dp), enabled = idle)
             }
             FilterChip(settings.notes, { session.updateSettings { it.copy(notes = !it.notes) } }, { Text("Notes") }, Modifier.padding(end = 8.dp))
-            if (transposes) {
+            if (voice?.transposes == true) {
                 FilterChip(settings.concert, { session.updateSettings { it.copy(concert = !it.concert) } }, { Text(if (settings.concert) "Concert pitch" else "Written pitch") }, enabled = idle)
             }
         }
@@ -119,4 +134,36 @@ internal fun PracticeBar(
             }
         }
     }
+}
+
+/** Shared part/voice and backing controls for the score and linked-page players. */
+@Composable
+internal fun PracticeVoiceOptions(
+    session: PlayAlongSession, settings: PracticeSettings, enabled: Boolean, onSelected: () -> Unit,
+) {
+    val selected = session.voiceChoice(settings.voice)?.id
+    session.voices.forEach { choice ->
+        DropdownMenuItem(
+            text = { Text(choice.label) },
+            enabled = enabled,
+            trailingIcon = {
+                if (choice.id == selected) Icon(Icons.Rounded.Check, "Selected", tint = Sw.Accent)
+            },
+            onClick = {
+                session.updateSettings { it.copy(voice = choice.id) }
+                onSelected()
+            },
+        )
+    }
+    DropdownMenuItem(
+        text = { Text("Accompaniment") },
+        enabled = enabled,
+        trailingIcon = {
+            if (settings.accompaniment) Icon(Icons.Rounded.Check, "On", tint = Sw.Accent)
+        },
+        onClick = {
+            session.updateSettings { it.copy(accompaniment = !it.accompaniment) }
+            onSelected()
+        },
+    )
 }
