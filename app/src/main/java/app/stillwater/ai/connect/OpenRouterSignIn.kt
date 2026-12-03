@@ -9,8 +9,10 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -55,21 +57,31 @@ internal class OpenRouterSignIn(
     private val exchangeUrl: String = "https://openrouter.ai/api/v1/auth/keys",
 ) {
     /** One sign-in attempt; [browserUrl] is what to open. */
-    inner class Attempt internal constructor(val browserUrl: String, private val pkce: Pkce, private val code: CompletableDeferred<String>, private val stop: () -> Unit) {
+    inner class Attempt internal constructor(
+        val browserUrl: String,
+        private val pkce: Pkce,
+        private val code: CompletableDeferred<String>,
+        private val stop: suspend () -> Unit,
+    ) {
         /** Waits for the browser to come back (up to [timeoutMs]), then exchanges the code for a key. */
-        suspend fun awaitKey(timeoutMs: Long = 5 * 60_000L): String = try {
-            val received = withTimeoutOrNull(timeoutMs) { code.await() }
-                ?: throw AiProviderException("Sign-in timed out. Try again, or paste a key instead.")
-            exchange(received, pkce.verifier)
-        } finally {
-            withContext(NonCancellable) { stop() }
+        suspend fun awaitKey(timeoutMs: Long = 5 * 60_000L): String {
+            val received = try {
+                withTimeoutOrNull(timeoutMs) { code.await() }
+                    ?: throw AiProviderException("Sign-in timed out. Try again, or paste a key instead.")
+            } finally {
+                stop()
+            }
+            return exchange(received, pkce.verifier)
         }
     }
 
     /** Starts listening and returns the attempt; the caller opens [Attempt.browserUrl] and then calls [Attempt.awaitKey]. */
-    suspend fun start(pkce: Pkce = Pkce.create(), state: String = Pkce.create().verifier.take(22)): Attempt = withContext(Dispatchers.IO) {
+    suspend fun start(pkce: Pkce = Pkce.create(), state: String = Pkce.create().verifier.take(22)): Attempt {
         val code = CompletableDeferred<String>()
-        val server = embeddedServer(CIO, port = 0, host = "127.0.0.1") {
+        // The scoped Ktor factory parents its application to the receiver. A listener owned by
+        // withContext would keep startup suspended until the listener stopped, before awaitKey ever ran.
+        val listener = CoroutineScope(Dispatchers.IO)
+        val server = listener.embeddedServer(CIO, port = 0, host = "127.0.0.1") {
             routing {
                 get(CALLBACK_PATH) {
                     val value = call.request.queryParameters["code"]
@@ -83,17 +95,33 @@ internal class OpenRouterSignIn(
                 }
             }
         }
-        server.startSuspend(wait = false)
-        val port = server.engine.resolvedConnectors().first().port
-        val callback = "http://localhost:$port$CALLBACK_PATH"
-        val url = authPage.toHttpUrl().newBuilder()
-            .addQueryParameter("callback_url", callback)
-            .addQueryParameter("code_challenge", pkce.challenge)
-            .addQueryParameter("code_challenge_method", "S256")
-            .addQueryParameter("state", state)
-            .addQueryParameter("key_label", "Stillwater")
-            .build().toString()
-        Attempt(url, pkce, code) { runCatching { server.stop(200, 1_000) } }
+        val stop: suspend () -> Unit = {
+            withContext(Dispatchers.IO + NonCancellable) {
+                try {
+                    server.stopSuspend(200, 1_000)
+                } finally {
+                    listener.cancel()
+                }
+            }
+        }
+        try {
+            return withContext(Dispatchers.IO) {
+                server.startSuspend(wait = false)
+                val port = server.engine.resolvedConnectors().first().port
+                val callback = "http://localhost:$port$CALLBACK_PATH"
+                val url = authPage.toHttpUrl().newBuilder()
+                    .addQueryParameter("callback_url", callback)
+                    .addQueryParameter("code_challenge", pkce.challenge)
+                    .addQueryParameter("code_challenge_method", "S256")
+                    .addQueryParameter("state", state)
+                    .addQueryParameter("key_label", "Stillwater")
+                    .build().toString()
+                Attempt(url, pkce, code, stop)
+            }
+        } catch (e: Exception) {
+            runCatching { stop() }.exceptionOrNull()?.let(e::addSuppressed)
+            throw e
+        }
     }
 
     /** POSTs the code and verifier; returns the new key. */

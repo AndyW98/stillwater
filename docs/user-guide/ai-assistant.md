@@ -31,8 +31,8 @@ names a workspace, so Stillwater asks for a key scoped to one workspace instead.
 
 !!! note "Signing in with OpenRouter"
     While you sign in, Stillwater listens for OpenRouter's reply on this phone only (address
-    `127.0.0.1`), and stops after the reply or five minutes. If the browser doesn't come back, use
-    **Open key page** and paste a key instead.
+    `127.0.0.1`). The listener closes when the browser returns, when you tap **Cancel**, or after
+    five minutes. If sign-in times out, try again or use **Open key page** to paste a key.
 
 ## Connect your own server
 

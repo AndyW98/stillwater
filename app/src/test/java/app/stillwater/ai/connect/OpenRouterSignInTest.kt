@@ -1,7 +1,9 @@
 package app.stillwater.ai.connect
 
 import app.stillwater.ai.provider.AiProviderException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -16,8 +18,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Test
+import java.net.InetSocketAddress
+import java.net.Socket
 
 class OpenRouterSignInTest {
     private val server = MockWebServer()
@@ -34,9 +37,7 @@ class OpenRouterSignInTest {
         assertTrue(fresh.verifier.none { it == '=' || it == '+' || it == '/' })
     }
 
-    // Disabled: hangs on the JVM like the time-out test below (#70). Check the sign-in round trip on a phone.
-    @Ignore("Hangs on the JVM; see #70")
-    @Test fun `the browser comes back to localhost and the code is exchanged for a key`() = runBlocking {
+    @Test(timeout = 20_000) fun `the browser comes back to localhost and the code is exchanged for a key`() = runBlocking {
         server.enqueue(MockResponse.Builder().body("""{"key":"sk-or-v1-new","user_id":"u1"}""").build())
         val signIn = OpenRouterSignIn(http, authPage = "https://openrouter.example/auth", exchangeUrl = server.url("/api/v1/auth/keys").toString())
         val attempt = signIn.start(Pkce.of("verifier-123"), state = "s1")
@@ -78,10 +79,7 @@ class OpenRouterSignInTest {
         }
     }
 
-    // Disabled: hangs on the JVM. The 50 ms timeout in awaitKey never fires after the Ktor listener starts
-    // (cause not found; see #70). Check the time-out on a phone; the sign-in screen's Cancel stops it meanwhile.
-    @Ignore("Hangs on the JVM; see #70")
-    @Test fun `no browser return times out and stops listening`() = runBlocking {
+    @Test(timeout = 10_000) fun `no browser return times out and stops listening`() = runBlocking {
         val attempt = OpenRouterSignIn(http).start()
         val port = attempt.browserUrl.toHttpUrl().queryParameter("callback_url")!!.toHttpUrl().port
         try {
@@ -90,8 +88,20 @@ class OpenRouterSignInTest {
         } catch (e: AiProviderException) {
             assertTrue(e.message!!.contains("timed out"))
         }
+        assertListenerClosed(port)
+    }
+
+    @Test(timeout = 10_000) fun `cancelling the wait closes the listener`() = runBlocking {
+        val attempt = OpenRouterSignIn(http).start()
+        val port = attempt.browserUrl.toHttpUrl().queryParameter("callback_url")!!.toHttpUrl().port
+        val wait = async(start = CoroutineStart.UNDISPATCHED) { attempt.awaitKey() }
+        wait.cancelAndJoin()
+        assertListenerClosed(port)
+    }
+
+    private fun assertListenerClosed(port: Int) {
         val reachable = runCatching {
-            http.newCall(Request.Builder().url("http://127.0.0.1:$port/callback?code=x").build()).execute().close()
+            Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 1_000) }
         }.isSuccess
         assertTrue("the listener should be closed", !reachable)
     }
