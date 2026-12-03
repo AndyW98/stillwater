@@ -18,6 +18,9 @@ data class PracticeSettings(
     val repeats: Boolean = true,
     /** One bar of clicks before every pass of a loop (#76). */
     val loopCountIn: Boolean = false,
+    /** Null uses the reference voice. */
+    val voice: PracticeVoice? = null,
+    val accompaniment: Boolean = false,
 ) {
     companion object {
         /** The settings a score opens with: its written tempo (or 100). */
@@ -45,12 +48,22 @@ class PlayAlongSession(
     /** The measure playback starts from (0-based). */
     val start: StateFlow<Int> = _start.asStateFlow()
 
+    private val practice = linked.score.practiceScore()
+
+    val voices = practice.choices
+    val measureCount = practice.times.size
+
+    fun voiceChoice(voice: PracticeVoice?): PracticeVoiceChoice? =
+        voices.firstOrNull { it.id == (voice ?: practice.defaultVoice) }
+
+    private fun PracticeSettings.withAvailableVoice(): PracticeSettings {
+        return copy(voice = voice?.takeIf { it in practice.tracks }, accompaniment = accompaniment && voices.size > 1)
+    }
+
     private val _settings = MutableStateFlow(
-        initial ?: PracticeSettings.forScore(linked.score),
+        (initial ?: PracticeSettings.forScore(linked.score)).withAvailableVoice(),
     )
     val settings: StateFlow<PracticeSettings> = _settings.asStateFlow()
-
-    val measureCount: Int = linked.score.measureTimes().size
 
     private val _loop = MutableStateFlow(initialLoop?.clamped())
     /** The bars being looped, or null. */
@@ -64,7 +77,7 @@ class PlayAlongSession(
     val hasJumps: Boolean = runCatching { ScorePlayback.hasJumps(linked.score) }.getOrDefault(false)
 
     /** Whether the part has bars that only rest, which Skip rests would leave out. */
-    val hasRestBars: Boolean = runCatching { ScorePlayback.restOnlyMeasures(linked.score).isNotEmpty() }.getOrDefault(false)
+    val hasRestBars: Boolean get() = ScorePlayback.restOnlyMeasures(practice, _settings.value.voice).isNotEmpty()
 
     private fun LoopRange.clamped(): LoopRange? =
         if (measureCount == 0) null else LoopRange(first.coerceIn(0, measureCount - 1), last.coerceIn(first.coerceIn(0, measureCount - 1), measureCount - 1))
@@ -75,7 +88,7 @@ class PlayAlongSession(
      */
     fun updateSettings(change: (PracticeSettings) -> PracticeSettings) {
         val old = _settings.value
-        val new = change(old).let { it.copy(tempo = it.tempo.coerceIn(40, 208)) }
+        val new = change(old).let { it.copy(tempo = it.tempo.coerceIn(40, 208)) }.withAvailableVoice()
         if (_state.value == ScorePlayer.State.STOPPED) { _settings.value = new; return }
         val live = old.copy(tempo = new.tempo, metronome = new.metronome, notes = new.notes, loopCountIn = new.loopCountIn)
         if (live == old) return
@@ -144,6 +157,7 @@ class PlayAlongSession(
         val s = _settings.value
         val plan = ScorePlayback.plan(
             linked.score, s.tempo, s.concert, from, countIn, s.metronome, s.skipRests, s.repeats, _loop.value, s.loopCountIn, resume,
+            voice = s.voice, accompaniment = s.accompaniment,
         )
         if (plan.totalMs <= 0) return false
         player.play(plan, s.notes, compensate) { _state.value = ScorePlayer.State.STOPPED }

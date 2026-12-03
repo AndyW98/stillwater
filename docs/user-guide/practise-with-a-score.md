@@ -7,8 +7,8 @@ it never goes full screen (Concert Mode is for PDFs).
 
 ## Play it back
 
-- **Play / Pause** plays the first part (first voice) as simple synthesized tones. Rests are
-  silent and tied notes sound as one long note. The current note is highlighted as it plays.
+- **Play / Pause** plays the first part and voice by default. Rests are silent and tied notes
+  sound as one long note. The highlight follows the score’s reference voice.
 - **Tempo** is set with **− / +** (4 quarter notes per minute a step, 40 to 208). It starts at the
   tempo written in the score, or 100 if there is none. You can change it while playing: the music
   carries on from the same bar and place in it at the new tempo, with a brief gap (a fraction of a
@@ -43,8 +43,8 @@ second, and follows D.C. / D.S. al Fine or al Coda. The cursor shows the written
 so it jumps back when the music does. Switch **Repeats** off to hear the bars once, in print order.
 
 - On the way back from a D.C. or D.S. repeats are not taken again, and the last ending is played.
-- A loop follows this order: looping bars 3 to 4 inside a repeat plays the repeated bars and the
-  endings between them each lap.
+- A loop follows this order within the chosen range. A chosen bar sounds each time it occurs in
+  the repeat, and the bars outside the range are left out.
 - Marks Stillwater can't find a target for (a D.S. with no segno) are ignored. Only marks written as
   repeat barlines, `<ending>` and `<sound dacapo/dalsegno/fine/tocoda/segno/coda>` are read, not
   text such as "D.C. al Fine" on its own.
@@ -70,11 +70,22 @@ bars, so a rehearsal goes straight from one entry to the next:
 - It works with loops and repeats: a rest bar inside a repeat is skipped every time round, and a
   loop that begins or ends in rest bars gets a bar of clicks before each lap.
 
+## Choose a part or voice
+
+For a score with multiple parts or voices, stop playback and tap the part name in the practice
+controls. Pick the line you want to hear by itself. Turn on **Accompaniment** in the same menu
+to hear the other written voices underneath it at a lower volume. The linked PDF or photo play
+bar has the same choices under its options button.
+
+**Skip rests** follows the voice you picked. When accompaniment is on, the other voices still
+play in the bars that are kept. **Notes** mutes both the selected voice and the accompaniment.
+The highlight follows the reference voice in the engraving or page map.
+
 ## Transposing instruments
 
 If the score is for a transposing instrument (set in **Score settings**), playback is at **concert
 pitch**, the pitch that actually sounds. Use the **Concert pitch / Written pitch** chip to hear the
-notes as written instead.
+notes as written instead. Accompaniment moves to the same key as the selected voice.
 
 ## Play along on the original page
 
@@ -123,7 +134,7 @@ double-tap to fit), and the play bar appears if it has a converted MusicXML.
 
 ## Limits in this version
 
-- Tempo changes written in the score and other parts or voices are not followed.
+- Playback uses the tempo you choose. Written tempo changes later in the score are ignored.
 - A loop is steady on the sound's side (it loops without a gap), but the seam between laps and the
   short gap when you change the tempo while playing need checking on a phone.
 - Play-along needs a score converted by this version of Stillwater (convert older ones again). Piano and

@@ -137,6 +137,15 @@ class PracticeLoopTest {
         assertEquals(PlaySpot(1, 1, 0.5), p.locate(8000 + 1000))
     }
 
+    @Test fun `a narrow loop never plays bars outside the selected range`() {
+        // Order 0 1 2 1 2 3 4 5: only bar 2 belongs in the loop, including on the repeat.
+        val p = plan(repeated, loop = LoopRange(2, 2))
+        assertEquals(listOf(2, 2), p.bars.map { it.first })
+        assertEquals(listOf(2, 4), p.indexes)
+        assertTrue(p.clicks.isEmpty())
+        assertEquals(4000L, p.totalMs)
+    }
+
     @Test fun `a loop over only the first ending plays just that bar`() {
         val s = score(
             plain, forward,
@@ -296,7 +305,10 @@ class PracticeLoopTest {
         var pcm = ShortArray(0)
         var loopFrom = -1
         var paused = false
-        override fun start(pcm: ShortArray, onDone: () -> Unit) { starts++; this.pcm = pcm; loopFrom = -1; pos = 0 }
+        var complete: () -> Unit = {}
+        override fun start(pcm: ShortArray, onDone: () -> Unit) {
+            starts++; this.pcm = pcm; loopFrom = -1; pos = 0; complete = onDone
+        }
         override fun start(pcm: ShortArray, loopFromFrame: Int, onDone: () -> Unit) { starts++; this.pcm = pcm; loopFrom = loopFromFrame; pos = 0 }
         override fun pause() { paused = true }
         override fun resume() { paused = false }
@@ -337,6 +349,28 @@ class PracticeLoopTest {
         assertEquals(1 to 0.15, player.position()!!.let { it.first to Math.round(it.second * 100) / 100.0 })
         assertEquals(1, audio.stops)
         assertEquals(ScoreSynth.frameOf(plan(s, from = 1).totalMs) + ScoreSynth.SAMPLE_RATE / 4 - ScoreSynth.frameOf(300), audio.pcm.size)
+    }
+
+    @Test fun `an old audio completion cannot stop a replacement after a tempo change`() {
+        val audio = FakeAudio()
+        val player = ScorePlayer(audio, now = { 0L })
+        val score = score(plain, plain)
+        var oldFinished = false
+        var newFinished = false
+        player.play(plan(score), notes = true) { oldFinished = true }
+        val oldCompletion = audio.complete
+        player.play(
+            ScorePlayback.plan(score, 100, countIn = false, metronome = false),
+            notes = true, compensate = true,
+        ) { newFinished = true }
+
+        oldCompletion()
+        assertEquals(ScorePlayer.State.PLAYING, player.state)
+        assertEquals(1, audio.stops)
+        assertFalse(oldFinished)
+        audio.complete()
+        assertEquals(ScorePlayer.State.STOPPED, player.state)
+        assertTrue(newFinished)
     }
 
     @Test fun `restarting inside a loop's second lap plays out the pass then the whole loop`() {

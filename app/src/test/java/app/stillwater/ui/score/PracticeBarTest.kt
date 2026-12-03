@@ -1,5 +1,6 @@
 package app.stillwater.ui.score
 
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -10,6 +11,7 @@ import app.stillwater.score.LoopRange
 import app.stillwater.score.MusicXmlScore
 import app.stillwater.score.PcmPlayer
 import app.stillwater.score.PlayAlongSession
+import app.stillwater.score.PracticeVoice
 import app.stillwater.score.ScorePlayer
 import app.stillwater.ui.theme.Palettes
 import app.stillwater.ui.theme.StillwaterTheme
@@ -63,6 +65,34 @@ class PracticeBarTest {
         show(session("C D E F|C D E F|"))
         compose.onNodeWithText("Skip rests").assertDoesNotExist()
         compose.onNodeWithText("Repeats").assertDoesNotExist()
+    }
+
+    @Test fun `choose a part and turn on accompaniment before playing`() {
+        val xml = """
+            <score-partwise>
+              <part-list>
+                <score-part id="P1"><part-name>Clarinet</part-name></score-part>
+                <score-part id="P2"><part-name>Bassoon</part-name></score-part>
+              </part-list>
+              <part id="P1"><measure number="1">
+                <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration></note>
+              </measure></part>
+              <part id="P2"><measure number="1">
+                <note><pitch><step>G</step><octave>3</octave></pitch><duration>4</duration></note>
+              </measure></part>
+            </score-partwise>
+        """.trimIndent()
+        val s = PlayAlongSession(ScorePlayer(Audio()), LinkedScore("duet", xml, MusicXmlScore.parse(xml), null))
+        show(s)
+
+        compose.onNodeWithText("Clarinet").performClick()
+        compose.onNodeWithText("Bassoon").performClick()
+        assertEquals(PracticeVoice(1, "1"), s.settings.value.voice)
+        compose.onNodeWithText("Bassoon").performClick()
+        compose.onNodeWithText("Accompaniment").performClick()
+        assertTrue(s.settings.value.accompaniment)
+        compose.onNodeWithContentDescription("Play").performClick()
+        compose.onNodeWithText("Bassoon").assertIsNotEnabled()
     }
 
     @Test fun `the tempo changes while playing`() {
