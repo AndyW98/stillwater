@@ -226,6 +226,22 @@ class PlayAlong(val map: ScoreMap, score: MusicXmlScore) {
         }
     }
 
+    /** A mapped notehead chooses its onset. The surrounding bar still chooses the downbeat. */
+    fun positionAt(page: Int, fx: Float, fy: Float): Pair<Int, Double>? {
+        val index = measureAt(page, fx, fy) ?: return null
+        val measure = map.measures[index]
+        val p = map.pages.first { it.page == page }
+        val line = p.lines[measure.line]
+        val hit = if (levels[index] == Tracking.NOTE) measure.notes.firstOrNull { note ->
+            val head = note.head
+            if (!note.exact || head == null) false else {
+                val bounds = noteBox(p, line, note.x, head).points
+                fx in bounds[0].x..bounds[1].x && fy in bounds[0].y..bounds[2].y
+            }
+        } else null
+        return index to (hit?.onset ?: 0.0)
+    }
+
     /** How much of the score can be followed note by note, by measure, by line, or not at all (for the person). */
     fun summary(): Map<Tracking, Int> = levels.groupingBy { it }.eachCount()
 

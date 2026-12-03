@@ -70,6 +70,15 @@ class PracticeLoopTest {
         assertEquals(listOf(2, 1, 2, 3, 4, 5), plan(repeated, from = 2).bars.map { it.first })
     }
 
+    @Test fun `a selected onset in an omitted ending does not trim the next playable bar`() {
+        val secondOnly = Bar("""<barline location="left"><ending number="2" type="start"/></barline>
+            <barline location="right"><ending number="2" type="stop"/></barline>""")
+        val s = score(plain, secondOnly, plain)
+        assertEquals(listOf(0, 2), PlayOrder.of(s))
+        val p = ScorePlayback.plan(s, 120, fromMeasure = 1, fromOnset = 0.5, countIn = false, metronome = false)
+        assertEquals(2 to 0.0, p.positionAt(0))
+    }
+
     @Test fun `first and second endings are followed in the plan`() {
         val s = score(
             plain, forward,
@@ -495,6 +504,7 @@ class PracticeLoopTest {
         val (session, audio) = session()
         session.setLoop(LoopRange(2, 4))
         session.playPause()
+        session.playPause() // pause before choosing another start
         session.select(3)
         audio.pos = 0
         assertEquals(3 to 0.0, session.position())

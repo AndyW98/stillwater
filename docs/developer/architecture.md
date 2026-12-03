@@ -514,7 +514,8 @@ The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic
   ahead is never undone); choosing a start on the play bar may jump back. Works for scroll, half-page (bottom
   half → next page's top comes in) and two-up layouts.
 - **Play bar** (`PlayBar`, `PlayAlongBar`): every measure as an equal slice with page/line breaks from the map;
-  tap or drag chooses the start (seeks while playing). Preferences (`PlayAlongPrefs`): tracking mode for all
+  a tap or drag chooses a start while stopped or paused. Both score views share the paused cursor.
+  Reliable mapped noteheads select the onset, and playback page turns preserve the saved reading page. Preferences (`PlayAlongPrefs`): tracking mode for all
   scores (cursor by default), view and bar visibility per score.
 - **Images** (`ui/image/ImageViewerScreen`): JPEG/PNG/WebP/GIF/BMP on this device open in-app (`Screen.Image`),
   decoded exactly as `ScoreConversions.decodePhoto` decodes for conversion so the map lines up.

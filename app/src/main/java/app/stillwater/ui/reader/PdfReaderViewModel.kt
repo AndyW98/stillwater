@@ -116,6 +116,7 @@ class PdfReaderViewModel<S>(
     private var aspect = SQRT_2
 
     private var savedPage: Int? = null
+    private var readingPage: Int? = null
     private var saveJob: Job? = null
 
     // ---- Concert Mode ----
@@ -500,6 +501,7 @@ class PdfReaderViewModel<S>(
                 _state.value = if (d.pageCount <= 0) {
                     ReaderState.Error("This PDF has no pages", canRetry = false)
                 } else {
+                    readingPage = t.lastPage.coerceIn(0, d.pageCount - 1)
                     savedPage = t.lastPage
                     ReaderState.Ready(d.pageCount, t.lastPage.coerceIn(0, d.pageCount - 1))
                 }
@@ -528,6 +530,7 @@ class PdfReaderViewModel<S>(
         readerOpen.value = ++visit
         this.target = target
         aspect = SQRT_2
+        readingPage = null
         savedPage = null
         load()
     }
@@ -537,11 +540,13 @@ class PdfReaderViewModel<S>(
     }
 
     /** The page now filling most of the screen; saved once it has stayed put for a second. */
-    fun onPageVisible(index: Int) {
+    fun onPageVisible(index: Int, rememberPage: Boolean = true) {
         val ready = _state.value as? ReaderState.Ready ?: return
         val page = index.coerceIn(0, ready.pageCount - 1)
         if (page == ready.currentPage) return
         _state.value = ready.copy(currentPage = page)
+        if (!rememberPage) return
+        readingPage = page
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(SAVE_DEBOUNCE_MS)
@@ -702,13 +707,13 @@ class PdfReaderViewModel<S>(
         }
         val loading = loadJob
         loading?.cancel()
-        val page = (_state.value as? ReaderState.Ready)?.currentPage
+        val page = readingPage.takeIf { _state.value is ReaderState.Ready && it != savedPage }
         val d = doc
         doc = null
         val copy = copyId
         copyId = null
         saveScope.launch {
-            if (page != null && page != savedPage) runCatching { onPage(page) }
+            if (page != null) runCatching { onPage(page) }
             loading?.join() // a cancelled load closes what it opened
             // Wait for a render in flight before closing the document under it.
             renderLock.withLock { runCatching { d?.close() } }
