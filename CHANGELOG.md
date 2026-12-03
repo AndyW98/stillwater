@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.12.1](https://github.com/AndyW98/stillwater/compare/v2.12.0...v2.12.1) (2026-12-03)
+
+### Bug fixes
+
+* **ai:** stop an abandoned OpenRouter sign-in after its time-out ([94b3254](https://github.com/AndyW98/stillwater/commit/94b32545cee3706feb869561ab559bf6f83761b1))
+* **score:** open compressed MusicXML in the score viewer ([035b941](https://github.com/AndyW98/stillwater/commit/035b941cb99ad4514044206baf26e1f552ea379a))
+
 ## [2.12.0](https://github.com/AndyW98/stillwater/compare/v2.11.1...v2.12.0) (2026-12-03)
 
 ### Features
