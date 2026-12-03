@@ -20,7 +20,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -36,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import app.stillwater.ui.theme.Sw
 import app.stillwater.versions.InkLayer
 import app.stillwater.versions.VersionNode
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
 
 /** Taps in the left part of the screen turn back; anywhere else turns forward. */
@@ -63,10 +61,15 @@ internal fun <S> PagedPages(
     val request = follow?.value
     LaunchedEffect(request, seq) {
         val r = request ?: return@LaunchedEffect
-        PlayAlongFollow.turnFor(seq, step, r.page, r.y, dividers, r.jump)?.let { step = it }
+        PlayAlongFollow.turnFor(seq, step, r.page, r.y, dividers, r.jump)?.let {
+            step = it
+            vm.onPageVisible(seq.pageOf(it), rememberPage = false)
+        }
     }
-    LaunchedEffect(seq) { snapshotFlow { step }.distinctUntilChanged().collect { vm.onPageVisible(seq.pageOf(it)) } }
-    val turn: (PageTurn) -> Unit = { step = seq.turn(step, it) }
+    val turn: (PageTurn) -> Unit = {
+        step = seq.turn(step, it)
+        vm.onPageVisible(seq.pageOf(step))
+    }
 
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }

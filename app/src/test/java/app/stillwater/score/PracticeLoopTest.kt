@@ -495,6 +495,7 @@ class PracticeLoopTest {
         val (session, audio) = session()
         session.setLoop(LoopRange(2, 4))
         session.playPause()
+        session.playPause() // pause before choosing another start
         session.select(3)
         audio.pos = 0
         assertEquals(3 to 0.0, session.position())

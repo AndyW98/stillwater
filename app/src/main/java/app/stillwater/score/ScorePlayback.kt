@@ -117,7 +117,7 @@ object ScorePlayback {
      * The plan for one run.
      *
      * - [repeats]: follow repeat barlines, endings and D.S./D.C. ([PlayOrder]); a repeated measure is played, timed and
-     *   reported each time. [fromMeasure] starts at its first appearance in that order.
+     *   reported each time. [fromMeasure] starts at its first appearance in that order, [fromOnset] whole notes into it.
      * - [skipRests]: bars where the part only rests ([restOnlyMeasures]) are left out; the timeline closes up over
      *   them, a bar of clicks at the current tempo leads each bar that follows skipped bars (so the player can come
      *   in), and trailing rests aren't played. Starting inside a rest run begins at the next playing bar, with that
@@ -133,7 +133,7 @@ object ScorePlayback {
     fun plan(
         score: MusicXmlScore, bpm: Int, concert: Boolean = true, fromMeasure: Int = 0,
         countIn: Boolean, metronome: Boolean, skipRests: Boolean = false,
-        repeats: Boolean = true, loop: LoopRange? = null, loopCountIn: Boolean = false, resume: Resume? = null,
+        repeats: Boolean = true, loop: LoopRange? = null, loopCountIn: Boolean = false, resume: Resume? = null, fromOnset: Double = 0.0,
     ): PlayPlan {
         val msPerWhole = 4 * 60_000.0 / bpm.coerceAtLeast(1)
         val shift = score.settings().transposition.takeIf { concert }?.let { it.chromatic + 12 * it.octave } ?: 0
@@ -156,11 +156,11 @@ object ScorePlayback {
         val requested = fromMeasure.coerceIn(0, times.lastIndex)
         var startIdx = resume?.index?.coerceIn(0, order.lastIndex) ?: order.indexOfFirst { it >= requested }
         if (startIdx < 0) return none
-        var onset = resume?.onset ?: 0.0
+        var onset = resume?.onset ?: fromOnset
         if (span != null && startIdx !in span) { startIdx = span.first; onset = 0.0 }
 
         // What plays before the loop (from the start to its end, first pass) and the loop body itself.
-        val head = if (span != null && resume == null && startIdx == span.first) emptyList()
+        val head = if (span != null && resume == null && onset == 0.0 && startIdx == span.first) emptyList()
         else (startIdx..(span?.last ?: order.lastIndex)).filter(::played)
         val body = span?.filter(::played).orEmpty()
         if (span != null && body.isEmpty()) return none

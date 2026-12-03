@@ -610,15 +610,24 @@ private fun <S> ScrollPages(
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = ready.currentPage)
     val current by remember(list) { derivedStateOf { pageInView(list, ready.pageCount) } }
+    var following by remember(list) { mutableStateOf(false) }
     LaunchedEffect(list) {
-        snapshotFlow { current }.distinctUntilChanged().collect { vm.onPageVisible(it) }
+        snapshotFlow { current }.distinctUntilChanged().collect { vm.onPageVisible(it, rememberPage = !following) }
     }
     // Playing along: scroll on to the page the music has reached (forwards only, unless a start was chosen).
     val request = follow?.value
     LaunchedEffect(request) {
         val r = request ?: return@LaunchedEffect
         PlayAlongFollow.turnFor(PageSequencer(ready.pageCount, ReadingMode.SCROLL), pageInView(list, ready.pageCount), r.page, r.y, HalfDividers.None, r.jump)
-            ?.let { list.animateScrollToItem(it) }
+            ?.let {
+                following = true
+                try {
+                    list.scrollToItem(it)
+                    vm.onPageVisible(pageInView(list, ready.pageCount), rememberPage = false)
+                } finally {
+                    following = false
+                }
+            }
     }
 
     var scale by remember { mutableFloatStateOf(1f) }

@@ -27,8 +27,8 @@ data class PracticeSettings(
 }
 
 /**
- * Playing a score for practice (#75, #76): play, pause, stop, the measure to start from, seeking (choosing a measure
- * while playing restarts there, without a count-in), a loop over a range of bars, and a tempo that can change while
+ * Playing a score for practice (#75, #76): play, pause, stop, the measure to start from, seeking to a measure or note
+ * while stopped or paused, a loop over a range of bars, and a tempo that can change while
  * playing. The audio is [ScorePlayer]'s port, so this is pure logic; one session serves both the original page and
  * the rendered MusicXML, and the score screen, so switching views doesn't restart the audio.
  */
@@ -45,12 +45,17 @@ class PlayAlongSession(
     /** The measure playback starts from (0-based). */
     val start: StateFlow<Int> = _start.asStateFlow()
 
+    private var startOnset = 0.0
+    /** Prepared silently while paused. Play starts this plan instead of resuming the old audio buffer. */
+    private var pending: PlayPlan? = null
+
     private val _settings = MutableStateFlow(
         initial ?: PracticeSettings.forScore(linked.score),
     )
     val settings: StateFlow<PracticeSettings> = _settings.asStateFlow()
 
-    val measureCount: Int = linked.score.measureTimes().size
+    private val measures = linked.score.measureTimes()
+    val measureCount: Int = measures.size
 
     private val _loop = MutableStateFlow(initialLoop?.clamped())
     /** The bars being looped, or null. */
@@ -91,26 +96,35 @@ class PlayAlongSession(
         if (_state.value != ScorePlayer.State.STOPPED) replay()
     }
 
-    /** Chooses where to start; while playing or paused, playback moves there. */
-    fun select(measure: Int) {
-        if (measureCount == 0) return
+    /** Selects a written bar or note while paused or stopped. An active run ignores taps. */
+    fun select(measure: Int, onset: Double = 0.0): Boolean {
+        if (_state.value == ScorePlayer.State.PLAYING || measureCount == 0 || !onset.isFinite()) return false
         val m = measure.coerceIn(0, measureCount - 1)
-        _start.value = m
-        when (_state.value) {
-            ScorePlayer.State.STOPPED -> Unit
-            ScorePlayer.State.PLAYING -> begin(m, countIn = false)
-            ScorePlayer.State.PAUSED -> { begin(m, countIn = false); player.pause(); _state.value = ScorePlayer.State.PAUSED }
+        val into = onset.takeIf { it >= 0 && it < measures[m].wholes } ?: 0.0
+        if (_state.value == ScorePlayer.State.PAUSED) {
+            val plan = plan(m, countIn = false, fromOnset = into)
+            if (plan.totalMs <= 0) return false
+            pending = plan
         }
+        _start.value = m
+        startOnset = into
         _jumps.value++
+        return true
     }
 
     /** Play from the chosen measure, pause, or resume. False when there's nothing to play. */
     fun playPause(): Boolean {
         when (_state.value) {
             ScorePlayer.State.PLAYING -> { player.pause(); _state.value = ScorePlayer.State.PAUSED }
-            ScorePlayer.State.PAUSED -> { player.resume(); _state.value = ScorePlayer.State.PLAYING }
+            ScorePlayer.State.PAUSED -> {
+                val selected = pending
+                if (selected == null) player.resume() else begin(selected)
+                _state.value = ScorePlayer.State.PLAYING
+            }
             ScorePlayer.State.STOPPED -> {
-                if (!begin(_start.value, _settings.value.countIn)) return false
+                val selected = plan(_start.value, _settings.value.countIn)
+                if (selected.totalMs <= 0) return false
+                begin(selected)
                 _jumps.value++
             }
         }
@@ -118,15 +132,22 @@ class PlayAlongSession(
     }
 
     fun stop() {
+        pending = null
         player.stop()
         _state.value = ScorePlayer.State.STOPPED
     }
 
     /** Where the music is now: (measure, whole notes into it). Null when stopped or counting in. */
-    fun position(): Pair<Int, Double>? = if (_state.value == ScorePlayer.State.STOPPED) null else player.position()
+    fun position(): Pair<Int, Double>? {
+        pending?.let { return it.positionAt(it.countInMs) }
+        return player.position()
+    }
 
     /** The note or rest sounding now, for the rendered view's highlight. */
-    fun step(): PlayStep? = if (_state.value == ScorePlayer.State.STOPPED) null else player.current()
+    fun step(): PlayStep? {
+        pending?.let { return ScorePlayback.stepAt(it.steps, it.countInMs) }
+        return player.current()
+    }
 
     /**
      * Plans again from where the music is now and restarts the audio there (a tempo change, say). The position and
@@ -135,20 +156,27 @@ class PlayAlongSession(
      */
     private fun replay() {
         val paused = _state.value == ScorePlayer.State.PAUSED
-        val spot = player.locate()
-        val ok = begin(_start.value, _settings.value.countIn, spot?.let { Resume(it.index, it.into) }, compensate = !paused)
-        if (ok && paused) { player.pause(); _state.value = ScorePlayer.State.PAUSED }
+        val spot = pending?.locate(0) ?: player.locate()
+        val next = plan(_start.value, _settings.value.countIn, spot?.let { Resume(it.index, it.into) })
+        if (next.totalMs <= 0) return
+        if (paused) {
+            pending = next
+            _jumps.value++
+        } else begin(next, compensate = true)
     }
 
-    private fun begin(from: Int, countIn: Boolean, resume: Resume? = null, compensate: Boolean = false): Boolean {
+    private fun plan(from: Int, countIn: Boolean, resume: Resume? = null, fromOnset: Double = startOnset): PlayPlan {
         val s = _settings.value
-        val plan = ScorePlayback.plan(
-            linked.score, s.tempo, s.concert, from, countIn, s.metronome, s.skipRests, s.repeats, _loop.value, s.loopCountIn, resume,
+        return ScorePlayback.plan(
+            linked.score, s.tempo, s.concert, from, countIn, s.metronome, s.skipRests, s.repeats, _loop.value,
+            s.loopCountIn, resume, fromOnset = fromOnset,
         )
-        if (plan.totalMs <= 0) return false
-        player.play(plan, s.notes, compensate) { _state.value = ScorePlayer.State.STOPPED }
+    }
+
+    private fun begin(plan: PlayPlan, compensate: Boolean = false) {
+        pending = null
+        player.play(plan, _settings.value.notes, compensate) { _state.value = ScorePlayer.State.STOPPED }
         _state.value = ScorePlayer.State.PLAYING
-        return true
     }
 }
 
