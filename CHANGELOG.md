@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.12.0](https://github.com/AndyW98/stillwater/compare/v2.11.1...v2.12.0) (2026-12-03)
+
+### Features
+
+* **concerts:** build concert programmes and play them in Concert Mode ([5ea09b9](https://github.com/AndyW98/stillwater/commit/5ea09b9135f981eac9d2ea1e82e4fef2d3666483))
+* **concerts:** store concerts and their programmes ([d8cb40e](https://github.com/AndyW98/stillwater/commit/d8cb40e900c0dd7f233299094dae1f6e26720ca5))
+* **recording:** crash-safe takes that are recovered on the next launch ([af07a0f](https://github.com/AndyW98/stillwater/commit/af07a0f533eaac47f3f155a74dda53e24acff1cc)), closes [#30](https://github.com/AndyW98/stillwater/issues/30)
+* **recording:** level meter, clipping warning and sound check ([efbff75](https://github.com/AndyW98/stillwater/commit/efbff757cf6ba14645567f07c7c303c54a5dec91)), closes [#27](https://github.com/AndyW98/stillwater/issues/27)
+* **recording:** quality setting and microphone choice ([f1b06a4](https://github.com/AndyW98/stillwater/commit/f1b06a4e11dfc6466fe7b89a0b778552416e7450)), closes [#26](https://github.com/AndyW98/stillwater/issues/26)
+
+### Bug fixes
+
+* **reader:** start Concert Mode at page one and keep the practice page ([7095ab4](https://github.com/AndyW98/stillwater/commit/7095ab445e9e2aecd7b751662f3c8903b2921b8b))
+
 ## [2.11.1](https://github.com/AndyW98/stillwater/compare/v2.11.0...v2.11.1) (2026-12-02)
 
 ### Bug fixes
