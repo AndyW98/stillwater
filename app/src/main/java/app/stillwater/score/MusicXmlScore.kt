@@ -34,7 +34,7 @@ data class ScoreNote(
     val wholes: Double = 0.0,
 )
 
-/** One measure's metre and length in whole notes (what the voice-1 notes add up to), for playback timing (#49). */
+/** One measure's metre and length in whole notes, for playback timing. */
 data class MeasureTime(val beats: Int, val beatType: Int, val wholes: Double)
 
 /** Transposing-instrument presets (MusicXML `<transpose>`: written → sounding). */
@@ -96,23 +96,10 @@ class MusicXmlScore private constructor(private val doc: Document) {
         return editable().mapIndexed { i, (m, e) -> describe(i, m, e).copy(onset = timing[i].first, wholes = timing[i].second) }
     }
 
-    /** Each measure's metre and length, for playback; a measure with no notes counts as a full bar. */
-    fun measureTimes(): List<MeasureTime> {
-        var beats = 4
-        var beatType = 4
-        var divisions = 1.0
-        return measures.map { m ->
-            m.child("attributes")?.let { a ->
-                a.childText("divisions")?.toDoubleOrNull()?.let { divisions = it }
-                a.child("time")?.let { t ->
-                    t.childText("beats")?.toIntOrNull()?.let { beats = it }
-                    t.childText("beat-type")?.toIntOrNull()?.let { beatType = it }
-                }
-            }
-            val sum = m.childElements("note").filter(::countsInVoiceOne).sumOf { it.childText("duration")?.toDoubleOrNull() ?: 0.0 }
-            MeasureTime(beats, beatType, if (sum > 0) sum / (4 * divisions) else beats.toDouble() / beatType)
-        }
-    }
+    /** Each written measure's metre and duration across the score's parts. */
+    fun measureTimes(): List<MeasureTime> = practiceScore().times
+
+    internal fun practiceScore(): PracticeScore = readPracticeScore(doc.documentElement, measures.size)
 
     /**
      * The note in [measure] starting [onset] whole notes into it (how the viewer identifies a tapped note, so the
@@ -795,7 +782,7 @@ class MusicXmlScore private constructor(private val doc: Document) {
     }
 }
 
-private fun Node.childElements(name: String? = null): List<Element> {
+internal fun Node.childElements(name: String? = null): List<Element> {
     val out = ArrayList<Element>()
     var c = firstChild
     while (c != null) {
@@ -805,8 +792,8 @@ private fun Node.childElements(name: String? = null): List<Element> {
     return out
 }
 
-private fun Element.child(name: String): Element? = childElements(name).firstOrNull()
-private fun Element.childText(name: String): String? = child(name)?.textContent?.trim()
+internal fun Element.child(name: String): Element? = childElements(name).firstOrNull()
+internal fun Element.childText(name: String): String? = child(name)?.textContent?.trim()
 private fun Element.elementsDeep(name: String): List<Element> {
     val list = getElementsByTagName(name)
     return (0 until list.length).map { list.item(it) as Element }

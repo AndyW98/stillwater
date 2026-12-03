@@ -9,7 +9,7 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 
 /** One tone to sound: [midi] note number from [startMs] for [durationMs]. */
-data class ToneEvent(val startMs: Long, val durationMs: Long, val midi: Int)
+data class ToneEvent(val startMs: Long, val durationMs: Long, val midi: Int, val gain: Float = 1f)
 
 /** A metronome click at [startMs]; [accent] on beat 1. */
 data class ClickEvent(val startMs: Long, val accent: Boolean)
@@ -84,7 +84,7 @@ data class PlayPlan(
 }
 
 /**
- * Turns part 1, voice 1 of a score into timed tones (#49). Pure: no audio here. [bpm] is quarter notes per minute.
+ * Turns the selected voice and optional accompaniment into timed tones (#49, #76). Pure: no audio here. [bpm] is quarter notes per minute.
  * Rests are silent, a tied note is merged into the next note of the same pitch, and a transposing part sounds at
  * concert pitch unless `concert` is false. Rest-only bars can be skipped (#80); repeats, endings and D.S./D.C. are
  * followed ([PlayOrder]) and a range of bars can be looped (#76). Tempo changes written in the score aren't followed.
@@ -93,19 +93,17 @@ object ScorePlayback {
     fun events(score: MusicXmlScore, bpm: Int, concert: Boolean = true, fromMeasure: Int = 0): List<ToneEvent> =
         plan(score, bpm, concert, fromMeasure, countIn = false, metronome = false, repeats = false).tones
 
-    /**
-     * The 0-based measures where the played part (part 1, voice 1) only rests, or has no notes: whole-bar rests,
-     * runs of rests and the bars of a multi-measure rest. A bar that follows a note tied onward still sounds, so
-     * it is not in the set.
-     */
-    fun restOnlyMeasures(score: MusicXmlScore): Set<Int> {
-        val byMeasure = score.notes().groupBy { it.measure }
+    /** The written measures where the selected voice only rests or has no notes. */
+    fun restOnlyMeasures(score: MusicXmlScore): Set<Int> = restOnlyMeasures(score.practiceScore())
+
+    internal fun restOnlyMeasures(score: PracticeScore, voice: PracticeVoice? = score.defaultVoice): Set<Int> {
+        val track = score.track(voice)
         val result = LinkedHashSet<Int>()
-        var held = false // the previous bar ends in a note tied onward
-        for (m in score.measureTimes().indices) {
-            val notes = byMeasure[m].orEmpty()
-            if (!held && notes.all { it.isRest }) result += m
-            held = notes.lastOrNull()?.let { !it.isRest && it.tiedToNext } ?: false
+        var held = false
+        for ((measure, time) in score.times.withIndex()) {
+            val notes = track[measure].orEmpty()
+            if (!held && notes.none { it.midi != null }) result += measure
+            held = notes.any { it.midi != null && it.tieStart && it.onset + it.wholes >= time.wholes - 1e-9 }
         }
         return result
     }
@@ -129,20 +127,24 @@ object ScorePlayback {
      *   pass only. The plan holds the start-up and one pass; [PlayPlan.loopStartMs] says where the audio goes back to.
      * - [resume]: continue from this place (a played-order index and onset) instead of [fromMeasure], with no count-in:
      *   how a tempo change keeps the position.
+     * - [voice]: the part and voice to practise, defaulting to the score's first voice.
+     * - [accompaniment]: sound other voices underneath the selected one at a lower level.
      */
     fun plan(
         score: MusicXmlScore, bpm: Int, concert: Boolean = true, fromMeasure: Int = 0,
         countIn: Boolean, metronome: Boolean, skipRests: Boolean = false,
         repeats: Boolean = true, loop: LoopRange? = null, loopCountIn: Boolean = false, resume: Resume? = null,
+        voice: PracticeVoice? = null, accompaniment: Boolean = false,
     ): PlayPlan {
         val msPerWhole = 4 * 60_000.0 / bpm.coerceAtLeast(1)
-        val shift = score.settings().transposition.takeIf { concert }?.let { it.chromatic + 12 * it.octave } ?: 0
-        val times = score.measureTimes()
+        val practice = score.practiceScore()
+        val focus = voice?.takeIf { it in practice.tracks } ?: practice.defaultVoice
+        val times = practice.times
         val none = PlayPlan(emptyList(), emptyList(), emptyList(), 0, 0)
         if (times.isEmpty()) return none
         val order = if (repeats) PlayOrder.of(score) else times.indices.toList()
         if (order.isEmpty()) return none
-        val skipped = if (skipRests) restOnlyMeasures(score) else emptySet()
+        val skipped = if (skipRests) restOnlyMeasures(practice, focus) else emptySet()
         fun played(idx: Int) = order[idx] !in skipped
         fun ms(wholes: Double) = (wholes * msPerWhole).roundToLong()
 
@@ -201,39 +203,65 @@ object ScorePlayback {
             cursor += times[e.measure].wholes
         }
 
-        val tones = ArrayList<ToneEvent>()
         val steps = ArrayList<PlayStep>()
-        var open: ToneEvent? = null // the last tone, when it is tied into the next note
-        var previous = -2 // the written measure played just before
-        val notesBy = score.notes().groupBy { it.measure }
+        // The visual mapping and editor refer to the score's reference voice even when another voice sounds.
+        val reference = practice.track(practice.defaultVoice)
         for ((k, e) in entries.withIndex()) {
-            val notes = notesBy[e.measure].orEmpty()
-            // While the clicks lead in, the coming bar's first note is already the one shown.
+            val notes = reference[e.measure].orEmpty().filterNot { it.chord }
             if (!leadAt[k].isNaN()) notes.firstOrNull()?.let { steps += PlayStep(lead + ms(leadAt[k]), e.measure, it.onset) }
-            if (e.lead || previous + 1 != e.measure || (span != null && k == bodyStart)) open = null
-            previous = e.measure
             for (n in notes) {
                 val from = at[k] + n.onset
-                val to = from + n.wholes
-                if (to <= 1e-9) continue // ended before a resumed run begins
-                val start = lead + ms(max(from, 0.0))
-                val end = lead + ms(to)
-                steps += PlayStep(start, e.measure, n.onset)
-                if (n.isRest || n.step == null || n.octave == null) { open = null; continue }
-                val midi = 12 * (n.octave + 1) + SEMITONE.getValue(n.step) + n.alter + shift
-                val prev = open
-                if (prev != null && prev.midi == midi) {
-                    val merged = prev.copy(durationMs = end - prev.startMs)
-                    tones[tones.lastIndex] = merged
-                    open = merged.takeIf { n.tiedToNext }
-                } else {
-                    val tone = ToneEvent(start, end - start, midi)
-                    tones += tone
-                    open = tone.takeIf { n.tiedToNext }
-                }
+                if (from + n.wholes > 1e-9) steps += PlayStep(lead + ms(max(from, 0.0)), e.measure, n.onset)
             }
         }
         steps.sortBy { it.startMs }
+
+        val focusTrack = practice.track(focus)
+        // In written pitch, raise or lower the backing by the same interval as the focus so the harmony still fits.
+        var focusTranspose = 0
+        val pitchByMeasure = times.indices.map {
+            focusTranspose = focusTrack[it]?.firstOrNull()?.transpose ?: focusTranspose
+            focusTranspose
+        }
+        val voices = if (accompaniment) practice.tracks.keys else setOfNotNull(focus)
+        val backingGain = (0.5 / kotlin.math.sqrt((voices.size - 1).coerceAtLeast(1).toDouble())).toFloat()
+        val tones = ArrayList<ToneEvent>()
+        for (trackId in voices) {
+            val track = practice.track(trackId)
+            val gain = if (trackId == focus) 1f else backingGain
+            val ties = mutableMapOf<Int, Int>()
+            var previous = -2
+            for ((k, e) in entries.withIndex()) {
+                if (e.lead || previous + 1 != e.measure || (span != null && k == bodyStart)) ties.clear()
+                previous = e.measure
+                for (note in track[e.measure].orEmpty()) {
+                    val written = note.midi ?: continue
+                    val from = at[k] + note.onset
+                    val to = from + note.wholes
+                    if (to <= 1e-9) continue
+                    val start = lead + ms(max(from, 0.0))
+                    val end = lead + ms(to)
+                    val shift = when {
+                        concert -> note.transpose
+                        trackId == focus -> 0
+                        else -> note.transpose - pitchByMeasure[e.measure]
+                    }
+                    val midi = written + shift
+                    if (midi !in 0..127) continue
+                    val previousTie = ties.remove(midi)?.takeIf { i ->
+                        note.tieStop && tones[i].startMs + tones[i].durationMs == start
+                    }
+                    val index = previousTie ?: tones.size
+                    if (previousTie == null) {
+                        tones += ToneEvent(start, end - start, midi, gain)
+                    } else {
+                        tones[index] = tones[index].copy(durationMs = end - tones[index].startMs)
+                    }
+                    if (note.tieStart) ties[midi] = index
+                }
+            }
+        }
+        tones.sortBy { it.startMs }
 
         val clicks = ArrayList<ClickEvent>()
         fun bar(measure: Int, startWholes: Double, offsetMs: Long) {
@@ -259,7 +287,6 @@ object ScorePlayback {
     /** The step current at [positionMs] (the last one that has started); null before the first. */
     fun stepAt(steps: List<PlayStep>, positionMs: Long): PlayStep? = steps.lastOrNull { it.startMs <= positionMs }
 
-    private val SEMITONE = mapOf('C' to 0, 'D' to 2, 'E' to 4, 'F' to 5, 'G' to 7, 'A' to 9, 'B' to 11)
 }
 
 /** Renders a [PlayPlan] to 16-bit mono PCM: soft triangle tones with a short attack and release, plus clicks. */
@@ -288,7 +315,7 @@ object ScoreSynth {
             val phase = (hz * i / SAMPLE_RATE) % 1.0
             val tri = (4 * abs(phase - 0.5) - 1).toFloat()
             val env = minOf(1f, i / attack.toFloat(), (len - i) / release.toFloat())
-            mix[first + i] += tri * env * 0.25f
+            mix[first + i] += tri * env * 0.25f * e.gain
         }
     }
 

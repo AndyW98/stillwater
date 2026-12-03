@@ -21,6 +21,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import app.stillwater.score.LoopEdit
 import app.stillwater.score.LoopRange
 import app.stillwater.ui.score.LoopControls
+import app.stillwater.ui.score.PracticeVoiceOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -202,6 +203,10 @@ internal fun PlayAlongBar(
                         trailingIcon = { if (settings.skipRests) Icon(Icons.Rounded.Check, "On", tint = Sw.Accent) },
                         onClick = { session.updateSettings { it.copy(skipRests = !it.skipRests) } },
                     )
+                    if (session.voices.size > 1) {
+                        HorizontalDivider()
+                        PracticeVoiceOptions(session, settings, idle, onSelected = { options = false })
+                    }
                     HorizontalDivider()
                     listOf(TrackingMode.OFF to "Tracking off", TrackingMode.CURSOR to "Cursor", TrackingMode.HIGHLIGHT to "Note highlight").forEach { (mode, label) ->
                         DropdownMenuItem(
