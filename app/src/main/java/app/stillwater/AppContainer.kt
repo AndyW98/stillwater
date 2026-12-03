@@ -157,6 +157,8 @@ class AppContainer(context: Context) {
         onVideoDeleted = { playback.forget(app.stillwater.playback.PlaybackKeys.local(it)) },
     )
 
+    /** Concerts and their programmes (#28, #64): links to library files, never copies. */
+    val concerts = app.stillwater.concerts.ConcertLibrary(db.concerts())
 
     /** Overridable so tests can swap in fakes. */
     var audioCodec: app.stillwater.audio.AudioCodec = app.stillwater.audio.AndroidAudioCodec(appContext.contentResolver)
@@ -243,8 +245,26 @@ class AppContainer(context: Context) {
     val transcription = app.stillwater.ai.speech.TranscriptionScheduler(appContext)
         .also { scheduler -> aiSettings.onDisabled { scheduler.cancelAll() } }
 
+    /** Listens to the microphone without saving, so levels can be checked before a take. */
+    val soundCheck = app.stillwater.recording.SoundCheck(app.stillwater.recording.AudioRecordLevelInputs(appContext), appScope)
+
+    /** Takes being recorded live here (not in the backed-up library) so the next launch can rescue them after a crash. */
+    private val takeStore = app.stillwater.recording.TakeStore(java.io.File(appContext.noBackupFilesDir, "recordings-in-progress"))
+
+    /** Free space and battery, read before a take to warn when a long one might not fit. */
+    val deviceStatus: app.stillwater.recording.DeviceStatusSource =
+        app.stillwater.recording.AndroidDeviceStatus(appContext, appContext.noBackupFilesDir)
+
+    val recordingPrefs = app.stillwater.recording.RecordingPrefs(appContext)
+    val inputDevices: app.stillwater.recording.InputDevices = app.stillwater.recording.AndroidInputDevices(appContext)
+
     val scoreRecorder = app.stillwater.recording.ScoreRecorder(
         app.stillwater.recording.MediaRecorderRecorder(appContext), localLibrary, storage, appScope,
+        takeStore, app.stillwater.recording.AndroidAudioFinalizer(),
+        soundCheck = soundCheck,
+        choice = { recordingPrefs.value.value },
+        devices = inputDevices,
+        unprocessedSupported = { app.stillwater.recording.unprocessedSupported(appContext) },
     )
 
     /** True while the microphone records; part isolation steps aside meanwhile. Overridable for tests. */

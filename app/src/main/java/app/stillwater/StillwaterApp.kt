@@ -26,6 +26,13 @@ open class StillwaterApp : Application() {
         // LAN serving + discovery follow the app's foreground lifecycle.
         ProcessLifecycleOwner.get().lifecycle.addObserver(container.peerNetworking)
         container.appScope.launch { container.localLibrary.resumeUnfinished() }
+        // A recording the last run never finished (killed, crashed, out of battery): rescue it and say so.
+        container.appScope.launch {
+            val notices = runCatching { container.scoreRecorder.recoverUnfinished() }.getOrDefault(emptyList())
+            if (notices.isNotEmpty()) kotlinx.coroutines.withContext(Dispatchers.Main) {
+                notices.forEach { android.widget.Toast.makeText(this@StillwaterApp, it, android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }
         if (container.sharingPrefs.background.value) runCatching { app.stillwater.peer.SharingService.start(this) }
         runCatching { app.stillwater.subscriptions.SubscriptionWorker.schedule(this, container.downloadSettings.value.value.wifiOnly) }
         runCatching { app.stillwater.watch.WatchFolderWorker.schedule(this) }

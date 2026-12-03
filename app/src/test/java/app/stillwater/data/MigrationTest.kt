@@ -192,6 +192,21 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v16 files and labels survive, and the concert tables start empty`() {
+        helper.createDatabase(DB, 16).apply {
+            execSQL("INSERT INTO folders (id, name, createdAt) VALUES (1, 'Scores', 0)")
+            execSQL("INSERT INTO music_labels (id, kind, name, hidden) VALUES (99, 'GROUP', 'Recital', 0)")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT name FROM folders").use { c -> assertTrue(c.moveToFirst()); assertEquals("Scores", c.getString(0)) }
+            db.query("SELECT name FROM music_labels WHERE id = 99").use { c -> assertTrue(c.moveToFirst()); assertEquals("Recital", c.getString(0)) }
+            for (t in listOf("concerts", "concert_pieces")) {
+                db.query("SELECT COUNT(*) FROM $t").use { c -> c.moveToFirst(); assertEquals(t, 0, c.getInt(0)) }
+            }
+        }
+    }
+
     @Test fun `v11 approvals survive and the site rules table starts empty`() {
         helper.createDatabase(DB, 11).apply {
             execSQL("INSERT INTO ai_approvals (actionId, tier) VALUES ('search_library', 'NEVER')")
@@ -235,5 +250,5 @@ class MigrationTest {
 
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 16 }
+        const val LATEST = 17 }
 }

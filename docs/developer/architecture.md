@@ -189,6 +189,7 @@ The Room database is the source of truth; files follow it.
 | `folders` | This device's folders. |
 | `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection), and `role` (`ContentRole`: sheet music, book, concert programme, other; null = unclassified, which keeps every feature; #65). |
 | `music_labels`, `file_music_labels` | Music groups, instruments and genres (`MusicLabelKind`) and which local files carry them (#68). Unique per kind and name; deleting a label or a file removes only the link. Starter genres are seeded once (`MusicLabelDefaults`: on create and in the 15→16 migration spec). Not shared with peers yet. |
+| `concerts`, `concert_pieces` | Concerts (#28, #64): name, optional ISO `date`, venue, notes; and their pieces, which link local files (`(concertId, fileId)` primary key, so a score is in a concert at most once, never copied). `ordered` pieces form the performance order by `position`; the rest wait in Unordered. Cascade on both sides: deleting a concert or a file removes only the link. Added in database 17. Not shared with peers. |
 | `video_details`, `pdf_details` | Per-kind details of a local file, keyed by `fileId` (cascade on delete): duration and dimensions for videos, page count and last page for PDFs. |
 | `tags`, `file_tags` | Tags and their files (cascade on delete). Local only. |
 | `playback_state` | Resume position / watched per key `local/<id>` or `peer/<installId>/<id>`. Kept apart from catalogs so peer refreshes don't wipe it. |
@@ -254,7 +255,8 @@ each staged file once it's ingested, and a restore purges leftovers older than a
 `DocumentTreeTarget` read the old folder layout (restore only from the UI). `filesDir/models/` is never
 exported because the exporter walks database rows, not directories.
 Restored items go through the normal pipeline with their **original ids** (`RestoreInfo`), so
-playback state, tags and favourites re-attach.
+playback state, tags and favourites re-attach. Music labels and concerts (`concerts`, `concertPieces`) are matched by name, so restoring twice
+doesn't duplicate them; their links come back only for files present after the restore.
 
 ## AI assistant
 
@@ -444,8 +446,49 @@ viewing never stores a copy. Web pictures go through Coil only when the owner al
 
 The print adapter flattens the selected branch through `PrintedPdfDocument`. It renders one
 bitmap per page and recycles it before requesting the next. `ScoreRecorder` uses the Android
-microphone through a `Recorder` port. It stages AAC audio for normal library ingest and submits
-the library item and its `recording_of` link in one Room transaction.
+microphone through a `Recorder` port (see [Recording](#recording)).
+
+### Recording
+
+`recording/` holds one microphone session per install, started from **Reader options → Record this
+score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopRecordingAction`,
+`ScoreRecordingIndicator`). Nothing in it touches Concert Mode, setlists or the database schema.
+
+- **Profiles and sources (#26).** `RecordingQuality` (`STANDARD`, `HIGH`, remembered by
+  `RecordingPrefs`) maps through `RecordingProfiles.candidates` to AAC profiles (sample rate,
+  channels, bitrate), filtered by what the chosen `InputDevice` reports. `RecordingProfiles.attempts`
+  orders the configurations to try: each profile on `AudioSource.UNPROCESSED` first when
+  `PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED` is `"true"`, then `MIC`, then the same on the default
+  input. `ScoreRecorder.startTake` tries them until `Recorder.start(out, config)` succeeds and
+  tells the player when it fell back.
+- **Inputs.** `InputDevices` (`AndroidInputDevices`: `AudioManager.getDevices(GET_DEVICES_INPUTS)` plus an
+  `AudioDeviceCallback` flow) lists built-in, USB and wired inputs. A device is remembered by `key`
+  (type, name, address), not by its id, which changes on every plug-in. `setPreferredDevice` is used on
+  API 28+ only; below that the list is hidden. While a take runs on a chosen device, `InputSelection.change`
+  detects its removal and the player is told; the platform reroutes the recording.
+- **Level meter (#27).** `LevelMath` (peak, RMS, dB position, clip threshold -0.1 dBFS) and `MeterState`
+  (current, average, peak hold, latched clip flag, advice) are pure. During a take the meter polls
+  `Recorder.peak()` (`MediaRecorder.getMaxAmplitude`: peak only, so the "average" is a smoothed peak). The
+  **Sound check** (`SoundCheck`) reads an `AudioRecord` behind the `LevelInput` port and computes peak and
+  RMS from the samples. It stops when a take starts; the two never share the microphone. There is no gain
+  control: Android has no API for it, and USB interfaces have their own knob.
+- **Crash safety (#30).** The recorder writes **ADTS** (`OutputFormat.AAC_ADTS`) to
+  `noBackupFilesDir/recordings-in-progress/<id>.aac`. `TakeStore.begin` writes `<id>.take` (a `Properties`
+  marker: score id and title, folder, start time) first. `Adts` scans the stream and trims a torn last
+  frame. On stop, `TakeIngest` wraps the stream into an M4A with `AacRemuxer` (`MediaExtractor` +
+  `MediaMuxer`, no re-encode) in the normal recording staging area, ingests it with the `recording_of`
+  link, and only then removes the take's files. `RecordingRecovery` runs from
+  `StillwaterApp.startBackgroundWork`: every marker (and any `.aac` without one) goes through the same
+  `TakeIngest`; empty or unreadable takes are removed, takes that can't be finished are kept for the next
+  launch, and each outcome is a message (a toast).
+- **Limits.** If the process dies between the library accepting the take and the files being removed, the
+  next launch adds it again (a duplicate, never a loss). A stream with only a torn frame is reported as
+  empty. `Preflight` estimates free space as three copies of a 90-minute take and warns below 20% battery
+  while not charging; it never blocks. Lossless (WAV/FLAC) recording is not implemented.
+- **Tests.** `LevelsTest`, `SoundCheckTest`, `RecordingProfilesTest`, `AdtsAndPreflightTest`,
+  `RecordingRecoveryTest` and `ScoreRecorderTest` use fakes for `Recorder`, `LevelInput`, `InputDevices` and
+  `AudioFinalizer`. Real levels, USB microphones, `MediaExtractor`/`MediaMuxer` on ADTS and process death
+  need a device.
 
 Backup format 1 carries local version rows, their original ink bytes, and recording links.
 Peer metadata is refreshed from peers. The backup includes ink layers even when copies of
@@ -531,7 +574,21 @@ All of it is user-initiated and goes through the existing seams; no peer or data
     - Expanded: rail + sidebar + content.
     - Medium: rail + folder chips.
     - Compact: drawer + top bar.
-- Navigation is a small back stack in `AppViewModel` (Library, Player, Reader, Settings, Downloads, Storage).
+- Navigation is a small back stack in `AppViewModel` (Library, Player, Reader, Score, Settings, Downloads,
+  Storage, Concerts, Concert).
+- Concerts (#28, #64, `concerts/`, `ui/concerts/`): `ConcertLibrary` (Room facade), pure `Setlist.kt`
+  (`ConcertSchedule` upcoming/past split with an injected day, `ProgrammeOrder` for the editor's one list with a
+  divider between the performance order and Unordered, `ConcertRun` for a concert being played). Concerts are
+  reached from a **Concerts** row in the folders sidebar and drawer (a chip when the sidebar is hidden), this device
+  only; no new top-level navigation. **Add to concert…** in the selection menu opens `AddToConcertSheet`
+  (tri-state checkboxes, New concert inline; new pieces go to Unordered). **Start concert** pushes
+  `Screen.Reader`/`Screen.Score` with a `ConcertRun` snapshot; next/previous piece `replaceTop`, so Back or
+  **End concert** returns to the concert. The reader gets a `ConcertSetlist`: it enters Concert Mode, shows the
+  piece controls in the summoned edge controls, and turns that can't move (`pageTurnKeys`/`PagedPages`
+  `onEdge`) go through `ConcertRun.afterTurn` (forward on the last page = next piece; back never leaves a piece).
+- Concert Mode (#77): `PdfReaderViewModel.enterConcertMode` keeps the practice page, shows page 0 and bumps
+  `pageJumps` (the pages are laid out again under `key(pageJumps)`); page turns in Concert Mode are not saved, and
+  `exitConcertMode`/`close` go back to (and only ever save) the practice page.
 - Sorting and filtering are a pure `ListOptions.apply(cards)` shared by all sources; multi-select
   state and bulk actions live in `AppViewModel`.
 - Cross-device search combines each source's own `videos(All, query)` flow into

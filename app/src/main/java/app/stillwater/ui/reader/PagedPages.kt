@@ -55,6 +55,8 @@ internal fun <S> PagedPages(
     vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
     swapPageTurn: Boolean, mode: ReadingMode, dividers: HalfDividers,
     overlay: PageOverlay? = null, follow: androidx.compose.runtime.State<FollowRequest?>? = null,
+    /** A turn that can't move: forward at the end (reported as the last page) or back at the start (page one). */
+    onEdge: ((forward: Boolean, page: Int, pageCount: Int) -> Unit)? = null,
     onDivider: (Int, Float) -> Unit,
 ) {
     val seq = remember(ready.pageCount, mode) { PageSequencer(ready.pageCount, mode) }
@@ -66,7 +68,11 @@ internal fun <S> PagedPages(
         PlayAlongFollow.turnFor(seq, step, r.page, r.y, dividers, r.jump)?.let { step = it }
     }
     LaunchedEffect(seq) { snapshotFlow { step }.distinctUntilChanged().collect { vm.onPageVisible(seq.pageOf(it)) } }
-    val turn: (PageTurn) -> Unit = { step = seq.turn(step, it) }
+    val turn: (PageTurn) -> Unit = { t ->
+        val next = seq.turn(step, t)
+        if (next != step) step = next
+        else onEdge?.invoke(t == PageTurn.NEXT, if (t == PageTurn.NEXT) ready.pageCount - 1 else 0, ready.pageCount)
+    }
 
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }

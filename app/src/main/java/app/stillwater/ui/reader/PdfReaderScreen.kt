@@ -100,6 +100,7 @@ import app.stillwater.playback.PlaybackKeys
 import app.stillwater.source.FileCard
 import app.stillwater.source.PeerLinks
 import app.stillwater.source.OpenTarget
+import app.stillwater.ui.concerts.ConcertSetlist
 import app.stillwater.source.SourceId
 import app.stillwater.ui.ai.ChatAction
 import app.stillwater.ui.ai.PdfAttachment
@@ -138,6 +139,8 @@ fun PdfReaderScreen(
     /** Opens one of this device's files as the library would (e.g. a converted MusicXML draft). */
     onOpenFile: ((String) -> Unit)? = null,
     handleSystemBack: Boolean = true,
+    /** Playing a concert (#28); null when reading or practising. */
+    setlist: ConcertSetlist? = null,
 ) {
     val container = appContainer()
     val actions: @Composable () -> Unit = {
@@ -158,7 +161,7 @@ fun PdfReaderScreen(
         Opening.Unavailable -> ReaderFrame(title = "", pageLabel = null, onBack = onBack, actions = beforeOpen) {
             ReaderError(ReaderState.Error("This file is not available", canRetry = false), onRetry = {})
         }
-        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions, onChat, onOpenRecording, handleSystemBack, onOpenFile)
+        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions, onChat, onOpenRecording, handleSystemBack, onOpenFile, setlist)
     }
 }
 
@@ -195,6 +198,7 @@ private fun Reader(
     onOpenRecording: ((FileCard) -> Unit)?,
     handleSystemBack: Boolean,
     onOpenFile: ((String) -> Unit)?,
+    setlist: ConcertSetlist?,
 ) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
@@ -270,7 +274,10 @@ private fun Reader(
         handleSide = playerPrefs.toolbarHandle,
         handleSystemBack = handleSystemBack,
         recordingMessage = recordingError?.text?.takeIf { local && recordingError?.scoreId == fileId },
-        record = { if (local) RecordScoreAction(container.scoreRecorder, fileId, score) },
+        record = { if (local) StopRecordingAction(container.scoreRecorder, fileId) },
+        recordOptions = if (local) {
+            { dismiss -> RecordOptionsDialog(container, fileId, score, dismiss) }
+        } else null,
         recordingIndicator = { if (local) ScoreRecordingIndicator(container.scoreRecorder, fileId) },
         recordings = if (local && music && onOpenRecording != null) {
             { dismiss ->
@@ -283,6 +290,7 @@ private fun Reader(
             }
         } else null,
         concertAvailable = music,
+        setlist = setlist,
         convertScore = if (local && music && aiOn) {
             { page, dismiss ->
                 ConvertScoreDialog(
@@ -319,6 +327,8 @@ internal fun <S> ReaderContent(
     record: @Composable () -> Unit = {},
     recordingIndicator: @Composable () -> Unit = {},
     recordings: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
+    /** The recording options (sound check, quality, input), opened from the Reader options menu. */
+    recordOptions: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
     concertAvailable: Boolean = true,
     convertScore: (@Composable (currentPage: Int, dismiss: () -> Unit) -> Unit)? = null,
     swapPageTurn: Boolean = false,
@@ -330,8 +340,11 @@ internal fun <S> ReaderContent(
     layoutKey: String = "",
     /** The MusicXML converted from this score (and its page map): the play bar and play-along (#75). */
     linkedScore: app.stillwater.score.LinkedScore? = null,
+    /** Playing a concert (#28): always in Concert Mode, with the piece controls; leaving it ends the concert. */
+    setlist: ConcertSetlist? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val pageJumps by vm.pageJumps.collectAsStateWithLifecycle()
     val versions by vm.versionList.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val needs by vm.needs.collectAsStateWithLifecycle()
@@ -354,6 +367,7 @@ internal fun <S> ReaderContent(
     val dividers by layoutPrefs.dividers.collectAsStateWithLifecycle()
     var options by remember { mutableStateOf(false) }
     var showRecordings by rememberSaveable { mutableStateOf(false) }
+    var showRecordOptions by rememberSaveable { mutableStateOf(false) }
     var showConvert by rememberSaveable { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     val ready = state as? ReaderState.Ready
@@ -363,8 +377,14 @@ internal fun <S> ReaderContent(
     val concertControls by vm.concertControlsShown.collectAsStateWithLifecycle()
     val leave = { vm.requestLeave(onBack) }
     BackHandler(enabled = handleSystemBack && !draft.isEmpty(), onBack = leave)
+    // A concert's piece opens in Concert Mode, at page one (#77).
+    LaunchedEffect(vm, setlist != null) { if (setlist != null) vm.enterConcertMode() }
+    val endConcertMode: () -> Unit = setlist?.onEnd ?: vm::exitConcertMode
     // Registered last, so it wins: back leaves Concert Mode before anything else.
-    BackHandler(enabled = handleSystemBack && concert, onBack = { vm.backInConcertMode() })
+    BackHandler(enabled = handleSystemBack && concert) {
+        if (setlist == null) vm.backInConcertMode()
+        else if (concertControls) vm.hideConcertControls() else setlist.onEnd()
+    }
     ConcertModeWindow(concert)
     // A version whose base can't be shown can't be drawn on either; Concert Mode never draws.
     val drawing = inkActive(ink != null, vm.canDraw, toolbar, needs != null, inkLoading, concert)
@@ -387,7 +407,8 @@ internal fun <S> ReaderContent(
         concertControlsShown = concertControls,
         onShowConcertControls = vm::showConcertControls,
         onHideConcertControls = vm::hideConcertControls,
-        onExitConcert = vm::exitConcertMode,
+        onExitConcert = endConcertMode,
+        setlist = setlist,
         actions = {
             record()
             if (vm.canDraw || versions.isNotEmpty()) VersionPicker(versions, selected, onSelect = vm::select)
@@ -418,7 +439,7 @@ internal fun <S> ReaderContent(
                             onClick = { options = false; layoutPrefs.setMode(m) },
                         )
                     }
-                    if (concertAvailable) DropdownMenuItem(
+                    if (concertAvailable && setlist == null) DropdownMenuItem(
                         text = { Text("Concert Mode") },
                         enabled = ready != null,
                         onClick = { options = false; vm.enterConcertMode() },
@@ -428,6 +449,13 @@ internal fun <S> ReaderContent(
                             text = { Text("Read aloud") },
                             enabled = ready != null && needs == null,
                             onClick = { options = false; ready?.let { readAloud.start(it.currentPage, readAloudVoice) } },
+                        )
+                    }
+                    if (recordOptions != null) {
+                        DropdownMenuItem(
+                            text = { Text("Record this score\u2026") },
+                            enabled = ready != null,
+                            onClick = { options = false; showRecordOptions = true },
                         )
                     }
                     if (recordings != null) {
@@ -489,9 +517,13 @@ internal fun <S> ReaderContent(
                     is ReaderState.Ready -> when {
                         needs != null -> Unit
                         inkLoading -> Centered { Spinner() }
-                        else -> Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool, eraserMode = eraserMode, eraserRadius = eraserSize.radius) }, swapPageTurn,
-                            readingMode, dividers, layoutPrefs::setDivider,
-                            playAlong?.overlay(taps = showBar), playAlong?.follow)
+                        // Laid out again when the page moves by itself (Concert Mode starts at page one, #77).
+                        else -> key(pageJumps) {
+                            Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool, eraserMode = eraserMode, eraserRadius = eraserSize.radius) }, swapPageTurn,
+                                readingMode, dividers, layoutPrefs::setDivider,
+                                playAlong?.overlay(taps = showBar), playAlong?.follow,
+                                onEdge = setlist?.takeIf { concert }?.onEdgeTurn)
+                        }
                     }
                 }
                 // Floats over the pages (never in the Column flow), so showing it can't move, resize or rezoom them.
@@ -530,6 +562,7 @@ internal fun <S> ReaderContent(
         }
     }
     if (showRecordings) recordings?.invoke { showRecordings = false }
+    if (showRecordOptions) recordOptions?.invoke { showRecordOptions = false }
     if (showConvert && ready != null) convertScore?.invoke(ready.currentPage) { showConvert = false }
     if (naming) {
         SaveVersionDialog(
@@ -554,6 +587,7 @@ internal fun ReaderFrame(
     onShowConcertControls: () -> Unit = {},
     onHideConcertControls: () -> Unit = {},
     onExitConcert: () -> Unit = {},
+    setlist: ConcertSetlist? = null,
     content: @Composable () -> Unit,
 ) {
     Surface(color = Sw.Content, contentColor = Sw.Text, modifier = Modifier.fillMaxSize()) {
@@ -580,7 +614,7 @@ internal fun ReaderFrame(
                 // The content stays in this slot in both modes, so the page and zoom survive the switch.
                 Box(Modifier.fillMaxSize()) {
                     content()
-                    if (concert) ConcertEdge(title, concertControlsShown, onShowConcertControls, onHideConcertControls, onExitConcert)
+                    if (concert) ConcertEdge(title, concertControlsShown, onShowConcertControls, onHideConcertControls, onExitConcert, setlist)
                 }
             }
         }
@@ -593,12 +627,13 @@ private fun <S> Pages(
     vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
     swapPageTurn: Boolean, chosen: ReadingMode, dividers: HalfDividers, onDivider: (Int, Float) -> Unit,
     overlay: PageOverlay? = null, follow: androidx.compose.runtime.State<FollowRequest?>? = null,
+    onEdge: ((forward: Boolean, page: Int, pageCount: Int) -> Unit)? = null,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Two pages need a landscape (or unfolded) screen; otherwise it scrolls.
         when (val mode = effectiveMode(chosen, constraints.maxWidth, constraints.maxHeight)) {
-            ReadingMode.SCROLL -> ScrollPages(vm, ready, version, draft, ink, swapPageTurn, overlay, follow)
-            else -> PagedPages(vm, ready, version, draft, ink, swapPageTurn, mode, dividers, overlay, follow, onDivider)
+            ReadingMode.SCROLL -> ScrollPages(vm, ready, version, draft, ink, swapPageTurn, overlay, follow, onEdge)
+            else -> PagedPages(vm, ready, version, draft, ink, swapPageTurn, mode, dividers, overlay, follow, onEdge, onDivider)
         }
     }
 }
@@ -607,6 +642,7 @@ private fun <S> Pages(
 private fun <S> ScrollPages(
     vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
     swapPageTurn: Boolean, overlay: PageOverlay? = null, follow: androidx.compose.runtime.State<FollowRequest?>? = null,
+    onEdge: ((forward: Boolean, page: Int, pageCount: Int) -> Unit)? = null,
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = ready.currentPage)
     val current by remember(list) { derivedStateOf { pageInView(list, ready.pageCount) } }
@@ -625,7 +661,10 @@ private fun <S> ScrollPages(
     var offsetX by remember { mutableFloatStateOf(0f) }
     BoxWithConstraints(
         Modifier.fillMaxSize().background(Sw.Rail)
-            .pageTurnKeys(ready.pageCount, swapPageTurn, current = { pageInView(list, ready.pageCount) }, goTo = list::showPage),
+            .pageTurnKeys(
+                ready.pageCount, swapPageTurn, current = { pageInView(list, ready.pageCount) }, goTo = list::showPage,
+                onEdge = onEdge?.let { edge -> { turn, from -> edge(turn == PageTurn.NEXT, from, ready.pageCount) } },
+            ),
     ) {
         val widthPx = constraints.maxWidth
         val zoom = rememberTransformableState { _, zoomChange, pan, _ ->
@@ -771,11 +810,14 @@ internal const val CONCERT_CONTROLS_MS = 5_000L
 @Composable
 private fun BoxScope.ConcertEdge(
     title: String, shown: Boolean, onShow: () -> Unit, onHide: () -> Unit, onExit: () -> Unit,
+    setlist: ConcertSetlist? = null,
 ) {
     LaunchedEffect(shown) {
         if (shown) { delay(CONCERT_CONTROLS_MS); onHide() }
     }
-    if (shown) {
+    if (shown && setlist != null) {
+        app.stillwater.ui.concerts.SetlistControls(title, setlist, Modifier.align(Alignment.TopCenter))
+    } else if (shown) {
         Row(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Sw.Card).padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
