@@ -166,7 +166,7 @@ class AppViewModel(
             else -> launchReporting {
                 when (val target = c.sources.source(card.sourceId)?.open(card.id)) {
                     is OpenTarget.External -> when {
-                        target.mimeType == app.stillwater.score.MusicXml.MIME && card.sourceId == SourceId.ThisDevice -> {
+                        app.stillwater.score.MusicXml.isMusicXml(target.mimeType) && card.sourceId == SourceId.ThisDevice -> {
                             open(Screen.Score(card.id)); null
                         }
                         isViewableImage(target.mimeType) && card.sourceId == SourceId.ThisDevice -> {

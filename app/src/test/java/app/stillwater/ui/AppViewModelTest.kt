@@ -423,6 +423,14 @@ class AppViewModelTest {
         assertEquals(Screen.Library, vm.screen.value)
     }
 
+    @Test fun `tapping a compressed MusicXML file opens the score viewer`() {
+        androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+            .let { (it.get(null) as java.util.HashMap<*, *>).clear() }
+        insertOther("m1", "mxl", "application/zip")
+        vm.openFile(card(app.stillwater.core.model.FileKind.OTHER, id = "m1"))
+        assertEquals(Screen.Score("m1"), await { vm.screen.first { it is Screen.Score } })
+    }
+
     @Test fun `tapping a photo opens it in the in-app image viewer, not another app`() {
         // FileProvider caches its roots statically; each Robolectric test has a new files dir, so start fresh.
         androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }

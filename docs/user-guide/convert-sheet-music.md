@@ -26,10 +26,9 @@ extra AI requests. The map is saved inside the MusicXML file, so it is backed up
 
 ## Open MusicXML files
 
-Tapping a MusicXML file in your library (a converted draft or one you added) shows the score in
-Stillwater, drawn on your phone without the internet. To use a notation app such as MuseScore, tap
-**Open with another app** in the viewer, or select the file in the library and tap **Open with**.
-The in-app view is for reading; edit in a notation app.
+Tap a `.musicxml` or compressed `.mxl` file in your library to view the score offline. To open the
+original file in a notation app such as MuseScore, tap **Open with another app** in the viewer,
+or select the file in the library and tap **Open with**.
 
 
 ## Fix a score

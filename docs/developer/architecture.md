@@ -569,6 +569,10 @@ All of it is user-initiated and goes through the existing seams; no peer or data
 - Receivers see the stored file name (`<id>.<ext>`) from the FileProvider, not the title; the extension is
   preserved. The FileProvider paths (`res/xml/file_paths.xml`) are unchanged.
 
+The score viewer recognises both MusicXML media types. For an MXL archive it reads
+`META-INF/container.xml` and streams the first rootfile into memory, with limits on the expanded
+bytes. External apps and exports still receive the original archive.
+
 ## UI
 
 - **`StillwaterRoot`** picks a layout from the window width class:

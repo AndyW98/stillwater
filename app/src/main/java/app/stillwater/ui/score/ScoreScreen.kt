@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.audio.AudioTrackPcmPlayer
+import app.stillwater.score.MusicXml
 import app.stillwater.score.MusicXmlScore
 import app.stillwater.score.PlayStep
 import app.stillwater.score.ScorePlayback
@@ -126,8 +127,12 @@ fun ScoreScreen(
             runCatching {
                 latest?.let { versions.read(it) } ?: run {
                     val (path, uri) = container.localLibrary.mediaFileOrUri(file)
-                    path?.readText() ?: uri?.let { u ->
-                        context.contentResolver.openInputStream(android.net.Uri.parse(u))?.use { it.readBytes().decodeToString() }
+                    val compressed = file.mimeType == MusicXml.MXL_MIME ||
+                        path?.extension.equals("mxl", ignoreCase = true) ||
+                        uri?.substringBefore('?')?.endsWith(".mxl", ignoreCase = true) == true
+                    MusicXml.read(compressed) {
+                        path?.inputStream() ?: uri?.let { context.contentResolver.openInputStream(android.net.Uri.parse(it)) }
+                            ?: throw java.io.FileNotFoundException()
                     }
                 }
             }.getOrNull()

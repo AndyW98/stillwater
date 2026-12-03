@@ -39,6 +39,8 @@ only lets Stillwater read the file for a short time, so it can't be linked in pl
 of file it is (sheet music, book, programme or other), like a PDF you pick yourself. Stillwater never opens a
 shared file in another app on its own, and it skips files that are already in your library.
 
+Tap an imported `.musicxml` or `.mxl` file to open the score offline in Stillwater.
+
 ## From a link
 
 Stillwater reads links the way [MeTube](https://github.com/alexta69/metube) does, using
