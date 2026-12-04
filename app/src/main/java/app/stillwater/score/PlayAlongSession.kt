@@ -4,16 +4,43 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** The practice settings chosen on the play bar. Changed only while stopped, as in the score viewer. */
-data class PracticeSettings(val tempo: Int = 100, val metronome: Boolean = false, val countIn: Boolean = false, val notes: Boolean = true)
+/**
+ * The practice settings, on the play bar and on the score screen. While playing, [tempo], [metronome], [notes] and
+ * [loopCountIn] take effect at once ([PlayAlongSession.updateSettings]); the others change only while stopped.
+ */
+data class PracticeSettings(
+    val tempo: Int = 100, val metronome: Boolean = false, val countIn: Boolean = false, val notes: Boolean = true,
+    /** A transposing part sounds at concert pitch (default) or as written. */
+    val concert: Boolean = true,
+    /** Skip bars where the part only rests (#80). */
+    val skipRests: Boolean = false,
+    /** Follow repeats, endings and D.S./D.C. (#76). */
+    val repeats: Boolean = true,
+    /** One bar of clicks before every pass of a loop (#76). */
+    val loopCountIn: Boolean = false,
+    /** Null uses the reference voice. */
+    val voice: PracticeVoice? = null,
+    val accompaniment: Boolean = false,
+) {
+    companion object {
+        /** The settings a score opens with: its written tempo (or 100). */
+        fun forScore(score: MusicXmlScore, skipRests: Boolean = false) =
+            PracticeSettings(tempo = runCatching { score.settings().tempo }.getOrNull()?.coerceIn(40, 208) ?: 100, skipRests = skipRests)
+    }
+}
 
 /**
- * Playing along with a converted score on its original page (#75): play, pause, stop, the measure to start from, and
- * seeking (choosing a measure while playing restarts there, without a count-in). The audio is [ScorePlayer]'s port,
- * so this is pure logic; one session serves both views (original page and rendered MusicXML), so switching views
- * doesn't restart the audio.
+ * Playing a score for practice (#75, #76): play, pause, stop, the measure to start from, seeking (choosing a measure
+ * while playing restarts there, without a count-in), a loop over a range of bars, and a tempo that can change while
+ * playing. The audio is [ScorePlayer]'s port, so this is pure logic; one session serves both the original page and
+ * the rendered MusicXML, and the score screen, so switching views doesn't restart the audio.
  */
-class PlayAlongSession(private val player: ScorePlayer, val linked: LinkedScore) {
+class PlayAlongSession(
+    private val player: ScorePlayer,
+    val linked: LinkedScore,
+    initial: PracticeSettings? = null,
+    initialLoop: LoopRange? = null,
+) {
     private val _state = MutableStateFlow(ScorePlayer.State.STOPPED)
     val state: StateFlow<ScorePlayer.State> = _state.asStateFlow()
 
@@ -21,17 +48,60 @@ class PlayAlongSession(private val player: ScorePlayer, val linked: LinkedScore)
     /** The measure playback starts from (0-based). */
     val start: StateFlow<Int> = _start.asStateFlow()
 
-    private val _settings = MutableStateFlow(PracticeSettings(tempo = linked.score.settings().tempo?.coerceIn(40, 208) ?: 100))
+    private val practice = linked.score.practiceScore()
+
+    val voices = practice.choices
+    val measureCount = practice.times.size
+
+    fun voiceChoice(voice: PracticeVoice?): PracticeVoiceChoice? =
+        voices.firstOrNull { it.id == (voice ?: practice.defaultVoice) }
+
+    private fun PracticeSettings.withAvailableVoice(): PracticeSettings {
+        return copy(voice = voice?.takeIf { it in practice.tracks }, accompaniment = accompaniment && voices.size > 1)
+    }
+
+    private val _settings = MutableStateFlow(
+        (initial ?: PracticeSettings.forScore(linked.score)).withAvailableVoice(),
+    )
     val settings: StateFlow<PracticeSettings> = _settings.asStateFlow()
+
+    private val _loop = MutableStateFlow(initialLoop?.clamped())
+    /** The bars being looped, or null. */
+    val loop: StateFlow<LoopRange?> = _loop.asStateFlow()
 
     /** Bumped on every start or seek, so viewers can tell a jump from the music moving on. */
     private val _jumps = MutableStateFlow(0)
     val jumps: StateFlow<Int> = _jumps.asStateFlow()
 
-    val measureCount: Int = linked.score.measureTimes().size
+    /** Whether the score has repeats, endings or jumps that the Repeats setting would follow. */
+    val hasJumps: Boolean = runCatching { ScorePlayback.hasJumps(linked.score) }.getOrDefault(false)
 
+    /** Whether the part has bars that only rest, which Skip rests would leave out. */
+    val hasRestBars: Boolean get() = ScorePlayback.restOnlyMeasures(practice, _settings.value.voice).isNotEmpty()
+
+    private fun LoopRange.clamped(): LoopRange? =
+        if (measureCount == 0) null else LoopRange(first.coerceIn(0, measureCount - 1), last.coerceIn(first.coerceIn(0, measureCount - 1), measureCount - 1))
+
+    /**
+     * Changes the settings. While playing or paused only the tempo, the metronome, the notes and the loop's count-in
+     * can change; they take effect at once, continuing from where the music is (see [replay]).
+     */
     fun updateSettings(change: (PracticeSettings) -> PracticeSettings) {
-        if (_state.value == ScorePlayer.State.STOPPED) _settings.value = change(_settings.value).let { it.copy(tempo = it.tempo.coerceIn(40, 208)) }
+        val old = _settings.value
+        val new = change(old).let { it.copy(tempo = it.tempo.coerceIn(40, 208)) }.withAvailableVoice()
+        if (_state.value == ScorePlayer.State.STOPPED) { _settings.value = new; return }
+        val live = old.copy(tempo = new.tempo, metronome = new.metronome, notes = new.notes, loopCountIn = new.loopCountIn)
+        if (live == old) return
+        _settings.value = live
+        replay()
+    }
+
+    /** Loops bars [range] (null: no loop). While playing, playback continues in the loop, or goes to its start. */
+    fun setLoop(range: LoopRange?) {
+        val new = range?.clamped()
+        if (new == _loop.value) return
+        _loop.value = new
+        if (_state.value != ScorePlayer.State.STOPPED) replay()
     }
 
     /** Chooses where to start; while playing or paused, playback moves there. */
@@ -71,11 +141,26 @@ class PlayAlongSession(private val player: ScorePlayer, val linked: LinkedScore)
     /** The note or rest sounding now, for the rendered view's highlight. */
     fun step(): PlayStep? = if (_state.value == ScorePlayer.State.STOPPED) null else player.current()
 
-    private fun begin(from: Int, countIn: Boolean): Boolean {
+    /**
+     * Plans again from where the music is now and restarts the audio there (a tempo change, say). The position and
+     * the cursor carry on from the same bar and place in it, in a repeated bar too; there is a short gap while the
+     * new audio is made and started. During a count-in it starts again from the chosen bar. Paused stays paused.
+     */
+    private fun replay() {
+        val paused = _state.value == ScorePlayer.State.PAUSED
+        val spot = player.locate()
+        val ok = begin(_start.value, _settings.value.countIn, spot?.let { Resume(it.index, it.into) }, compensate = !paused)
+        if (ok && paused) { player.pause(); _state.value = ScorePlayer.State.PAUSED }
+    }
+
+    private fun begin(from: Int, countIn: Boolean, resume: Resume? = null, compensate: Boolean = false): Boolean {
         val s = _settings.value
-        val plan = ScorePlayback.plan(linked.score, s.tempo, concert = true, fromMeasure = from, countIn = countIn, metronome = s.metronome)
+        val plan = ScorePlayback.plan(
+            linked.score, s.tempo, s.concert, from, countIn, s.metronome, s.skipRests, s.repeats, _loop.value, s.loopCountIn, resume,
+            voice = s.voice, accompaniment = s.accompaniment,
+        )
         if (plan.totalMs <= 0) return false
-        player.play(plan, s.notes) { _state.value = ScorePlayer.State.STOPPED }
+        player.play(plan, s.notes, compensate) { _state.value = ScorePlayer.State.STOPPED }
         _state.value = ScorePlayer.State.PLAYING
         return true
     }

@@ -38,9 +38,14 @@ import app.stillwater.audio.AudioTrackPcmPlayer
 import app.stillwater.score.MusicXml
 import app.stillwater.score.MusicXmlScore
 import app.stillwater.score.PlayStep
-import app.stillwater.score.ScorePlayback
+import app.stillwater.score.LinkedScore
+import app.stillwater.score.LoopRange
+import app.stillwater.score.PlayAlongSession
+import app.stillwater.score.PracticeSettings
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import app.stillwater.score.ScorePlayer
-import app.stillwater.score.Transposition
 import kotlinx.coroutines.delay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -101,21 +106,42 @@ fun ScoreScreen(
     // Bumped after every edit so the screen redraws from the (non-observable) editor.
     var revision by remember { mutableIntStateOf(0) }
     // Practice playback (#49): the audio is a port; the settings below are per visit.
-    val player = remember { ScorePlayer(AudioTrackPcmPlayer()) }
-    var playState by remember { mutableStateOf(ScorePlayer.State.STOPPED) }
+    // One session (the shared planning core, #76) per version of the score; its settings and loop carry over edits.
     var playStep by remember { mutableStateOf<PlayStep?>(null) }
-    var tempo by remember { mutableIntStateOf(100) }
-    var metronome by remember { mutableStateOf(false) }
-    var countIn by remember { mutableStateOf(false) }
     val prefs by container.playerPrefs.value.collectAsStateWithLifecycle()
-    var sound by remember { mutableStateOf(true) }
-    var concert by remember { mutableStateOf(true) }
+    var carried by remember { mutableStateOf<PracticeSettings?>(null) }
+    var carriedLoop by remember { mutableStateOf<LoopRange?>(null) }
     var startAt by remember { mutableStateOf<Pair<Int, Double>?>(null) }
-    fun stopPlayback() { player.stop(); playState = ScorePlayer.State.STOPPED; playStep = null }
-    DisposableEffect(Unit) { onDispose { player.stop() } }
+    val xmlNow = editor?.xml
+    val session = remember(xmlNow) {
+        xmlNow?.let { x ->
+            runCatching { MusicXmlScore.parse(x) }.getOrNull()?.let { s ->
+                PlayAlongSession(
+                    ScorePlayer(AudioTrackPcmPlayer()), LinkedScore("", x, s, null),
+                    carried ?: PracticeSettings.forScore(s, prefs.skipRestBars), carriedLoop,
+                )
+            }
+        }
+    }
+    fun stopPlayback() { session?.stop(); playStep = null }
+    DisposableEffect(session) {
+        onDispose { session?.stop() }
+    }
+    // Remember the settings and loop as they change, so the next session (after an edit) starts with them.
+    LaunchedEffect(session) { session?.settings?.collect { carried = it } }
+    LaunchedEffect(session) { session?.loop?.collect { carriedLoop = it } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { stopPlayback() }
-    LaunchedEffect(playState) {
-        while (playState == ScorePlayer.State.PLAYING) { playStep = player.current(); delay(40) }
+    // The highlight follows the audio about 25 times a second while playing.
+    LaunchedEffect(session) {
+        session?.state?.collectLatest { st ->
+            if (st == ScorePlayer.State.PLAYING) while (true) { playStep = session.step(); delay(40) } else playStep = null
+        }
+    }
+    // Skip rests is remembered across scores (#80).
+    LaunchedEffect(session) {
+        session?.settings?.map { it.skipRests }?.distinctUntilChanged()?.collect { on ->
+            if (on != container.playerPrefs.value.value.skipRestBars) container.playerPrefs.update { it.copy(skipRestBars = on) }
+        }
     }
 
     LaunchedEffect(fileId) {
@@ -138,9 +164,7 @@ fun ScoreScreen(
             }.getOrNull()
         }
         if (text == null) status = "This score can't be read." else {
-            editor = ScoreEditor(text).also { e ->
-                tempo = runCatching { e.settings().tempo }.getOrNull()?.coerceIn(40, 208) ?: 100
-            }
+            editor = ScoreEditor(text)
             parent = latest?.let { VersionRef.Local(it.id) }
         }
     }
@@ -193,33 +217,19 @@ fun ScoreScreen(
                 val shown = playStep?.let { it.measure to it.onset } ?: if (editing) sel?.let { it.measure to it.onset } else startAt
                 ScoreWebView(e.xml, shown, editing, revision,
                     onSelect = { m, onset -> if (e.selectAt(m, onset)) revision++ },
-                    onPick = { m, onset -> if (player.state == ScorePlayer.State.STOPPED) startAt = m to onset }) { error -> status = error }
+                    onPick = { m, onset -> startAt = m to onset; session?.select(m) }) { error -> status = error }
             }
             status?.let { Text(it, Modifier.align(Alignment.Center), color = Color.DarkGray) }
         }
         editor?.let { e ->
             if (editing) EditPanel(e, revision, saving, onChanged = { revision++ }, onSave = { save() })
-            else PlaybackBar(
-                state = playState, tempo = tempo, onTempo = { tempo = it },
-                metronome = metronome, onMetronome = { metronome = it }, countIn = countIn, onCountIn = { countIn = it },
-                skipRests = prefs.skipRestBars, onSkipRests = { on -> container.playerPrefs.update { it.copy(skipRestBars = on) } },
-                hasRestBars = remember(e.xml) { runCatching { ScorePlayback.restOnlyMeasures(MusicXmlScore.parse(e.xml)).isNotEmpty() }.getOrDefault(false) },
-                sound = sound, onSound = { sound = it }, concert = concert, onConcert = { concert = it },
-                transposes = remember(e.xml) { runCatching { e.settings().transposition != Transposition.CONCERT }.getOrDefault(false) },
+            else if (session != null) PracticeBar(
+                session = session,
                 startBar = startAt?.let { it.first + 1 }, onClearStart = { startAt = null },
                 onPlayPause = {
-                    when (playState) {
-                        ScorePlayer.State.PLAYING -> { player.pause(); playState = ScorePlayer.State.PAUSED }
-                        ScorePlayer.State.PAUSED -> { player.resume(); playState = ScorePlayer.State.PLAYING }
-                        ScorePlayer.State.STOPPED -> runCatching {
-                            val plan = ScorePlayback.plan(MusicXmlScore.parse(e.xml), tempo, concert, startAt?.first ?: 0, countIn, metronome, prefs.skipRestBars)
-                            if (plan.totalMs <= 0) { onMessage("Nothing to play here"); return@runCatching }
-                            player.play(plan, sound) { playState = ScorePlayer.State.STOPPED; playStep = null }
-                            playState = ScorePlayer.State.PLAYING
-                        }.onFailure { onMessage("Couldn't play this score (${it.message ?: it.javaClass.simpleName})") }
-                    }
+                    runCatching { if (!session.playPause()) onMessage("Nothing to play here") }
+                        .onFailure { onMessage("Couldn't play this score (${it.message ?: it.javaClass.simpleName})") }
                 },
-                onStop = { stopPlayback() },
             )
         }
     }
@@ -381,45 +391,6 @@ document.addEventListener("click", function (ev) {
   if (best) { if (editing) Stillwater.select(best.m, best.t); else Stillwater.pick(best.m, best.t); }
 });
 </script></body></html>"""
-
-/**
- * Practice controls under the score (#49): play or pause, tempo, and switches for the metronome, a one-bar count-in,
- * the notes' sound, skipping bars where the part only rests (when there are any) and (for a transposing part) concert or written pitch. A tap on a note while not editing sets the
- * bar to start from. Playing the notes and the cursor need a device; the timing is [ScorePlayback].
- */
-@Composable
-private fun PlaybackBar(
-    state: ScorePlayer.State, tempo: Int, onTempo: (Int) -> Unit,
-    metronome: Boolean, onMetronome: (Boolean) -> Unit, countIn: Boolean, onCountIn: (Boolean) -> Unit,
-    skipRests: Boolean, onSkipRests: (Boolean) -> Unit, hasRestBars: Boolean,
-    sound: Boolean, onSound: (Boolean) -> Unit, concert: Boolean, onConcert: (Boolean) -> Unit, transposes: Boolean,
-    startBar: Int?, onClearStart: () -> Unit, onPlayPause: () -> Unit, onStop: () -> Unit,
-) {
-    val idle = state == ScorePlayer.State.STOPPED
-    Column(Modifier.fillMaxWidth().background(Sw.Sidebar).padding(horizontal = 8.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPlayPause) {
-                val playing = state == ScorePlayer.State.PLAYING
-                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play")
-            }
-            if (!idle) TextButton(onClick = onStop) { Text("Stop") }
-            Text("$tempo", style = MaterialTheme.typography.labelLarge)
-            Slider(
-                value = tempo.toFloat(), onValueChange = { onTempo(it.toInt().coerceIn(40, 208)) }, valueRange = 40f..208f,
-                enabled = idle, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-            )
-            Text(startBar?.let { "From bar $it" } ?: "From the start", style = MaterialTheme.typography.labelMedium)
-            if (startBar != null && idle) TextButton(onClick = onClearStart) { Text("Clear") }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(metronome, { onMetronome(!metronome) }, { Text("Metronome") }, Modifier.padding(end = 8.dp), enabled = idle)
-            FilterChip(countIn, { onCountIn(!countIn) }, { Text("Count-in") }, Modifier.padding(end = 8.dp), enabled = idle)
-            if (hasRestBars) FilterChip(skipRests, { onSkipRests(!skipRests) }, { Text("Skip rests") }, Modifier.padding(end = 8.dp), enabled = idle)
-            FilterChip(sound, { onSound(!sound) }, { Text("Notes") }, Modifier.padding(end = 8.dp), enabled = idle)
-            if (transposes) FilterChip(concert, { onConcert(!concert) }, { Text(if (concert) "Concert pitch" else "Written pitch") }, enabled = idle)
-        }
-    }
-}
 
 /** The header: always carries a visible Back, which asks about unsaved edits first. */
 @Composable

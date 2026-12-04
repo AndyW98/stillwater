@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +19,10 @@ import app.stillwater.audio.AudioTrackPcmPlayer
 import app.stillwater.score.LinkedScore
 import app.stillwater.score.PageMarker
 import app.stillwater.score.PlayAlongSession
+import app.stillwater.score.PracticeSettings
+import app.stillwater.ui.appContainer
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import app.stillwater.score.PlayStep
 import app.stillwater.score.ScorePlayer
 import app.stillwater.score.Tracking
@@ -74,7 +79,16 @@ internal fun playAlongNotice(linked: LinkedScore): String? {
 @Composable
 internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): PlayAlongView? {
     if (linked == null) return null
-    val session = remember(linked) { PlayAlongSession(ScorePlayer(AudioTrackPcmPlayer()), linked) }
+    val playerPrefs = appContainer().playerPrefs
+    val session = remember(linked) {
+        PlayAlongSession(ScorePlayer(AudioTrackPcmPlayer()), linked, PracticeSettings.forScore(linked.score, playerPrefs.value.value.skipRestBars))
+    }
+    // Skip rests is remembered across scores (#80), as on the score screen.
+    LaunchedEffect(session) {
+        session.settings.map { it.skipRests }.distinctUntilChanged().collect { on ->
+            if (on != playerPrefs.value.value.skipRestBars) playerPrefs.update { it.copy(skipRestBars = on) }
+        }
+    }
     DisposableEffect(session) { onDispose { session.stop() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { session.stop() }
     val state by session.state.collectAsStateWithLifecycle()
@@ -94,14 +108,18 @@ internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): Pla
         }
     }
     val pa = linked.playAlong
+    var previousMeasure by remember(session) { mutableStateOf<Int?>(null) }
     // Turn pages when the music reaches another line ([PlayAlongFollow] decides whether that needs a turn).
     LaunchedEffect(session) {
         snapshotFlow { position.value?.first }.collect { m ->
-            if (m == null || pa == null) return@collect
+            if (m == null || pa == null) { previousMeasure = null; return@collect }
             val page = pa.pageOf(m) ?: return@collect
             val y = pa.lineY(m) ?: 0f
             val last = follow.value
-            if (last == null || last.page != page || last.y != y) follow.value = FollowRequest(page, y, jump = false, id = ++requests.intValue)
+            // The music going back (a repeat, D.S. or a loop) is a jump back; going on is a forward turn only.
+            val back = previousMeasure != null && m < previousMeasure!!
+            previousMeasure = m
+            if (last == null || last.page != page || last.y != y) follow.value = FollowRequest(page, y, jump = back, id = ++requests.intValue)
         }
     }
     LaunchedEffect(flash.value) {

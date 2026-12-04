@@ -537,6 +537,32 @@ The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic
   nor loses the place. `PlayPlan.positionAt` gives (measure, whole notes into it) continuously; `PlayAlong.marker`
   turns that into a cursor (gliding between note x positions), a note box, or a measure/line box. The overlay is
   drawn in `Page` in page fractions, the same space as ink.
+- **Practice core (#76)** (`score/PlayOrder`, `ScorePlayback.plan`, `PlayAlongSession`; shared by the MusicXML
+  score screen and the play bar):
+  - `MusicXmlScore.measureMarks()` reads repeat barlines, `<ending>` numbers and `<sound segno/coda/dacapo/
+    dalsegno/fine/tocoda>` per measure; `PlayOrder.of` turns them into the **played order** (a list of written
+    measure indices; repeated bars appear again). Pure, tested on `MeasureMarks` lists and on XML.
+  - `PracticeScore` reads the per-part MusicXML time cursor, including `backup`, `forward` and chords.
+    Each voice is scoped to its part, and score duration follows the longest voice in each measure.
+    The selected voice sounds alone by default. Accompaniment uses the same timeline with the other
+    voices mixed more softly. The editor and visual highlight still use the reference voice.
+  - `plan(... repeats, loop, loopCountIn, resume)` lays that order (minus Skip rests bars) on a timeline.
+    `PlayPlan.bars` has one entry per bar *played*, `indexes` the order index of each, so `locate(ms)` returns a
+    `PlaySpot(index, measure, into)` and `positionAt` reports the written measure. A **loop** keeps occurrences
+    of the selected written bars in played order. The plan holds the head (start-up and the
+    partial first pass) plus one lap, and `loopStartMs` says where the audio goes back to; `fold`/`locate` wrap
+    positions past `totalMs`. A bar of clicks leads a lap when `loopCountIn` is on or when rests at an end of the
+    loop were skipped. `resume = Resume(index, onset)` plans from the middle of a bar with no count-in.
+  - **Tempo change while playing:** `PlayAlongSession.replay` takes `player.locate()` (index and onset),
+    re-plans at the new tempo with `resume`, and `ScorePlayer.play(compensate = true)` renders the new audio
+    *before* stopping the old and skips the render time, so the music resumes about where it would be. There is
+    still a short gap (stop, start of a new `AudioTrack`) that only a device can judge. Tempo, metronome, notes and
+    loop count-in apply live. Count-in, Skip rests, repeats, pitch and voice selection wait for a stop.
+  - **Audio loop:** `PcmPlayer.start(pcm, loopFromFrame, onDone)` (default: play once); `AudioTrackPcmPlayer` uses
+    `setLoopPoints(loopFromFrame, end, -1)`. A looping plan renders to exactly `totalMs` (no tail) so the wrap is
+    gapless. `ScorePlayer` maps the player's position to plan time and folds it into the loop, whether the track
+    keeps counting past the end or wraps by itself (not verifiable without a device).
+  - Page following treats a measure that is smaller than the previous one (repeat, D.S., loop wrap) as a jump back.
 - **Page turns** (`PlayAlongFollow`): requested when the music reaches another line, forwards only (a pedal turn
   ahead is never undone); choosing a start on the play bar may jump back. Works for scroll, half-page (bottom
   half → next page's top comes in) and two-up layouts.
