@@ -79,7 +79,7 @@ The musician-first delivery roadmap, iteration labels for GitHub issues, and hum
 
 | Topic | Older source or possible tension | Owner-directed resolution | Follow-up |
 | --- | --- | --- | --- |
-| App identity | README/AGENTS describe single-user Android file library; music issues can read as score-only | General-purpose peer-streaming app with contextual musician specialization | Preserve both in documentation and navigation |
+| App identity | README/AGENTS describe a general-purpose Android file library | #88 prioritizes score and rehearsal workflows. The general library remains directly accessible without the Files tab, and the embedded assistant browser is retired. | Preserve original files and external browser links |
 | Platform scope | AGENTS currently forbids desktop clients without sign-off; #20 proposes Kotlin Multiplatform desktop peer | Android phone/tablet is immediate priority; **desktop expansion is OPEN**, not authorized by this document | Do not implement desktop based on issue alone; request scope ruling |
 | PDF classification | Older file-kind architecture treats PDF as format; #65 adds content roles | Separate format and role; import can ask role | Design migration/UX before code |
 | Score editing | Conversion specs may expose intermediate ABC/MusicXML | GUI note correction is the required user-facing path | Keep intermediate representation internal |

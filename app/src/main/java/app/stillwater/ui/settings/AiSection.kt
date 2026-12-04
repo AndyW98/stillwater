@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -22,15 +23,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stillwater.ai.agent.AiApprovals
-import app.stillwater.ai.browser.BrowserCapability
 import app.stillwater.ai.data.AiProviderType
+import app.stillwater.ai.data.AiTier
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.theme.Sw
@@ -151,16 +151,8 @@ private fun AiOptions(vm: AiSettingsViewModel, working: Boolean, onWorking: (Boo
             value = instructions, onValueChange = vm::setInstructions, label = { Text("Custom instructions") },
             enabled = !working, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth(),
         )
-        BrowserHomePage(container.aiSettings, enabled = !working)
         TextButton(enabled = !working, onClick = { showApprovals = !showApprovals }) { Text("Approvals") }
         if (showApprovals) {
-            BrowserCapability.entries.forEach { capability ->
-                val tier = approvals.find { it.actionId == capability.id }?.tier ?: capability.defaultTier
-                ApprovalTiers(capability.label(), tier, working) {
-                    scope.launch { status = vm.setTier(capability.id, it) as? AiSettingsResult.Error }
-                }
-            }
-            AiSiteRules(vm, working) { status = it }
             availableActions.forEach { action ->
                 val tier = approvals.find { it.actionId == action.id }?.tier ?: AiApprovals.defaultTier(action)
                 ApprovalTiers(action.description, tier, working) {
@@ -227,22 +219,18 @@ internal fun AiToggle(
     }
 }
 
-/** Settings → AI → Browser home page: saved on Done or when the field loses focus. */
+private fun AiTier.label() = when (this) {
+    AiTier.ASK -> "Ask every time"
+    AiTier.ALLOW -> "Allow"
+    AiTier.NEVER -> "Never"
+}
+
 @Composable
-private fun BrowserHomePage(settings: app.stillwater.ai.AiSettings, enabled: Boolean) {
-    val saved by settings.browserHomePage.collectAsStateWithLifecycle()
-    var text by remember(saved) { mutableStateOf(saved) }
-    var bad by remember { mutableStateOf(false) }
-    val save = { bad = !settings.setBrowserHomePage(text) }
-    OutlinedTextField(
-        value = text, onValueChange = { text = it; bad = false }, label = { Text("Browser home page") },
-        enabled = enabled, singleLine = true, isError = bad,
-        supportingText = { Text(if (bad) "Enter a web address (http or https)" else "Where the browser starts. Leave empty for Google.") },
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-            keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
-            imeAction = androidx.compose.ui.text.input.ImeAction.Done,
-        ),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
-        modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && text != saved) save() },
-    )
+private fun ApprovalTiers(label: String, selected: AiTier, working: Boolean, select: (AiTier) -> Unit) {
+    Text(label, style = MaterialTheme.typography.titleSmall)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        AiTier.entries.forEach { tier ->
+            FilterChip(selected = selected == tier, enabled = !working, onClick = { select(tier) }, label = { Text(tier.label()) })
+        }
+    }
 }
