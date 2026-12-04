@@ -88,6 +88,14 @@ data class PlayPlan(
 
     /** [locate] as (written measure, whole notes into it). */
     fun positionAt(positionMs: Long): Pair<Int, Double>? = locate(positionMs)?.let { it.measure to it.into }
+
+    /** A selected staff can be silent while the shared timeline moves on to a new bar. */
+    internal fun highlightAt(positionMs: Long): PlayStep? {
+        val spot = locate(positionMs) ?: return null
+        val time = fold(positionMs)
+        return ScorePlayback.stepAt(steps, time)?.takeIf { it.measure == spot.measure }
+            ?: PlayStep(time, spot.measure, 0.0)
+    }
 }
 
 /**
@@ -513,10 +521,8 @@ class ScorePlayer(
     /** Where the music is now (measure, whole notes into it); null when stopped or during the count-in. */
     fun position(): Pair<Int, Double>? = locate()?.let { it.measure to it.into }
 
-    /** The note or rest to highlight now; null when stopped or during the count-in. */
-    fun current(): PlayStep? = sounding()?.let { (p, pos) ->
-        if (pos < p.countInMs) null else ScorePlayback.stepAt(p.steps, pos)
-    }
+    /** The note, rest or bar to highlight now; null when stopped or during the count-in. */
+    fun current(): PlayStep? = sounding()?.let { (plan, time) -> plan.highlightAt(time) }
 
     private companion object {
         /** Extra time allowed, beyond twice the last render, for a switch's beat to still be ahead. */

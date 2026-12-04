@@ -217,9 +217,9 @@ class PlayAlongSession(
         return player.position()
     }
 
-    /** The note or rest sounding now, for the rendered view's highlight. */
+    /** The note, rest or bar sounding now, for the rendered view's highlight. */
     fun step(): PlayStep? {
-        pending?.let { return ScorePlayback.stepAt(it.steps, it.countInMs) }
+        pending?.let { return it.highlightAt(it.countInMs) }
         return player.current()
     }
 

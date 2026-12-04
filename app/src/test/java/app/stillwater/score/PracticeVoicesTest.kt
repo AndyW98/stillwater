@@ -110,6 +110,21 @@ class PracticeVoicesTest {
         assertEquals(2, session.renderedStaffIndex(PracticeVoice(1, "1")))
     }
 
+    @Test fun `the highlight advances during an unwritten silent bar on the chosen staff`() {
+        val score = score(
+            """<measure number="1">$attributes${note("C", 5, 4)}</measure>
+                <measure number="2">${note("D", 5, 4)}</measure>""",
+            """<measure number="1">$attributes${note("C", 3, 4)}</measure>
+                <measure number="2"><forward><duration>4</duration></forward></measure>""",
+        )
+        val audio = FakeAudio()
+        val session = PlayAlongSession(ScorePlayer(audio), LinkedScore("x", "", score, null))
+        session.updateSettings { it.copy(tempo = 120, voice = PracticeVoice(1, "1")) }
+        assertTrue(session.playPause())
+        audio.pos = 500
+        assertEquals(1, session.step()?.measure)
+    }
+
     @Test fun `alternative parts keep the top part as the default`() {
         val score = score(
             """<measure number="1">$attributes${note("C", 5, 4)}</measure>""",
