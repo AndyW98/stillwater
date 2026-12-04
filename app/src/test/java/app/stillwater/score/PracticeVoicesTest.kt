@@ -1,10 +1,54 @@
 package app.stillwater.score
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PracticeVoicesTest {
+    private class FakeAudio : PcmPlayer {
+        var starts = 0
+        var pos = 0L
+        override fun start(pcm: ShortArray, onDone: () -> Unit) { starts++; pos = 0 }
+        override fun pause() {}
+        override fun resume() {}
+        override fun stop() {}
+        override fun positionMs() = pos
+    }
+
+    @Test fun `a cue note keeps its time in the voice but does not sound`() {
+        val cue = "<note><cue/><pitch><step>B</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice></note>"
+        val score = score("<measure number=\"1\">$attributes$cue${note("D", 4, 4)}</measure>")
+        assertEquals(listOf(ToneEvent(500, 500, 62)), plan(score).tones)
+    }
+
+    @Test fun `choosing a position while paused keeps the chosen voice, and only paused or stopped taps count`() {
+        // The clarinet's voice 2 rests in bars 1 and 3 and plays F G in bar 2.
+        val score = score(
+            """
+            <measure number="1">$attributes${note("C", 4, 16)}<backup><duration>16</duration></backup><forward><duration>16</duration><voice>2</voice></forward></measure>
+            <measure number="2">${note("D", 4, 16)}<backup><duration>16</duration></backup>${note("F", 4, 8, voice = "2")}${note("G", 4, 8, voice = "2")}</measure>
+            <measure number="3">${note("E", 4, 16)}<backup><duration>16</duration></backup><forward><duration>16</duration><voice>2</voice></forward></measure>
+            """,
+        )
+        val audio = FakeAudio()
+        val session = PlayAlongSession(ScorePlayer(audio), LinkedScore("x", "", score, null))
+        session.updateSettings { it.copy(tempo = 120, voice = PracticeVoice(0, "2"), skipRests = true) }
+        assertTrue(session.hasRestBars)
+        // Skip rests follows voice 2: choosing bar 1 starts at bar 2.
+        assertEquals(1 to 0.0, session.select(0))
+        assertTrue(session.playPause())
+        session.playPause() // pause
+        assertEquals(1 to 0.5, session.select(1, 0.5)) // the G
+        assertEquals(1, audio.starts)
+        session.playPause()
+        assertEquals(2, audio.starts)
+        assertEquals(1 to 0.5, session.position())
+        assertNull("a tap while playing doesn't seek", session.select(0))
+        assertEquals(2, audio.starts)
+        assertEquals(PracticeVoice(0, "2"), session.settings.value.voice)
+    }
+
     @Test fun `the default is the first part and a second voice can be practised on its own`() {
         val score = duet()
         val voices = score.practiceScore().choices

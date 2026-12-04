@@ -71,6 +71,8 @@ internal fun readPracticeScore(root: Element, measureCount: Int): PracticeScore 
                         if (length <= 0) continue
                         val chord = entry.child("chord") != null
                         if (!chord) chordOnset = cursor
+                        // A cue note takes its time in the voice but isn't part of it: it doesn't sound.
+                        if (entry.child("cue") != null) { if (!chord) cursor += length; continue }
                         val voice = PracticeVoice(partIndex, entry.childText("voice").orEmpty().ifBlank { "1" })
                         val staff = entry.childText("staff") ?: "1"
                         val transpose = transposeByStaff[staff] ?: transposeByStaff[""] ?: 0
