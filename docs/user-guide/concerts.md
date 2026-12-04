@@ -54,7 +54,7 @@ The programme is only edited here. Nothing in Concert Mode can reorder it.
 ## Check before playing
 
 Tap the check or warning icon in the programme header to open **Pre-concert check**. It checks the
-pieces in **Performance order** and shows which scores have a readable copy on this device. A linked
+pieces in **Performance order** and shows which scores have a readable copy stored on this device. A score streamed from another device, or a temporary view of one, is never counted as a copy and won't survive losing that device. A linked
 file can depend on another app or storage provider. Open it offline to verify it, or import a copy.
 The check also flags recent PDF annotations that depend on another device and missing local version
 files. To add a score from another device, first use **Download to this device** in that device’s

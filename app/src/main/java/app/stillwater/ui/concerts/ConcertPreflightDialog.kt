@@ -119,9 +119,16 @@ internal fun ConcertPreflightDialog(
 private fun CheckScores(report: PreflightReport) {
     Text("Scores in performance order", style = MaterialTheme.typography.titleSmall)
     if (report.scores.isEmpty()) Text("Add scores to the performance order.")
+    if (report.scores.any { !it.readyOffline }) {
+        Text(
+            "Scores streamed from another device, or a temporary view of one, are not kept and won’t survive losing that device. " +
+                "Download them from that device’s library first, one at a time. Nothing is downloaded automatically.",
+            style = MaterialTheme.typography.bodySmall, color = Sw.TextDim,
+        )
+    }
     for (score in report.scores) {
         val availability = when (score.availability) {
-            ScoreAvailability.LOCAL -> "Copy on this device"
+            ScoreAvailability.LOCAL -> "Copy stored on this device · Works without another device"
             ScoreAvailability.LINKED -> "Linked file · Verify it opens offline"
             ScoreAvailability.UNAVAILABLE -> "File unavailable · Check it in your library"
         }

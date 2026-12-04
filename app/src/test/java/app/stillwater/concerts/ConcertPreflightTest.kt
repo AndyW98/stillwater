@@ -85,6 +85,23 @@ class ConcertPreflightTest {
         )
     }
 
+    @Test fun `a pedal key press stands in for detection and zero minutes skips the storage rule`() {
+        val report = PreflightReport(
+            PreflightDevice(80, false, 1_000, DoNotDisturb.ALARMS, keyboardOrPedal = false),
+            listOf(PreflightScore("Local score", ScoreAvailability.LOCAL)),
+        )
+        assertFalse(report.ready(0, RecordingQuality.STANDARD, pedalResponded = false))
+        assertTrue(report.ready(0, RecordingQuality.STANDARD, pedalResponded = true))
+        assertFalse(report.ready(60, RecordingQuality.STANDARD, pedalResponded = true))
+    }
+
+    @Test fun `a linked or unavailable score keeps the check red`() {
+        val device = PreflightDevice(80, false, Long.MAX_VALUE / 2, DoNotDisturb.ALARMS, true)
+        for (availability in listOf(ScoreAvailability.LINKED, ScoreAvailability.UNAVAILABLE)) {
+            assertFalse(PreflightReport(device, listOf(PreflightScore("S", availability))).ready(0, RecordingQuality.STANDARD, false))
+        }
+    }
+
     private fun version(id: String, local: Boolean, createdAt: Long, parent: VersionRef? = null) =
         VersionNode(id, parent, id, if (local) "This device" else "Band tablet", createdAt, true, local,
             peerId = if (local) null else "band")
