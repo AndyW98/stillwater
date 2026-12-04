@@ -46,12 +46,12 @@ Run a single class or test:
 
 - Generated Room code and Compose singletons are excluded.
 - Logic packages (ingest, storage, source, peer server and protocol) are well covered.
-- Compose UI code is exercised only by the render test (below), not counted.
+- Robolectric UI tests exercise Compose through normal test runs. The opt-in screenshot runs use separate, uninstrumented JVMs.
 - `NsdPeerDiscovery` wraps Android's NSD service, which Robolectric can't simulate. Its filtering
   logic is covered through `PeerManagerTest`.
 
 CI publishes the latest test and coverage reports with the docs: see
-[Test & coverage reports](../reports/index.md).
+[Test & coverage reports](../reports/index.md). The [Iteration 4 baseline](../testing/checkpoints/iteration-4.md) records the review scope and device checks.
 
 ## Screenshot renders
 

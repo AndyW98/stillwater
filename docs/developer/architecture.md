@@ -503,6 +503,11 @@ then `StaffFinder.find`, which looks for five evenly spaced lines in each of 16 
 staves with a fitted centre curve, so tilted, keystoned and curled lines and short last lines are found.
 `StaffFinder.straighten` resamples each staff along its curve; `halves` cuts it into two overlapping halves that are
 sent, scaled to 1568 px wide, in one request per line. A page with ink but no staves is sent whole as a fallback.
+On a page with multiple staves, the first request includes a page overview and asks for a bounded
+`SW-LAYOUT` comment. The converter keeps separate ABC contexts in system order, verifies matching measure
+spans and durations, and writes numbered MusicXML staves for a grand-staff part and separate part IDs
+for alternatives or ensembles. A draft reports unconfirmed grouping. Conflicting layouts or bar alignment
+abort the conversion.
 These choices come from the #50 bench (synthetic renders with known notes, simulated phone photos, blind
 transcription): halves cut note errors on photos from about 25% to about 6%, and binarizing made reading worse.
 The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic pages.
@@ -537,8 +542,10 @@ The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic
     measure indices; repeated bars appear again). Pure, tested on `MeasureMarks` lists and on XML.
   - `PracticeScore` reads the per-part MusicXML time cursor, including `backup`, `forward` and chords.
     Each voice is scoped to its part, and score duration follows the longest voice in each measure.
-    The selected voice sounds alone by default. Accompaniment uses the same timeline with the other
-    voices mixed more softly. The editor and visual highlight still use the reference voice.
+    A default selection plays the top alternative, both staves of a grand-staff instrument, or a declared
+    ensemble. Individual parts, staves and voices can be isolated. Accompaniment mixes the remaining
+    voices more softly. Secondary page maps are additive and track measures; the editor continues to
+    use the reference voice.
   - `plan(... repeats, loop, loopCountIn, resume)` lays that order (minus Skip rests bars) on a timeline.
     `PlayPlan.bars` has one entry per bar *played*, `indexes` the order index of each, so `locate(ms)` returns a
     `PlaySpot(index, measure, into)` and `positionAt` reports the written measure. A **loop** keeps occurrences

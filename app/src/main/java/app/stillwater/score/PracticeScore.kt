@@ -25,14 +25,16 @@ internal data class PracticeScore(
     val tracks: Map<PracticeVoice, Map<Int, List<PracticeNote>>>,
     /** The MusicXML staves (`<staff>`, 1-based) each voice is written on. */
     val staves: Map<PracticeVoice, Set<Int>>,
+    val partStaffCounts: List<Int>,
     val ensemble: Boolean,
+    val alternatives: Boolean,
 ) {
     val defaultVoice: PracticeVoice? = tracks.keys
         .minWithOrNull(compareBy<PracticeVoice> { it.part }
             .thenBy { staves[it]?.minOrNull() ?: 1 }
             .thenBy { it.voice != "1" })
     private val firstPartVoices = tracks.keys.filter { it.part == defaultVoice?.part }
-    private val staffCount = firstPartVoices.flatMap { staves[it].orEmpty() }.toSet().size
+    private val staffCount = defaultVoice?.let { partStaffCounts[it.part] } ?: 0
     val defaultGroupLabel: String? = when {
         ensemble && tracks.size > 1 -> "All parts"
         staffCount > 2 -> "All staves"
@@ -55,6 +57,7 @@ internal data class PracticeScore(
 
     /** An explicit staff in a cross-staff voice replaces that track in the mix without duplicating pitches. */
     fun voicesForMix(focus: Set<PracticeVoice>): Set<PracticeVoice> {
+        if (alternatives) return focus
         val chosen = focus.singleOrNull()?.takeIf { it.staff != null } ?: return tracks.keys
         val source = chosen.copy(staff = null)
         return tracks.keys.filterNot { it == source }.toSet() + staves[source].orEmpty().map { source.copy(staff = it) }
@@ -76,6 +79,7 @@ internal fun readPracticeScore(root: Element, measureCount: Int): PracticeScore 
     }
     val tracks = linkedMapOf<PracticeVoice, MutableMap<Int, MutableList<PracticeNote>>>()
     val staves = linkedMapOf<PracticeVoice, MutableSet<Int>>()
+    val partStaffCounts = IntArray(parts.size) { 1 }
     val lengths = DoubleArray(measureCount)
     val meters = Array(measureCount) { 4 to 4 }
 
@@ -89,6 +93,9 @@ internal fun readPracticeScore(root: Element, measureCount: Int): PracticeScore 
             for (entry in measure.childElements()) {
                 when (entry.tagName) {
                     "attributes" -> {
+                        entry.childText("staves")?.toIntOrNull()?.let {
+                            partStaffCounts[partIndex] = max(partStaffCounts[partIndex], it)
+                        }
                         divisions = entry.childText("divisions")?.toDoubleOrNull()
                             ?.takeIf { it.isFinite() && it > 0 } ?: divisions
                         entry.child("time")?.let {
@@ -116,6 +123,7 @@ internal fun readPracticeScore(root: Element, measureCount: Int): PracticeScore 
                         if (entry.child("cue") != null) continue
                         val voice = PracticeVoice(partIndex, entry.childText("voice").orEmpty().ifBlank { "1" })
                         val staff = entry.childText("staff")?.toIntOrNull()?.takeIf { it > 0 } ?: 1
+                        partStaffCounts[partIndex] = max(partStaffCounts[partIndex], staff)
                         staves.getOrPut(voice) { linkedSetOf() } += staff
                         val transpose = transposeByStaff[staff.toString()] ?: transposeByStaff[""] ?: 0
                         val ties = entry.childElements("tie").map { it.getAttribute("type") }
@@ -132,11 +140,10 @@ internal fun readPracticeScore(root: Element, measureCount: Int): PracticeScore 
 
     val choices = tracks.entries.groupBy { it.key.part }.flatMap { (partIndex, voices) ->
         val title = partNames[parts[partIndex].getAttribute("id")].orEmpty().ifBlank { "Part ${partIndex + 1}" }
-        val partStaves = voices.flatMap { (id, _) -> staves[id].orEmpty() }.toSet()
         voices.flatMap { (id, notes) ->
             val written = staves[id].orEmpty()
             val transposes = notes.values.any { bar -> bar.any { it.transpose != 0 && it.midi != null } }
-            if (partStaves.size <= 1) {
+            if (partStaffCounts[partIndex] <= 1) {
                 val label = if (voices.size == 1) title else "$title · Voice ${id.voice}"
                 listOf(PracticeVoiceChoice(id, label, transposes))
             } else written.sorted().map { staff ->
@@ -158,7 +165,8 @@ internal fun readPracticeScore(root: Element, measureCount: Int): PracticeScore 
     }
     return PracticeScore(times, choices, tracks.mapValues { (_, measures) ->
         measures.mapValues { (_, notes) -> notes.sortedBy { it.onset } }
-    }, staves.mapValues { (_, numbers) -> numbers.toSet() }, ensemble)
+    }, staves.mapValues { (_, numbers) -> numbers.toSet() }, partStaffCounts.toList(), ensemble,
+        declaredLayout == StaffLayoutKind.ALTERNATIVES.wire)
 }
 
 private fun Element.wholes(divisions: Double): Double =

@@ -103,7 +103,7 @@ class ScoreConverter(
                 val line = StaffFinder.straighten(page, staves, i)
                 val halves = StaffFinder.halves(line).map { encoder.jpeg(it, LINE_WIDTH) }
                 val reply = reader.read(
-                    if (askLayout) halves + listOf(overview(page)) else halves,
+                    if (askLayout) halves + listOf(overview(page, LAYOUT_EDGE)) else halves,
                     prompt(context, staffFragments.getOrNull(slot).isNullOrEmpty(), if (askLayout) staves.size else null),
                 )
                 if (i == 0) {
@@ -146,8 +146,8 @@ class ScoreConverter(
         return ScoreDraft(xml, lines, result.measures, result.notes, warnings + result.warnings, map)
     }
 
-    private fun overview(page: GrayImage): ByteArray =
-        encoder.jpeg(page, min(page.width, page.width * PAGE_EDGE / max(page.width, page.height)))
+    private fun overview(page: GrayImage, edge: Int = PAGE_EDGE): ByteArray =
+        encoder.jpeg(page, min(page.width, page.width * edge / max(page.width, page.height)))
 
     /** What carries from one line to the next. */
     internal data class Context(val title: String, val key: String? = null, val meter: String? = null, val unit: String? = null) {
@@ -202,6 +202,8 @@ class ScoreConverter(
         const val LINE_WIDTH = 1568
         /** Long edge for a whole page read at once. */
         private const val PAGE_EDGE = 2000
+        /** The overview is for staff grouping. The detailed halves still carry the notes. */
+        private const val LAYOUT_EDGE = 1200
 
         /** Strips code fences and any text before the ABC starts. */
         internal fun clean(reply: String): String {

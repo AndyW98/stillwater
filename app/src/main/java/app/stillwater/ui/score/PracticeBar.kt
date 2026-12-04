@@ -185,7 +185,7 @@ internal fun PracticeVoiceOptions(
             },
         )
     }
-    DropdownMenuItem(
+    if (session.offersAccompaniment) DropdownMenuItem(
         text = { Text("Accompaniment") },
         enabled = enabled,
         trailingIcon = {

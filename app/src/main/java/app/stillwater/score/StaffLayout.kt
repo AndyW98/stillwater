@@ -47,9 +47,10 @@ internal data class StaffLayout(val kind: StaffLayoutKind, val partStaves: List<
 internal fun assembleStaffScore(staves: List<AbcConversion>, layout: StaffLayout): AbcConversion {
     val first = staves.first()
     val scores = staves.map { MusicXmlScore.parse(it.musicXml) }
+    val referenceTimes = scores.first().measureTimes()
     val aligned = staves.zip(scores).all { (staff, score) ->
         staff.measures > 0 && staff.measures == first.measures && staff.lines == first.lines &&
-            score.measureTimes() == scores.first().measureTimes()
+            score.measureTimes() == referenceTimes
     }
     if (!aligned) throw AiProviderException("The transcribed bars did not align between staves. Check the pages and try again.")
 

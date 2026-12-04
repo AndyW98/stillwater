@@ -60,6 +60,7 @@ class PlayAlongSession(
     val voices = practice.choices
     /** What sounds before a voice is chosen: one part, or every staff of a grand-staff instrument (#112). */
     val defaultGroupLabel = practice.defaultGroupLabel
+    val offersAccompaniment = !practice.alternatives && voices.size > 1
     val measureCount = practice.times.size
 
     fun voiceChoice(voice: PracticeVoice?): PracticeVoiceChoice? =
@@ -77,13 +78,11 @@ class PlayAlongSession(
 
     internal fun renderedStaffIndex(voice: PracticeVoice?): Int {
         val (part, staff) = trackingStaff(voice)
-        val before = practice.staves.entries.groupBy { it.key.part }.filterKeys { it < part }.values
-            .sumOf { tracks -> tracks.flatMap { it.value }.maxOrNull() ?: 1 }
-        return before + staff - 1
+        return practice.partStaffCounts.take(part).sum() + staff - 1
     }
 
     private fun PracticeSettings.withAvailableVoice(): PracticeSettings {
-        return copy(voice = voice?.takeIf { practice.contains(it) }, accompaniment = accompaniment && voices.size > 1)
+        return copy(voice = voice?.takeIf { practice.contains(it) }, accompaniment = accompaniment && offersAccompaniment)
     }
 
     private var requestedStart = 0 to 0.0

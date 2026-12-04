@@ -88,14 +88,15 @@ data class MapLine(val x0: Int, val x1: Int, val c0: Double, val c1: Double, val
     }
 }
 
+/** Measure-level geometry for a staff other than the top reference. */
+@Serializable
+data class MapStaff(val part: Int, val staff: Int, val measures: List<MapMeasure>)
+
 /**
  * One MusicXML measure on the page: on line [line] of page [page] (-1: on no line found), from x [start] to [end]
  * (page pixels; null at [Tracking.LINE] or below), with [notes] placed when [level] is [Tracking.NOTE]. [shape] is
  * what the measure held when mapped ([ScoreMap.shapes]).
  */
-@Serializable
-data class MapStaff(val part: Int, val staff: Int, val measures: List<MapMeasure>)
-
 @Serializable
 data class MapMeasure(
     val page: Int,
@@ -141,9 +142,16 @@ enum class TrackingMode { OFF, CURSOR, HIGHLIGHT }
  */
 class PlayAlong(val map: ScoreMap, private val score: MusicXmlScore) {
     internal fun forStaff(part: Int, staff: Int, noteTracking: Boolean): PlayAlong {
-        if (part == 0 && staff == 1 && noteTracking) return this
+        val reference = part == 0 && staff == 1
+        if (reference && noteTracking) return this
         val mappedStaff = map.staves.firstOrNull { it.part == part && it.staff == staff && it.measures.size == measureCount }
-        return PlayAlong(map.copy(measures = (mappedStaff?.measures ?: map.measures).map { it.byMeasure() }), score)
+        val active = when {
+            reference -> map.measures.map(MapMeasure::byMeasure)
+            mappedStaff != null -> mappedStaff.measures.map(MapMeasure::byMeasure)
+            // The shared bar can still turn to the right page, but the location on it is unknown.
+            else -> map.measures.map { MapMeasure(it.page, -1, Tracking.NONE) }
+        }
+        return PlayAlong(map.copy(measures = active), score)
     }
 
     private val times = score.measureTimes()

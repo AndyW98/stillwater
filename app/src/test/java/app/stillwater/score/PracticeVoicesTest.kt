@@ -100,6 +100,16 @@ class PracticeVoicesTest {
         assertEquals(listOf(72, 48), plan(score).tones.map { it.midi })
     }
 
+    @Test fun `rendered staff offsets include earlier empty declared staves`() {
+        val score = score(
+            """<measure number="1">$attributes<attributes><staves>2</staves></attributes>${note("C", 5, 4)}</measure>""",
+            """<measure number="1">$attributes${note("C", 3, 4)}</measure>""",
+            group = true,
+        )
+        val session = PlayAlongSession(ScorePlayer(FakeAudio()), LinkedScore("x", "", score, null))
+        assertEquals(2, session.renderedStaffIndex(PracticeVoice(1, "1")))
+    }
+
     @Test fun `alternative parts keep the top part as the default`() {
         val score = score(
             """<measure number="1">$attributes${note("C", 5, 4)}</measure>""",

@@ -129,7 +129,7 @@ internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): Pla
     var previousMeasure by remember(session) { mutableStateOf<Int?>(null) }
     // Turn pages when the music reaches another line ([PlayAlongFollow] decides whether that needs a turn).
     LaunchedEffect(session, pa) {
-        snapshotFlow { position.value?.first ?: chosen.value?.first }.collect { m ->
+        snapshotFlow { position.value?.first }.collect { m ->
             if (m == null || pa == null || !pa.available) { previousMeasure = null; return@collect }
             val page = pa.pageOf(m) ?: return@collect
             val y = pa.lineY(m) ?: 0f

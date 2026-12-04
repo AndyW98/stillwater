@@ -53,10 +53,10 @@ class ScoreConverterTest {
         val requests = mutableListOf<Int>()
         val prompts = mutableListOf<String>()
         val answers = ArrayDeque(listOf(
-            "% SW-LAYOUT alternatives 1,1\nL:1/4\nM:4/4\nK:C\nC D E F|",
-            "L:1/4\nM:4/4\nK:F clef=bass\nC, D, E, F,|",
-            "% SW-LAYOUT alternatives 1,1\nG A B c|",
-            "G, A, B, c,|",
+            "% SW-LAYOUT alternatives 1,1\nL:1/4\nM:4/4\nK:C\n|:C D E F|",
+            "L:1/4\nM:4/4\nK:F clef=bass\n|:C, D, E, F,|",
+            "% SW-LAYOUT alternatives 1,1\nG A B c:|",
+            "G, A, B, c,:|",
         ))
         val converter = ScoreConverter({ images, prompt ->
             requests += images.size; prompts += prompt; answers.removeFirst()
@@ -68,8 +68,21 @@ class ScoreConverterTest {
         assertEquals(2, draft.measures)
         assertEquals(listOf("Top staff", "Bottom staff"), score.practiceScore().choices.map { it.label })
         assertEquals(listOf(60, 62, 64, 65, 67, 69, 71, 72), ScorePlayback.events(score, 120).map { it.midi })
-        val lower = ScorePlayback.plan(score, 120, countIn = false, metronome = false, voice = PracticeVoice(1, "1"))
-        assertEquals(listOf(48, 50, 52, 53, 55, 57, 58, 60), lower.tones.map { it.midi })
+        val bottom = PracticeVoice(1, "1")
+        val lower = ScorePlayback.plan(score, 120, countIn = false, metronome = false, repeats = false, voice = bottom)
+        val bottomPitches = listOf(48, 50, 52, 53, 55, 57, 58, 60)
+        assertEquals(bottomPitches, lower.tones.map { it.midi })
+        assertEquals(lower.tones, ScorePlayback.plan(
+            score, 120, countIn = false, metronome = false, repeats = false, voice = bottom, accompaniment = true,
+        ).tones)
+        val practice = ScorePlayback.plan(
+            score, 120, fromMeasure = 1, fromOnset = 0.25, countIn = false, metronome = false,
+            loop = LoopRange(0, 1), voice = bottom,
+        )
+        assertEquals(1 to 0.25, practice.positionAt(0L))
+        assertEquals(57, practice.tones.first().midi)
+        assertTrue(practice.loops)
+        assertTrue(practice.tones.all { it.midi in bottomPitches })
         val map = checkNotNull(draft.map)
         assertEquals(listOf(0, 1), map.measures.map { it.page })
         assertEquals(listOf(1, 1), map.staves.single().measures.map { it.line })
