@@ -25,10 +25,10 @@ The related issues are collected in [GitHub milestone #1](https://github.com/And
 | 0 | Baseline, checkpoint files, queue | — | 1 | done |
 | 1 | **#112a** staff-aware playback defaults | — | 1–2 + 1 CI | implemented, device check pending |
 | 2 | **#112b** conversion: group simultaneous staves into parts | #112a; OMR eval | 3–4 + 2 CI | implemented, device check pending |
-| 3 | **#95** durable background conversion, progress, dedupe | #112b (links) | 4–6 + 2–3 CI | in progress |
+| 3 | **#95** durable background conversion, progress, dedupe | #112b (links) | 4–6 + 2–3 CI | handed off at `1987e14` |
 | 4 | **#94** hide generated MusicXML duplicates | #95 data model | 2 + 1 CI | queued |
 | 5 | **#92** persistent Concert Mode exit | — | 1 + 1 CI | implemented, device check pending |
-| 6 | **#107** auto-collapse reader sidebar | — | 1–2 + 1 CI | queued |
+| 6 | **#107** auto-collapse reader sidebar | — | 1–2 + 1 CI | implemented, device check pending |
 | 7 | **#96** visible Add to concert | #94 | 2 + 1 CI | queued |
 | 8 | **#93** seamless setlist scrolling | #92, #107, setlist model (#28) | 3 + 2 CI | queued |
 | 9 | **#25** screen-off recording | owner decision | 2–3 + 1 CI | blocked |
