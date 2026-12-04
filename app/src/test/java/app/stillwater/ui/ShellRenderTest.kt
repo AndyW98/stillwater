@@ -177,6 +177,7 @@ class ShellRenderTest {
         browser: app.stillwater.ai.browser.BrowserSession = c.browserSession,
         /** Waits (in real time) for content that arrives asynchronously, e.g. from Room flows. */
         waitForText: String? = null,
+        waitForDescription: String? = null,
         setup: (AppViewModel) -> Unit = {},
     ) {
         seed()
@@ -204,6 +205,12 @@ class ShellRenderTest {
             }
             compose.mainClock.advanceTimeBy(1_000)
             compose.waitForIdle()
+        }
+        waitForDescription?.let { description ->
+            compose.waitUntil(10_000) {
+                compose.mainClock.advanceTimeBy(100)
+                compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+            }
         }
         val out = File("build/shell-renders").apply { mkdirs() }
         File(out, "$name.png").outputStream().use {
@@ -249,7 +256,18 @@ class ShellRenderTest {
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletConcertProgramme() {
         val id = seedConcerts()
-        render("tablet-concert-programme", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Libertango") { it.open(Screen.Concert(id)) }
+        render(
+            "tablet-concert-programme", WindowWidthSizeClass.Expanded, onlinePeer = false,
+            waitForText = "Libertango", waitForDescription = "Pre-concert check needs attention",
+        ) { it.open(Screen.Concert(id)) }
+        compose.onNodeWithContentDescription("Pre-concert check needs attention").performClick()
+        compose.waitUntil(10_000) {
+            compose.mainClock.advanceTimeBy(100)
+            compose.onAllNodesWithText("Scores in performance order").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Pre-concert check").assertExists()
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithText("Pre-concert check").assertDoesNotExist()
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")

@@ -287,6 +287,11 @@ class AppContainer(context: Context) {
         versionDao, storage, inkStore, hashes = ::contentHash, deviceName = { deviceName }, clock = System::currentTimeMillis, peers = peerVersions,
     )
 
+    val concertPreflight = app.stillwater.concerts.AndroidConcertPreflight(
+        appContext, concerts, localLibrary, localVersions, deviceStatus, libraryRoot,
+        app.stillwater.ui.reader.PageTurnKeys.supportedKeys(),
+    )
+
     /** SHA-256 of a library file's bytes, so the same PDF on another device shares its version tree. */
     private suspend fun contentHash(fileId: String): String? {
         val file = localLibrary.get(fileId) ?: return null

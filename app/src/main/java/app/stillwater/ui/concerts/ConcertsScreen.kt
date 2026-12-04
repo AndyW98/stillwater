@@ -55,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -70,16 +71,21 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stillwater.concerts.Concert
 import app.stillwater.concerts.ConcertPiece
+import app.stillwater.concerts.PreflightReport
 import app.stillwater.concerts.ProgrammeItem
 import app.stillwater.concerts.ProgrammeOrder
+import app.stillwater.recording.Preflight
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.EmptyState
 import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.theme.Sw
+import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -262,6 +268,7 @@ internal fun ConcertDetailsDialog(
  */
 @Composable
 fun ConcertScreen(concertId: Long, onBack: () -> Unit, onStart: (Long) -> Unit) {
+    val container = appContainer()
     val vm = concertsViewModel()
     LaunchedEffect(concertId) { vm.open(concertId) }
     val concert by vm.concert.collectAsStateWithLifecycle()
@@ -271,6 +278,26 @@ fun ConcertScreen(concertId: Long, onBack: () -> Unit, onStart: (Long) -> Unit) 
     var editing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var checking by rememberSaveable(concertId) { mutableStateOf(false) }
+    var refreshCheck by remember(concertId) { mutableIntStateOf(0) }
+    var report by remember(concertId) { mutableStateOf<PreflightReport?>(null) }
+    var checkError by remember(concertId) { mutableStateOf(false) }
+    var minutesText by rememberSaveable(concertId) { mutableStateOf(Preflight.PLANNED_MINUTES.toString()) }
+    var pedalResponded by remember(concertId) { mutableStateOf(false) }
+    val recording by container.recordingPrefs.value.collectAsStateWithLifecycle()
+    val minutes = recordingMinutes(minutesText)
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshCheck++ }
+    LaunchedEffect(concertId, programme, refreshCheck) {
+        report = null
+        checkError = false
+        try {
+            report = container.concertPreflight.inspect(concertId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            checkError = true
+        }
+    }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
     BackHandler(onBack = onBack)
@@ -283,6 +310,12 @@ fun ConcertScreen(concertId: Long, onBack: () -> Unit, onStart: (Long) -> Unit) 
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
             TopBar(c?.name ?: "", c?.let { concertSummary(it, withCount = false) }, onBack) {
+                if (c?.id == concertId) {
+                    ConcertCheckButton(
+                        ready = if (checkError) false else report?.let { minutes != null && it.ready(minutes, recording.quality, pedalResponded) },
+                        onClick = { checking = true; refreshCheck++ },
+                    )
+                }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Concert options") }
                     DropdownMenu(menu, { menu = false }) {
@@ -319,6 +352,17 @@ fun ConcertScreen(concertId: Long, onBack: () -> Unit, onStart: (Long) -> Unit) 
             )
         }
     }
+    if (checking && c?.id == concertId) ConcertPreflightDialog(
+        report = report,
+        error = checkError,
+        minutesText = minutesText,
+        quality = recording.quality,
+        pedalResponded = pedalResponded,
+        onMinutesChange = { minutesText = it },
+        onPedalResponse = { pedalResponded = true },
+        onRefresh = { pedalResponded = false; refreshCheck++ },
+        onDismiss = { checking = false },
+    )
     if (adding) PiecePicker(candidates, onDismiss = { adding = false }) { ids -> adding = false; vm.addPieces(ids) }
     if (editing && c != null) ConcertDetailsDialog(c, onDismiss = { editing = false }) { name, date, venue, notes ->
         editing = false

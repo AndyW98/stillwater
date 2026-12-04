@@ -596,6 +596,13 @@ bytes. External apps and exports still receive the original archive.
   **End concert** returns to the concert. The reader gets a `ConcertSetlist`: it enters Concert Mode, shows the
   piece controls in the summoned edge controls, and turns that can't move (`pageTurnKeys`/`PagedPages`
   `onEdge`) go through `ConcertRun.afterTurn` (forward on the last page = next piece; back never leaves a piece).
+- Pre-concert check (#33) lives in the programme header. `AndroidConcertPreflight` inspects ordered pieces,
+  managed paths, known version metadata, and Android battery, storage, notification and input-device state.
+  `ConcertPreflight` applies the offline and recording-budget rules. PDF checks follow the reader's newest
+  available version and its ink ancestry, and flag a newer known version on an offline peer. MusicXML uses
+  its newest local snapshot. The modal can confirm actual page-turn key events before starting a concert.
+  Concert rows reference local library files and carry no version pin. Peer downloads use the existing
+  per-file action in the peer library before a score can be put in the programme.
 - Concert Mode (#77): `PdfReaderViewModel.enterConcertMode` keeps the practice page, shows page 0 and bumps
   `pageJumps` (the pages are laid out again under `key(pageJumps)`); page turns in Concert Mode are not saved, and
   `exitConcertMode`/`close` go back to (and only ever save) the practice page.
