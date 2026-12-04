@@ -15,7 +15,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.stillwater.audio.AudioTrackPcmPlayer
+import app.stillwater.ui.score.rememberMetronome
 import app.stillwater.score.LinkedScore
 import app.stillwater.score.PageMarker
 import app.stillwater.score.PlayAlongSession
@@ -82,8 +82,13 @@ internal fun playAlongNotice(linked: LinkedScore): String? {
 internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): PlayAlongView? {
     if (linked == null) return null
     val playerPrefs = appContainer().playerPrefs
+    // The metronome outlives a session (#87), so it keeps going while the pages and views change.
+    val metronome = rememberMetronome()
     val session = remember(linked) {
-        PlayAlongSession(ScorePlayer(AudioTrackPcmPlayer()), linked, PracticeSettings.forScore(linked.score, playerPrefs.value.value.skipRestBars))
+        PlayAlongSession(
+            ScorePlayer(metronome.output), linked, PracticeSettings.forScore(linked.score, playerPrefs.value.value.skipRestBars),
+            metronome = metronome,
+        )
     }
     // Skip rests is remembered across scores (#80), as on the score screen.
     LaunchedEffect(session) {
@@ -92,7 +97,7 @@ internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): Pla
         }
     }
     DisposableEffect(session) { onDispose { session.stop() } }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { session.stop() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { session.silence() }
     val state by session.state.collectAsStateWithLifecycle()
     val tracking by prefs.tracking.collectAsStateWithLifecycle()
     val position = remember(session) { mutableStateOf<Pair<Int, Double>?>(null) }

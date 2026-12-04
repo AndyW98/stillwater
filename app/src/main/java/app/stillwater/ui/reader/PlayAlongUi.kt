@@ -43,6 +43,11 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import app.stillwater.ui.score.MetronomeChip
+import app.stillwater.ui.score.TempoControl
+import app.stillwater.ui.score.WaitingForBeat
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -156,6 +161,9 @@ internal fun PlayAlongBar(
     val loop by session.loop.collectAsStateWithLifecycle()
     val idle = state == ScorePlayer.State.STOPPED
     var options by remember { mutableStateOf(false) }
+    var tempoNote by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(tempoNote) { if (tempoNote != null) { delay(5000); tempoNote = null } }
+    val accent by (session.metronome?.accent ?: MutableStateFlow(true)).collectAsStateWithLifecycle()
     val cells = remember(session) { PlayBar.cells(session.measureCount, session.linked.playAlong) }
     val lengths = remember(session) { session.linked.score.measureTimes().map { it.wholes } }
     Column(Modifier.fillMaxWidth().background(Sw.Sidebar).padding(horizontal = 4.dp, vertical = 2.dp)) {
@@ -165,16 +173,13 @@ internal fun PlayAlongBar(
                 Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play from bar ${start + 1}")
             }
             if (!idle) IconButton(onClick = session::stop) { Icon(Icons.Rounded.Stop, "Stop") }
-            IconButton(onClick = { session.updateSettings { it.copy(tempo = it.tempo - 4) } }) { Icon(Icons.Rounded.Remove, "Slower") }
-            Text("♩ = ${settings.tempo}", style = MaterialTheme.typography.labelLarge, color = Sw.Text)
-            IconButton(onClick = { session.updateSettings { it.copy(tempo = it.tempo + 4) } }) { Icon(Icons.Rounded.Add, "Faster") }
-            FilterChip(settings.metronome, { session.updateSettings { it.copy(metronome = !it.metronome) } }, { Text("Metronome") },
-                Modifier.padding(horizontal = 4.dp))
+            TempoControl(session) { tempoNote = it }
+            MetronomeChip(session, Modifier.padding(horizontal = 4.dp))
             FilterChip(
                 loop != null, { session.setLoop(if (loop == null) LoopEdit.around(start, session.measureCount) else null) },
                 { Text("Loop") }, Modifier.padding(end = 4.dp),
             )
-            Box(Modifier.weight(1f))
+            Box(Modifier.weight(1f)) { WaitingForBeat(session, Modifier.padding(horizontal = 4.dp)) }
             Box {
                 IconButton(onClick = { options = true }) { Icon(Icons.Rounded.Tune, "Play-along options") }
                 DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
@@ -183,6 +188,13 @@ internal fun PlayAlongBar(
                         trailingIcon = { if (settings.countIn) Icon(Icons.Rounded.Check, "On", tint = Sw.Accent) },
                         onClick = { session.updateSettings { it.copy(countIn = !it.countIn) } },
                     )
+                    session.metronome?.let { m ->
+                        DropdownMenuItem(
+                            text = { Text("Accent beat 1") },
+                            trailingIcon = { if (accent) Icon(Icons.Rounded.Check, "On", tint = Sw.Accent) },
+                            onClick = { m.setAccent(!accent) },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Play the notes") },
                         trailingIcon = { if (settings.notes) Icon(Icons.Rounded.Check, "On", tint = Sw.Accent) },
@@ -235,6 +247,7 @@ internal fun PlayAlongBar(
             )
         }
         loop?.let { LoopControls(it, session.measureCount, session::setLoop, Modifier.horizontalScroll(rememberScrollState())) }
+        tempoNote?.let { Text(it, color = Sw.Warning, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) }
         notice?.let { Text(it, color = Sw.TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) }
     }
 }

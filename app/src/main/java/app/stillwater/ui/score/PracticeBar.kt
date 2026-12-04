@@ -25,6 +25,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,10 +67,11 @@ private fun Stepper(what: String, value: Int, onLess: () -> Unit, onMore: () -> 
 }
 
 /**
- * Practice controls under the score (#49, #76): play or pause, a tempo that can change while playing, and switches
- * for the metronome, a one-bar count-in, looping a range of bars, skipping rest bars, following repeats, the notes'
- * sound and (for a transposing part) concert or written pitch. The tempo, metronome, notes and loop take effect at
- * once; the rest change only while stopped. A tap on a note while not editing sets the bar to start from.
+ * Practice controls under the score (#49, #76, #87): play or pause, a tempo that can change while playing (− / + or
+ * typed), and switches for the metronome (independent of playback: it clicks while stopped or paused, and playback
+ * comes in on its beat), a one-bar count-in, looping a range of bars, skipping rest bars, following repeats, the
+ * notes' sound and (for a transposing part) concert or written pitch. The tempo, metronome, notes and loop take
+ * effect at once; the rest change only while stopped. A tap on a note while not editing sets the bar to start from.
  * Playing the notes and the cursor need a device; the timing is [app.stillwater.score.ScorePlayback].
  */
 @Composable
@@ -82,6 +85,9 @@ internal fun PracticeBar(
     val idle = state == ScorePlayer.State.STOPPED
     val voice = session.voiceChoice(settings.voice)
     var chooseVoice by remember { mutableStateOf(false) }
+    var tempoNote by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(tempoNote) { if (tempoNote != null) { delay(5000); tempoNote = null } }
+    val accent by (session.metronome?.accent ?: kotlinx.coroutines.flow.MutableStateFlow(true)).collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth().background(Sw.Sidebar).padding(horizontal = 8.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onPlayPause) {
@@ -89,15 +95,17 @@ internal fun PracticeBar(
                 Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play")
             }
             if (!idle) TextButton(onClick = session::stop) { Text("Stop") }
-            IconButton(onClick = { session.updateSettings { it.copy(tempo = it.tempo - 4) } }) { Icon(Icons.Rounded.Remove, "Slower") }
-            Text("♩ = ${settings.tempo}", style = MaterialTheme.typography.labelLarge, color = Sw.Text)
-            IconButton(onClick = { session.updateSettings { it.copy(tempo = it.tempo + 4) } }) { Icon(Icons.Rounded.Add, "Faster") }
-            Text(
-                if (loop != null) "Looping" else startBar?.let { "From bar $it" } ?: "From the start",
-                style = MaterialTheme.typography.labelMedium, color = Sw.TextDim, modifier = Modifier.weight(1f).padding(start = 8.dp),
-            )
+            TempoControl(session) { tempoNote = it }
+            Box(Modifier.weight(1f).padding(start = 8.dp)) {
+                WaitingForBeat(session)
+                if (!session.waiting()) Text(
+                    if (loop != null) "Looping" else startBar?.let { "From bar $it" } ?: "From the start",
+                    style = MaterialTheme.typography.labelMedium, color = Sw.TextDim,
+                )
+            }
             if (startBar != null && idle && loop == null) TextButton(onClick = onClearStart) { Text("Clear") }
         }
+        tempoNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Sw.Warning, modifier = Modifier.padding(horizontal = 8.dp)) }
         Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             if (session.voices.size > 1) {
                 Box {
@@ -107,7 +115,10 @@ internal fun PracticeBar(
                     }
                 }
             }
-            FilterChip(settings.metronome, { session.updateSettings { it.copy(metronome = !it.metronome) } }, { Text("Metronome") }, Modifier.padding(end = 8.dp))
+            MetronomeChip(session, Modifier.padding(end = 8.dp))
+            if (settings.metronome && session.metronome != null) {
+                FilterChip(accent, { session.metronome.setAccent(!accent) }, { Text("Accent beat 1") }, Modifier.padding(end = 8.dp))
+            }
             FilterChip(settings.countIn, { session.updateSettings { it.copy(countIn = !it.countIn) } }, { Text("Count-in") }, Modifier.padding(end = 8.dp), enabled = idle)
             FilterChip(
                 loop != null, { session.setLoop(if (loop == null) LoopEdit.around(startBar?.minus(1) ?: start, session.measureCount) else null) },

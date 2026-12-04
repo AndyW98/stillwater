@@ -555,7 +555,7 @@ internal fun <S> ReaderContent(
                     onPlayPause = {
                         if (!playAlong.session.playPause()) Toast.makeText(context, "Nothing to play here", Toast.LENGTH_SHORT).show()
                     },
-                    onClose = { playAlong.session.stop(); playPrefs.setBarShown(false) },
+                    onClose = { playAlong.session.silence(); playPrefs.setBarShown(false) },
                     notice = remember(playAlong) { playAlong.notice() },
                 )
             }

@@ -12,8 +12,14 @@ import kotlin.math.sqrt
 /** One tone to sound: [midi] note number from [startMs] for [durationMs], at relative [gain]. */
 data class ToneEvent(val startMs: Long, val durationMs: Long, val midi: Int, val gain: Float = 1f)
 
-/** A metronome click at [startMs]; [accent] on beat 1. */
-data class ClickEvent(val startMs: Long, val accent: Boolean)
+/**
+ * A click at [startMs]; [accent] on beat 1. [index] is its beat in the bar (0 = the downbeat; a pickup's beats are
+ * the last of its bar) and [meter] the bar's metre, so a metronome can carry on from it (#87). [cue] marks the clicks
+ * of a count-in or of a lead-in bar, which sound even with the metronome off.
+ */
+data class ClickEvent(
+    val startMs: Long, val accent: Boolean, val index: Int = 0, val meter: Meter = Meter.COMMON, val cue: Boolean = false,
+)
 
 /** The note or rest at ([measure], [onset] whole notes) is current from [startMs]: drives the viewer's highlight. */
 data class PlayStep(val startMs: Long, val measure: Int, val onset: Double)
@@ -273,18 +279,23 @@ object ScorePlayback {
         tones.sortBy { it.startMs }
 
         val clicks = ArrayList<ClickEvent>()
-        fun bar(measure: Int, startWholes: Double, offsetMs: Long) {
+        val barOffsets = BeatMath.barOffsets(times)
+        // A lead-in bar counts from its own downbeat; a played bar from where it starts in its written bar (a pickup).
+        fun bar(measure: Int, startWholes: Double, offsetMs: Long, cue: Boolean) {
             val beat = 1.0 / times[measure].beatType
             val count = (times[measure].wholes / beat + 1e-6).toInt().coerceAtLeast(1)
+            val meter = BeatMath.meterOf(times, measure)
+            val firstBeat = if (cue) 0 else (barOffsets[measure] / beat + 1e-6).toInt()
             for (b in 0 until count) {
                 val t = startWholes + b * beat
-                if (t >= -1e-9) clicks += ClickEvent(offsetMs + ms(max(t, 0.0)), b == 0)
+                val index = firstBeat + b
+                if (t >= -1e-9) clicks += ClickEvent(offsetMs + ms(max(t, 0.0)), index == 0, index, meter, cue)
             }
         }
-        if (startLead) bar(first.measure, 0.0, 0) // one bar of the first played bar's metre, ahead of it
+        if (startLead) bar(first.measure, 0.0, 0, cue = true) // one bar of the first played bar's metre, ahead of it
         for ((k, e) in entries.withIndex()) {
-            if (!leadAt[k].isNaN()) bar(e.measure, leadAt[k], lead)
-            if (metronome) bar(e.measure, at[k], lead)
+            if (!leadAt[k].isNaN()) bar(e.measure, leadAt[k], lead, cue = true)
+            if (metronome) bar(e.measure, at[k], lead, cue = false)
         }
         val bars = entries.mapIndexed { k, e -> Triple(e.measure, at[k], times[e.measure].wholes) }
         return PlayPlan(
@@ -301,12 +312,16 @@ object ScorePlayback {
 object ScoreSynth {
     const val SAMPLE_RATE = 44_100
 
-    /** A looping plan is exactly its length, so the audio can wrap without a gap; others end with a short tail. */
-    fun render(plan: PlayPlan, notes: Boolean = true): ShortArray {
+    /**
+     * A looping plan is exactly its length, so the audio can wrap without a gap; others end with a short tail.
+     * [beats] false leaves out the metronome's clicks (count-in and lead-in clicks stay); [clicks] false leaves out
+     * every click, for a mixer that sounds them itself (#87).
+     */
+    fun render(plan: PlayPlan, notes: Boolean = true, beats: Boolean = true, clicks: Boolean = true): ShortArray {
         val n = frameOf(plan.totalMs) + if (plan.loops) 0 else SAMPLE_RATE / 4
         val mix = FloatArray(n)
         if (notes) for (e in plan.tones) tone(mix, e)
-        for (c in plan.clicks) click(mix, c)
+        if (clicks) for (c in plan.clicks) if (beats || c.cue) click(mix, c)
         return ShortArray(n) { (mix[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort() }
     }
 
@@ -352,9 +367,15 @@ interface PcmPlayer {
     fun stop()
     /** How far playback has got, in ms from the start (a looping player may keep counting past the end, or wrap). */
     fun positionMs(): Long
+    /** The metronome this output shares its clock with (#87); null for a plain output. */
+    val sync: BeatSync? get() = null
 }
 
-/** Play, pause and stop for one run, and which note it is on. Pure logic over a [PcmPlayer]. */
+/**
+ * Play, pause and stop for one run, and which note it is on. Pure logic over a [PcmPlayer]. Over a plain output the
+ * clicks are rendered into the audio; over a metronome's mixer ([PcmPlayer.sync], #87) the notes go in alone, the
+ * clicks are handed over separately, and a run can come in on a beat or take over from the one playing at a beat.
+ */
 class ScorePlayer(
     private val audio: PcmPlayer,
     /** The clock for [play]'s `compensate`, in ms. */
@@ -369,21 +390,39 @@ class ScorePlayer(
     /** Plan time of the first audio frame (a run that started part-way in), and where a loop begins in audio time. */
     private var skipMs = 0L
     private var loopFromAudioMs = -1L
+    /** Until a switch takes over (#87): the run still sounding, and its audio time where the new one begins. */
+    private var previous: Triple<PlayPlan, Long, Long>? = null
+    /** How long the last render took, to choose a beat far enough ahead for a switch. */
+    private var lastRenderMs = 0L
+
+    /** The metronome this player's audio is mixed with, if any. */
+    val sync: BeatSync? get() = audio.sync
 
     /**
      * Plays [plan] from its start. With [compensate] (restarting a run that was already playing, as a tempo change
      * does) the time it takes to render the audio is skipped, so the music resumes where it would have been rather
-     * than that much late; the restart itself still leaves a short gap.
+     * than that much late; the restart itself still leaves a short gap. [metronome] sounds the plan's beat clicks
+     * over a plain output.
+     *
+     * Over a metronome's mixer: [entry] waits for that beat of the running metronome, and [switchAtMs] (an audio time
+     * of the current run, from [nextBeat]) hands over from the current run there without a gap; [compensate] is
+     * not needed.
      */
-    fun play(plan: PlayPlan, notes: Boolean, compensate: Boolean = false, onFinished: () -> Unit) {
+    fun play(
+        plan: PlayPlan, notes: Boolean, compensate: Boolean = false, metronome: Boolean = false,
+        entry: BeatEntry? = null, switchAtMs: Long? = null, onFinished: () -> Unit,
+    ) {
+        val sync = audio.sync
+        if (sync != null) return playSynced(sync, plan, notes, entry, switchAtMs, onFinished)
         val began = now()
         val oldAudio = state != State.STOPPED
-        val full = ScoreSynth.render(plan, notes)
+        val full = ScoreSynth.render(plan, notes, beats = metronome)
         // The old audio keeps sounding until the new is ready.
         val skip = if (compensate && oldAudio) (now() - began).coerceAtLeast(0) else 0L
         val generation = ++playbackGeneration
         if (oldAudio) audio.stop()
         this.plan = plan
+        previous = null
         state = State.PLAYING
         val done: () -> Unit = {
             if (generation == playbackGeneration) { stop(); onFinished() }
@@ -408,7 +447,23 @@ class ScorePlayer(
         }
     }
 
-    fun pause() { if (state == State.PLAYING) { audio.pause(); state = State.PAUSED } }
+    private fun playSynced(sync: BeatSync, plan: PlayPlan, notes: Boolean, entry: BeatEntry?, switchAtMs: Long?, onFinished: () -> Unit) {
+        val began = now()
+        val pcm = ScoreSynth.render(plan, notes, clicks = false)
+        lastRenderMs = (now() - began).coerceAtLeast(0)
+        val clicks = plan.clicks.map { RunClick(ScoreSynth.frameOf(it.startMs), it.index, it.meter, it.cue) }
+        val generation = ++playbackGeneration
+        val old = this.plan
+        previous = if (switchAtMs != null && old != null && state == State.PLAYING) Triple(old, loopFromAudioMs, switchAtMs) else null
+        this.plan = plan
+        state = State.PLAYING
+        skipMs = 0
+        loopFromAudioMs = if (plan.loops) plan.loopStartMs else -1
+        val run = PcmRun(pcm, if (plan.loops) ScoreSynth.frameOf(plan.loopStartMs) else -1, clicks, entry, switchAtMs.takeIf { previous != null })
+        sync.startRun(run) { if (generation == playbackGeneration) { stop(); onFinished() } }
+    }
+
+    fun pause() { if (state == State.PLAYING) { audio.pause(); state = State.PAUSED; previous = null } }
     fun resume() { if (state == State.PAUSED) { audio.resume(); state = State.PLAYING } }
 
     fun stop() {
@@ -416,25 +471,51 @@ class ScorePlayer(
         val wasPlaying = state != State.STOPPED
         state = State.STOPPED
         plan = null
+        previous = null
         if (wasPlaying) audio.stop()
     }
 
-    /** The plan time for the audio's position: past a loop's end it wraps. */
-    private fun planTime(p: PlayPlan): Long {
+    /** True while a run started on a running metronome waits for its beat (#87). */
+    fun waiting(): Boolean = state == State.PLAYING && audio.sync?.waiting() == true
+
+    /**
+     * The next beat of the playing run that a re-planned run can still take over at, at least the last render time
+     * (and a margin) ahead (#87): its audio time and where the music is then. Null without a mixer or a playing run.
+     */
+    fun nextBeat(): Pair<Long, PlaySpot?>? {
+        val p = plan ?: return null
+        if (state != State.PLAYING || previous != null) return null
+        val at = audio.sync?.nextRunBeatMs(2 * lastRenderMs + SWITCH_MARGIN_MS) ?: return null
+        return at to p.locate(planTime(p, at, loopFromAudioMs))
+    }
+
+    /** The plan time for audio time [a]: past a loop's end it wraps. */
+    private fun planTime(p: PlayPlan, a: Long, loopFrom: Long): Long {
+        if (!p.loops || loopFrom < 0 || a < loopFrom) return skipMs + a
+        return p.loopStartMs + (a - loopFrom) % (p.totalMs - p.loopStartMs)
+    }
+
+    /** The plan sounding now and its time: before a switch takes over, the old run's. */
+    private fun sounding(): Pair<PlayPlan, Long>? {
+        val p = plan ?: return null
         val a = audio.positionMs()
-        if (!p.loops || loopFromAudioMs < 0 || a < loopFromAudioMs) return skipMs + a
-        return p.loopStartMs + (a - loopFromAudioMs) % (p.totalMs - p.loopStartMs)
+        previous?.let { (old, loopFrom, at) -> if (a < 0) return old to planTime(old, at + a, loopFrom) }
+        return p to planTime(p, a.coerceAtLeast(0), loopFromAudioMs)
     }
 
     /** Where the music is now; null when stopped or during the count-in. */
-    fun locate(): PlaySpot? = plan?.let { it.locate(planTime(it)) }
+    fun locate(): PlaySpot? = sounding()?.let { (p, t) -> p.locate(t) }
 
     /** Where the music is now (measure, whole notes into it); null when stopped or during the count-in. */
     fun position(): Pair<Int, Double>? = locate()?.let { it.measure to it.into }
 
     /** The note or rest to highlight now; null when stopped or during the count-in. */
-    fun current(): PlayStep? = plan?.let { p ->
-        val pos = planTime(p)
+    fun current(): PlayStep? = sounding()?.let { (p, pos) ->
         if (pos < p.countInMs) null else ScorePlayback.stepAt(p.steps, pos)
+    }
+
+    private companion object {
+        /** Extra time allowed, beyond twice the last render, for a switch's beat to still be ahead. */
+        const val SWITCH_MARGIN_MS = 80L
     }
 }

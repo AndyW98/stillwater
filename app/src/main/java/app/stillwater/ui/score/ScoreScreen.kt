@@ -34,7 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.stillwater.audio.AudioTrackPcmPlayer
 import app.stillwater.score.MusicXml
 import app.stillwater.score.MusicXmlScore
 import app.stillwater.score.PlayStep
@@ -114,17 +113,19 @@ fun ScoreScreen(
     var carriedLoop by remember { mutableStateOf<LoopRange?>(null) }
     val xmlNow = editor?.xml
     var startAt by remember(xmlNow) { mutableStateOf<Pair<Int, Double>?>(null) }
+    // One metronome for the screen (#87): it keeps its beat across edits, which make a new session.
+    val metronome = rememberMetronome()
     val session = remember(xmlNow) {
         xmlNow?.let { x ->
             runCatching { MusicXmlScore.parse(x) }.getOrNull()?.let { s ->
                 PlayAlongSession(
-                    ScorePlayer(AudioTrackPcmPlayer()), LinkedScore("", x, s, null),
-                    carried ?: PracticeSettings.forScore(s, prefs.skipRestBars), carriedLoop,
+                    ScorePlayer(metronome.output), LinkedScore("", x, s, null),
+                    carried ?: PracticeSettings.forScore(s, prefs.skipRestBars), carriedLoop, metronome,
                 )
             }
         }
     }
-    fun stopPlayback() { session?.stop(); playStep = null }
+    fun stopPlayback() { session?.silence() ?: metronome.silence(); playStep = null }
     DisposableEffect(session) {
         onDispose { session?.stop() }
     }
