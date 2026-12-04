@@ -502,7 +502,9 @@ class ShellRenderTest {
                 override fun close() = fd.close()
             }
         }
-        val xml = app.stillwater.score.AbcToMusicXml.convert("T:Gavotte\nL:1/4\nM:4/4\nK:G\n" + (1..48).joinToString("") { "G A B c|" }).musicXml
+        val staff = app.stillwater.score.AbcToMusicXml.convert("T:Gavotte\nL:1/4\nM:4/4\nK:G\n" + (1..48).joinToString("") { "G A B c|" })
+        val layout = app.stillwater.score.StaffLayout(app.stillwater.score.StaffLayoutKind.ALTERNATIVES, listOf(1, 1))
+        val xml = app.stillwater.score.assembleStaffScore(listOf(staff, staff), layout).musicXml
         val score = app.stillwater.score.MusicXmlScore.parse(xml)
         val shapes = app.stillwater.score.ScoreMap.shapes(score)
         val lines = (0 until 6).map { s -> app.stillwater.score.MapLine(80, 920, 1000.0 * (lineY(s) + 0.024f), 0.0, 0.0, 12.0) }
@@ -537,6 +539,9 @@ class ShellRenderTest {
         File(out, "phone-reader-play-along.png").outputStream().use {
             compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+        compose.onNodeWithText("Top staff").assertExists()
+        compose.onNodeWithContentDescription("Play-along options").performClick()
+        compose.onNodeWithText("Bottom staff").assertExists()
         vm.close()
     }
 

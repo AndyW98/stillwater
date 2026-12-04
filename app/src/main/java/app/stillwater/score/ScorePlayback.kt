@@ -88,6 +88,14 @@ data class PlayPlan(
 
     /** [locate] as (written measure, whole notes into it). */
     fun positionAt(positionMs: Long): Pair<Int, Double>? = locate(positionMs)?.let { it.measure to it.into }
+
+    /** A selected staff can be silent while the shared timeline moves on to a new bar. */
+    internal fun highlightAt(positionMs: Long): PlayStep? {
+        val spot = locate(positionMs) ?: return null
+        val time = fold(positionMs)
+        return ScorePlayback.stepAt(steps, time)?.takeIf { it.measure == spot.measure }
+            ?: PlayStep(time, spot.measure, 0.0)
+    }
 }
 
 /**
@@ -106,7 +114,7 @@ object ScorePlayback {
 
     /** Bars where every voice that will sound is silent; a grand staff counts as one instrument (#112). */
     internal fun restOnlyMeasures(score: PracticeScore, voices: Set<PracticeVoice> = emptySet()): Set<Int> {
-        val tracks = voices.ifEmpty { score.focusVoices() }.mapNotNull { score.tracks[it] }
+        val tracks = voices.ifEmpty { score.focusVoices() }.map(score::track)
         val result = LinkedHashSet<Int>()
         var held = false
         for ((measure, time) in score.times.withIndex()) {
@@ -222,8 +230,8 @@ object ScorePlayback {
         }
 
         val steps = ArrayList<PlayStep>()
-        // The visual mapping and editor refer to the score's reference voice even when another voice sounds.
-        val reference = practice.track(practice.defaultVoice)
+        // An explicitly selected voice provides the timing; the viewer can fall back to a bar marker.
+        val reference = practice.track(voice?.takeIf(practice::contains) ?: practice.defaultVoice)
         for ((k, e) in entries.withIndex()) {
             val notes = reference[e.measure].orEmpty().filterNot { it.chord }
             if (!leadAt[k].isNaN()) notes.firstOrNull()?.let { steps += PlayStep(lead + ms(leadAt[k]), e.measure, it.onset) }
@@ -241,7 +249,7 @@ object ScorePlayback {
             focusTranspose = focusTrack[it]?.firstOrNull()?.transpose ?: focusTranspose
             focusTranspose
         }
-        val voices = if (accompaniment) practice.tracks.keys else focusVoices
+        val voices = if (accompaniment) practice.voicesForMix(focusVoices) else focusVoices
         val backing = (voices.size - focusVoices.count { it in voices }).coerceAtLeast(1)
         val backingGain = (0.5 / sqrt(backing.toDouble())).toFloat()
         val tones = ArrayList<ToneEvent>()
@@ -513,10 +521,8 @@ class ScorePlayer(
     /** Where the music is now (measure, whole notes into it); null when stopped or during the count-in. */
     fun position(): Pair<Int, Double>? = locate()?.let { it.measure to it.into }
 
-    /** The note or rest to highlight now; null when stopped or during the count-in. */
-    fun current(): PlayStep? = sounding()?.let { (p, pos) ->
-        if (pos < p.countInMs) null else ScorePlayback.stepAt(p.steps, pos)
-    }
+    /** The note, rest or bar to highlight now; null when stopped or during the count-in. */
+    fun current(): PlayStep? = sounding()?.let { (plan, time) -> plan.highlightAt(time) }
 
     private companion object {
         /** Extra time allowed, beyond twice the last render, for a switch's beat to still be ahead. */

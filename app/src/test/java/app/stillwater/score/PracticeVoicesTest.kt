@@ -72,6 +72,59 @@ class PracticeVoicesTest {
         assertEquals(listOf(48), plan(score, PracticeVoice(0, "2")).tones.map { it.midi })
     }
 
+    @Test fun `one MusicXML voice numbered alike on both piano staves can still be isolated by staff`() {
+        val score = score(
+            """
+            <measure number="1">$attributes
+              ${note("C", 5, 4, staff = 1)}
+              <backup><duration>4</duration></backup>
+              ${note("C", 3, 4, staff = 2)}
+            </measure>
+            """,
+            firstName = "Piano",
+        )
+        val bottom = PracticeVoice(0, "1", staff = 2)
+        assertEquals(listOf(72, 48), plan(score).tones.map { it.midi })
+        assertEquals(listOf(48), plan(score, bottom).tones.map { it.midi })
+        assertEquals(listOf(72, 48), plan(score, bottom, accompaniment = true).tones.map { it.midi })
+        assertEquals(1f, plan(score, bottom, accompaniment = true).tones.last().gain)
+    }
+
+    @Test fun `a bracketed imported score plays the ensemble as a group`() {
+        val score = score(
+            """<measure number="1">$attributes${note("C", 5, 4)}</measure>""",
+            """<measure number="1">$attributes${note("C", 3, 4)}</measure>""",
+            group = true,
+        )
+        assertEquals("All parts", score.practiceScore().defaultGroupLabel)
+        assertEquals(listOf(72, 48), plan(score).tones.map { it.midi })
+    }
+
+    @Test fun `rendered staff offsets include earlier empty declared staves`() {
+        val score = score(
+            """<measure number="1">$attributes<attributes><staves>2</staves></attributes>${note("C", 5, 4)}</measure>""",
+            """<measure number="1">$attributes${note("C", 3, 4)}</measure>""",
+            group = true,
+        )
+        val session = PlayAlongSession(ScorePlayer(FakeAudio()), LinkedScore("x", "", score, null))
+        assertEquals(2, session.renderedStaffIndex(PracticeVoice(1, "1")))
+    }
+
+    @Test fun `the highlight advances during an unwritten silent bar on the chosen staff`() {
+        val score = score(
+            """<measure number="1">$attributes${note("C", 5, 4)}</measure>
+                <measure number="2">${note("D", 5, 4)}</measure>""",
+            """<measure number="1">$attributes${note("C", 3, 4)}</measure>
+                <measure number="2"><forward><duration>4</duration></forward></measure>""",
+        )
+        val audio = FakeAudio()
+        val session = PlayAlongSession(ScorePlayer(audio), LinkedScore("x", "", score, null))
+        session.updateSettings { it.copy(tempo = 120, voice = PracticeVoice(1, "1")) }
+        assertTrue(session.playPause())
+        audio.pos = 500
+        assertEquals(1, session.step()?.measure)
+    }
+
     @Test fun `alternative parts keep the top part as the default`() {
         val score = score(
             """<measure number="1">$attributes${note("C", 5, 4)}</measure>""",
@@ -178,14 +231,17 @@ class PracticeVoicesTest {
           ${note("C", 3, 4, voice = "2", staff = 2)}
         </measure>
         """,
+        firstName = "Piano",
     )
 
-    private fun score(first: String, second: String = "") = MusicXmlScore.parse(
+    private fun score(first: String, second: String = "", firstName: String = "Clarinet", group: Boolean = false) = MusicXmlScore.parse(
         """
         <score-partwise version="4.0">
           <part-list>
-            <score-part id="P1"><part-name>Clarinet</part-name></score-part>
+            ${if (group) "<part-group number='1' type='start'><group-symbol>bracket</group-symbol></part-group>" else ""}
+            <score-part id="P1"><part-name>$firstName</part-name></score-part>
             <score-part id="P2"><part-name>Bassoon</part-name></score-part>
+            ${if (group) "<part-group number='1' type='stop'/>" else ""}
           </part-list>
           <part id="P1">$first</part>
           ${if (second.isEmpty()) "" else "<part id=\"P2\">$second</part>"}

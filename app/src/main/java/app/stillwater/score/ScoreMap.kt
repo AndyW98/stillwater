@@ -28,6 +28,8 @@ data class ScoreMap(
     val pages: List<MapPage>,
     /** One per MusicXML measure, in order. */
     val measures: List<MapMeasure>,
+    /** Optional measure-level locations for the other printed staves in the same systems. */
+    val staves: List<MapStaff> = emptyList(),
 ) {
     companion object {
         const val VERSION = 1
@@ -86,6 +88,10 @@ data class MapLine(val x0: Int, val x1: Int, val c0: Double, val c1: Double, val
     }
 }
 
+/** Measure-level geometry for a staff other than the top reference. */
+@Serializable
+data class MapStaff(val part: Int, val staff: Int, val measures: List<MapMeasure>)
+
 /**
  * One MusicXML measure on the page: on line [line] of page [page] (-1: on no line found), from x [start] to [end]
  * (page pixels; null at [Tracking.LINE] or below), with [notes] placed when [level] is [Tracking.NOTE]. [shape] is
@@ -134,7 +140,20 @@ enum class TrackingMode { OFF, CURSOR, HIGHLIGHT }
  * - A cursor or note box only for [Tracking.NOTE] measures; a box over the measure at [Tracking.MEASURE]; a box over
  *   the whole line at [Tracking.LINE].
  */
-class PlayAlong(val map: ScoreMap, score: MusicXmlScore) {
+class PlayAlong(val map: ScoreMap, private val score: MusicXmlScore) {
+    internal fun forStaff(part: Int, staff: Int, noteTracking: Boolean): PlayAlong {
+        val reference = part == 0 && staff == 1
+        if (reference && noteTracking) return this
+        val mappedStaff = map.staves.firstOrNull { it.part == part && it.staff == staff && it.measures.size == measureCount }
+        val active = when {
+            reference -> map.measures.map(MapMeasure::byMeasure)
+            mappedStaff != null -> mappedStaff.measures.map(MapMeasure::byMeasure)
+            // The shared bar can still turn to the right page, but the location on it is unknown.
+            else -> map.measures.map { MapMeasure(it.page, -1, Tracking.NONE) }
+        }
+        return PlayAlong(map.copy(measures = active), score)
+    }
+
     private val times = score.measureTimes()
 
     /** False when the score's measures no longer match the map (see [reason]). */
@@ -270,3 +289,7 @@ class PlayAlong(val map: ScoreMap, score: MusicXmlScore) {
     private fun pt(page: MapPage, x: Double, y: Double) =
         PagePoint((x / max(1, page.w)).toFloat(), (min(max(y, 0.0), page.h.toDouble()) / max(1, page.h)).toFloat())
 }
+
+/** A location from a secondary staff or a reference line without reliable per-note identity. */
+internal fun MapMeasure.byMeasure(): MapMeasure =
+    if (level == Tracking.NOTE) copy(level = Tracking.MEASURE, notes = emptyList()) else this

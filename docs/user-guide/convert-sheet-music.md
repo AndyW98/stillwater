@@ -1,6 +1,6 @@
 # Convert sheet music to MusicXML
 
-Stillwater can turn a printed part into a **MusicXML draft**. You can open the draft in MuseScore or another
+Stillwater can turn printed sheet music into a **MusicXML draft**. You can open the draft in MuseScore or another
 notation app to play it back, transpose it or edit it. Conversion uses your own AI connection, so it needs
 an AI model that can see images (see [Connect a provider](ai-assistant.md#connect-a-provider)).
 
@@ -23,6 +23,13 @@ an AI model that can see images (see [Connect a provider](ai-assistant.md#connec
 While converting, Stillwater also notes where each line, bar and note is on the page, by looking for bar
 lines and noteheads in each straightened line and matching them to the music the AI read. This needs no
 extra AI requests. The map is saved inside the MusicXML file, so it is backed up with it.
+
+The first staff request on a page with multiple staves also includes a small page overview. If the
+model can identify alternative lines, a grand staff, or an ensemble with up to eight staves
+per system, the draft keeps the staves
+separate and checks that their bars line up across systems. The draft flags uncertain grouping for
+review. If the transcribed staves disagree on bar boundaries or durations, conversion stops with an
+error.
 
 ## Open MusicXML files
 
@@ -79,8 +86,9 @@ sent at once instead, with a warning to check it closely: that is less accurate 
 
 ## What works best
 
-- **Clear printed parts for one instrument**, such as a clarinet, flute or saxophone part. Piano and other
-  multi-staff scores, chords, lyrics and grace notes aren't supported yet.
+- **Clear printed music**, with staves that are easy to identify. Check the result closely for piano and
+  ensemble scores. During conversion only the first note of each chord is kept, and lyrics and grace notes
+  are omitted.
 - **A strong vision model.** In published tests the largest models read music much better than small or
   "flash" ones.
 - **Photos that fill the frame with the music.** Tilt, a slight angle and page curl are straightened out line

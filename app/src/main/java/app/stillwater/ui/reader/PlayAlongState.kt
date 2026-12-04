@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.Lifecycle
@@ -18,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.ui.score.rememberMetronome
 import app.stillwater.score.LinkedScore
 import app.stillwater.score.PageMarker
+import app.stillwater.score.PlayAlong
 import app.stillwater.score.PlayAlongSession
 import app.stillwater.score.PracticeSettings
 import app.stillwater.ui.appContainer
@@ -39,13 +41,14 @@ internal class PlayAlongView(
     val marker: State<PageMarker?>,
     val follow: State<FollowRequest?>,
     val chosen: State<Pair<Int, Double>?>,
+    private val pageTracking: State<PlayAlong?>,
     val choosePosition: (measure: Int, onset: Double) -> Unit,
 ) {
     val choose: (Int) -> Unit = { choosePosition(it, 0.0) }
 
     /** What pages draw; taps choose measures only when [taps] (the play bar is out and nothing is being drawn). */
     fun overlay(taps: Boolean) = PageOverlay(marker, if (!taps) null else { page, fx, fy ->
-        session.linked.playAlong?.positionAt(page, fx, fy)?.let { (m, onset) -> choosePosition(m, onset); true } ?: false
+        pageTracking.value?.positionAt(page, fx, fy)?.let { (m, onset) -> choosePosition(m, onset); true } ?: false
     })
 
     /** What to tell the person about following this score, if anything. */
@@ -116,10 +119,16 @@ internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): Pla
             withFrameNanos { }
         }
     }
-    val pa = linked.playAlong
+    val settings by session.settings.collectAsStateWithLifecycle()
+    val voice = settings.voice
+    val pa = remember(linked, voice) {
+        val (part, staff) = session.trackingStaff(voice)
+        linked.playAlong?.forStaff(part, staff, session.tracksReferenceNotes(voice))
+    }
+    val currentTracking = rememberUpdatedState(pa)
     var previousMeasure by remember(session) { mutableStateOf<Int?>(null) }
     // Turn pages when the music reaches another line ([PlayAlongFollow] decides whether that needs a turn).
-    LaunchedEffect(session) {
+    LaunchedEffect(session, pa) {
         snapshotFlow { position.value?.first }.collect { m ->
             if (m == null || pa == null || !pa.available) { previousMeasure = null; return@collect }
             val page = pa.pageOf(m) ?: return@collect
@@ -133,18 +142,19 @@ internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): Pla
     }
     val marker = remember(session) {
         derivedStateOf {
-            val p = pa ?: return@derivedStateOf null
+            val p = currentTracking.value ?: return@derivedStateOf null
             (position.value ?: chosen.value.takeIf { state == ScorePlayer.State.STOPPED })?.let { (m, into) -> p.marker(m, into, tracking) }
         }
     }
     return remember(session, prefs) {
-        PlayAlongView(session, prefs, position, step, marker, follow, chosen) { m, onset ->
+        PlayAlongView(session, prefs, position, step, marker, follow, chosen, currentTracking) { m, onset ->
             session.select(m, onset)?.let { selected ->
                 chosen.value = selected
                 position.value = session.position()
                 step.value = session.step() ?: PlayStep(0, selected.first, selected.second)
-                val page = pa?.takeIf { it.available }?.pageOf(selected.first)
-                if (page != null) follow.value = FollowRequest(page, pa.lineY(selected.first) ?: 0f, jump = true, id = ++requests.intValue)
+                val activeMap = currentTracking.value?.takeIf { it.available }
+                val page = activeMap?.pageOf(selected.first)
+                if (page != null) follow.value = FollowRequest(page, activeMap.lineY(selected.first) ?: 0f, jump = true, id = ++requests.intValue)
             }
         }
     }
