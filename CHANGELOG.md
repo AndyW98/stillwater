@@ -1,5 +1,33 @@
 # Changelog
 
+## [3.0.0](https://github.com/AndyW98/stillwater/compare/v2.12.1...v3.0.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* the in-app browser is gone: the Files / Browser tabs,
+Assistant options > Open browser, the assistant's browser_* tools,
+Settings > AI > Browser home page, the Browse / Interact approvals and
+site exceptions, and Settings > About > Debug mode (it only showed
+browser details). Links and OpenRouter sign-in open in the system browser.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011PQ9DUX4c4xstPYnRhDMrx
+
+### Features
+
+* **concerts:** pre-concert check ([f35adac](https://github.com/AndyW98/stillwater/commit/f35adaca2e221b3341c245d5704423e1bf649240))
+* remove the Files tab and the in-app browser ([59b61df](https://github.com/AndyW98/stillwater/commit/59b61df9c458cbde29bce33229cfe3c99b5a842a)), closes [#88](https://github.com/AndyW98/stillwater/issues/88)
+* **score:** follow repeats and D.S./D.C., loop a range, retime while playing ([8e59ba6](https://github.com/AndyW98/stillwater/commit/8e59ba61dbd8c96da68e2c39f73c40f7f95ad0c0))
+* **score:** independent metronome that playback joins on the beat ([e7892ec](https://github.com/AndyW98/stillwater/commit/e7892ec5cdd678ae7de6b483797385df3dde8bd6))
+* **score:** loop bars, live tempo and repeats on the score screen and play bar ([aaeedf6](https://github.com/AndyW98/stillwater/commit/aaeedf6d946dae972eb2218c0f639b1a00069a3e))
+* **score:** practise one part or voice, with optional accompaniment ([259e11f](https://github.com/AndyW98/stillwater/commit/259e11fb29859d0a3c153c0232613739a3685ca0))
+* **settings:** install verified GitHub release updates ([c234b53](https://github.com/AndyW98/stillwater/commit/c234b53e14dc6964a78b0a26a4a8df239bfc2dc6))
+
+### Bug fixes
+
+* **reader:** reopen PDF scores with a fresh renderer ([fe1f354](https://github.com/AndyW98/stillwater/commit/fe1f35403fd5c9baae2fdf827ad2482c66cfa832))
+* **score:** choose a measure or beat while paused, and play from there ([159895b](https://github.com/AndyW98/stillwater/commit/159895be34a1758958958cffe4cd952bcbb0f36a)), closes [#86](https://github.com/AndyW98/stillwater/issues/86) [#76](https://github.com/AndyW98/stillwater/issues/76)
+
 ## [2.12.1](https://github.com/AndyW98/stillwater/compare/v2.12.0...v2.12.1) (2026-12-03)
 
 ### Bug fixes
