@@ -34,3 +34,14 @@
 - The phone render shows the labelled back arrow above the sample score's first staff.
 - Verify the exit and page turns on a Fold or tablet in both orientations, with Android gesture
   and three-button navigation.
+
+## 2026-12-04 — #107 collapsible score navigation
+
+- The combined suite passed 1,192 tests with zero lint errors. Strict MkDocs passed. MusicXML routing
+  starts with the sidebar collapsed for each
+  new score, and book PDFs retain the ordinary rail. The half-page PDF fixture starts on page two
+  and checks that the page and its bounds survive opening, closing, and Android Back.
+- The tablet render shows the navigation chevron apart from the drawing handle and notation.
+  The user guide uses the inspected screenshot.
+- On a real phone and tablet, open a PDF score and a MusicXML score. Check the handle with TalkBack
+  and both orientations, and confirm that toggling preserves zoom, annotations, and active playback.
