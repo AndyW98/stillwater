@@ -117,6 +117,7 @@ class PdfReaderViewModel<S>(
     private var aspect = SQRT_2
 
     private var savedPage: Int? = null
+    private var readingPage: Int? = null
     private var saveJob: Job? = null
 
     // ---- Concert Mode ----
@@ -548,6 +549,7 @@ class PdfReaderViewModel<S>(
                 _state.value = if (d.pageCount <= 0) {
                     ReaderState.Error("This PDF has no pages", canRetry = false)
                 } else {
+                    readingPage = t.lastPage.coerceIn(0, d.pageCount - 1)
                     savedPage = t.lastPage
                     val practice = t.lastPage.coerceIn(0, d.pageCount - 1)
                     // Asked for Concert Mode before the document opened (a concert's next piece): page one (#77).
@@ -583,6 +585,7 @@ class PdfReaderViewModel<S>(
         readerOpen.value = ++visit
         this.target = target
         aspect = SQRT_2
+        readingPage = null
         savedPage = null
         practicePage = null
         load()
@@ -593,13 +596,16 @@ class PdfReaderViewModel<S>(
     }
 
     /** The page now filling most of the screen; saved once it has stayed put for a second. */
-    fun onPageVisible(index: Int) {
+    fun onPageVisible(index: Int, rememberPage: Boolean = true) {
         val ready = _state.value as? ReaderState.Ready ?: return
         val page = index.coerceIn(0, ready.pageCount - 1)
         if (page == ready.currentPage) return
         _state.value = ready.copy(currentPage = page)
         // Concert page turns aren't where practice was (#77): nothing is saved until Concert Mode ends.
         if (_concert.value) return
+        // Pages turned by play-along following aren't the reading position (#86).
+        if (!rememberPage) return
+        readingPage = page
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(SAVE_DEBOUNCE_MS)
@@ -779,7 +785,7 @@ class PdfReaderViewModel<S>(
         }
         val loading = loadJob
         loading?.cancel()
-        val page = (_state.value as? ReaderState.Ready)?.currentPage?.takeUnless { it == savedPage }
+        val page = readingPage.takeIf { _state.value is ReaderState.Ready && it != savedPage }
         _state.value = ReaderState.Loading()
         val d = doc
         doc = null

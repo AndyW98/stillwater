@@ -117,7 +117,7 @@ object ScorePlayback {
      * The plan for one run.
      *
      * - [repeats]: follow repeat barlines, endings and D.S./D.C. ([PlayOrder]); a repeated measure is played, timed and
-     *   reported each time. [fromMeasure] starts at its first appearance in that order.
+     *   reported each time. [fromMeasure] starts at its first appearance in that order, [fromOnset] whole notes into it.
      * - [skipRests]: bars where the part only rests ([restOnlyMeasures]) are left out; the timeline closes up over
      *   them, a bar of clicks at the current tempo leads each bar that follows skipped bars (so the player can come
      *   in), and trailing rests aren't played. Starting inside a rest run begins at the next playing bar, with that
@@ -136,7 +136,7 @@ object ScorePlayback {
         score: MusicXmlScore, bpm: Int, concert: Boolean = true, fromMeasure: Int = 0,
         countIn: Boolean, metronome: Boolean, skipRests: Boolean = false,
         repeats: Boolean = true, loop: LoopRange? = null, loopCountIn: Boolean = false, resume: Resume? = null,
-        voice: PracticeVoice? = null, accompaniment: Boolean = false,
+        voice: PracticeVoice? = null, accompaniment: Boolean = false, fromOnset: Double = 0.0,
     ): PlayPlan {
         val msPerWhole = 4 * 60_000.0 / bpm.coerceAtLeast(1)
         val practice = score.practiceScore()
@@ -156,15 +156,18 @@ object ScorePlayback {
         }
         val loopIndices = loopBars?.let { bars -> order.indices.filter { order[it] in bars }.ifEmpty { null } }
         val requested = fromMeasure.coerceIn(0, times.lastIndex)
-        var startIdx = resume?.index?.coerceIn(0, order.lastIndex) ?: order.indexOfFirst { it >= requested }
+        val exactIndex = order.indexOf(requested)
+        var startIdx = resume?.index?.coerceIn(0, order.lastIndex)
+            ?: if (exactIndex >= 0) exactIndex else order.indexOfFirst { it > requested }
         if (startIdx < 0) return none
-        var onset = resume?.onset ?: 0.0
+        var onset = resume?.onset ?: if (order[startIdx] == requested) fromOnset else 0.0
         if (loopIndices != null && startIdx !in loopIndices) { startIdx = loopIndices.first(); onset = 0.0 }
 
-        // The head plays once. The loop body can include several occurrences of a written bar.
+        // The head plays once (a partial first pass, or everything up to a loop). The loop body can include several
+        // occurrences of a written bar.
         val head = when {
             loopIndices == null -> (startIdx..order.lastIndex).filter(::played)
-            resume == null && startIdx == loopIndices.first() -> emptyList()
+            resume == null && onset == 0.0 && startIdx == loopIndices.first() -> emptyList()
             else -> loopIndices.filter { it >= startIdx && played(it) }
         }
         val body = loopIndices?.filter(::played).orEmpty()

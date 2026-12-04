@@ -16,10 +16,12 @@ it never goes full screen (Concert Mode is for PDFs).
 - **Stop** appears while playing or paused and returns to the start.
 - Playback stops when you leave the score, start editing, or send Stillwater to the background.
 
-## Start from a bar
+## Start from a bar or note
 
-Tap a note, then press Play: playback starts at that note's bar ("From bar 5"). **Clear** goes back
-to the start of the score. Tapping a note while playing moves playback to that bar.
+While stopped or paused, tap a note to select its onset, or tap the staff between notes to select the
+start of its bar. The highlight shows where **Play** will begin. Press **Play** after pausing without
+choosing a new position to continue exactly where you paused. Taps while playing leave the music
+playing from its current position. **Clear** returns the chosen start to the beginning of the score.
 
 ## Loop a few bars
 
@@ -97,10 +99,11 @@ a cursor moves across the page in time with it.
 
 - **The measures** run along the play bar in order, numbered, with a short tick where a new line starts and
   a tall one where a new page starts. **Tap** a measure, or **drag** along the bar, to choose where to start.
-  The page turns to it and marks the measure for a moment. While playing, the dot on the bar follows the
-  music, and choosing a measure moves playback there.
+  While paused or stopped, the page turns to the chosen bar without changing the saved reading page.
+  While playing, the dot on the bar follows the music.
 - You can also **tap a measure on the page** to start there, where Stillwater is sure which measure it is.
-  If a tap doesn't choose anything, use the play bar.
+  A tap directly on a reliably mapped notehead selects that note. If the map only identifies the line,
+  use the play bar to choose a measure.
 - **Play / Pause**, **Stop**, **− / +** for the tempo (also while playing), **Metronome** and **Loop** sit
   on the bar. The options button (sliders) has **Count-in bar**, **Play the notes**, **Count-in each
   loop**, **Follow repeats** and **Skip rests** (when the score has them) and the tracking choice.
@@ -113,7 +116,7 @@ a cursor moves across the page in time with it.
   draws nothing. The choice is kept for all your scores.
 - **Page / MusicXML** switches between the original page and the rendered MusicXML, even while playing:
   the music carries on from where it is. Each score remembers which view you last used. Tap a note in the
-  MusicXML view to start from its bar. To correct notes, open the MusicXML file itself (see
+  MusicXML view while paused or stopped to start from that note. To correct notes, open the MusicXML file itself (see
   [Fix a score](convert-sheet-music.md#fix-a-score)).
 - **Pages turn by themselves** when the music reaches a line that isn't on screen, in every layout. In
   **Half pages**, reaching the bottom half of a page brings the top of the next page in above it. Your own

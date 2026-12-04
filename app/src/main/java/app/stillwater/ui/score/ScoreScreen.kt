@@ -42,6 +42,7 @@ import app.stillwater.score.LinkedScore
 import app.stillwater.score.LoopRange
 import app.stillwater.score.PlayAlongSession
 import app.stillwater.score.PracticeSettings
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -111,8 +112,8 @@ fun ScoreScreen(
     val prefs by container.playerPrefs.value.collectAsStateWithLifecycle()
     var carried by remember { mutableStateOf<PracticeSettings?>(null) }
     var carriedLoop by remember { mutableStateOf<LoopRange?>(null) }
-    var startAt by remember { mutableStateOf<Pair<Int, Double>?>(null) }
     val xmlNow = editor?.xml
+    var startAt by remember(xmlNow) { mutableStateOf<Pair<Int, Double>?>(null) }
     val session = remember(xmlNow) {
         xmlNow?.let { x ->
             runCatching { MusicXmlScore.parse(x) }.getOrNull()?.let { s ->
@@ -133,8 +134,10 @@ fun ScoreScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { stopPlayback() }
     // The highlight follows the audio about 25 times a second while playing.
     LaunchedEffect(session) {
-        session?.state?.collectLatest { st ->
-            if (st == ScorePlayer.State.PLAYING) while (true) { playStep = session.step(); delay(40) } else playStep = null
+        if (session == null) return@LaunchedEffect
+        combine(session.state, session.jumps) { state, _ -> state }.collectLatest { state ->
+            playStep = session.step()
+            while (state == ScorePlayer.State.PLAYING) { delay(40); playStep = session.step() }
         }
     }
     // Skip rests is remembered across scores (#80).
@@ -217,7 +220,12 @@ fun ScoreScreen(
                 val shown = playStep?.let { it.measure to it.onset } ?: if (editing) sel?.let { it.measure to it.onset } else startAt
                 ScoreWebView(e.xml, shown, editing, revision,
                     onSelect = { m, onset -> if (e.selectAt(m, onset)) revision++ },
-                    onPick = { m, onset -> startAt = m to onset; session?.select(m) }) { error -> status = error }
+                    onPick = { m, onset ->
+                        session?.select(m, onset)?.let { selected ->
+                            startAt = selected
+                            playStep = session.step()
+                        }
+                    }) { error -> status = error }
             }
             status?.let { Text(it, Modifier.align(Alignment.Center), color = Color.DarkGray) }
         }
@@ -225,7 +233,7 @@ fun ScoreScreen(
             if (editing) EditPanel(e, revision, saving, onChanged = { revision++ }, onSave = { save() })
             else if (session != null) PracticeBar(
                 session = session,
-                startBar = startAt?.let { it.first + 1 }, onClearStart = { startAt = null },
+                startBar = startAt?.let { it.first + 1 }, onClearStart = { session.select(0); startAt = null },
                 onPlayPause = {
                     runCatching { if (!session.playPause()) onMessage("Nothing to play here") }
                         .onFailure { onMessage("Couldn't play this score (${it.message ?: it.javaClass.simpleName})") }
@@ -329,17 +337,19 @@ private const val BASE_URL = "file:///android_asset/osmd/"
  */
 internal fun scorePage(): String = """<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<style>body{margin:0;background:#fff}#score{padding:8px}</style>
+<style>body{margin:0;background:#fff}#score{padding:8px}.sw-selected-bar .vf-stave path{stroke:#1E88E5}</style>
 <script src="opensheetmusicdisplay.min.js"></script></head>
 <body><div id="score"></div><script>
 // Each drawn note of voice 1 with its measure (0-based) and onset in whole notes within that measure: the same
 // position the editing model gives each note, so a tap never selects by counting.
-var osmd = null, notes = [], editing = false, colored = null;
+var osmd = null, notes = [], editing = false, colored = null, coloredBar = null;
+var selectedMeasure = -1, selectedOnset = 0;
 function setEditing(on) { editing = on; }
 function show(xml, m, onset) {
+  selectedMeasure = m; selectedOnset = onset;
   try {
     if (!osmd) osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay("score", {autoResize: true, backend: "svg", drawTitle: true});
-    osmd.load(xml).then(function () { osmd.render(); indexNotes(); colored = null; highlight(m, onset); Stillwater.done(""); },
+    osmd.load(xml).then(function () { osmd.render(); indexNotes(); colored = null; coloredBar = null; highlight(selectedMeasure, selectedOnset); Stillwater.done(""); },
                         function (e) { Stillwater.done(String(e)); });
   } catch (e) { Stillwater.done(String(e)); }
 }
@@ -373,13 +383,21 @@ function paint(el, color) {
   }
 }
 function highlight(m, onset) {
+  selectedMeasure = m; selectedOnset = onset;
+  if (coloredBar) { coloredBar.classList.remove("sw-selected-bar"); coloredBar = null; }
   if (colored) { paint(colored, null); colored = null; }
   for (var i = 0; i < notes.length; i++) {
     if (notes[i].m === m && Math.abs(notes[i].t - onset) < 1e-6) { colored = elementOf(notes[i]); paint(colored, "#1E88E5"); return; }
   }
+  // An empty measure (or one without a note at the barline) still has a visible start.
+  var staff = osmd && osmd.GraphicSheet && osmd.GraphicSheet.MeasureList[m];
+  if (staff && staff[0]) {
+    coloredBar = staff[0].getSVGGElement();
+    if (coloredBar) coloredBar.classList.add("sw-selected-bar");
+  }
 }
 document.addEventListener("click", function (ev) {
-  if (!notes.length) return;
+  if (!osmd || !osmd.GraphicSheet) return;
   var best = null, bestD = Infinity;
   for (var i = 0; i < notes.length; i++) {
     var el = elementOf(notes[i]); if (!el) continue;
@@ -388,7 +406,31 @@ document.addEventListener("click", function (ev) {
     var d = dx * dx + dy * dy;
     if (d < bestD) { bestD = d; best = notes[i]; }
   }
-  if (best) { if (editing) Stillwater.select(best.m, best.t); else Stillwater.pick(best.m, best.t); }
+  if (editing) {
+    if (best) Stillwater.select(best.m, best.t);
+    return;
+  }
+  if (best) {
+    var head = boxOf(elementOf(best));
+    if (ev.clientX >= head.left - 4 && ev.clientX <= head.right + 4 &&
+        ev.clientY >= head.top - 4 && ev.clientY <= head.bottom + 4) {
+      Stillwater.pick(best.m, best.t);
+      return;
+    }
+  }
+  // OSMD gives each rendered staff measure its written measure index, including after a line break.
+  var measures = osmd.GraphicSheet.MeasureList;
+  for (var m = 0; m < measures.length; m++) {
+    for (var staff = 0; staff < measures[m].length; staff++) {
+      var measure = measures[m][staff], group = measure && measure.getSVGGElement();
+      if (!group) continue;
+      var r = group.getBoundingClientRect();
+      if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) {
+        Stillwater.pick(measure.parentSourceMeasure.measureListIndex, 0);
+        return;
+      }
+    }
+  }
 });
 </script></body></html>"""
 

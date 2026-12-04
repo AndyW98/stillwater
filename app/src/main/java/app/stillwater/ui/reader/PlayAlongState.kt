@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.map
 import app.stillwater.score.PlayStep
 import app.stillwater.score.ScorePlayer
 import app.stillwater.score.Tracking
-import kotlinx.coroutines.delay
 
 /** Ask the pages to show line [y] of [page]; [jump] when the person chose where to start. [id] makes each new. */
 internal data class FollowRequest(val page: Int, val y: Float, val jump: Boolean, val id: Int)
@@ -39,11 +38,14 @@ internal class PlayAlongView(
     val step: State<PlayStep?>,
     val marker: State<PageMarker?>,
     val follow: State<FollowRequest?>,
-    val choose: (measure: Int) -> Unit,
+    val chosen: State<Pair<Int, Double>?>,
+    val choosePosition: (measure: Int, onset: Double) -> Unit,
 ) {
+    val choose: (Int) -> Unit = { choosePosition(it, 0.0) }
+
     /** What pages draw; taps choose measures only when [taps] (the play bar is out and nothing is being drawn). */
     fun overlay(taps: Boolean) = PageOverlay(marker, if (!taps) null else { page, fx, fy ->
-        session.linked.playAlong?.measureAt(page, fx, fy)?.let { choose(it); true } ?: false
+        session.linked.playAlong?.positionAt(page, fx, fy)?.let { (m, onset) -> choosePosition(m, onset); true } ?: false
     })
 
     /** What to tell the person about following this score, if anything. */
@@ -95,12 +97,14 @@ internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): Pla
     val tracking by prefs.tracking.collectAsStateWithLifecycle()
     val position = remember(session) { mutableStateOf<Pair<Int, Double>?>(null) }
     val step = remember(session) { mutableStateOf<PlayStep?>(null) }
-    val flash = remember(session) { mutableStateOf<Int?>(null) }
+    val chosen = remember(session) { mutableStateOf<Pair<Int, Double>?>(null) }
     val follow = remember(session) { mutableStateOf<FollowRequest?>(null) }
     val requests = remember(session) { mutableIntStateOf(0) }
     // Every frame while playing, so the cursor glides with the beat.
-    LaunchedEffect(session, state) {
-        if (state == ScorePlayer.State.STOPPED) { position.value = null; step.value = null }
+    val jumps by session.jumps.collectAsStateWithLifecycle()
+    LaunchedEffect(session, state, jumps) {
+        position.value = session.position()
+        step.value = session.step()
         while (state == ScorePlayer.State.PLAYING) {
             position.value = session.position()
             step.value = session.step()
@@ -112,7 +116,7 @@ internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): Pla
     // Turn pages when the music reaches another line ([PlayAlongFollow] decides whether that needs a turn).
     LaunchedEffect(session) {
         snapshotFlow { position.value?.first }.collect { m ->
-            if (m == null || pa == null) { previousMeasure = null; return@collect }
+            if (m == null || pa == null || !pa.available) { previousMeasure = null; return@collect }
             val page = pa.pageOf(m) ?: return@collect
             val y = pa.lineY(m) ?: 0f
             val last = follow.value
@@ -122,25 +126,21 @@ internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): Pla
             if (last == null || last.page != page || last.y != y) follow.value = FollowRequest(page, y, jump = back, id = ++requests.intValue)
         }
     }
-    LaunchedEffect(flash.value) {
-        if (flash.value != null) { delay(FLASH_MS); flash.value = null }
-    }
     val marker = remember(session) {
         derivedStateOf {
             val p = pa ?: return@derivedStateOf null
-            flash.value?.let { return@derivedStateOf p.measureMarker(it) }
-            position.value?.let { (m, into) -> p.marker(m, into, tracking) }
+            (position.value ?: chosen.value.takeIf { state == ScorePlayer.State.STOPPED })?.let { (m, into) -> p.marker(m, into, tracking) }
         }
     }
     return remember(session, prefs) {
-        PlayAlongView(session, prefs, position, step, marker, follow) { m ->
-            session.select(m)
-            flash.value = m
-            val page = pa?.pageOf(m)
-            if (page != null) follow.value = FollowRequest(page, pa.lineY(m) ?: 0f, jump = true, id = ++requests.intValue)
+        PlayAlongView(session, prefs, position, step, marker, follow, chosen) { m, onset ->
+            session.select(m, onset)?.let { selected ->
+                chosen.value = selected
+                position.value = session.position()
+                step.value = session.step() ?: PlayStep(0, selected.first, selected.second)
+                val page = pa?.takeIf { it.available }?.pageOf(selected.first)
+                if (page != null) follow.value = FollowRequest(page, pa.lineY(selected.first) ?: 0f, jump = true, id = ++requests.intValue)
+            }
         }
     }
 }
-
-/** How long a chosen start measure stays marked on the page. */
-private const val FLASH_MS = 1_500L
