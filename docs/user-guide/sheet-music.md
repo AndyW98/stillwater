@@ -38,7 +38,8 @@ arrow at the end of the toolbar, to hide it and turn drawing off. The toolbar fl
 opening or closing it never moves, resizes or rezooms the score, and it stays put while you draw.
 
 Choose which edge carries the handle in **Settings > Library & playback > Annotation toolbar**:
-**Left**, **Right** (the default) or **Both**. Concert Mode hides the handle and keeps drawing off.
+**Left**, **Right** (the default) or **Both**. Concert Mode hides the drawing handle and keeps drawing
+off. Tap the back arrow at the top of the score to leave Concert Mode and return to your practice page.
 
 Stillwater doesn't open the toolbar when you pull a stylus out of its holder. Android has no standard
 event for that, so use the handle.

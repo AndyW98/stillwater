@@ -27,7 +27,7 @@ The related issues are collected in [GitHub milestone #1](https://github.com/And
 | 2 | **#112b** conversion: group simultaneous staves into parts | #112a; OMR eval | 3–4 + 2 CI | implemented, device check pending |
 | 3 | **#95** durable background conversion, progress, dedupe | #112b (links) | 4–6 + 2–3 CI | in progress |
 | 4 | **#94** hide generated MusicXML duplicates | #95 data model | 2 + 1 CI | queued |
-| 5 | **#92** persistent Concert Mode exit | — | 1 + 1 CI | queued |
+| 5 | **#92** persistent Concert Mode exit | — | 1 + 1 CI | implemented, device check pending |
 | 6 | **#107** auto-collapse reader sidebar | — | 1–2 + 1 CI | queued |
 | 7 | **#96** visible Add to concert | #94 | 2 + 1 CI | queued |
 | 8 | **#93** seamless setlist scrolling | #92, #107, setlist model (#28) | 3 + 2 CI | queued |
@@ -52,3 +52,5 @@ Keep ≥20% of the daily budget free for integration and debugging.
 ## Session log
 
 - 2026-12-04: baseline, queue, #112a implementation on `feat/iteration-4/112-staff-aware-playback`.
+- 2026-12-04: the owner assigned #92 and #107 to Codex for this work window. Claude has the
+  remaining tickets and device follow-ups. [Ownership handoff](https://github.com/AndyW98/stillwater/issues/114#issuecomment-7424597425)

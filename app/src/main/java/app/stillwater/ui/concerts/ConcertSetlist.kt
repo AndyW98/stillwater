@@ -47,7 +47,7 @@ class ConcertSetlist(
 
 /** The summoned Concert Mode controls while playing a concert: title, position, previous / next piece, end. */
 @Composable
-fun SetlistControls(title: String, setlist: ConcertSetlist, modifier: Modifier = Modifier) {
+fun SetlistControls(title: String, setlist: ConcertSetlist, modifier: Modifier = Modifier, showEnd: Boolean = true) {
     Row(
         modifier.fillMaxWidth().background(Sw.Card).padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -62,6 +62,6 @@ fun SetlistControls(title: String, setlist: ConcertSetlist, modifier: Modifier =
         IconButton(onClick = { setlist.onNext?.invoke() }, enabled = setlist.onNext != null) {
             Icon(Icons.Rounded.SkipNext, "Next piece")
         }
-        TextButton(onClick = setlist.onEnd) { Text("End concert") }
+        if (showEnd) TextButton(onClick = setlist.onEnd) { Text("End concert") }
     }
 }

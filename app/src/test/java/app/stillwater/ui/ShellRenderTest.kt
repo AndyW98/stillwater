@@ -542,6 +542,12 @@ class ShellRenderTest {
         compose.onNodeWithText("Top staff").assertExists()
         compose.onNodeWithContentDescription("Play-along options").performClick()
         compose.onNodeWithText("Bottom staff").assertExists()
+        compose.onNodeWithText("Bottom staff").performClick()
+        compose.runOnIdle { vm.enterConcertMode() }
+        compose.onNodeWithContentDescription("Exit Concert Mode").assertExists()
+        File(out, "phone-reader-concert-exit.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
         vm.close()
     }
 

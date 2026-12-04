@@ -25,3 +25,12 @@
   (46.2%). For the recording package, it reported 409/502 lines (81.5%) and 226/376 branches
   (60.1%).
 - Force-killing the app mid-recording and playing the result still require a physical device.
+
+## 2026-12-04 — #92 persistent Concert Mode exit
+
+- Two Compose regressions check one-tap exit with the controls hidden, return to the PDF reader,
+  and ending a setlist with the controls either hidden or open. The combined suite passed 1,190 tests with zero lint errors.
+  Strict MkDocs passed.
+- The phone render shows the labelled back arrow above the sample score's first staff.
+- Verify the exit and page turns on a Fold or tablet in both orientations, with Android gesture
+  and three-button navigation.
