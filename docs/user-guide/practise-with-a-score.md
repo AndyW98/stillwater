@@ -9,10 +9,14 @@ it never goes full screen (Concert Mode is for PDFs).
 
 - **Play / Pause** plays the first part and voice by default. Rests are silent and tied notes
   sound as one long note. The highlight follows the score’s reference voice.
-- **Tempo** is set with **− / +** (4 quarter notes per minute a step, 40 to 208). It starts at the
-  tempo written in the score, or 100 if there is none. You can change it while playing: the music
-  carries on from the same bar and place in it at the new tempo, with a brief gap (a fraction of a
-  second) while the sound is remade. Metronome and Notes can be switched while playing too.
+- **Tempo** is set with **− / +** (4 quarter notes per minute a step, 40 to 208), or tap the
+  **♩ = 100** and type a number, then press **Done** or **Enter** (or tap elsewhere). A value out of
+  range is set to the nearest allowed tempo, a decimal is rounded, and anything that isn't a number
+  is ignored; a short note under the bar says what happened, and the click carries on. **− / +** go
+  on from the tempo you typed. It starts at the tempo written in the score, or 100 if there is none.
+  The metronome and playback always share this one tempo. You can change it while playing: the music
+  changes tempo at its next beat and carries on from the same place. Metronome and Notes can be
+  switched while playing too.
 - **Stop** appears while playing or paused and returns to the start.
 - Playback stops when you leave the score, start editing, or send Stillwater to the background.
 
@@ -53,8 +57,30 @@ so it jumps back when the music does. Switch **Repeats** off to hear the bars on
 
 ## Metronome and count-in
 
-- **Metronome** clicks every beat of the time signature, with an accent on beat 1.
-- **Count-in** plays one bar of clicks before the music starts.
+The metronome is independent of playback: switch **Metronome** on and it clicks straight away, whether
+the music is stopped, paused or playing, and while you move around the score.
+
+- It clicks every beat of the time signature (a beat is the bottom number's note, so 6/8 clicks six
+  eighths), with a higher click on beat 1. Next to the switch it shows the time signature and a dot
+  per beat, lit in time. Switch **Accent beat 1** off for even clicks.
+- The time signature is the one of the bar where playback will start (4/4 if the score has none).
+  While the music plays, the metronome follows its bars, including changes of time signature.
+- Pausing or stopping the music doesn't stop the metronome, and switching the metronome off doesn't
+  stop the music. Only the **Metronome** switch turns it off (or leaving the score).
+- **Playback joins the metronome, never the other way round.** Press **Play** while it ticks and the
+  click keeps its beat; the music comes in on the right beat and **Waiting for the beat…** shows
+  until it does:
+    - from the start of a bar, on the metronome's next beat 1;
+    - from a note, on the next beat with the same number in the bar (a note on beat 3 comes in on a
+      beat 3; a note between beats comes in that far after the beat);
+    - a pickup comes in on the last beats of its bar (a one-beat pickup in 4/4 on beat 4);
+    - after a pause, Play comes back in on the beat the music paused in, repeating that beat.
+- Change the tempo while it ticks and the click changes at its next beat. While the music plays, it
+  and the click change tempo together at the next beat, without a gap.
+- **Count-in** plays one bar of clicks before the music starts. With the metronome running, it
+  makes the music wait at least one whole bar of the metronome instead.
+- With the metronome off, playback starts at once, as before, and clicks only for a count-in or
+  for the bar of clicks before an entry after skipped rests.
 - Switch **Notes** off to hear only the clicks, with the highlight still moving across the score.
 
 ## Skip the bars you don't play
@@ -104,9 +130,11 @@ a cursor moves across the page in time with it.
 - You can also **tap a measure on the page** to start there, where Stillwater is sure which measure it is.
   A tap directly on a reliably mapped notehead selects that note. If the map only identifies the line,
   use the play bar to choose a measure.
-- **Play / Pause**, **Stop**, **− / +** for the tempo (also while playing), **Metronome** and **Loop** sit
-  on the bar. The options button (sliders) has **Count-in bar**, **Play the notes**, **Count-in each
-  loop**, **Follow repeats** and **Skip rests** (when the score has them) and the tracking choice.
+- **Play / Pause**, **Stop**, **− / +** and the typed tempo (also while playing), **Metronome** and **Loop**
+  sit on the bar; the metronome works here just as under a MusicXML score. The options button (sliders) has
+  **Count-in bar**, **Accent beat 1**, **Play the notes**, **Count-in each loop**, **Follow repeats** and
+  **Skip rests** (when the score has them) and the tracking choice. Hiding the play bar stops the music and
+  the metronome.
 - **Loop:** switch it on and the strip shows the looped bars as a band; **drag** along the strip to set
   its first and last bar (a tap still chooses where to start), or use the steppers that appear below
   ("Loop bars 5 to 8"). The cursor goes round the loop on the page, turning back to the first page of
@@ -141,8 +169,11 @@ double-tap to fit), and the play bar appears if it has a converted MusicXML.
 - Tapping a note selects it only in the reference voice (the first part's first voice). A tap on another
   voice's note, or anywhere else in a bar, selects the start of that bar.
 - Cue notes and grace notes don't sound. Percussion (unpitched) notes are silent.
-- A loop is steady on the sound's side (it loops without a gap), but the seam between laps and the
-  short gap when you change the tempo while playing need checking on a phone.
+- A loop is steady on the sound's side (it loops without a gap), but the seam between laps, the
+  metronome's steadiness and how quickly it responds (the sound is prepared a few hundredths of a second
+  ahead) need checking on a phone.
+- The metronome's time signature follows the score; it can't be set to a different one.
+- The metronome stops when you leave the score, start editing it, or send Stillwater to the background.
 - Play-along needs a score converted by this version of Stillwater (convert older ones again). Piano and
   other multi-staff scores, and handwritten music, aren't followed yet.
 - The sound is a plain tone, meant for pitch and rhythm rather than for listening pleasure.

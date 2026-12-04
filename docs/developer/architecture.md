@@ -546,15 +546,53 @@ The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic
     partial first pass) plus one lap, and `loopStartMs` says where the audio goes back to; `fold`/`locate` wrap
     positions past `totalMs`. A bar of clicks leads a lap when `loopCountIn` is on or when rests at an end of the
     loop were skipped. `resume = Resume(index, onset)` plans from the middle of a bar with no count-in.
-  - **Tempo change while playing:** `PlayAlongSession.replay` takes `player.locate()` (index and onset),
-    re-plans at the new tempo with `resume`, and `ScorePlayer.play(compensate = true)` renders the new audio
-    *before* stopping the old and skips the render time, so the music resumes about where it would be. There is
-    still a short gap (stop, start of a new `AudioTrack`) that only a device can judge. Tempo, metronome, notes and
-    loop count-in apply live. Count-in, Skip rests, repeats, pitch and voice selection wait for a stop.
-  - **Audio loop:** `PcmPlayer.start(pcm, loopFromFrame, onDone)` (default: play once); `AudioTrackPcmPlayer` uses
-    `setLoopPoints(loopFromFrame, end, -1)`. A looping plan renders to exactly `totalMs` (no tail) so the wrap is
-    gapless. `ScorePlayer` maps the player's position to plan time and folds it into the loop, whether the track
-    keeps counting past the end or wraps by itself (not verifiable without a device).
+  - **Tempo change while playing:** over the metronome's mixer (the app), `PlayAlongSession.replay` asks
+    `ScorePlayer.nextBeat()` for the playing run's next click far enough ahead to render in time (twice the last
+    render time plus 80 ms), re-plans from the music's place at that beat with `resume`, and starts the new run
+    with `switchAtMs`: the mixer hands over at that frame, so there is no gap and the click changes tempo on the
+    same beat. Over a plain `PcmPlayer` (tests) it falls back to `play(compensate = true)`. Tempo, metronome,
+    notes and loop count-in apply live. Count-in, Skip rests, repeats, pitch and voice selection wait for a stop.
+  - **Audio loop:** `PcmPlayer.start(pcm, loopFromFrame, onDone)` (default: play once). The mixer wraps a run's
+    frames at `loopFromFrame` itself. A looping plan renders to exactly `totalMs` (no tail) so the wrap is
+    gapless. `ScorePlayer` maps the player's position to plan time and folds it into the loop.
+- **Independent metronome (#87)** (`score/BeatMath`, `score/PracticeMixer`, `score/Metronome`,
+  `audio/AudioTrackPcmStream`, `ui/score/MetronomeControls`):
+  - **One clock.** `Metronome` (one per screen, so it outlives the per-score `PlayAlongSession` and edits) owns a
+    `PracticeMixer` and starts a streaming `AudioTrack` (`PcmStream` port) on its own urgent-audio thread whenever
+    something should sound, stopping it when idle. The mixer *is* the timeline: `render(buffer)` mixes the next
+    frames, and every click and every note is placed at a frame on it. The metronome is the master; playback is a
+    *layer* (`PcmRun`: the run's notes rendered without clicks, its clicks kept apart as `RunClick`s with beat
+    number and metre, an optional `BeatEntry` and an optional switch time). `ScorePlayer` uses this path when its
+    port has `sync`; the old static-buffer `AudioTrackPcmPlayer` is gone.
+  - **Grid.** With no run sounding, `BeatGrid` makes the beats: fractional frames (no drift), a new tempo from the
+    beat after the one already due (heard at the next beat), a new metre at the next downbeat. `find(index,
+    meter, from)` simulates ahead without moving. While a run sounds, *its* clicks are the metronome's (they are
+    on the same grid and tempo, and follow the music's bars, metre changes, pickups and skipped-rest lead-ins);
+    they sound when the metronome is on, while count-in/lead-in clicks (`cue`) always sound. When a run pauses,
+    stops or ends, `continueAfter(lastBeat)` carries the grid on from the run's last beat, so the click never jumps.
+    The plan's beat clicks are therefore always planned; the old "metronome" plan option became the audibility of
+    those clicks, i.e. the same switch as the independent metronome (one metronome, never two clicking).
+  - **Alignment** (`BeatMath`): a beat is a 1/beat-type note. A measure start enters on the next downbeat in that
+    measure's metre; a note on the next beat with the same number in the bar, plus the onset's offset from that
+    beat; `barOffsets` puts a short first measure (pickup) at the end of its bar and lets a short measure complete
+    the short one before it; no usable time signature is 4/4. `PlayAlongSession.entryFor` turns the plan's first
+    spot into a `BeatEntry` (a plan opening with a lead-in bar enters on its downbeat); Count-in with the
+    metronome running becomes `leadBars = 1` (wait at least a bar). The mixer resolves the entry against the grid
+    when the run is handed over (after rendering), so the chosen beat is always still ahead.
+  - **Pause and resume** with the metronome on: the mixer re-places the run so that its last sounded click falls
+    on the next grid beat with the same number and metre (the music repeats from the start of the beat it paused
+    in); a pending run (#86) enters with its own `BeatEntry`. With the metronome off, resume is immediate.
+  - **Positions.** `positionMs` is from the frames actually played (`PcmStream.playedFrames`), negative before a
+    pending switch (then `ScorePlayer` reports the old plan) and pinned to the entry while waiting
+    (`PlayAlongSession.waiting()` drives "Waiting for the beat…").
+  - **Tempo input:** `TempoInput.parse` accepts 40–208, clamps out-of-range values, rounds decimals (each with a
+    note) and rejects non-numbers (tempo unchanged); `TempoControl` commits on Done, Enter or focus loss.
+  - **Limits:** clicks are placed from the plan's whole milliseconds, so a run's click can sit up to 0.5 ms
+    (22 frames) off the grid, never accumulating. A switch chosen too close (render slower than estimated) starts
+    the new run part-way in rather than late. A tempo change during a skipped-rest lead-in bar re-enters at the
+    coming bar's start. Latency (about one 1024-frame buffer plus the track's own buffer), the click's steadiness
+    under load and the output thread under battery management need a device; the JVM tests pump the mixer
+    through a fake `PcmStream` and find clicks in the mixed frames.
   - Page following treats a measure that is smaller than the previous one (repeat, D.S., loop wrap) as a jump back.
   - **Choosing a position while paused (#86):** `PlayAlongSession.select(measure, onset)` is ignored while
     playing (returns null). While stopped it sets the start; while paused it plans a *pending* run from that
