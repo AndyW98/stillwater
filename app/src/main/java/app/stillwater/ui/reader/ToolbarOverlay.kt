@@ -44,14 +44,14 @@ fun handleVisible(hasInk: Boolean, canDraw: Boolean, needsDevice: Boolean, conce
 
 /** A small tab on a screen edge that shows or hides the toolbar. Sits over the page; takes no layout space. */
 @Composable
-internal fun BoxScope.ToolbarHandle(left: Boolean, open: Boolean, onToggle: () -> Unit) {
+internal fun BoxScope.ToolbarHandle(left: Boolean, open: Boolean, atTop: Boolean = false, onToggle: () -> Unit) {
     val label = if (open) "Hide drawing tools" else "Show drawing tools"
     // The chevron points toward the edge when it will hide the toolbar, away from it when it will show it.
     val icon = if (left == open) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight
     val shape = if (left) RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp) else RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)
     Box(
         Modifier
-            .align(if (left) Alignment.CenterStart else Alignment.CenterEnd)
+            .align(if (!left) Alignment.CenterEnd else if (atTop) Alignment.TopStart else Alignment.CenterStart)
             .alpha(if (open) 0.9f else 0.55f)
             .clip(shape)
             .background(Sw.Card)
