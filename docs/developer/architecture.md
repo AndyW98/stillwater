@@ -346,6 +346,10 @@ WebView. OpenRouter sign-in and ordinary web links open in the system browser. E
 and library files are preserved on upgrade. The legacy `ai_site_rules` table stays in the Room
 schema and is still cleared by **Delete all AI data**.
 
+On the first start after the upgrade, `LegacyBrowserProfiles` deletes any `assistant-…` WebView
+profiles that a killed browser session left behind (cookies and site data), then records that
+it ran. This is the only remaining use of `androidx.webkit`.
+
 ## On-device models (`ai/models`)
 
 The model manager every on-device AI feature shares. All of it sits behind the AI master switch: turning

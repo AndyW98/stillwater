@@ -192,6 +192,7 @@ dependencies {
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment) // biometric 1.1.0 pulls an older Fragment
+    implementation(libs.androidx.webkit) // ProfileStore: deletes the retired assistant browser's leftover profiles
 
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
