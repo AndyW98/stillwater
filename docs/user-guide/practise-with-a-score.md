@@ -138,6 +138,9 @@ double-tap to fit), and the play bar appears if it has a converted MusicXML.
 ## Limits in this version
 
 - Playback uses the tempo you choose. Written tempo changes later in the score are ignored.
+- Tapping a note selects it only in the reference voice (the first part's first voice). A tap on another
+  voice's note, or anywhere else in a bar, selects the start of that bar.
+- Cue notes and grace notes don't sound. Percussion (unpitched) notes are silent.
 - A loop is steady on the sound's side (it loops without a gap), but the seam between laps and the
   short gap when you change the tempo while playing need checking on a phone.
 - Play-along needs a score converted by this version of Stillwater (convert older ones again). Piano and

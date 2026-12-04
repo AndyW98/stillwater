@@ -563,6 +563,15 @@ The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic
     gapless. `ScorePlayer` maps the player's position to plan time and folds it into the loop, whether the track
     keeps counting past the end or wraps by itself (not verifiable without a device).
   - Page following treats a measure that is smaller than the previous one (repeat, D.S., loop wrap) as a jump back.
+  - **Choosing a position while paused (#86):** `PlayAlongSession.select(measure, onset)` is ignored while
+    playing (returns null). While stopped it sets the start; while paused it plans a *pending* run from that
+    measure and onset (`plan(fromOnset = …)`, no count-in) and `position()`/`step()` report the pending start,
+    so the cursor moves before any sound. Play then starts the pending plan instead of resuming the old audio;
+    Play with nothing chosen resumes the paused audio. The returned position is where the plan really starts
+    (Skip rests, a loop or an omitted ending can move it). Onsets come from an exact mapped notehead
+    (`PlayAlong.positionAt`, only on measures tracked note by note) or an OSMD note; otherwise the bar's
+    downbeat. Pages turned by following call `PdfReaderViewModel.onPageVisible(rememberPage = false)`, so the
+    saved reading page stays the last page the person turned to.
 - **Page turns** (`PlayAlongFollow`): requested when the music reaches another line, forwards only (a pedal turn
   ahead is never undone); choosing a start on the play bar may jump back. Works for scroll, half-page (bottom
   half → next page's top comes in) and two-up layouts.
