@@ -50,6 +50,8 @@ data class FileCard(
     val extension: String? = null,
     /** Saved versions (e.g. a PDF's ink); local only for now. */
     val versionCount: Int = 0,
+    /** MIME type recorded during local ingest. */
+    val mimeType: String? = null,
 )
 
 data class FileDetail(
