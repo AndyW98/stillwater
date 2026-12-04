@@ -8,17 +8,25 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class ScoreConverterTest {
-    private fun twoStaffPage(): GrayImage {
+    private fun twoStaffPage(): GrayImage = staffPage(2)
+
+    private fun staffPage(staves: Int): GrayImage {
         val w = 400
-        val px = IntArray(w * 300) { 255 }
-        for (y in listOf(50, 58, 66, 74, 82, 180, 188, 196, 204, 212)) for (x in 20 until 380) px[y * w + x] = 0
-        return GrayImage(w, 300, px)
+        val h = 130 * staves + 40
+        val px = IntArray(w * h) { 255 }
+        for (row in 0 until staves) {
+            for (line in 0 until 5) {
+                val y = 50 + row * 130 + line * 8
+                for (x in 20 until 380) px[y * w + x] = 0
+            }
+        }
+        return GrayImage(w, h, px)
     }
 
     @Test fun `each line is read with the context of the line before, then converted`() = runBlocking {
         val prompts = mutableListOf<String>()
         val replies = ArrayDeque(listOf(
-            "Here is the transcription:\n```abc\nL:1/4\nM:4/4\nK:G\n|G A B c|\n```",
+            "Here is the transcription:\n```abc\n% SW-LAYOUT single 1\nL:1/4\nM:4/4\nK:G\n|G A B c|\n```",
             "d e f g|]",
         ))
         val encoded = mutableListOf<Int>()
@@ -36,9 +44,83 @@ class ScoreConverterTest {
         assertTrue(prompts[0].contains("Start with the header fields"))
         assertTrue(prompts[1], prompts[1].contains("L:1/4, M:4/4, K:G"))
         assertEquals(listOf(0f, .5f, 1f, 1f), progress)
-        assertEquals("each line goes as two halves in one request", listOf(2, 2), sent)
-        assertEquals(List(4) { ScoreConverter.LINE_WIDTH }, encoded)
+        assertEquals("the overview accompanies the first staff in the same request", listOf(3, 2), sent)
+        assertEquals(List(4) { ScoreConverter.LINE_WIDTH }, encoded.take(2) + encoded.takeLast(2))
         assertTrue(prompts[0].contains("left and right halves"))
+    }
+
+    @Test fun `alternative lines remain separate and aligned over successive pages`() = runBlocking {
+        val requests = mutableListOf<Int>()
+        val prompts = mutableListOf<String>()
+        val answers = ArrayDeque(listOf(
+            "% SW-LAYOUT alternatives 1,1\nL:1/4\nM:4/4\nK:C\nC D E F|",
+            "L:1/4\nM:4/4\nK:F clef=bass\nC, D, E, F,|",
+            "% SW-LAYOUT alternatives 1,1\nG A B c|",
+            "G, A, B, c,|",
+        ))
+        val converter = ScoreConverter({ images, prompt ->
+            requests += images.size; prompts += prompt; answers.removeFirst()
+        }) { _, _ -> byteArrayOf(1) }
+
+        val draft = converter.convert(2, "Duet", { twoStaffPage() })
+        val score = MusicXmlScore.parse(draft.musicXml)
+        assertEquals(listOf(3, 2, 3, 2), requests)
+        assertEquals(2, draft.measures)
+        assertEquals(listOf("Top staff", "Bottom staff"), score.practiceScore().choices.map { it.label })
+        assertEquals(listOf(60, 62, 64, 65, 67, 69, 71, 72), ScorePlayback.events(score, 120).map { it.midi })
+        val lower = ScorePlayback.plan(score, 120, countIn = false, metronome = false, voice = PracticeVoice(1, "1"))
+        assertEquals(listOf(48, 50, 52, 53, 55, 57, 58, 60), lower.tones.map { it.midi })
+        val map = checkNotNull(draft.map)
+        assertEquals(listOf(0, 1), map.measures.map { it.page })
+        assertEquals(listOf(1, 1), map.staves.single().measures.map { it.line })
+        val followsBottom = PlayAlong(map, score).forStaff(part = 1, staff = 1, noteTracking = false)
+        assertEquals(1, followsBottom.lineOf(0))
+        assertEquals(1, followsBottom.pageOf(1))
+        assertTrue(prompts.last().contains("K:F clef=bass"))
+    }
+
+    @Test fun `one piano system makes one MusicXML part with simultaneous numbered staves`() = runBlocking {
+        val answers = ArrayDeque(listOf(
+            "% SW-LAYOUT grand 2\nL:1/4\nM:4/4\nK:C\nC D E F|",
+            "L:1/4\nM:4/4\nK:C clef=bass\nC, D, E, F,|",
+        ))
+        val converter = ScoreConverter({ _, _ -> answers.removeFirst() }) { _, _ -> byteArrayOf(1) }
+        val draft = converter.convert(1, "Piano", { twoStaffPage() })
+        assertTrue(draft.musicXml.contains("<staves>2</staves>"))
+        assertTrue(draft.musicXml.contains("<backup><duration>192</duration></backup>"))
+        assertTrue(draft.musicXml.contains("<staff>2</staff>"))
+        val score = MusicXmlScore.parse(draft.musicXml)
+        assertEquals(listOf(60, 48), ScorePlayback.events(score, 120).filter { it.startMs == 0L }.map { it.midi })
+    }
+
+    @Test fun `an ensemble with one single staff and one paired instrument plays every named part`() = runBlocking {
+        val answers = ArrayDeque(listOf(
+            "% SW-LAYOUT ensemble 1,2\nL:1/4\nM:4/4\nK:C\nC4|",
+            "L:1/4\nM:4/4\nK:C\nE4|",
+            "L:1/4\nM:4/4\nK:C clef=bass\nG,4|",
+        ))
+        val converter = ScoreConverter({ _, _ -> answers.removeFirst() }) { _, _ -> byteArrayOf(1) }
+        val draft = converter.convert(1, "Trio", { staffPage(3) })
+        val score = MusicXmlScore.parse(draft.musicXml)
+        assertEquals(listOf(60, 64, 55), ScorePlayback.events(score, 120).map { it.midi })
+        assertEquals(1, draft.measures)
+    }
+
+    @Test fun `ambiguous grouping is reported and conflicting bars fail conversion`() = runBlocking {
+        val unknown = ScoreConverter({ _, _ -> "L:1/4\nM:4/4\nK:C\nC4|" }) { _, _ -> byteArrayOf(1) }
+        val draft = unknown.convert(1, "Unclear score", { twoStaffPage() })
+        assertTrue(draft.warnings.any { it.contains("Staff grouping could not be confirmed") })
+        val answers = ArrayDeque(listOf(
+            "% SW-LAYOUT alternatives 1,1\nL:1/4\nM:4/4\nK:C\nC4|",
+            "L:1/4\nM:4/4\nK:C\nC4|D4|",
+        ))
+        val misaligned = ScoreConverter({ _, _ -> answers.removeFirst() }) { _, _ -> byteArrayOf(1) }
+        try {
+            misaligned.convert(1, "Misaligned", { twoStaffPage() })
+            fail("Expected incompatible staff durations to fail")
+        } catch (e: AiProviderException) {
+            assertTrue(e.message!!.contains("bars did not align"))
+        }
     }
 
     @Test fun `a page without staff lines is refused with advice`() = runBlocking {

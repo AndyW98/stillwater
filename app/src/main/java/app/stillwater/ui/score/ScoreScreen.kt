@@ -125,6 +125,8 @@ fun ScoreScreen(
             }
         }
     }
+    val voice = session?.settings?.collectAsStateWithLifecycle()?.value?.voice
+    val targetStaff = remember(session, voice) { session?.renderedStaffIndex(voice) ?: 0 }
     fun stopPlayback() { session?.silence() ?: metronome.silence(); playStep = null }
     DisposableEffect(session) {
         onDispose { session?.stop() }
@@ -220,6 +222,8 @@ fun ScoreScreen(
                 val sel = e.selectedNote()
                 val shown = playStep?.let { it.measure to it.onset } ?: if (editing) sel?.let { it.measure to it.onset } else startAt
                 ScoreWebView(e.xml, shown, editing, revision,
+                    targetStaff = if (editing) 0 else targetStaff,
+                    highlightNotes = editing || session?.tracksReferenceNotes(voice) != false,
                     onSelect = { m, onset -> if (e.selectAt(m, onset)) revision++ },
                     onPick = { m, onset ->
                         session?.select(m, onset)?.let { selected ->
@@ -278,6 +282,7 @@ fun ScoreScreen(
 @Composable
 internal fun ScoreWebView(
     xml: String, selected: Pair<Int, Double>?, editing: Boolean, revision: Int,
+    targetStaff: Int = 0, highlightNotes: Boolean = true,
     onSelect: (measure: Int, onset: Double) -> Unit, onPick: (measure: Int, onset: Double) -> Unit, onStatus: (String?) -> Unit,
 ) {
     val pick by rememberUpdatedState(onPick)
@@ -313,9 +318,9 @@ internal fun ScoreWebView(
             val (m, onset) = selected ?: (-1 to 0.0)
             if (shown != xml) {
                 shown = xml
-                web.evaluateJavascript("show(${JSONObject.quote(xml)}, $m, $onset)", null)
+                web.evaluateJavascript("show(${JSONObject.quote(xml)}, $m, $onset, $targetStaff, $highlightNotes)", null)
             } else {
-                web.evaluateJavascript("highlight($m, $onset)", null)
+                web.evaluateJavascript("highlight($m, $onset, $targetStaff, $highlightNotes)", null)
             }
         },
     )
@@ -344,13 +349,13 @@ internal fun scorePage(): String = """<!doctype html><html><head><meta charset="
 // Each drawn note of voice 1 with its measure (0-based) and onset in whole notes within that measure: the same
 // position the editing model gives each note, so a tap never selects by counting.
 var osmd = null, notes = [], editing = false, colored = null, coloredBar = null;
-var selectedMeasure = -1, selectedOnset = 0;
+var selectedMeasure = -1, selectedOnset = 0, selectedStaff = 0, selectedNotes = true;
 function setEditing(on) { editing = on; }
-function show(xml, m, onset) {
-  selectedMeasure = m; selectedOnset = onset;
+function show(xml, m, onset, staffIndex, showNotes) {
+  selectedMeasure = m; selectedOnset = onset; selectedStaff = staffIndex; selectedNotes = showNotes;
   try {
     if (!osmd) osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay("score", {autoResize: true, backend: "svg", drawTitle: true});
-    osmd.load(xml).then(function () { osmd.render(); indexNotes(); colored = null; coloredBar = null; highlight(selectedMeasure, selectedOnset); Stillwater.done(""); },
+    osmd.load(xml).then(function () { osmd.render(); indexNotes(); colored = null; coloredBar = null; highlight(selectedMeasure, selectedOnset, selectedStaff, selectedNotes); Stillwater.done(""); },
                         function (e) { Stillwater.done(String(e)); });
   } catch (e) { Stillwater.done(String(e)); }
 }
@@ -383,17 +388,17 @@ function paint(el, color) {
     else { var f = parts[i].getAttribute("data-old-fill"); if (f) parts[i].setAttribute("fill", f); else parts[i].removeAttribute("fill"); }
   }
 }
-function highlight(m, onset) {
-  selectedMeasure = m; selectedOnset = onset;
+function highlight(m, onset, staffIndex, showNotes) {
+  selectedMeasure = m; selectedOnset = onset; selectedStaff = staffIndex; selectedNotes = showNotes;
   if (coloredBar) { coloredBar.classList.remove("sw-selected-bar"); coloredBar = null; }
   if (colored) { paint(colored, null); colored = null; }
   for (var i = 0; i < notes.length; i++) {
-    if (notes[i].m === m && Math.abs(notes[i].t - onset) < 1e-6) { colored = elementOf(notes[i]); paint(colored, "#1E88E5"); return; }
+    if (showNotes && notes[i].m === m && Math.abs(notes[i].t - onset) < 1e-6) { colored = elementOf(notes[i]); paint(colored, "#1E88E5"); return; }
   }
   // An empty measure (or one without a note at the barline) still has a visible start.
   var staff = osmd && osmd.GraphicSheet && osmd.GraphicSheet.MeasureList[m];
-  if (staff && staff[0]) {
-    coloredBar = staff[0].getSVGGElement();
+  if (staff && staff[staffIndex]) {
+    coloredBar = staff[staffIndex].getSVGGElement();
     if (coloredBar) coloredBar.classList.add("sw-selected-bar");
   }
 }

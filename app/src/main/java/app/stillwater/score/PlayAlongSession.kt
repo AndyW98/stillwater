@@ -59,14 +59,31 @@ class PlayAlongSession(
 
     val voices = practice.choices
     /** What sounds before a voice is chosen: one part, or every staff of a grand-staff instrument (#112). */
-    val defaultVoices: Set<PracticeVoice> = practice.focusVoices()
+    val defaultGroupLabel = practice.defaultGroupLabel
     val measureCount = practice.times.size
 
     fun voiceChoice(voice: PracticeVoice?): PracticeVoiceChoice? =
         voices.firstOrNull { it.id == (voice ?: practice.defaultVoice) }
+            ?: voices.firstOrNull { it.id.copy(staff = null) == (voice ?: practice.defaultVoice) }
+
+    /** Written staff for the cursor. Secondary selections use a measure marker where note identity is uncertain. */
+    internal fun trackingStaff(voice: PracticeVoice?): Pair<Int, Int> {
+        val track = voice ?: practice.defaultVoice ?: return 0 to 1
+        return track.part to (track.staff ?: practice.staves[track]?.minOrNull() ?: 1)
+    }
+
+    internal fun tracksReferenceNotes(voice: PracticeVoice?): Boolean =
+        trackingStaff(voice) == (0 to 1) && (voice ?: practice.defaultVoice)?.voice == "1"
+
+    internal fun renderedStaffIndex(voice: PracticeVoice?): Int {
+        val (part, staff) = trackingStaff(voice)
+        val before = practice.staves.entries.groupBy { it.key.part }.filterKeys { it < part }.values
+            .sumOf { tracks -> tracks.flatMap { it.value }.maxOrNull() ?: 1 }
+        return before + staff - 1
+    }
 
     private fun PracticeSettings.withAvailableVoice(): PracticeSettings {
-        return copy(voice = voice?.takeIf { it in practice.tracks }, accompaniment = accompaniment && voices.size > 1)
+        return copy(voice = voice?.takeIf { practice.contains(it) }, accompaniment = accompaniment && voices.size > 1)
     }
 
     private var requestedStart = 0 to 0.0

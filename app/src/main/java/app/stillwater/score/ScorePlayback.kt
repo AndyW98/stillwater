@@ -106,7 +106,7 @@ object ScorePlayback {
 
     /** Bars where every voice that will sound is silent; a grand staff counts as one instrument (#112). */
     internal fun restOnlyMeasures(score: PracticeScore, voices: Set<PracticeVoice> = emptySet()): Set<Int> {
-        val tracks = voices.ifEmpty { score.focusVoices() }.mapNotNull { score.tracks[it] }
+        val tracks = voices.ifEmpty { score.focusVoices() }.map(score::track)
         val result = LinkedHashSet<Int>()
         var held = false
         for ((measure, time) in score.times.withIndex()) {
@@ -222,8 +222,8 @@ object ScorePlayback {
         }
 
         val steps = ArrayList<PlayStep>()
-        // The visual mapping and editor refer to the score's reference voice even when another voice sounds.
-        val reference = practice.track(practice.defaultVoice)
+        // An explicitly selected voice provides the timing; the viewer can fall back to a bar marker.
+        val reference = practice.track(voice?.takeIf(practice::contains) ?: practice.defaultVoice)
         for ((k, e) in entries.withIndex()) {
             val notes = reference[e.measure].orEmpty().filterNot { it.chord }
             if (!leadAt[k].isNaN()) notes.firstOrNull()?.let { steps += PlayStep(lead + ms(leadAt[k]), e.measure, it.onset) }
@@ -241,7 +241,7 @@ object ScorePlayback {
             focusTranspose = focusTrack[it]?.firstOrNull()?.transpose ?: focusTranspose
             focusTranspose
         }
-        val voices = if (accompaniment) practice.tracks.keys else focusVoices
+        val voices = if (accompaniment) practice.voicesForMix(focusVoices) else focusVoices
         val backing = (voices.size - focusVoices.count { it in voices }).coerceAtLeast(1)
         val backingGain = (0.5 / sqrt(backing.toDouble())).toFloat()
         val tones = ArrayList<ToneEvent>()
