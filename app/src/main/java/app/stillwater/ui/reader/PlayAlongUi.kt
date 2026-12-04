@@ -163,7 +163,7 @@ internal fun PlayAlongBar(
     var options by remember { mutableStateOf(false) }
     var tempoNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(tempoNote) { if (tempoNote != null) { delay(5000); tempoNote = null } }
-    val accent by (session.metronome?.accent ?: MutableStateFlow(true)).collectAsStateWithLifecycle()
+    val accent by remember(session) { session.metronome?.accent ?: MutableStateFlow(true) }.collectAsStateWithLifecycle()
     val cells = remember(session) { PlayBar.cells(session.measureCount, session.linked.playAlong) }
     val lengths = remember(session) { session.linked.score.measureTimes().map { it.wholes } }
     Column(Modifier.fillMaxWidth().background(Sw.Sidebar).padding(horizontal = 4.dp, vertical = 2.dp)) {

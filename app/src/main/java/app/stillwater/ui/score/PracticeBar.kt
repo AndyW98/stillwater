@@ -87,7 +87,7 @@ internal fun PracticeBar(
     var chooseVoice by remember { mutableStateOf(false) }
     var tempoNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(tempoNote) { if (tempoNote != null) { delay(5000); tempoNote = null } }
-    val accent by (session.metronome?.accent ?: kotlinx.coroutines.flow.MutableStateFlow(true)).collectAsStateWithLifecycle()
+    val accent by remember(session) { session.metronome?.accent ?: kotlinx.coroutines.flow.MutableStateFlow(true) }.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth().background(Sw.Sidebar).padding(horizontal = 8.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onPlayPause) {
@@ -97,11 +97,12 @@ internal fun PracticeBar(
             if (!idle) TextButton(onClick = session::stop) { Text("Stop") }
             TempoControl(session) { tempoNote = it }
             Box(Modifier.weight(1f).padding(start = 8.dp)) {
-                WaitingForBeat(session)
-                if (!session.waiting()) Text(
-                    if (loop != null) "Looping" else startBar?.let { "From bar $it" } ?: "From the start",
-                    style = MaterialTheme.typography.labelMedium, color = Sw.TextDim,
-                )
+                WaitingForBeat(session) {
+                    Text(
+                        if (loop != null) "Looping" else startBar?.let { "From bar $it" } ?: "From the start",
+                        style = MaterialTheme.typography.labelMedium, color = Sw.TextDim,
+                    )
+                }
             }
             if (startBar != null && idle && loop == null) TextButton(onClick = onClearStart) { Text("Clear") }
         }

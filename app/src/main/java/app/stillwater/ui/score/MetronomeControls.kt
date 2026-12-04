@@ -161,9 +161,9 @@ private fun BeatLights(metronome: Metronome) {
     }
 }
 
-/** "Waiting for the beat" while playback waits to come in on the metronome (#87); nothing otherwise. */
+/** "Waiting for the beat…" while playback waits to come in on the metronome (#87); [otherwise] the rest of the time. */
 @Composable
-internal fun WaitingForBeat(session: PlayAlongSession, modifier: Modifier = Modifier) {
+internal fun WaitingForBeat(session: PlayAlongSession, modifier: Modifier = Modifier, otherwise: @Composable () -> Unit = {}) {
     val state by session.state.collectAsStateWithLifecycle()
     val jumps by session.jumps.collectAsStateWithLifecycle()
     var waiting by remember { mutableStateOf(false) }
@@ -178,4 +178,5 @@ internal fun WaitingForBeat(session: PlayAlongSession, modifier: Modifier = Modi
         waiting = false
     }
     if (waiting) Text("Waiting for the beat…", style = MaterialTheme.typography.labelMedium, color = Sw.Accent, modifier = modifier)
+    else otherwise()
 }
