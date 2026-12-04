@@ -53,8 +53,10 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -829,7 +831,7 @@ private fun openForReading(context: Context, uri: String): ParcelFileDescriptor 
 /** How long the controls summoned in Concert Mode stay before hiding again. */
 internal const val CONCERT_CONTROLS_MS = 5_000L
 
-/** The only chrome in Concert Mode: a small handle on the top edge that brings the controls back for a moment. */
+/** Keep the exit at the same corner while the other concert controls come and go. */
 @Composable
 private fun BoxScope.ConcertEdge(
     title: String, shown: Boolean, onShow: () -> Unit, onHide: () -> Unit, onExit: () -> Unit,
@@ -838,15 +840,15 @@ private fun BoxScope.ConcertEdge(
     LaunchedEffect(shown) {
         if (shown) { delay(CONCERT_CONTROLS_MS); onHide() }
     }
+    val controls = Modifier.align(Alignment.TopCenter).padding(start = 48.dp)
     if (shown && setlist != null) {
-        app.stillwater.ui.concerts.SetlistControls(title, setlist, Modifier.align(Alignment.TopCenter))
+        app.stillwater.ui.concerts.SetlistControls(title, setlist, controls, showEnd = false)
     } else if (shown) {
         Row(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Sw.Card).padding(horizontal = 16.dp, vertical = 4.dp),
+            controls.fillMaxWidth().height(48.dp).background(Sw.Card).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, color = Sw.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            TextButton(onClick = onExit) { Text("Exit Concert Mode") }
         }
     } else {
         Box(
@@ -856,6 +858,13 @@ private fun BoxScope.ConcertEdge(
         ) {
             Box(Modifier.padding(top = 6.dp).size(width = 40.dp, height = 4.dp).background(Sw.TextDim.copy(alpha = 0.35f), RoundedCornerShape(2.dp)))
         }
+    }
+    FilledTonalIconButton(
+        onClick = onExit,
+        modifier = Modifier.align(Alignment.TopStart).size(48.dp),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Sw.Card, contentColor = Sw.Text),
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.ArrowBack, if (setlist == null) "Exit Concert Mode" else "End concert")
     }
 }
 

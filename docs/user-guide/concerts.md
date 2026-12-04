@@ -75,8 +75,9 @@ Tap **Start concert**. The first piece of the performance order opens in Concert
   next piece at its first page. Turning back on page one stays where you are, so a stray press can't
   lose your place.
 - Tap the handle at the top edge to bring the controls back for a few seconds: the piece and where you
-  are (**2 / 7 · Next: …**), **Previous piece**, **Next piece** and **End concert**.
-- **End concert** (or Back, once the controls are closed) returns to the concert.
+  are (**2 / 7 · Next: …**), **Previous piece**, and **Next piece**.
+- The back arrow at the top of a PDF stays visible. Tap it once to end the performance and return to
+  the concert. Android Back also works once the controls are closed.
 
 MusicXML pieces open in the score viewer, with the same previous / next / end controls above the score.
 
