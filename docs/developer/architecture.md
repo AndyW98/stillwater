@@ -661,6 +661,10 @@ bytes. External apps and exports still receive the original archive.
     - Compact: drawer + top bar.
 - Navigation is a small back stack in `AppViewModel` (Library, Player, Reader, Score, Settings, Downloads,
   Storage, Concerts, Concert).
+- Score navigation (#107) starts collapsed for MusicXML and PDFs that support sheet-music features.
+  In practice mode, the reader's lower-left handle reveals the shell's existing source rail as an overlay.
+  It shares the page's layout slot so toggling it leaves the viewport, playback session, and ink intact.
+  The score window owns this toggle independently of the library sidebar.
 - Concerts (#28, #64, `concerts/`, `ui/concerts/`): `ConcertLibrary` (Room facade), pure `Setlist.kt`
   (`ConcertSchedule` upcoming/past split with an injected day, `ProgrammeOrder` for the editor's one list with a
   divider between the performance order and Unordered, `ConcertRun` for a concert being played). Concerts are
