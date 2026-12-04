@@ -111,6 +111,39 @@ class RecordingRecoveryTest {
         assertEquals(2, lib.db.localFiles().allIds().size)
     }
 
+    @Test fun `playable audio with a corrupted marker is still recovered`() = runBlocking {
+        val take = stage(frames = 10)
+        take.marker.writeText("startedAt=0")
+
+        val recovered = recovery().recover().single()
+
+        assertTrue(recovered.contains("Recovered an unfinished recording"))
+        assertFalse(take.audio.exists())
+        assertFalse(take.marker.exists())
+        assertEquals(2, lib.db.localFiles().allIds().size)
+        assertTrue(lib.db.versions().linkedFrom(score.id, "recording_of").isEmpty())
+    }
+
+    @Test fun `restart after library admission does not add a second recording`() = runBlocking {
+        val take = stage(frames = 10)
+        val audio = take.audio.readBytes()
+        val marker = take.marker.readBytes()
+        assertTrue(recovery().recover().single().contains("Recovered"))
+        val id = lib.db.versions().linkedFrom(score.id, "recording_of").single()
+
+        // Restore the files a process could leave behind after submitting the library row.
+        take.audio.writeBytes(audio)
+        take.marker.writeBytes(marker)
+        recovery().recover()
+
+        assertEquals(listOf(id), lib.db.versions().linkedFrom(score.id, "recording_of"))
+        assertEquals(2, lib.db.localFiles().allIds().size)
+        assertFalse(take.audio.exists())
+        assertFalse(take.marker.exists())
+        lib.pipeline.process(id)
+        assertEquals(IngestStatus.READY, lib.library.get(id)?.status)
+    }
+
     @Test fun `the take in progress now is left alone`() = runBlocking {
         val live = stage(frames = 5)
         val old = stage(frames = 5)
