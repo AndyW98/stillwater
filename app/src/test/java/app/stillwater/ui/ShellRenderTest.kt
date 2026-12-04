@@ -45,6 +45,7 @@ import app.stillwater.data.db.PeerEntity
 import app.stillwater.data.local.FolderFilter
 import app.stillwater.source.LibrarySource
 import app.stillwater.source.SourceEntry
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import app.stillwater.source.SourceId
 import app.stillwater.ui.shell.StillwaterRoot
@@ -225,16 +226,18 @@ class ShellRenderTest {
     }
 
     /** Concerts (#28, #64): a few scores in two concerts, one past. */
-    private fun seedConcerts(): Long = runBlocking {
+    private fun seedConcerts(musicXmlId: String? = null): Long = runBlocking {
         val scores = listOf("s1" to "Bach – Suite No. 1", "s2" to "Elgar – Salut d'amour", "s3" to "Fauré – Après un rêve",
             "s4" to "Piazzolla – Libertango")
         scores.forEach { (id, title) ->
+            val musicXml = id == musicXmlId
             c.db.localFiles().insert(
                 LocalFileEntity(
                     id = id, title = title, titleIsExplicit = true, origin = Origin.LOCAL_FILE, storageMode = StorageMode.MANAGED,
-                    input = "", sourceUrl = null, location = "library/unsorted/$id.pdf", folderId = null,
-                    sizeBytes = 1_000_000L, mimeType = "application/pdf", thumbnailPath = null,
-                    addedAt = 1_764_300_000_000L, status = IngestStatus.READY, progress = null, error = null, kind = FileKind.PDF,
+                    input = "", sourceUrl = null, location = "library/unsorted/$id.${if (musicXml) "musicxml" else "pdf"}", folderId = null,
+                    sizeBytes = 1_000_000L, mimeType = if (musicXml) app.stillwater.score.MusicXml.MIME else "application/pdf",
+                    thumbnailPath = null, addedAt = 1_764_300_000_000L, status = IngestStatus.READY, progress = null, error = null,
+                    kind = if (musicXml) FileKind.OTHER else FileKind.PDF,
                 ),
             )
         }
@@ -251,6 +254,26 @@ class ShellRenderTest {
     @Test fun tabletConcerts() {
         seedConcerts()
         render("tablet-concerts", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Autumn gala") { it.open(Screen.Concerts) }
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test fun phoneAddToConcert() {
+        seedConcerts(musicXmlId = "s2")
+        render("phone-add-to-concert", WindowWidthSizeClass.Compact, onlinePeer = false) { vm ->
+            compose.waitUntil(10_000) { vm.videos.value.orEmpty().any { it.id == "s2" } }
+            compose.runOnIdle { vm.toggleSelect("s2") }
+            compose.onNodeWithText("Add to concert").assertExists()
+            compose.runOnIdle { vm.toggleSelect("s1") }
+        }
+        compose.onNodeWithText("Add to concert").performClick()
+        compose.onNodeWithText("Add 2 scores to concert").assertExists()
+        compose.onNodeWithText("Spring chamber evening").performClick()
+        compose.waitUntil(10_000) {
+            runBlocking {
+                val id = c.concerts.concerts().first().single { it.name == "Spring chamber evening" }.id
+                c.concerts.piecesNow(id).map { it.fileId }.toSet() == setOf("s1", "s2")
+            }
+        }
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")

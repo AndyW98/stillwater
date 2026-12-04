@@ -99,6 +99,7 @@ class LocalLibrarySource(
         pageCount = pdf?.pageCount,
         extension = extensionOf(location, title),
         versionCount = versions[id] ?: 0,
+        mimeType = mimeType,
     ) }
 
     private fun extensionOf(location: MediaLocation?, name: String): String? {

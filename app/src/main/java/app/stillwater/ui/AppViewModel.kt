@@ -479,7 +479,9 @@ class AppViewModel(
     fun openAddToConcert() = launchReporting {
         val ids = selectedIds()
         val scores = ids.filter { id ->
-            c.localLibrary.get(id)?.let { app.stillwater.concerts.ConcertEligibility.canAdd(it.kind, it.mimeType, it.role) } == true
+            c.localLibrary.get(id)?.let {
+                it.status == IngestStatus.READY && app.stillwater.concerts.ConcertEligibility.canAdd(it.kind, it.mimeType, it.role)
+            } == true
         }
         if (scores.isNotEmpty()) _addToConcert.value = scores
         when {
@@ -494,7 +496,10 @@ class AppViewModel(
     /** Ticks ([on]) or unticks a concert in the sheet: the scores join its Unordered pieces, or leave it. */
     fun setConcertMembership(concertId: Long, on: Boolean) {
         val ids = _addToConcert.value ?: return
-        launchReporting { c.concerts.setMembership(concertId, ids, on); null }
+        launchReporting {
+            c.concerts.setMembership(concertId, ids, on)
+            if (!on) null else if (ids.size == 1) "Score is in the concert" else "${ids.size} scores are in the concert"
+        }
     }
 
     /** "New concert" inside the sheet: made and ticked straight away. */

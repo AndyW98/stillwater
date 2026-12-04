@@ -93,7 +93,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stillwater.concerts.ConcertEligibility
 import app.stillwater.core.model.ContentRole
+import app.stillwater.core.model.IngestStatus
 import app.stillwater.data.local.FolderFilter
 import app.stillwater.data.local.FolderOverview
 import app.stillwater.source.SourceEntry
@@ -648,16 +650,20 @@ private fun LibraryPane(
             if (showFolderChips) FolderChips(folders, tags, filter, readOnly, vm::selectFolder, onNewFolder,
                 onConcerts = if (readOnly) null else ({ vm.open(Screen.Concerts) }))
             if (selection.isNotEmpty()) {
+                val selectedFiles = videos.orEmpty().filter { it.id in selection }
+                val hasScores = selectedFiles.any {
+                    it.status == IngestStatus.READY && ConcertEligibility.canAdd(it.kind, it.mimeType, it.role)
+                }
                 app.stillwater.ui.library.SelectionBar(
                     count = selection.size, readOnly = readOnly, folders = folders,
                     onClear = vm::clearSelection, onSelectAll = vm::selectAll, onMove = vm::moveSelected,
                     onDelete = vm::deleteSelected, onWatched = vm::markSelectedWatched,
                     onFavorite = vm::setSelectedFavorite, onDownload = vm::downloadSelected, onTag = vm::tagSelected,
-                    allVideos = videos.orEmpty().filter { it.id in selection }.all { it.kind == app.stillwater.core.model.FileKind.VIDEO },
+                    allVideos = selectedFiles.all { it.kind == app.stillwater.core.model.FileKind.VIDEO },
                     onOpenWith = if (!readOnly && selection.size == 1) vm::openSelectedWith else null,
                     onSetRole = if (!readOnly) vm::setSelectedRole else null,
                     onMusicDetails = if (!readOnly) vm::openMusicDetails else null,
-                    onAddToConcert = if (!readOnly) vm::openAddToConcert else null,
+                    onAddToConcert = if (!readOnly && hasScores) vm::openAddToConcert else null,
                     onShare = if (!readOnly) vm::shareSelected else null,
                     onSaveCopy = if (!readOnly && selection.size == 1) vm::saveCopySelected else null,
                 )

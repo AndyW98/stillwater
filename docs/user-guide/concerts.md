@@ -27,11 +27,11 @@ them later from the concert's **⋮** menu (**Edit details**). The same menu del
 
 There are two ways in:
 
-- **From the library.** Select one or more scores (long-press), open the selection bar's **⋮** menu and
-  choose **Add to concert…**. Tick every concert the scores should be in, or type a name under **New
+- **From the library.** Long-press a score, tap any other scores you want, and tap **Add to concert**
+  in the selection bar. Tick every concert the scores should be in, or type a name under **New
   concert** to make one straight away. A box shows a dash when only some of the selected scores are
   in that concert. Files that aren't sheet music (videos, books) are left out.
-  Scores added this way wait in the concert's **Unordered** list.
+  The checked box confirms the scores are in the concert. Newly added scores wait in its **Unordered** list.
 - **From the concert.** Tap **Add pieces**, tick the scores (search narrows the list) and tap **Add**.
   They go to the end of the performance order.
 
