@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -543,6 +544,25 @@ class ShellRenderTest {
         compose.onNodeWithContentDescription("Play-along options").performClick()
         compose.onNodeWithText("Bottom staff").assertExists()
         vm.close()
+    }
+
+    @Config(qualifiers = "w412dp-h900dp-xxhdpi")
+    @Test fun phoneBackgroundScoreConversion() {
+        val progress = app.stillwater.score.ScoreConversionStatus.Running(java.util.UUID.randomUUID(), 35, false)
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                app.stillwater.ui.reader.BackgroundScoreDialog(
+                    6, 0, app.stillwater.score.CurrentScoreConversion(progress),
+                    findConnection = { null }, enqueue = { _, _, _ -> }, saveDraft = {}, cancel = {},
+                    onDismiss = {}, onQueued = {}, onOpenFile = null,
+                )
+            }
+        }
+        compose.onNodeWithText("Reading sheet music… 35%").assertExists()
+        val out = File("build/shell-renders").apply { mkdirs() }
+        File(out, "phone-score-conversion.png").outputStream().use {
+            compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
     }
 
     /**

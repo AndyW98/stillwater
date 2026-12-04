@@ -513,6 +513,19 @@ These choices come from the #50 bench (synthetic renders with known notes, simul
 transcription): halves cut note errors on photos from about 25% to about 6%, and binarizing made reading worse.
 The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic pages.
 
+For a library PDF, `ScoreConversionScheduler` enqueues unique WorkManager work per original file.
+`ScoreConversionWorker` owns its renderer, so the open reader can keep its document and reattach to
+WorkManager status when it returns. The selected pages and a fingerprint of the approved connection
+are stored in the job. Credentials still come from the encrypted key store at request time.
+An atomic journal in the app's no-backup directory marks submission before the first provider call
+and keeps provider request IDs when the server exposes them. The Chat Completions stream offers
+no portable resume or status lookup. If a worker starts again after submission, it imports a
+journaled draft or reports the uncertain outcome. The worker requests no transport retry and
+never automatically resends a submitted conversion. The draft uses a stable ingest ID, so
+recovery after library admission does not create a second result or link. A completion
+notification opens the original through the normal library navigation and respects Android
+notification settings.
+
 ### Playing along on the original page (#75)
 
 - **Score map** (`ScoreMap`, `ScoreMapper`): while converting, each line's `Staff` geometry is kept, and

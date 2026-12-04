@@ -219,16 +219,21 @@ class ScoreConverter(
          * A reader backed by an AI connection that can see images. A temporary failure (the provider busy, rate
          * limited or unreachable) is retried after each of [retryDelaysMs]; other failures stop at once.
          */
-        fun reader(provider: AiProvider, model: String, retryDelaysMs: List<Long> = listOf(2_000, 6_000, 15_000)) =
+        fun reader(
+            provider: AiProvider, model: String, retryDelaysMs: List<Long> = listOf(2_000, 6_000, 15_000),
+            onRequestId: ((String) -> Unit)? = null,
+        ) =
             ScoreReader { jpegs, prompt ->
                 var attempt = 0
                 while (true) {
                     val text = StringBuilder()
                     var failure: AiEvent.Failed? = null
-                    provider.chat(AiRequest(model, listOf(AiMessage(AiRole.USER, prompt, images = jpegs)))).collect { event ->
+                    provider.chat(AiRequest(model, listOf(AiMessage(AiRole.USER, prompt, images = jpegs)),
+                        trackProviderRequestId = onRequestId != null)).collect { event ->
                         when (event) {
                             is AiEvent.Text -> text.append(event.delta)
                             is AiEvent.Failed -> failure = event
+                            is AiEvent.RequestId -> onRequestId?.invoke(event.value)
                             else -> Unit
                         }
                     }

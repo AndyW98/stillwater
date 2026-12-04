@@ -1,0 +1,179 @@
+package app.stillwater.score
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import app.stillwater.MainActivity
+import app.stillwater.StillwaterApp
+import app.stillwater.ai.provider.AiProviderException
+import app.stillwater.core.model.FileKind
+import app.stillwater.core.model.IngestStatus
+import app.stillwater.ingest.AndroidPdfPages
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
+import kotlin.math.roundToInt
+
+/** Owns a local PDF renderer independently of the reader. Never automatically repeats a submitted conversion. */
+class ScoreConversionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val sourceId = inputData.getString(SOURCE) ?: return@withContext Result.failure()
+        val resumeId = inputData.getString(RESUME)?.let(UUID::fromString)
+        val resultId = (resumeId ?: id).toString()
+        val checkpoint = ScoreConversionCheckpoint(root(applicationContext), resumeId ?: id)
+        val app = (applicationContext as StillwaterApp).container
+        val library = app.localLibrary
+        val source = library.get(sourceId)
+            ?.takeIf { it.kind == FileKind.PDF && it.status == IngestStatus.READY }
+            ?: return@withContext failure(checkpoint, "The original PDF is no longer available.")
+        try {
+            val saved = checkpoint.readDraft()
+            if (library.get(resultId)?.status == IngestStatus.READY) return@withContext complete(sourceId, resultId, saved, checkpoint)
+            if (!app.aiClient.enabled) return@withContext failure(checkpoint, "Turn on AI before continuing.")
+
+            // If Android refuses foreground execution, stop before sending any images.
+            try {
+                setForeground(foreground(sourceId))
+            } catch (e: IllegalStateException) {
+                return@withContext failure(checkpoint, "Android could not start background conversion. Open the score and try again.")
+            }
+            var shownPercent = -1
+            val draft = checkpoint.recoverOrConvert(saveOnly = resumeId != null) { beforeSubmit, requestId ->
+                val connection = app.scoreConversions.approvedConnection(
+                    checkNotNull(inputData.getString(CONNECTION)), checkNotNull(inputData.getString(FINGERPRINT)),
+                )
+                val (path, uri) = library.mediaFileOrUri(source)
+                val descriptor = path?.let { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
+                    ?: uri?.let { applicationContext.contentResolver.openFileDescriptor(Uri.parse(it), "r") }
+                    ?: throw AiProviderException("Stillwater could not read the original PDF.")
+                AndroidPdfPages().open(descriptor).use { pdf ->
+                    val start = inputData.getInt(START, -1)
+                    val count = inputData.getInt(COUNT, 0)
+                    if (start !in 0 until pdf.pageCount || count !in 1..pdf.pageCount - start) {
+                        throw AiProviderException("The PDF's pages changed. Open it and select the pages again.")
+                    }
+                    app.scoreConversions.convertPdf(source.title, (start until start + count).toList(), connection, { page ->
+                        pdf.renderPage(page, 2200)
+                    }, { progress ->
+                        val percent = (progress * 100).roundToInt().coerceIn(0, 100)
+                        if (percent > shownPercent) {
+                            shownPercent = percent
+                            setProgressAsync(workDataOf(PROGRESS to percent))
+                        }
+                    }, beforeSubmit, requestId)
+                }
+            }
+            setProgress(workDataOf(SAVING to true))
+            library.addMusicXml(sourceId, draft.xml, "${source.title} (MusicXML)", source.folderId, resultId)
+            if (!app.scoreConversions.awaitReady(resultId)) {
+                return@withContext failure(checkpoint, "The draft was read, but it could not be added to the library yet.")
+            }
+            complete(sourceId, resultId, draft, checkpoint)
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            failure(checkpoint, "Conversion stopped when AI became unavailable.")
+        } catch (e: InterruptedScoreConversion) {
+            failure(checkpoint, checkNotNull(e.message))
+        } catch (e: app.stillwater.ai.AiKeyException) {
+            failure(checkpoint, e.message ?: "Stillwater could not read your provider key.")
+        } catch (e: AiProviderException) {
+            failure(checkpoint, e.message ?: "Your provider could not read this PDF.")
+        } catch (_: Exception) {
+            failure(checkpoint, "Stillwater could not finish the conversion.")
+        }
+    }
+
+    private fun failure(checkpoint: ScoreConversionCheckpoint, message: String) = Result.failure(workDataOf(
+        MESSAGE to message.take(800), CHARGE to checkpoint.submitted(), DRAFT to checkpoint.hasDraft(),
+        FINISHED to System.currentTimeMillis(),
+    ))
+
+    private fun complete(sourceId: String, resultId: String, draft: StoredScoreDraft?, checkpoint: ScoreConversionCheckpoint): Result {
+        notifyComplete(sourceId)
+        checkpoint.clearDraft()
+        return Result.success(workDataOf(
+            FILE to resultId, MEASURES to (draft?.measures ?: 0),
+            WARNINGS to draft?.warnings.orEmpty().take(8).map { it.take(256) }.toTypedArray(),
+            FINISHED to System.currentTimeMillis(),
+        ))
+    }
+
+    override suspend fun getForegroundInfo(): ForegroundInfo = foreground(inputData.getString(SOURCE))
+
+    private fun foreground(sourceId: String?): ForegroundInfo {
+        val notification = builder(sourceId)
+            .setContentTitle("Converting sheet music to MusicXML")
+            .setProgress(0, 0, true).setOngoing(true).setOnlyAlertOnce(true).build()
+        val notificationId = 50_000 + id.hashCode().mod(100_000)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else ForegroundInfo(notificationId, notification)
+    }
+
+    private fun notifyComplete(sourceId: String) {
+        val context = applicationContext
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        val notification = builder(sourceId).setContentTitle("MusicXML draft ready")
+            .setContentText("Open the original score to review it.").setAutoCancel(true).build()
+        runCatching { context.getSystemService(NotificationManager::class.java).notify("score:$sourceId", 0, notification) }
+    }
+
+    private fun builder(sourceId: String?): NotificationCompat.Builder {
+        val context = applicationContext
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Score conversion", NotificationManager.IMPORTANCE_LOW))
+        return NotificationCompat.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.ic_menu_edit)
+            .setVisibility(Notification.VISIBILITY_PRIVATE).apply {
+                if (sourceId != null) {
+                    val intent = Intent(context, MainActivity::class.java).setAction(OPEN_SCORE)
+                        .setData(Uri.Builder().scheme("stillwater").authority("score-conversion").appendPath(sourceId).build())
+                    setContentIntent(PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+                }
+            }
+    }
+
+    companion object {
+        internal const val OPEN_SCORE = "app.stillwater.action.OPEN_CONVERTED_SCORE"
+        internal const val SOURCE = "source"
+        internal const val CONNECTION = "connection"
+        internal const val FINGERPRINT = "connectionFingerprint"
+        internal const val START = "startPage"
+        internal const val COUNT = "pageCount"
+        internal const val RESUME = "savedDraftId"
+        internal const val PROGRESS = "progress"
+        internal const val SAVING = "saving"
+        internal const val CHARGE = "chargePossible"
+        internal const val DRAFT = "draftAvailable"
+        internal const val MESSAGE = "message"
+        internal const val FINISHED = "finishedAt"
+        internal const val FILE = "resultFile"
+        internal const val MEASURES = "measures"
+        internal const val WARNINGS = "warnings"
+        private const val CHANNEL = "score_conversion"
+
+        internal fun root(context: Context): File = File(context.noBackupFilesDir, "score-conversions")
+    }
+}
