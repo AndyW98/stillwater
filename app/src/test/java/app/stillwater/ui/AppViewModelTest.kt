@@ -363,6 +363,7 @@ class AppViewModelTest {
         assertTrue("the selection is cleared", vm.selection.value.isEmpty())
 
         vm.setConcertMembership(gala, true)
+        assertEquals("2 scores are in the concert", await { vm.messages.first() })
         assertEquals(setOf("s1", "s2"), await { vm.concertMemberships.first { it[gala]?.size == 2 } }.getValue(gala))
         runBlocking { assertTrue("new pieces wait in Unordered", c.concerts.piecesNow(gala).none { it.ordered }) }
         vm.setConcertMembership(gala, false)

@@ -2,6 +2,7 @@ package app.stillwater.ui.library
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +34,8 @@ import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenuItem
@@ -144,52 +147,62 @@ fun SelectionBar(
     var moveOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     Surface(color = Sw.AccentDeep, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Row(Modifier.height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-            IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, "Clear selection") }
-            Text("$count selected", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            onOpenWith?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open with") } }
-            if (readOnly) {
-                IconButton(onClick = onDownload) { Icon(Icons.Rounded.Download, "Download to this device") }
-            } else {
+        Column {
+            Row(Modifier.height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, "Clear selection") }
+                Text("$count selected", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                onOpenWith?.let { IconButton(onClick = it) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open with") } }
+                if (readOnly) {
+                    IconButton(onClick = onDownload) { Icon(Icons.Rounded.Download, "Download to this device") }
+                } else {
+                    Box {
+                        IconButton(onClick = { moveOpen = true }) { Icon(Icons.Rounded.DriveFileMove, "Move") }
+                        DropdownMenu(expanded = moveOpen, onDismissRequest = { moveOpen = false }) {
+                            DropdownMenuItem(text = { Text("Unsorted") }, onClick = { onMove(null); moveOpen = false })
+                            folders?.folders?.forEach { f -> DropdownMenuItem(text = { Text(f.name) }, onClick = { onMove(f.id); moveOpen = false }) }
+                        }
+                    }
+                    IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, "Delete", tint = Sw.Danger) }
+                }
+                // Less frequent actions live in a menu so the bar fits on phones.
+                var more by remember { mutableStateOf(false) }
                 Box {
-                    IconButton(onClick = { moveOpen = true }) { Icon(Icons.Rounded.DriveFileMove, "Move") }
-                    DropdownMenu(expanded = moveOpen, onDismissRequest = { moveOpen = false }) {
-                        DropdownMenuItem(text = { Text("Unsorted") }, onClick = { onMove(null); moveOpen = false })
-                        folders?.folders?.forEach { f -> DropdownMenuItem(text = { Text(f.name) }, onClick = { onMove(f.id); moveOpen = false }) }
+                    IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, "More actions") }
+                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                        DropdownMenuItem(text = { Text("Select all") }, leadingIcon = { Icon(Icons.Rounded.SelectAll, null) }, onClick = { more = false; onSelectAll() })
+                        if (onShare != null) {
+                            DropdownMenuItem(text = { Text("Share…") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { more = false; onShare() })
+                        }
+                        if (onSaveCopy != null) {
+                            DropdownMenuItem(text = { Text("Save a copy…") }, leadingIcon = { Icon(Icons.Rounded.SaveAlt, null) }, onClick = { more = false; onSaveCopy() })
+                        }
+                        if (allVideos) {
+                            DropdownMenuItem(text = { Text("Mark watched") }, leadingIcon = { Icon(Icons.Rounded.Visibility, null) }, onClick = { more = false; onWatched(true) })
+                            DropdownMenuItem(text = { Text("Mark unwatched") }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, onClick = { more = false; onWatched(false) })
+                        }
+                        if (!readOnly) {
+                            DropdownMenuItem(text = { Text("Add to favourites") }, leadingIcon = { Icon(Icons.Rounded.Star, null) }, onClick = { more = false; onFavorite(true) })
+                            DropdownMenuItem(text = { Text("Remove from favourites") }, leadingIcon = { Icon(Icons.Rounded.StarBorder, null) }, onClick = { more = false; onFavorite(false) })
+                            DropdownMenuItem(text = { Text("Add tag…") }, leadingIcon = { Icon(Icons.Rounded.Tag, null) }, onClick = { more = false; tagging = true })
+                            if (onSetRole != null) {
+                                DropdownMenuItem(text = { Text("File type…") }, leadingIcon = { Icon(Icons.Rounded.Category, null) }, onClick = { more = false; choosingRole = true })
+                            }
+                            if (onMusicDetails != null) {
+                                DropdownMenuItem(text = { Text("Music details…") }, leadingIcon = { Icon(Icons.Rounded.LibraryMusic, null) }, onClick = { more = false; onMusicDetails() })
+                            }
+                        }
                     }
                 }
-                IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, "Delete", tint = Sw.Danger) }
             }
-            // Less frequent actions live in a menu so the bar fits on phones.
-            var more by remember { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, "More actions") }
-                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                    DropdownMenuItem(text = { Text("Select all") }, leadingIcon = { Icon(Icons.Rounded.SelectAll, null) }, onClick = { more = false; onSelectAll() })
-                    if (onShare != null) {
-                        DropdownMenuItem(text = { Text("Share…") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { more = false; onShare() })
-                    }
-                    if (onSaveCopy != null) {
-                        DropdownMenuItem(text = { Text("Save a copy…") }, leadingIcon = { Icon(Icons.Rounded.SaveAlt, null) }, onClick = { more = false; onSaveCopy() })
-                    }
-                    if (allVideos) {
-                        DropdownMenuItem(text = { Text("Mark watched") }, leadingIcon = { Icon(Icons.Rounded.Visibility, null) }, onClick = { more = false; onWatched(true) })
-                        DropdownMenuItem(text = { Text("Mark unwatched") }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, onClick = { more = false; onWatched(false) })
-                    }
-                    if (!readOnly) {
-                        DropdownMenuItem(text = { Text("Add to favourites") }, leadingIcon = { Icon(Icons.Rounded.Star, null) }, onClick = { more = false; onFavorite(true) })
-                        DropdownMenuItem(text = { Text("Remove from favourites") }, leadingIcon = { Icon(Icons.Rounded.StarBorder, null) }, onClick = { more = false; onFavorite(false) })
-                        DropdownMenuItem(text = { Text("Add tag…") }, leadingIcon = { Icon(Icons.Rounded.Tag, null) }, onClick = { more = false; tagging = true })
-                        if (onSetRole != null) {
-                            DropdownMenuItem(text = { Text("File type…") }, leadingIcon = { Icon(Icons.Rounded.Category, null) }, onClick = { more = false; choosingRole = true })
-                        }
-                        if (onMusicDetails != null) {
-                            DropdownMenuItem(text = { Text("Music details…") }, leadingIcon = { Icon(Icons.Rounded.LibraryMusic, null) }, onClick = { more = false; onMusicDetails() })
-                        }
-                        if (onAddToConcert != null) {
-                            DropdownMenuItem(text = { Text("Add to concert…") }, leadingIcon = { Icon(Icons.Rounded.Event, null) }, onClick = { more = false; onAddToConcert() })
-                        }
-                    }
+            if (!readOnly && onAddToConcert != null) {
+                Button(
+                    onClick = onAddToConcert,
+                    modifier = Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 4.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Sw.Accent, contentColor = Sw.OnAccent),
+                ) {
+                    Icon(Icons.Rounded.Event, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add to concert")
                 }
             }
         }

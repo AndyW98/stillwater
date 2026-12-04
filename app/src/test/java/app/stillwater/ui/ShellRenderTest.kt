@@ -45,6 +45,7 @@ import app.stillwater.data.db.PeerEntity
 import app.stillwater.data.local.FolderFilter
 import app.stillwater.source.LibrarySource
 import app.stillwater.source.SourceEntry
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import app.stillwater.source.SourceId
 import app.stillwater.ui.shell.StillwaterRoot
@@ -251,6 +252,26 @@ class ShellRenderTest {
     @Test fun tabletConcerts() {
         seedConcerts()
         render("tablet-concerts", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Autumn gala") { it.open(Screen.Concerts) }
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test fun phoneAddToConcert() {
+        seedConcerts()
+        render("phone-add-to-concert", WindowWidthSizeClass.Compact, onlinePeer = false) { vm ->
+            compose.runOnIdle {
+                vm.toggleSelect("s1")
+                vm.toggleSelect("s2")
+            }
+        }
+        compose.onNodeWithText("Add to concert").performClick()
+        compose.onNodeWithText("Add 2 scores to concert").assertExists()
+        compose.onNodeWithText("Spring chamber evening").performClick()
+        compose.waitUntil(10_000) {
+            runBlocking {
+                val id = c.concerts.concerts().first().single { it.name == "Spring chamber evening" }.id
+                c.concerts.piecesNow(id).map { it.fileId }.toSet() == setOf("s1", "s2")
+            }
+        }
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
