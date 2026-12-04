@@ -1,22 +1,27 @@
 # Iteration 4 — test results
 
-Only executed checks are listed. Local Gradle is unavailable (no JDK/Android SDK on this machine);
-CI is the authority.
+## 2026-12-04 — v3.0.0 baseline
 
-## 2026-12-04 — #112a staff-aware playback
+- 1,172 unit tests passed and lint reported zero errors. Strict MkDocs passed.
+- Kover recorded 63.9% line coverage and 45.9% branch coverage. The
+  [engineering baseline](../../testing/checkpoints/iteration-4.md) records the suite and coverage scope.
 
-- Branch: `feat/iteration-4/112-staff-aware-playback`
-- Local: `git diff --check` clean; no compiler available.
-- Unit tests added in `PracticeVoicesTest`:
-  - grand-staff part plays both staves by default, labels `Piano · Staff 1/2`, either staff alone
-  - alternative parts default to the top part
-  - skip rests follows every staff of a grand staff
-- CI: **pending push** (record run URL and conclusion here when the run finishes).
+## 2026-12-04 — #112 staff-aware conversion and playback
 
-## Baseline commands for future runs (on a machine with the toolchain)
+- Branch `feat/iteration-4/112-staff-aware-playback` at `fe57dc5`, integrated into `milestone/iteration-4`.
+- 1,184 unit tests passed and lint reported zero errors. Strict MkDocs passed.
+- The rendered phone Play Along screen showed both staff choices for the sample score.
+- Tests cover grand-staff playback, alternative parts, independent staff identity across pages,
+  preserving offsets around empty staves, and repeat, seek, and loop behavior.
+- Real OMR-provider output, rendered PDF cursor alignment, and audio still require a physical device.
 
-```
-./gradlew :app:testDebugUnitTest
-./gradlew :app:lintDebug
-./gradlew :app:assembleDebug
-```
+## 2026-12-04 — #30 recording recovery
+
+- The v3.0.0 marker probe hid playable audio with a corrupt marker. The same probe found it after the fix.
+- The combined suite passed 1,188 tests with zero lint errors. Strict MkDocs passed. The 13 recording
+  recovery tests include unreadable metadata,
+  a transient read failure, recovery after a library row was committed, and an ingest scheduling failure.
+- Across #112 and #30, Kover reported 12,964/20,161 lines (64.3%) and 9,230/19,967 branches
+  (46.2%). For the recording package, it reported 409/502 lines (81.5%) and 226/376 branches
+  (60.1%).
+- Force-killing the app mid-recording and playing the result still require a physical device.
