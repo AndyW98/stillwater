@@ -5,6 +5,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextReplacement
 import app.stillwater.score.AbcToMusicXml
 import app.stillwater.score.LinkedScore
 import app.stillwater.score.LoopRange
@@ -93,6 +95,28 @@ class PracticeBarTest {
         assertTrue(s.settings.value.accompaniment)
         compose.onNodeWithContentDescription("Play").performClick()
         compose.onNodeWithText("Bassoon").assertIsNotEnabled()
+    }
+
+    @Test fun `a typed tempo is committed with Done, the steppers carry on from it, and a bad one is explained and ignored`() {
+        val s = session("C D E F|C D E F|")
+        show(s)
+        compose.onNodeWithContentDescription("Tap to type a tempo", substring = true).performClick()
+        compose.onNodeWithContentDescription("Tempo in beats per minute").performTextReplacement("72")
+        compose.onNodeWithContentDescription("Tempo in beats per minute").performImeAction()
+        assertEquals(72, s.settings.value.tempo)
+        compose.onNodeWithText("♩ = 72").assertExists()
+        compose.onNodeWithContentDescription("Faster").performClick()
+        assertEquals(76, s.settings.value.tempo)
+        compose.onNodeWithContentDescription("Tap to type a tempo", substring = true).performClick()
+        compose.onNodeWithContentDescription("Tempo in beats per minute").performTextReplacement("fast")
+        compose.onNodeWithContentDescription("Tempo in beats per minute").performImeAction()
+        assertEquals(76, s.settings.value.tempo)
+        compose.onNodeWithText("isn't a tempo", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Tap to type a tempo", substring = true).performClick()
+        compose.onNodeWithContentDescription("Tempo in beats per minute").performTextReplacement("300")
+        compose.onNodeWithContentDescription("Tempo in beats per minute").performImeAction()
+        assertEquals(208, s.settings.value.tempo)
+        compose.onNodeWithText("The fastest tempo is 208", substring = true).assertExists()
     }
 
     @Test fun `the tempo changes while playing`() {
