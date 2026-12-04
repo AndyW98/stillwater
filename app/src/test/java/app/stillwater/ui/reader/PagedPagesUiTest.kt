@@ -3,14 +3,18 @@ package app.stillwater.ui.reader
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -24,6 +28,9 @@ import androidx.compose.ui.unit.dp
 import app.stillwater.ingest.PdfDoc
 import app.stillwater.ingest.PdfPages
 import app.stillwater.source.OpenTarget
+import app.stillwater.ui.shell.ScoreNavigationSidebar
+import app.stillwater.ui.theme.Palettes
+import app.stillwater.ui.theme.StillwaterTheme
 import app.stillwater.versions.InkLayer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -160,6 +167,43 @@ class PagedPagesUiTest {
         waitForPages("3") // already last
         press(Key.DirectionLeft)
         waitForPages("1", "2")
+    }
+
+    @Test fun scoreSidebarDoesNotResizeOrTurnTheOpenPage() {
+        val f = tmp.newFile("score.pdf")
+        val target = OpenTarget.Pdf(Uri.fromFile(f).toString(), "Score", 1, false)
+        val vm = PdfReaderViewModel<String>(target, Pages(4), onPage = {})
+        lateinit var back: OnBackPressedDispatcher
+        compose.setContent {
+            back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+            DisposableEffect(vm) { onDispose { vm.close() } }
+            StillwaterTheme(Palettes.default) {
+                ReaderContent(
+                    vm, "Score", ink = null, onBack = { error("Reader closed") }, layoutKey = "sidebar-test",
+                    navigation = { ScoreNavigationSidebar(handleSystemBack = true) { Text("Sources") } },
+                )
+            }
+        }
+        val page = compose.onNodeWithContentDescription("Page 2")
+        compose.waitUntil(10_000) { shown().contains("2") }
+        val before = page.fetchSemanticsNode().boundsInRoot
+        val open = compose.onNodeWithContentDescription("Open navigation sidebar")
+        val close = compose.onNodeWithContentDescription("Close navigation sidebar")
+
+        open.assertIsDisplayed().performClick()
+        compose.onNodeWithText("Sources").assertIsDisplayed()
+        assertEquals(before, page.fetchSemanticsNode().boundsInRoot)
+        close.assertIsDisplayed().performClick()
+        assertEquals(before, page.fetchSemanticsNode().boundsInRoot)
+        open.performClick()
+        compose.runOnIdle { back.onBackPressed() }
+        open.assertIsDisplayed()
+        assertEquals(before, page.fetchSemanticsNode().boundsInRoot)
+        assertEquals(1, (vm.state.value as ReaderState.Ready).currentPage)
+
+        compose.runOnIdle { vm.enterConcertMode() }
+        open.assertDoesNotExist()
+        close.assertDoesNotExist()
     }
 
     /** Playing a concert (#28): the pedal on the last spread reports the edge (the next piece), never mid-piece. */
