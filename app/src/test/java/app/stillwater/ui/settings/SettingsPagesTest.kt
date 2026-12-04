@@ -62,7 +62,13 @@ class SettingsPagesTest {
         compose.onNodeWithText("Backup").performClick()
         assertPage("BACKUP & RESTORE")
         compose.onNodeWithText("About").performClick()
-        assertPage("TROUBLESHOOTING", "Open-source licences ›", absent = listOf("BACKUP & RESTORE"))
+        assertPage("Open-source licences ›", absent = listOf("BACKUP & RESTORE", "TROUBLESHOOTING"))
+    }
+
+    @Test fun `About offers manual updates while AI is off`() {
+        container.aiSettings.setEnabled(false)
+        show(WindowWidthSizeClass.Expanded, page = SettingsPage.About)
+        assertPage("Check for updates", "Include prereleases", "GitHub release notes", absent = listOf("Download update"))
     }
 
     @Test fun `the AI page is only the switch while AI is off, and adds the rest when on`() {

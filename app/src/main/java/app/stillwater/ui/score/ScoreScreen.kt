@@ -34,13 +34,18 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.stillwater.audio.AudioTrackPcmPlayer
 import app.stillwater.score.MusicXml
 import app.stillwater.score.MusicXmlScore
 import app.stillwater.score.PlayStep
-import app.stillwater.score.ScorePlayback
+import app.stillwater.score.LinkedScore
+import app.stillwater.score.LoopRange
+import app.stillwater.score.PlayAlongSession
+import app.stillwater.score.PracticeSettings
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import app.stillwater.score.ScorePlayer
-import app.stillwater.score.Transposition
 import kotlinx.coroutines.delay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -101,26 +106,51 @@ fun ScoreScreen(
     // Bumped after every edit so the screen redraws from the (non-observable) editor.
     var revision by remember { mutableIntStateOf(0) }
     // Practice playback (#49): the audio is a port; the settings below are per visit.
-    val player = remember { ScorePlayer(AudioTrackPcmPlayer()) }
-    var playState by remember { mutableStateOf(ScorePlayer.State.STOPPED) }
+    // One session (the shared planning core, #76) per version of the score; its settings and loop carry over edits.
     var playStep by remember { mutableStateOf<PlayStep?>(null) }
-    var tempo by remember { mutableIntStateOf(100) }
-    var metronome by remember { mutableStateOf(false) }
-    var countIn by remember { mutableStateOf(false) }
     val prefs by container.playerPrefs.value.collectAsStateWithLifecycle()
-    var sound by remember { mutableStateOf(true) }
-    var concert by remember { mutableStateOf(true) }
-    var startAt by remember { mutableStateOf<Pair<Int, Double>?>(null) }
-    fun stopPlayback() { player.stop(); playState = ScorePlayer.State.STOPPED; playStep = null }
-    DisposableEffect(Unit) { onDispose { player.stop() } }
+    var carried by remember { mutableStateOf<PracticeSettings?>(null) }
+    var carriedLoop by remember { mutableStateOf<LoopRange?>(null) }
+    val xmlNow = editor?.xml
+    var startAt by remember(xmlNow) { mutableStateOf<Pair<Int, Double>?>(null) }
+    // One metronome for the screen (#87): it keeps its beat across edits, which make a new session.
+    val metronome = rememberMetronome()
+    val session = remember(xmlNow) {
+        xmlNow?.let { x ->
+            runCatching { MusicXmlScore.parse(x) }.getOrNull()?.let { s ->
+                PlayAlongSession(
+                    ScorePlayer(metronome.output), LinkedScore("", x, s, null),
+                    carried ?: PracticeSettings.forScore(s, prefs.skipRestBars), carriedLoop, metronome,
+                )
+            }
+        }
+    }
+    fun stopPlayback() { session?.silence() ?: metronome.silence(); playStep = null }
+    DisposableEffect(session) {
+        onDispose { session?.stop() }
+    }
+    // Remember the settings and loop as they change, so the next session (after an edit) starts with them.
+    LaunchedEffect(session) { session?.settings?.collect { carried = it } }
+    LaunchedEffect(session) { session?.loop?.collect { carriedLoop = it } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { stopPlayback() }
-    LaunchedEffect(playState) {
-        while (playState == ScorePlayer.State.PLAYING) { playStep = player.current(); delay(40) }
+    // The highlight follows the audio about 25 times a second while playing.
+    LaunchedEffect(session) {
+        if (session == null) return@LaunchedEffect
+        combine(session.state, session.jumps) { state, _ -> state }.collectLatest { state ->
+            playStep = session.step()
+            while (state == ScorePlayer.State.PLAYING) { delay(40); playStep = session.step() }
+        }
+    }
+    // Skip rests is remembered across scores (#80).
+    LaunchedEffect(session) {
+        session?.settings?.map { it.skipRests }?.distinctUntilChanged()?.collect { on ->
+            if (on != container.playerPrefs.value.value.skipRestBars) container.playerPrefs.update { it.copy(skipRestBars = on) }
+        }
     }
 
     LaunchedEffect(fileId) {
         val versions = container.localVersions.scores
-        val latest = versions.observe(fileId).first().filter { it.local && it.available }.maxByOrNull { it.createdAt }
+        val latest = app.stillwater.versions.VersionTree.newestLocalSnapshot(versions.observe(fileId).first())
         val text = withContext(Dispatchers.IO) {
             val file = container.localLibrary.get(fileId) ?: return@withContext null
             title = file.title
@@ -138,9 +168,7 @@ fun ScoreScreen(
             }.getOrNull()
         }
         if (text == null) status = "This score can't be read." else {
-            editor = ScoreEditor(text).also { e ->
-                tempo = runCatching { e.settings().tempo }.getOrNull()?.coerceIn(40, 208) ?: 100
-            }
+            editor = ScoreEditor(text)
             parent = latest?.let { VersionRef.Local(it.id) }
         }
     }
@@ -193,33 +221,24 @@ fun ScoreScreen(
                 val shown = playStep?.let { it.measure to it.onset } ?: if (editing) sel?.let { it.measure to it.onset } else startAt
                 ScoreWebView(e.xml, shown, editing, revision,
                     onSelect = { m, onset -> if (e.selectAt(m, onset)) revision++ },
-                    onPick = { m, onset -> if (player.state == ScorePlayer.State.STOPPED) startAt = m to onset }) { error -> status = error }
+                    onPick = { m, onset ->
+                        session?.select(m, onset)?.let { selected ->
+                            startAt = selected
+                            playStep = session.step()
+                        }
+                    }) { error -> status = error }
             }
             status?.let { Text(it, Modifier.align(Alignment.Center), color = Color.DarkGray) }
         }
         editor?.let { e ->
             if (editing) EditPanel(e, revision, saving, onChanged = { revision++ }, onSave = { save() })
-            else PlaybackBar(
-                state = playState, tempo = tempo, onTempo = { tempo = it },
-                metronome = metronome, onMetronome = { metronome = it }, countIn = countIn, onCountIn = { countIn = it },
-                skipRests = prefs.skipRestBars, onSkipRests = { on -> container.playerPrefs.update { it.copy(skipRestBars = on) } },
-                hasRestBars = remember(e.xml) { runCatching { ScorePlayback.restOnlyMeasures(MusicXmlScore.parse(e.xml)).isNotEmpty() }.getOrDefault(false) },
-                sound = sound, onSound = { sound = it }, concert = concert, onConcert = { concert = it },
-                transposes = remember(e.xml) { runCatching { e.settings().transposition != Transposition.CONCERT }.getOrDefault(false) },
-                startBar = startAt?.let { it.first + 1 }, onClearStart = { startAt = null },
+            else if (session != null) PracticeBar(
+                session = session,
+                startBar = startAt?.let { it.first + 1 }, onClearStart = { session.select(0); startAt = null },
                 onPlayPause = {
-                    when (playState) {
-                        ScorePlayer.State.PLAYING -> { player.pause(); playState = ScorePlayer.State.PAUSED }
-                        ScorePlayer.State.PAUSED -> { player.resume(); playState = ScorePlayer.State.PLAYING }
-                        ScorePlayer.State.STOPPED -> runCatching {
-                            val plan = ScorePlayback.plan(MusicXmlScore.parse(e.xml), tempo, concert, startAt?.first ?: 0, countIn, metronome, prefs.skipRestBars)
-                            if (plan.totalMs <= 0) { onMessage("Nothing to play here"); return@runCatching }
-                            player.play(plan, sound) { playState = ScorePlayer.State.STOPPED; playStep = null }
-                            playState = ScorePlayer.State.PLAYING
-                        }.onFailure { onMessage("Couldn't play this score (${it.message ?: it.javaClass.simpleName})") }
-                    }
+                    runCatching { if (!session.playPause()) onMessage("Nothing to play here") }
+                        .onFailure { onMessage("Couldn't play this score (${it.message ?: it.javaClass.simpleName})") }
                 },
-                onStop = { stopPlayback() },
             )
         }
     }
@@ -319,17 +338,19 @@ private const val BASE_URL = "file:///android_asset/osmd/"
  */
 internal fun scorePage(): String = """<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<style>body{margin:0;background:#fff}#score{padding:8px}</style>
+<style>body{margin:0;background:#fff}#score{padding:8px}.sw-selected-bar .vf-stave path{stroke:#1E88E5}</style>
 <script src="opensheetmusicdisplay.min.js"></script></head>
 <body><div id="score"></div><script>
 // Each drawn note of voice 1 with its measure (0-based) and onset in whole notes within that measure: the same
 // position the editing model gives each note, so a tap never selects by counting.
-var osmd = null, notes = [], editing = false, colored = null;
+var osmd = null, notes = [], editing = false, colored = null, coloredBar = null;
+var selectedMeasure = -1, selectedOnset = 0;
 function setEditing(on) { editing = on; }
 function show(xml, m, onset) {
+  selectedMeasure = m; selectedOnset = onset;
   try {
     if (!osmd) osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay("score", {autoResize: true, backend: "svg", drawTitle: true});
-    osmd.load(xml).then(function () { osmd.render(); indexNotes(); colored = null; highlight(m, onset); Stillwater.done(""); },
+    osmd.load(xml).then(function () { osmd.render(); indexNotes(); colored = null; coloredBar = null; highlight(selectedMeasure, selectedOnset); Stillwater.done(""); },
                         function (e) { Stillwater.done(String(e)); });
   } catch (e) { Stillwater.done(String(e)); }
 }
@@ -363,13 +384,21 @@ function paint(el, color) {
   }
 }
 function highlight(m, onset) {
+  selectedMeasure = m; selectedOnset = onset;
+  if (coloredBar) { coloredBar.classList.remove("sw-selected-bar"); coloredBar = null; }
   if (colored) { paint(colored, null); colored = null; }
   for (var i = 0; i < notes.length; i++) {
     if (notes[i].m === m && Math.abs(notes[i].t - onset) < 1e-6) { colored = elementOf(notes[i]); paint(colored, "#1E88E5"); return; }
   }
+  // An empty measure (or one without a note at the barline) still has a visible start.
+  var staff = osmd && osmd.GraphicSheet && osmd.GraphicSheet.MeasureList[m];
+  if (staff && staff[0]) {
+    coloredBar = staff[0].getSVGGElement();
+    if (coloredBar) coloredBar.classList.add("sw-selected-bar");
+  }
 }
 document.addEventListener("click", function (ev) {
-  if (!notes.length) return;
+  if (!osmd || !osmd.GraphicSheet) return;
   var best = null, bestD = Infinity;
   for (var i = 0; i < notes.length; i++) {
     var el = elementOf(notes[i]); if (!el) continue;
@@ -378,48 +407,33 @@ document.addEventListener("click", function (ev) {
     var d = dx * dx + dy * dy;
     if (d < bestD) { bestD = d; best = notes[i]; }
   }
-  if (best) { if (editing) Stillwater.select(best.m, best.t); else Stillwater.pick(best.m, best.t); }
+  if (editing) {
+    if (best) Stillwater.select(best.m, best.t);
+    return;
+  }
+  if (best) {
+    var head = boxOf(elementOf(best));
+    if (ev.clientX >= head.left - 4 && ev.clientX <= head.right + 4 &&
+        ev.clientY >= head.top - 4 && ev.clientY <= head.bottom + 4) {
+      Stillwater.pick(best.m, best.t);
+      return;
+    }
+  }
+  // OSMD gives each rendered staff measure its written measure index, including after a line break.
+  var measures = osmd.GraphicSheet.MeasureList;
+  for (var m = 0; m < measures.length; m++) {
+    for (var staff = 0; staff < measures[m].length; staff++) {
+      var measure = measures[m][staff], group = measure && measure.getSVGGElement();
+      if (!group) continue;
+      var r = group.getBoundingClientRect();
+      if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) {
+        Stillwater.pick(measure.parentSourceMeasure.measureListIndex, 0);
+        return;
+      }
+    }
+  }
 });
 </script></body></html>"""
-
-/**
- * Practice controls under the score (#49): play or pause, tempo, and switches for the metronome, a one-bar count-in,
- * the notes' sound, skipping bars where the part only rests (when there are any) and (for a transposing part) concert or written pitch. A tap on a note while not editing sets the
- * bar to start from. Playing the notes and the cursor need a device; the timing is [ScorePlayback].
- */
-@Composable
-private fun PlaybackBar(
-    state: ScorePlayer.State, tempo: Int, onTempo: (Int) -> Unit,
-    metronome: Boolean, onMetronome: (Boolean) -> Unit, countIn: Boolean, onCountIn: (Boolean) -> Unit,
-    skipRests: Boolean, onSkipRests: (Boolean) -> Unit, hasRestBars: Boolean,
-    sound: Boolean, onSound: (Boolean) -> Unit, concert: Boolean, onConcert: (Boolean) -> Unit, transposes: Boolean,
-    startBar: Int?, onClearStart: () -> Unit, onPlayPause: () -> Unit, onStop: () -> Unit,
-) {
-    val idle = state == ScorePlayer.State.STOPPED
-    Column(Modifier.fillMaxWidth().background(Sw.Sidebar).padding(horizontal = 8.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPlayPause) {
-                val playing = state == ScorePlayer.State.PLAYING
-                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play")
-            }
-            if (!idle) TextButton(onClick = onStop) { Text("Stop") }
-            Text("$tempo", style = MaterialTheme.typography.labelLarge)
-            Slider(
-                value = tempo.toFloat(), onValueChange = { onTempo(it.toInt().coerceIn(40, 208)) }, valueRange = 40f..208f,
-                enabled = idle, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-            )
-            Text(startBar?.let { "From bar $it" } ?: "From the start", style = MaterialTheme.typography.labelMedium)
-            if (startBar != null && idle) TextButton(onClick = onClearStart) { Text("Clear") }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(metronome, { onMetronome(!metronome) }, { Text("Metronome") }, Modifier.padding(end = 8.dp), enabled = idle)
-            FilterChip(countIn, { onCountIn(!countIn) }, { Text("Count-in") }, Modifier.padding(end = 8.dp), enabled = idle)
-            if (hasRestBars) FilterChip(skipRests, { onSkipRests(!skipRests) }, { Text("Skip rests") }, Modifier.padding(end = 8.dp), enabled = idle)
-            FilterChip(sound, { onSound(!sound) }, { Text("Notes") }, Modifier.padding(end = 8.dp), enabled = idle)
-            if (transposes) FilterChip(concert, { onConcert(!concert) }, { Text(if (concert) "Concert pitch" else "Written pitch") }, enabled = idle)
-        }
-    }
-}
 
 /** The header: always carries a visible Back, which asks about unsaved edits first. */
 @Composable

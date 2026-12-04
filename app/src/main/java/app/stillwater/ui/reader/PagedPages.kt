@@ -20,7 +20,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -32,11 +31,11 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.stillwater.ui.theme.Sw
 import app.stillwater.versions.InkLayer
 import app.stillwater.versions.VersionNode
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
 
 /** Taps in the left part of the screen turn back; anywhere else turns forward. */
@@ -65,13 +64,17 @@ internal fun <S> PagedPages(
     val request = follow?.value
     LaunchedEffect(request, seq) {
         val r = request ?: return@LaunchedEffect
-        PlayAlongFollow.turnFor(seq, step, r.page, r.y, dividers, r.jump)?.let { step = it }
+        PlayAlongFollow.turnFor(seq, step, r.page, r.y, dividers, r.jump)?.let {
+            step = it
+            vm.onPageVisible(seq.pageOf(it), rememberPage = false)
+        }
     }
-    LaunchedEffect(seq) { snapshotFlow { step }.distinctUntilChanged().collect { vm.onPageVisible(seq.pageOf(it)) } }
     val turn: (PageTurn) -> Unit = { t ->
         val next = seq.turn(step, t)
-        if (next != step) step = next
-        else onEdge?.invoke(t == PageTurn.NEXT, if (t == PageTurn.NEXT) ready.pageCount - 1 else 0, ready.pageCount)
+        if (next != step) {
+            step = next
+            vm.onPageVisible(seq.pageOf(next))
+        } else onEdge?.invoke(t == PageTurn.NEXT, if (t == PageTurn.NEXT) ready.pageCount - 1 else 0, ready.pageCount)
     }
 
     var scale by remember { mutableFloatStateOf(1f) }
@@ -137,16 +140,25 @@ private fun <S> HalfStack(
     val geometry = remember { FitGeometry() }
     val topDivider = dividers.get(view.top)
     val bottomDivider = dividers.get(view.bottom)
+    val topRetry = remember(view.top) { mutableIntStateOf(0) }
+    val bottomRetry = remember(view.bottom) { mutableIntStateOf(0) }
     geometry.topFraction = topDivider
     FitLayout(vertical = true, geometry = geometry) {
         Box(Modifier.fillMaxWidth().cropped(0f, topDivider)) {
-            Page(vm, view.top, widthPx, version, draft.strokes[view.top].orEmpty(), draft.erased[view.top].orEmpty(), ink, overlay)
+            Page(vm, view.top, widthPx, version, draft.strokes[view.top].orEmpty(), draft.erased[view.top].orEmpty(), ink, overlay,
+                retryAlignment = retryAt(topDivider / 2f), retry = topRetry)
         }
         DividerHandle(view.bottom, bottomDivider, geometry, onDivider)
         Box(Modifier.fillMaxWidth().cropped(bottomDivider, 1f)) {
-            Page(vm, view.bottom, widthPx, version, draft.strokes[view.bottom].orEmpty(), draft.erased[view.bottom].orEmpty(), ink, overlay)
+            Page(vm, view.bottom, widthPx, version, draft.strokes[view.bottom].orEmpty(), draft.erased[view.bottom].orEmpty(), ink, overlay,
+                retryAlignment = retryAt((1f + bottomDivider) / 2f), retry = if (view.bottom == view.top) topRetry else bottomRetry)
         }
     }
+}
+
+/** Places the retry button at the center of the visible crop, measured against the full page. */
+private fun retryAt(pageFraction: Float) = Alignment { size, space, _ ->
+    IntOffset((space.width - size.width) / 2, (space.height * pageFraction - size.height / 2f).roundToInt())
 }
 
 @Composable

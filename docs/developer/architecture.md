@@ -65,6 +65,11 @@ layout; `FitLayout` scales the layer down to fit the screen. Turns come from `pa
 (per page, `ReaderLayoutPrefs`, SharedPreferences `reader_layout`) are device preferences, not database
 state. Two-up only applies when the screen is wider than tall (`effectiveMode`).
 
+The PDF reader opens a fresh document and bitmap cache when the same score is revisited (#89).
+An in-progress render finishes before its document closes. A page's display lease keeps its
+bitmap alive through disposal, and the next visit uses its own cache. **Retry page** repeats a
+failed page render at the same reading position.
+
 Read aloud for PDFs (#66): `PdfDoc.pageText(index)` returns the embedded text layer (no OCR) through
 `PdfRenderer.Page.getTextContents()`, Android 15 / API 35+ only (null below that, "" for a scan).
 `PdfSpeechText` tidies it (hyphens, whitespace, page numbers, repeated headers), and `PdfReadAloud`
@@ -333,24 +338,17 @@ gated by the AI master switch only; turning AI off cancels its jobs and model se
 
 Speed and memory on real phones, library loading on each ABI and the notification flow need a device.
 
-### Assistant browser
+### Music-first navigation
 
-`ai/browser` exposes eight tools over the `BrowserPage` port. `WebViewBrowserPage` uses Android
-System WebView and Mozilla Readability. The shell presents it in the Browser tab and acknowledges
-visibility before the assistant can drive it. The session is available in the library, player and
-reader, with a docked chat on wide layouts and a collapsible sheet on phones.
+The library, player and score readers occupy the main pane directly (#88). The assistant remains
+a contextual panel on those screens when AI is on. Score rendering uses a local OpenSheetMusicDisplay
+WebView. OpenRouter sign-in and ordinary web links open in the system browser. Existing chat history
+and library files are preserved on upgrade. The legacy `ai_site_rules` table stays in the Room
+schema and is still cleared by **Delete all AI data**.
 
-`BrowserSession` creates a fresh AndroidX WebKit profile for each session. Ending the session
-destroys its WebView and deletes the profile. The app sweeps leftover assistant profiles on
-startup with AI enabled. Browser support requires `MULTI_PROFILE`.
-
-`AiAgent` checks Browse or Interact against the destination for `browser_open` and the committed
-host for other tools. A parent Never rule overrides subdomain allowances. Main-frame cross-host
-navigation is gated during assistant control. Form POSTs require Take over, so the owner can
-submit them directly. Download links use the separately approved `queue_download` action.
-
-Browser tool responses label page content as untrusted. The transcript stores tool text and a
-screenshot marker. Image bytes stay in the live model request.
+On the first start after the upgrade, `LegacyBrowserProfiles` deletes any `assistant-…` WebView
+profiles that a killed browser session left behind (cookies and site data), then records that
+it ran. This is the only remaining use of `androidx.webkit`.
 
 ## On-device models (`ai/models`)
 
@@ -532,11 +530,85 @@ The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic
   nor loses the place. `PlayPlan.positionAt` gives (measure, whole notes into it) continuously; `PlayAlong.marker`
   turns that into a cursor (gliding between note x positions), a note box, or a measure/line box. The overlay is
   drawn in `Page` in page fractions, the same space as ink.
+- **Practice core (#76)** (`score/PlayOrder`, `ScorePlayback.plan`, `PlayAlongSession`; shared by the MusicXML
+  score screen and the play bar):
+  - `MusicXmlScore.measureMarks()` reads repeat barlines, `<ending>` numbers and `<sound segno/coda/dacapo/
+    dalsegno/fine/tocoda>` per measure; `PlayOrder.of` turns them into the **played order** (a list of written
+    measure indices; repeated bars appear again). Pure, tested on `MeasureMarks` lists and on XML.
+  - `PracticeScore` reads the per-part MusicXML time cursor, including `backup`, `forward` and chords.
+    Each voice is scoped to its part, and score duration follows the longest voice in each measure.
+    The selected voice sounds alone by default. Accompaniment uses the same timeline with the other
+    voices mixed more softly. The editor and visual highlight still use the reference voice.
+  - `plan(... repeats, loop, loopCountIn, resume)` lays that order (minus Skip rests bars) on a timeline.
+    `PlayPlan.bars` has one entry per bar *played*, `indexes` the order index of each, so `locate(ms)` returns a
+    `PlaySpot(index, measure, into)` and `positionAt` reports the written measure. A **loop** keeps occurrences
+    of the selected written bars in played order. The plan holds the head (start-up and the
+    partial first pass) plus one lap, and `loopStartMs` says where the audio goes back to; `fold`/`locate` wrap
+    positions past `totalMs`. A bar of clicks leads a lap when `loopCountIn` is on or when rests at an end of the
+    loop were skipped. `resume = Resume(index, onset)` plans from the middle of a bar with no count-in.
+  - **Tempo change while playing:** over the metronome's mixer (the app), `PlayAlongSession.replay` asks
+    `ScorePlayer.nextBeat()` for the playing run's next click far enough ahead to render in time (twice the last
+    render time plus 80 ms), re-plans from the music's place at that beat with `resume`, and starts the new run
+    with `switchAtMs`: the mixer hands over at that frame, so there is no gap and the click changes tempo on the
+    same beat. Over a plain `PcmPlayer` (tests) it falls back to `play(compensate = true)`. Tempo, metronome,
+    notes and loop count-in apply live. Count-in, Skip rests, repeats, pitch and voice selection wait for a stop.
+  - **Audio loop:** `PcmPlayer.start(pcm, loopFromFrame, onDone)` (default: play once). The mixer wraps a run's
+    frames at `loopFromFrame` itself. A looping plan renders to exactly `totalMs` (no tail) so the wrap is
+    gapless. `ScorePlayer` maps the player's position to plan time and folds it into the loop.
+- **Independent metronome (#87)** (`score/BeatMath`, `score/PracticeMixer`, `score/Metronome`,
+  `audio/AudioTrackPcmStream`, `ui/score/MetronomeControls`):
+  - **One clock.** `Metronome` (one per screen, so it outlives the per-score `PlayAlongSession` and edits) owns a
+    `PracticeMixer` and starts a streaming `AudioTrack` (`PcmStream` port) on its own urgent-audio thread whenever
+    something should sound, stopping it when idle. The mixer *is* the timeline: `render(buffer)` mixes the next
+    frames, and every click and every note is placed at a frame on it. The metronome is the master; playback is a
+    *layer* (`PcmRun`: the run's notes rendered without clicks, its clicks kept apart as `RunClick`s with beat
+    number and metre, an optional `BeatEntry` and an optional switch time). `ScorePlayer` uses this path when its
+    port has `sync`; the old static-buffer `AudioTrackPcmPlayer` is gone.
+  - **Grid.** With no run sounding, `BeatGrid` makes the beats: fractional frames (no drift), a new tempo from the
+    beat after the one already due (heard at the next beat), a new metre at the next downbeat. `find(index,
+    meter, from)` simulates ahead without moving. While a run sounds, *its* clicks are the metronome's (they are
+    on the same grid and tempo, and follow the music's bars, metre changes, pickups and skipped-rest lead-ins);
+    they sound when the metronome is on, while count-in/lead-in clicks (`cue`) always sound. When a run pauses,
+    stops or ends, `continueAfter(lastBeat)` carries the grid on from the run's last beat, so the click never jumps.
+    The plan's beat clicks are therefore always planned; the old "metronome" plan option became the audibility of
+    those clicks, i.e. the same switch as the independent metronome (one metronome, never two clicking).
+  - **Alignment** (`BeatMath`): a beat is a 1/beat-type note. A measure start enters on the next downbeat in that
+    measure's metre; a note on the next beat with the same number in the bar, plus the onset's offset from that
+    beat; `barOffsets` puts a short first measure (pickup) at the end of its bar and lets a short measure complete
+    the short one before it; no usable time signature is 4/4. `PlayAlongSession.entryFor` turns the plan's first
+    spot into a `BeatEntry` (a plan opening with a lead-in bar enters on its downbeat); Count-in with the
+    metronome running becomes `leadBars = 1` (wait at least a bar). The mixer resolves the entry against the grid
+    when the run is handed over (after rendering), so the chosen beat is always still ahead.
+  - **Pause and resume** with the metronome on: the mixer re-places the run so that its last sounded click falls
+    on the next grid beat with the same number and metre (the music repeats from the start of the beat it paused
+    in); a pending run (#86) enters with its own `BeatEntry`. With the metronome off, resume is immediate.
+  - **Positions.** `positionMs` is from the frames actually played (`PcmStream.playedFrames`), negative before a
+    pending switch (then `ScorePlayer` reports the old plan) and pinned to the entry while waiting
+    (`PlayAlongSession.waiting()` drives "Waiting for the beat…").
+  - **Tempo input:** `TempoInput.parse` accepts 40–208, clamps out-of-range values, rounds decimals (each with a
+    note) and rejects non-numbers (tempo unchanged); `TempoControl` commits on Done, Enter or focus loss.
+  - **Limits:** clicks are placed from the plan's whole milliseconds, so a run's click can sit up to 0.5 ms
+    (22 frames) off the grid, never accumulating. A switch chosen too close (render slower than estimated) starts
+    the new run part-way in rather than late. A tempo change during a skipped-rest lead-in bar re-enters at the
+    coming bar's start. Latency (about one 1024-frame buffer plus the track's own buffer), the click's steadiness
+    under load and the output thread under battery management need a device; the JVM tests pump the mixer
+    through a fake `PcmStream` and find clicks in the mixed frames.
+  - Page following treats a measure that is smaller than the previous one (repeat, D.S., loop wrap) as a jump back.
+  - **Choosing a position while paused (#86):** `PlayAlongSession.select(measure, onset)` is ignored while
+    playing (returns null). While stopped it sets the start; while paused it plans a *pending* run from that
+    measure and onset (`plan(fromOnset = …)`, no count-in) and `position()`/`step()` report the pending start,
+    so the cursor moves before any sound. Play then starts the pending plan instead of resuming the old audio;
+    Play with nothing chosen resumes the paused audio. The returned position is where the plan really starts
+    (Skip rests, a loop or an omitted ending can move it). Onsets come from an exact mapped notehead
+    (`PlayAlong.positionAt`, only on measures tracked note by note) or an OSMD note; otherwise the bar's
+    downbeat. Pages turned by following call `PdfReaderViewModel.onPageVisible(rememberPage = false)`, so the
+    saved reading page stays the last page the person turned to.
 - **Page turns** (`PlayAlongFollow`): requested when the music reaches another line, forwards only (a pedal turn
   ahead is never undone); choosing a start on the play bar may jump back. Works for scroll, half-page (bottom
   half → next page's top comes in) and two-up layouts.
 - **Play bar** (`PlayBar`, `PlayAlongBar`): every measure as an equal slice with page/line breaks from the map;
-  tap or drag chooses the start (seeks while playing). Preferences (`PlayAlongPrefs`): tracking mode for all
+  a tap or drag chooses a start while stopped or paused. Both score views share the paused cursor.
+  Reliable mapped noteheads select the onset, and playback page turns preserve the saved reading page. Preferences (`PlayAlongPrefs`): tracking mode for all
   scores (cursor by default), view and bar visibility per score.
 - **Images** (`ui/image/ImageViewerScreen`): JPEG/PNG/WebP/GIF/BMP on this device open in-app (`Screen.Image`),
   decoded exactly as `ScoreConversions.decodePhoto` decodes for conversion so the map lines up.
@@ -591,6 +663,13 @@ bytes. External apps and exports still receive the original archive.
   **End concert** returns to the concert. The reader gets a `ConcertSetlist`: it enters Concert Mode, shows the
   piece controls in the summoned edge controls, and turns that can't move (`pageTurnKeys`/`PagedPages`
   `onEdge`) go through `ConcertRun.afterTurn` (forward on the last page = next piece; back never leaves a piece).
+- Pre-concert check (#33) lives in the programme header. `AndroidConcertPreflight` inspects ordered pieces,
+  managed paths, known version metadata, and Android battery, storage, notification and input-device state.
+  `ConcertPreflight` applies the offline and recording-budget rules. PDF checks follow the reader's newest
+  available version and its ink ancestry, and flag a newer known version on an offline peer. MusicXML uses
+  its newest local snapshot. The modal can confirm actual page-turn key events before starting a concert.
+  Concert rows reference local library files and carry no version pin. Peer downloads use the existing
+  per-file action in the peer library before a score can be put in the programme.
 - Concert Mode (#77): `PdfReaderViewModel.enterConcertMode` keeps the practice page, shows page 0 and bumps
   `pageJumps` (the pages are laid out again under `key(pageJumps)`); page turns in Concert Mode are not saved, and
   `exitConcertMode`/`close` go back to (and only ever save) the practice page.
@@ -683,3 +762,13 @@ reported), else Qwen, because Gemma needs about 4.1 GB free. Google's Gemma 4 E2
 (3,349,516,256 bytes) and the compact Qwen3.5 0.8B model (532,517,120 bytes) are Apache-2.0.
 We verified both pinned URLs with anonymous byte-range requests. They are installed through
 the same app-private model store as the speech models.
+
+## App updates
+
+About checks the public GitHub Releases API on demand. `ReleaseCatalog` filters drafts and optional
+prereleases, compares versions, and selects an asset for the device's ABI using the release
+workflow's filename convention. `AppUpdates` fetches the selected APK and its SHA-256 through
+fixed repository URLs. It bounds the response sizes and removes partial downloads on failure
+or cancellation. Before the APK reaches the installer's dedicated FileProvider directory, Android's
+package parser must report the expected package name, version and signing certificates. Store-installed apps and devices
+with installation restrictions use their own update path. Android owns the final install and consent.

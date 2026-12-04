@@ -16,9 +16,9 @@ reopens on the page you looked at last.
 | **Library & playback** | **Playback**: Play next automatically · Picture-in-picture · Double-tap skip (5/10/15/30 s). **Page-turn pedal**: the keys that turn pages in the PDF reader, and **Swap directions**, see [Reading PDFs](reading-pdfs.md#turn-pages-with-a-pedal-or-keyboard). **Annotation toolbar**: which edge carries the handle that shows the reader's drawing tools (Left, Right or Both), see [Sheet music](sheet-music.md#the-floating-toolbar). **Notes**: **Load web pictures** in Markdown notes (off by default), see [Markdown notes](notes.md#pictures-from-the-internet). **Watched folders**: folders whose new videos are added automatically (below). **Library storage**: where files are kept, counts, and **Manage storage**. |
 | **Devices** | **Your devices**: devices you've added (online status, ⊖ to remove) and **Keep sharing in the background**, see [Your other devices](devices.md). **Add a device**: Stillwater installs found on your network, with **Add**. |
 | **Downloads** | **Downloads**: Simultaneous downloads · Wi-Fi only · Download subtitles · Default quality, see [Downloads](downloads.md). **Link downloader**: yt-dlp version and when it last checked for updates (it updates itself once a day on Wi-Fi); **Update yt-dlp** updates now. |
-| **AI** | The **AI assistant** switch. With it off, this is the only thing on the page. With it on: model connections (**Add connection** lists OpenRouter, Gemini, ChatGPT, Claude, on this device and your own server, with step-by-step instructions; see [Connect a provider](ai-assistant.md#connect-a-provider)), custom instructions, browser home page, approvals and data deletion (see [AI assistant](ai-assistant.md)), plugins, and **What do you want to use it for?**: the on-device uses (**Isolate your part in recordings**, **Speak to the assistant**, **Transcribe recordings**, **Read aloud**, **Chat on this device**), each with its model's download size: set up (the button fills with the download progress), Wi-Fi-only downloads, use your own file (**Customise models**), delete (see [Isolate your part](isolate-your-part.md), [Speech to text on this device](ai-assistant.md#speech-to-text-on-this-device) and [Transcribe recordings](transcribe-recordings.md)). **Speech** chooses where speech to text and text to speech run, including **On this device** for both. |
+| **AI** | The **AI assistant** switch. With it off, this is the only thing on the page. With it on: model connections (**Add connection** lists OpenRouter, Gemini, ChatGPT, Claude, on this device and your own server, with step-by-step instructions; see [Connect a provider](ai-assistant.md#connect-a-provider)), custom instructions, approvals and data deletion (see [AI assistant](ai-assistant.md)), plugins, and **What do you want to use it for?**: the on-device uses (**Isolate your part in recordings**, **Speak to the assistant**, **Transcribe recordings**, **Read aloud**, **Chat on this device**), each with its model's download size: set up (the button fills with the download progress), Wi-Fi-only downloads, use your own file (**Customise models**), delete (see [Isolate your part](isolate-your-part.md), [Speech to text on this device](ai-assistant.md#speech-to-text-on-this-device) and [Transcribe recordings](transcribe-recordings.md)). **Speech** chooses where speech to text and text to speech run, including **On this device** for both. |
 | **Backup** | **Backup & restore**, see [Backup & storage](backup-and-storage.md). |
-| **About** | The app version, and **Open-source licences**: the engines built into the app (BSRoformer.cpp, ggml, whisper.cpp) and the on-device models it can download, each with its licence and a link. Also **Debug mode** (see [Troubleshooting](#troubleshooting)). |
+| **About** | The app version, [updates from GitHub](install.md#check-for-updates-in-stillwater), and **Open-source licences**: the engines built into the app (BSRoformer.cpp, ggml, whisper.cpp) and the on-device models it can download, each with its licence and a link. |
 
 ![The AI page](../assets/screens/tablet-settings-ai.png){ .screen }
 
@@ -79,12 +79,3 @@ thumbnails/…          subtitles/<video>/…
 ```
 
 Folders live in the app's database, so directory names are numbers. Manage videos from inside the app.
-
-## Troubleshooting
-
-**Debug mode** (off by default) shows extra details for troubleshooting. With it on, the assistant's
-browser menu has **Browser details**: the Android System WebView version, whether separate browser
-storage is supported, the browser's size and visibility, the current address and load progress, and
-the last loading error. **Copy** puts the details on the clipboard so you can paste them into a bug
-report.
-

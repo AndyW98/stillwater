@@ -31,18 +31,23 @@ object VersionTree {
         is VersionRef.Remote -> id
     }
 
-    /** Latest available [VersionNode.createdAt], with the larger id breaking ties. */
-    fun newest(nodes: List<VersionNode>): VersionNode? =
-        nodes.asSequence().filter { it.available }.maxWithOrNull(compareBy<VersionNode> { it.createdAt }.thenBy { it.id })
+    /** Latest [VersionNode.createdAt], with the larger id breaking ties. Skips unavailable nodes by default. */
+    fun newest(nodes: List<VersionNode>, includeUnavailable: Boolean = false): VersionNode? =
+        nodes.asSequence().filter { includeUnavailable || it.available }
+            .maxWithOrNull(compareBy<VersionNode> { it.createdAt }.thenBy { it.id })
 
-    /** Root-to-[node] list; null if any ancestor is missing or unavailable (its ink can't be drawn). */
-    fun chain(node: VersionNode, all: List<VersionNode>): List<VersionNode>? {
+    /** MusicXML opens the latest local snapshot; every snapshot holds the complete score. */
+    fun newestLocalSnapshot(nodes: List<VersionNode>): VersionNode? =
+        nodes.asSequence().filter { it.local && it.available }.maxByOrNull { it.createdAt }
+
+    /** Root-to-[node] list. An unknown parent or cycle fails, as does an unavailable version by default. */
+    fun chain(node: VersionNode, all: List<VersionNode>, includeUnavailable: Boolean = false): List<VersionNode>? {
         val byId = all.associateBy { it.id }
         val out = ArrayDeque<VersionNode>()
         val seen = HashSet<String>()
         var current: VersionNode? = node
         while (current != null) {
-            if (!current.available || !seen.add(current.id)) return null
+            if ((!includeUnavailable && !current.available) || !seen.add(current.id)) return null
             out.addFirst(current)
             val parent = current.parent ?: break
             current = byId[parent.versionId()] ?: return null

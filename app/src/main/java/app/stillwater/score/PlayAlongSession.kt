@@ -4,16 +4,50 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** The practice settings chosen on the play bar. Changed only while stopped, as in the score viewer. */
-data class PracticeSettings(val tempo: Int = 100, val metronome: Boolean = false, val countIn: Boolean = false, val notes: Boolean = true)
+/**
+ * The practice settings, on the play bar and on the score screen. While playing, [tempo], [metronome], [notes] and
+ * [loopCountIn] take effect at once ([PlayAlongSession.updateSettings]); the others change only while stopped.
+ * [tempo] is shared with the [Metronome], and [metronome] is its on/off switch (#87): one metronome, which clicks
+ * whether or not the music plays.
+ */
+data class PracticeSettings(
+    val tempo: Int = 100, val metronome: Boolean = false, val countIn: Boolean = false, val notes: Boolean = true,
+    /** A transposing part sounds at concert pitch (default) or as written. */
+    val concert: Boolean = true,
+    /** Skip bars where the part only rests (#80). */
+    val skipRests: Boolean = false,
+    /** Follow repeats, endings and D.S./D.C. (#76). */
+    val repeats: Boolean = true,
+    /** One bar of clicks before every pass of a loop (#76). */
+    val loopCountIn: Boolean = false,
+    /** Null uses the reference voice. */
+    val voice: PracticeVoice? = null,
+    val accompaniment: Boolean = false,
+) {
+    companion object {
+        /** The settings a score opens with: its written tempo (or 100). */
+        fun forScore(score: MusicXmlScore, skipRests: Boolean = false) =
+            PracticeSettings(tempo = runCatching { score.settings().tempo }.getOrNull()?.coerceIn(40, 208) ?: 100, skipRests = skipRests)
+    }
+}
 
 /**
- * Playing along with a converted score on its original page (#75): play, pause, stop, the measure to start from, and
- * seeking (choosing a measure while playing restarts there, without a count-in). The audio is [ScorePlayer]'s port,
- * so this is pure logic; one session serves both views (original page and rendered MusicXML), so switching views
- * doesn't restart the audio.
+ * Playing a score for practice (#75, #76): play, pause, stop, the measure to start from, seeking to a measure or note
+ * while stopped or paused, a loop over a range of bars, and a tempo that can change while
+ * playing. The audio is [ScorePlayer]'s port, so this is pure logic; one session serves both the original page and
+ * the rendered MusicXML, and the score screen, so switching views doesn't restart the audio.
  */
-class PlayAlongSession(private val player: ScorePlayer, val linked: LinkedScore) {
+class PlayAlongSession(
+    private val player: ScorePlayer,
+    val linked: LinkedScore,
+    initial: PracticeSettings? = null,
+    initialLoop: LoopRange? = null,
+    /**
+     * The screen's independent metronome (#87); [player]'s audio must be its [Metronome.output]. Playback then comes
+     * in on its beats. Null: a plain output, where the metronome is the plan's own clicks (sounding only with the music).
+     */
+    val metronome: Metronome? = null,
+) {
     private val _state = MutableStateFlow(ScorePlayer.State.STOPPED)
     val state: StateFlow<ScorePlayer.State> = _state.asStateFlow()
 
@@ -21,63 +55,206 @@ class PlayAlongSession(private val player: ScorePlayer, val linked: LinkedScore)
     /** The measure playback starts from (0-based). */
     val start: StateFlow<Int> = _start.asStateFlow()
 
-    private val _settings = MutableStateFlow(PracticeSettings(tempo = linked.score.settings().tempo?.coerceIn(40, 208) ?: 100))
+    private val practice = linked.score.practiceScore()
+
+    val voices = practice.choices
+    val measureCount = practice.times.size
+
+    fun voiceChoice(voice: PracticeVoice?): PracticeVoiceChoice? =
+        voices.firstOrNull { it.id == (voice ?: practice.defaultVoice) }
+
+    private fun PracticeSettings.withAvailableVoice(): PracticeSettings {
+        return copy(voice = voice?.takeIf { it in practice.tracks }, accompaniment = accompaniment && voices.size > 1)
+    }
+
+    private var requestedStart = 0 to 0.0
+    /** Prepared silently while paused. Play starts this plan instead of resuming the old audio buffer. */
+    private var pending: PlayPlan? = null
+
+    private val _settings = MutableStateFlow(
+        (initial ?: PracticeSettings.forScore(linked.score)).withAvailableVoice().let { s ->
+            // A metronome already ticking keeps its tempo; otherwise it takes this score's.
+            val m = metronome ?: return@let s
+            if (m.running.value) s.copy(metronome = true, tempo = m.tempo.value) else s.copy(metronome = false)
+        },
+    )
     val settings: StateFlow<PracticeSettings> = _settings.asStateFlow()
+
+    init {
+        metronome?.let { m ->
+            m.setTempo(_settings.value.tempo)
+            m.setMeter(BeatMath.meterOf(practice.times, 0))
+        }
+    }
+
+    /** Whether playback lines up with a running metronome (#87). */
+    private val synced: Boolean get() = player.sync != null && metronome?.running?.value == true
+
+    private val _loop = MutableStateFlow(initialLoop?.clamped())
+    /** The bars being looped, or null. */
+    val loop: StateFlow<LoopRange?> = _loop.asStateFlow()
 
     /** Bumped on every start or seek, so viewers can tell a jump from the music moving on. */
     private val _jumps = MutableStateFlow(0)
     val jumps: StateFlow<Int> = _jumps.asStateFlow()
 
-    val measureCount: Int = linked.score.measureTimes().size
+    /** Whether the score has repeats, endings or jumps that the Repeats setting would follow. */
+    val hasJumps: Boolean = runCatching { ScorePlayback.hasJumps(linked.score) }.getOrDefault(false)
 
+    /** Whether the part has bars that only rest, which Skip rests would leave out. */
+    val hasRestBars: Boolean get() = ScorePlayback.restOnlyMeasures(practice, _settings.value.voice).isNotEmpty()
+
+    private fun LoopRange.clamped(): LoopRange? =
+        if (measureCount == 0) null else LoopRange(first.coerceIn(0, measureCount - 1), last.coerceIn(first.coerceIn(0, measureCount - 1), measureCount - 1))
+
+    /**
+     * Changes the settings. While playing or paused only the tempo, the metronome, the notes and the loop's count-in
+     * can change; they take effect at once, continuing from where the music is (see [replay]).
+     */
     fun updateSettings(change: (PracticeSettings) -> PracticeSettings) {
-        if (_state.value == ScorePlayer.State.STOPPED) _settings.value = change(_settings.value).let { it.copy(tempo = it.tempo.coerceIn(40, 208)) }
+        val old = _settings.value
+        val new = change(old).let { it.copy(tempo = TempoInput.clamp(it.tempo)) }.withAvailableVoice()
+        metronome?.let { m ->
+            if (new.tempo != old.tempo) m.setTempo(new.tempo)
+            if (new.metronome != old.metronome) m.setRunning(new.metronome)
+        }
+        if (_state.value == ScorePlayer.State.STOPPED) { _settings.value = new; return }
+        val live = old.copy(tempo = new.tempo, metronome = new.metronome, notes = new.notes, loopCountIn = new.loopCountIn)
+        if (live == old) return
+        _settings.value = live
+        // The metronome switching on or off never touches the music (#87): the mixer sounds the clicks or not.
+        if (player.sync != null && live.copy(metronome = old.metronome) == old) return
+        replay()
     }
 
-    /** Chooses where to start; while playing or paused, playback moves there. */
-    fun select(measure: Int) {
-        if (measureCount == 0) return
+    /** Switches the metronome on or off; it keeps going while stopped or paused (#87). */
+    fun setMetronome(on: Boolean) = updateSettings { it.copy(metronome = on) }
+
+    /** True while playback waits for the metronome's beat to come in on (#87). */
+    fun waiting(): Boolean = player.waiting()
+
+    /** Loops bars [range] (null: no loop). While playing, playback continues in the loop, or goes to its start. */
+    fun setLoop(range: LoopRange?) {
+        val new = range?.clamped()
+        if (new == _loop.value) return
+        _loop.value = new
+        if (_state.value != ScorePlayer.State.STOPPED) replay()
+    }
+
+    /** Selects a written bar or note while paused or stopped. An active run ignores taps. */
+    fun select(measure: Int, onset: Double = 0.0): Pair<Int, Double>? {
+        if (_state.value == ScorePlayer.State.PLAYING || measureCount == 0 || !onset.isFinite()) return null
         val m = measure.coerceIn(0, measureCount - 1)
-        _start.value = m
-        when (_state.value) {
-            ScorePlayer.State.STOPPED -> Unit
-            ScorePlayer.State.PLAYING -> begin(m, countIn = false)
-            ScorePlayer.State.PAUSED -> { begin(m, countIn = false); player.pause(); _state.value = ScorePlayer.State.PAUSED }
-        }
+        val into = onset.takeIf { it >= 0 && it < practice.times[m].wholes } ?: 0.0
+        val next = plan(m, countIn = false, fromOnset = into)
+        val selected = next.positionAt(next.countInMs) ?: return null
+        if (_state.value == ScorePlayer.State.PAUSED) pending = next
+        requestedStart = m to into
+        _start.value = selected.first
+        metronome?.setMeter(BeatMath.meterOf(practice.times, selected.first))
         _jumps.value++
+        return selected
     }
 
     /** Play from the chosen measure, pause, or resume. False when there's nothing to play. */
     fun playPause(): Boolean {
         when (_state.value) {
             ScorePlayer.State.PLAYING -> { player.pause(); _state.value = ScorePlayer.State.PAUSED }
-            ScorePlayer.State.PAUSED -> { player.resume(); _state.value = ScorePlayer.State.PLAYING }
+            ScorePlayer.State.PAUSED -> {
+                // With the metronome on, a resume comes back in on the beat it paused in (the mixer does that).
+                val selected = pending
+                if (selected == null) player.resume() else begin(selected, entry = entryFor(selected))
+                _state.value = ScorePlayer.State.PLAYING
+            }
             ScorePlayer.State.STOPPED -> {
-                if (!begin(_start.value, _settings.value.countIn)) return false
+                // A running metronome is the count-in: with Count-in on, the music waits a bar of it first.
+                val countIn = _settings.value.countIn
+                val selected = plan(requestedStart.first, countIn && !synced)
+                if (selected.totalMs <= 0) return false
+                begin(selected, entry = entryFor(selected, leadBars = if (countIn) 1 else 0))
                 _jumps.value++
             }
         }
         return true
     }
 
+    /** Stops the music; the metronome carries on (#87). */
     fun stop() {
+        pending = null
         player.stop()
         _state.value = ScorePlayer.State.STOPPED
+        metronome?.setMeter(BeatMath.meterOf(practice.times, _start.value))
+    }
+
+    /** Stops the music and the metronome: leaving the score or going to the background. */
+    fun silence() {
+        stop()
+        if (_settings.value.metronome) setMetronome(false)
     }
 
     /** Where the music is now: (measure, whole notes into it). Null when stopped or counting in. */
-    fun position(): Pair<Int, Double>? = if (_state.value == ScorePlayer.State.STOPPED) null else player.position()
+    fun position(): Pair<Int, Double>? {
+        pending?.let { return it.positionAt(it.countInMs) }
+        return player.position()
+    }
 
     /** The note or rest sounding now, for the rendered view's highlight. */
-    fun step(): PlayStep? = if (_state.value == ScorePlayer.State.STOPPED) null else player.current()
+    fun step(): PlayStep? {
+        pending?.let { return ScorePlayback.stepAt(it.steps, it.countInMs) }
+        return player.current()
+    }
 
-    private fun begin(from: Int, countIn: Boolean): Boolean {
+    /**
+     * Plans again from where the music is now and restarts the audio there (a tempo change, say). The position and
+     * the cursor carry on from the same bar and place in it, in a repeated bar too; there is a short gap while the
+     * new audio is made and started. During a count-in it starts again from the chosen bar. Paused stays paused.
+     */
+    private fun replay() {
+        val paused = _state.value == ScorePlayer.State.PAUSED
+        val spot = pending?.let { it.locate(it.countInMs) } ?: player.locate()
+        if (!paused && player.sync != null && !player.waiting()) {
+            // Over the metronome's mixer: plan from where the music will be at its next beat and hand over there,
+            // with no gap; the click changes tempo at that same beat (#87).
+            player.nextBeat()?.let { (at, there) ->
+                if (there == null) return@let
+                val next = plan(requestedStart.first, false, Resume(there.index, there.into))
+                if (next.totalMs <= 0) return
+                begin(next, switchAtMs = at)
+                return
+            }
+        }
+        val countIn = _settings.value.countIn && !synced
+        val next = plan(requestedStart.first, countIn, spot?.let { Resume(it.index, it.into) })
+        if (next.totalMs <= 0) return
+        if (paused) {
+            pending = next
+            _jumps.value++
+        } else if (player.sync != null) begin(next, entry = entryFor(next)) else begin(next, compensate = true)
+    }
+
+    /** How [plan] comes in on the running metronome, or null when it isn't running (#87). */
+    private fun entryFor(plan: PlayPlan, leadBars: Int = 0): BeatEntry? {
+        if (!synced) return null
+        // A plan that starts with a bar of clicks (a lead-in before skipped rests) comes in on that bar's downbeat.
+        if (plan.countInMs > 0) return BeatEntry(0, BeatMath.meterOf(practice.times, plan.from), 0.0, leadBars)
+        val spot = plan.locate(0) ?: return null
+        return BeatMath.entry(practice.times, spot.measure, spot.into, leadBars)
+    }
+
+    private fun plan(from: Int, countIn: Boolean, resume: Resume? = null, fromOnset: Double = requestedStart.second): PlayPlan {
         val s = _settings.value
-        val plan = ScorePlayback.plan(linked.score, s.tempo, concert = true, fromMeasure = from, countIn = countIn, metronome = s.metronome)
-        if (plan.totalMs <= 0) return false
-        player.play(plan, s.notes) { _state.value = ScorePlayer.State.STOPPED }
+        // The beat clicks are always planned; whether they sound is the metronome switch's business.
+        return ScorePlayback.plan(
+            linked.score, s.tempo, s.concert, from, countIn, true, s.skipRests, s.repeats, _loop.value,
+            s.loopCountIn, resume, voice = s.voice, accompaniment = s.accompaniment, fromOnset = fromOnset,
+        )
+    }
+
+    private fun begin(plan: PlayPlan, compensate: Boolean = false, entry: BeatEntry? = null, switchAtMs: Long? = null) {
+        pending = null
+        val s = _settings.value
+        player.play(plan, s.notes, compensate, s.metronome, entry, switchAtMs) { _state.value = ScorePlayer.State.STOPPED }
         _state.value = ScorePlayer.State.PLAYING
-        return true
     }
 }
 

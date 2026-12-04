@@ -67,7 +67,6 @@ test is opt-in:
 Robolectric's native graphics sometimes abort the test JVM during start-up
 (`JniConstants: Class not found: java/nio/…Buffer`), which looks like a race inside its native
 runtime. The script runs each render in its own Gradle invocation and retries up to four times.
-The browser render uses a fake `BrowserPage` to show the tab row and Take over control.
 
 ## Not covered by automated tests
 
@@ -94,9 +93,6 @@ These need real devices on a real network:
 - the compact bottom chat sheet on a phone and expanded side sheet on a tablet, including the
   keyboard and PDF attachment flow;
 - the offline Python worker in Android System WebView, including timeouts and file outputs;
-- assistant browsing in a real multi-profile WebView, including page rendering, element
-  numbering, Readability, screenshots and the phone layout. Robolectric tests use the
-  `BrowserPage` and `WebProfiles` ports with fakes;
 - video frame capture from the Media3 surface during local and LAN playback;
 - microphone input, playback, and hands-free call timing with the device's Android speech
   services and a real OpenAI-compatible audio server.
@@ -116,12 +112,9 @@ Before a release, check by hand:
 - Share a YouTube link into the app; pause/resume a download; subscribe to a small playlist.
 - Back up with files to a folder, uninstall, reinstall, restore.
 - Turn on app lock; check picture-in-picture and background sharing with the screen off.
-- Browse a real page with the assistant. Verify a cross-site navigation to a Never site is
-  blocked before it is sent. Use **Take over** for a login that posts to a second site, then
-  use **Hand back** and check that the assistant's site rules apply again.
-- End the browser session and start another. Verify that cookies and other site data are gone
-  and that browser data remains separate from the Python sandbox. Repeat browser and chat
-  switching on a phone.
+- Upgrade an existing install with AI enabled. Open the library, an existing PDF and an offline
+  MusicXML score. Check the phone's chat sheet and tablet's docked chat, then sign in to OpenRouter
+  through the system browser.
 
 Verified on device only: the Android Keystore master key behind the AI key store (`TinkAiKeyStore`).
 Robolectric has no Keystore, so tests exercise the same class through an in-memory Tink keyset.
@@ -147,3 +140,8 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
   Gemma and Qwen tool parsing. Check text streaming while offline, low-RAM errors, repeated replies,
   the approval flow for opening a local file, and that the model is freed after closing the chat,
   leaving the app and turning AI off. JVM tests use the local chat engine port (`LocalTextEngine`).
+
+- **App updates** need a sideloaded, release-signed app on a phone to check the APK upgrade end
+  to end. Check the unknown-app permission prompt, Android's separate install confirmation,
+  version and data after restarting, and a store-managed or restricted device. JVM tests use
+  mocked releases, downloads and package identity checks.

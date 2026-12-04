@@ -103,4 +103,44 @@ class PlayAlongBarTest {
         assertEquals(ScoreView.ORIGINAL, PlayAlongPrefs(context, "b").view.value)
         assertEquals(TrackingMode.HIGHLIGHT, PlayAlongPrefs(context, "b").tracking.value)
     }
+
+    @Test fun `the Loop chip loops from the start bar, the steppers move its ends, and a drag sets the range`() {
+        val session = session(SilentAudio())
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                PlayAlongBar(session, idle, TrackingMode.CURSOR, {}, ScoreView.ORIGINAL, {}, onChoose = { session.select(it) }, onPlayPause = {}, onClose = {}, notice = null)
+            }
+        }
+        session.select(4)
+        compose.onNodeWithText("Loop").performClick()
+        assertEquals(app.stillwater.score.LoopRange(4, 7), session.loop.value)
+        compose.onNodeWithContentDescription("Loop end later").performClick()
+        compose.onNodeWithContentDescription("Loop start earlier").performClick()
+        assertEquals(app.stillwater.score.LoopRange(3, 8), session.loop.value)
+        // With a loop on, a drag sets the loop instead of the start.
+        compose.onNodeWithContentDescription("Measures: looping", substring = true).performTouchInput { swipeRight(startX = width * 0.5f, endX = width * 0.8f) }
+        compose.waitForIdle()
+        val loop = session.loop.value!!
+        assertTrue(loop.toString(), loop.first in 10..11 && loop.last in 15..16)
+        compose.onNodeWithContentDescription("Stop looping").performClick()
+        assertEquals(null, session.loop.value)
+    }
+
+    @Test fun `the tempo can change while playing and the audio restarts from the same place`() {
+        val audio = SilentAudio()
+        val session = session(audio)
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                PlayAlongBar(session, idle, TrackingMode.CURSOR, {}, ScoreView.ORIGINAL, {}, onChoose = {}, onPlayPause = { session.playPause() }, onClose = {}, notice = null)
+            }
+        }
+        compose.onNodeWithContentDescription("Play from bar 1").performClick()
+        val before = session.settings.value.tempo
+        compose.onNodeWithContentDescription("Faster").performClick()
+        assertEquals(before + 4, session.settings.value.tempo)
+        assertEquals(2, audio.starts)
+        compose.onNodeWithText("Metronome").performClick()
+        assertTrue(session.settings.value.metronome)
+        assertEquals(3, audio.starts)
+    }
 }
