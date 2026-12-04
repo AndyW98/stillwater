@@ -7,8 +7,9 @@ it never goes full screen (Concert Mode is for PDFs).
 
 ## Play it back
 
-- **Play / Pause** plays the first part and voice by default. Rests are silent and tied notes
-  sound as one long note. The highlight follows the score’s reference voice.
+- **Play / Pause** plays the first part and voice by default; a piano-style part written on two
+  staves plays both staves together. Rests are silent and tied notes sound as one long note. The
+  highlight follows the score’s reference voice.
 - **Tempo** is set with **− / +** (4 quarter notes per minute a step, 40 to 208), or tap the
   **♩ = 100** and type a number, then press **Done** or **Enter** (or tap elsewhere). A value out of
   range is set to the nearest allowed tempo, a decimal is rounded, and anything that isn't a number
@@ -104,6 +105,11 @@ For a score with multiple parts or voices, stop playback and tap the part name i
 controls. Pick the line you want to hear by itself. Turn on **Accompaniment** in the same menu
 to hear the other written voices underneath it at a lower volume. The linked PDF or photo play
 bar has the same choices under its options button.
+
+When a part is written on two staves, such as a piano grand staff, the menu offers **Both staves**
+and starts there; pick **Staff 1** or **Staff 2** to hear one hand alone. Alternative parts printed
+one above the other are separate parts, so the first one (the top staff) is the default. Your choice
+stays while you play, pause, seek, loop or scroll.
 
 **Skip rests** follows the voice you picked. When accompaniment is on, the other voices still
 play in the bars that are kept. **Notes** mutes both the selected voice and the accompaniment.

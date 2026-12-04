@@ -60,6 +60,49 @@ class PracticeVoicesTest {
         assertEquals(listOf(ToneEvent(500, 500, 64)), plan(score, secondVoice, concert = false).tones)
     }
 
+    @Test fun `a grand-staff part plays both staves by default and either staff on its own`() {
+        val score = grandStaff()
+        assertEquals(listOf("Piano · Staff 1", "Piano · Staff 2"), score.practiceScore().choices.map { it.label })
+
+        // Both hands sound together when no staff has been chosen (#112).
+        assertEquals(setOf(PracticeVoice(0, "1"), PracticeVoice(0, "2")), score.practiceScore().focusVoices())
+        assertEquals(listOf(72, 48), plan(score).tones.map { it.midi })
+
+        // Choosing the lower staff plays only that staff.
+        assertEquals(listOf(48), plan(score, PracticeVoice(0, "2")).tones.map { it.midi })
+    }
+
+    @Test fun `alternative parts keep the top part as the default`() {
+        val score = score(
+            """<measure number="1">$attributes${note("C", 5, 4)}</measure>""",
+            """<measure number="1">$attributes${note("C", 3, 4)}</measure>""",
+        )
+        assertEquals(setOf(PracticeVoice(0, "1")), score.practiceScore().focusVoices())
+        assertEquals(listOf(72), plan(score).tones.map { it.midi })
+        assertEquals(listOf(48), plan(score, PracticeVoice(1, "1")).tones.map { it.midi })
+    }
+
+    @Test fun `skip rests follows every staff of a grand staff`() {
+        val score = score(
+            """
+            <measure number="1">$attributes
+              <forward><duration>4</duration></forward>
+              <backup><duration>4</duration></backup>
+              ${note("C", 3, 4, voice = "2", staff = 2)}
+            </measure>
+            <measure number="2">
+              ${note("D", 5, 4, staff = 1)}
+              <backup><duration>4</duration></backup>
+              ${note("D", 3, 4, voice = "2", staff = 2)}
+            </measure>
+            """,
+        )
+        // Bar 1 is only silent for the top staff, not for the instrument.
+        assertEquals(setOf<Int>(), ScorePlayback.restOnlyMeasures(score))
+        val result = ScorePlayback.plan(score, 120, countIn = false, metronome = false, skipRests = true)
+        assertEquals(listOf(0, 1), result.bars.map { it.first })
+    }
+
     @Test fun `backing plays the other voices quieter and keeps their sounding pitches`() {
         val score = duet()
         val focused = PracticeVoice(part = 1, voice = "1")
@@ -127,6 +170,16 @@ class PracticeVoicesTest {
         score: MusicXmlScore, voice: PracticeVoice? = null, accompaniment: Boolean = false, concert: Boolean = true,
     ) = ScorePlayback.plan(score, 120, concert, countIn = false, metronome = false, voice = voice, accompaniment = accompaniment)
 
+    private fun grandStaff() = score(
+        """
+        <measure number="1">$attributes
+          ${note("C", 5, 4, staff = 1)}
+          <backup><duration>4</duration></backup>
+          ${note("C", 3, 4, voice = "2", staff = 2)}
+        </measure>
+        """,
+    )
+
     private fun score(first: String, second: String = "") = MusicXmlScore.parse(
         """
         <score-partwise version="4.0">
@@ -140,9 +193,13 @@ class PracticeVoicesTest {
         """.trimIndent(),
     )
 
-    private fun note(step: String, octave: Int, duration: Int, voice: String = "1", chord: Boolean = false, tie: String? = null) =
+    private fun note(
+        step: String, octave: Int, duration: Int, voice: String = "1", chord: Boolean = false, tie: String? = null,
+        staff: Int? = null,
+    ) =
         "<note>${if (chord) "<chord/>" else ""}<pitch><step>$step</step><octave>$octave</octave></pitch>" +
-            "<duration>$duration</duration>${if (tie != null) "<tie type=\"$tie\"/>" else ""}<voice>$voice</voice></note>"
+            "<duration>$duration</duration>${if (tie != null) "<tie type=\"$tie\"/>" else ""}<voice>$voice</voice>" +
+            "${if (staff != null) "<staff>$staff</staff>" else ""}</note>"
 
     private val attributes = "<attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>"
 }

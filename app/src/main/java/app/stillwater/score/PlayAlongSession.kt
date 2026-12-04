@@ -58,6 +58,8 @@ class PlayAlongSession(
     private val practice = linked.score.practiceScore()
 
     val voices = practice.choices
+    /** What sounds before a voice is chosen: one part, or every staff of a grand-staff instrument (#112). */
+    val defaultVoices: Set<PracticeVoice> = practice.focusVoices()
     val measureCount = practice.times.size
 
     fun voiceChoice(voice: PracticeVoice?): PracticeVoiceChoice? =
@@ -102,7 +104,8 @@ class PlayAlongSession(
     val hasJumps: Boolean = runCatching { ScorePlayback.hasJumps(linked.score) }.getOrDefault(false)
 
     /** Whether the part has bars that only rest, which Skip rests would leave out. */
-    val hasRestBars: Boolean get() = ScorePlayback.restOnlyMeasures(practice, _settings.value.voice).isNotEmpty()
+    val hasRestBars: Boolean
+        get() = ScorePlayback.restOnlyMeasures(practice, practice.focusVoices(_settings.value.voice)).isNotEmpty()
 
     private fun LoopRange.clamped(): LoopRange? =
         if (measureCount == 0) null else LoopRange(first.coerceIn(0, measureCount - 1), last.coerceIn(first.coerceIn(0, measureCount - 1), measureCount - 1))

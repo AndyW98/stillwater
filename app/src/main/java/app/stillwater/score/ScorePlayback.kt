@@ -104,14 +104,15 @@ object ScorePlayback {
     /** The written measures where the selected voice only rests or has no notes. */
     fun restOnlyMeasures(score: MusicXmlScore): Set<Int> = restOnlyMeasures(score.practiceScore())
 
-    internal fun restOnlyMeasures(score: PracticeScore, voice: PracticeVoice? = null): Set<Int> {
-        val track = score.track(voice ?: score.defaultVoice)
+    /** Bars where every voice that will sound is silent; a grand staff counts as one instrument (#112). */
+    internal fun restOnlyMeasures(score: PracticeScore, voices: Set<PracticeVoice> = emptySet()): Set<Int> {
+        val tracks = voices.ifEmpty { score.focusVoices() }.mapNotNull { score.tracks[it] }
         val result = LinkedHashSet<Int>()
         var held = false
         for ((measure, time) in score.times.withIndex()) {
-            val notes = track[measure].orEmpty()
-            if (!held && notes.none { it.midi != null }) result += measure
-            held = notes.any { it.midi != null && it.tieStart && it.onset + it.wholes >= time.wholes - 1e-9 }
+            val notes = tracks.map { it[measure].orEmpty() }
+            if (!held && notes.none { bar -> bar.any { it.midi != null } }) result += measure
+            held = notes.any { bar -> bar.any { it.midi != null && it.tieStart && it.onset + it.wholes >= time.wholes - 1e-9 } }
         }
         return result
     }
@@ -146,13 +147,15 @@ object ScorePlayback {
     ): PlayPlan {
         val msPerWhole = 4 * 60_000.0 / bpm.coerceAtLeast(1)
         val practice = score.practiceScore()
-        val focus = voice?.takeIf { it in practice.tracks } ?: practice.defaultVoice
+        // What sounds when nobody has chosen: the top alternative part, or every staff of a grand-staff instrument.
+        val focusVoices = practice.focusVoices(voice)
+        val focus = focusVoices.firstOrNull() ?: practice.defaultVoice
         val times = practice.times
         val none = PlayPlan(emptyList(), emptyList(), emptyList(), 0, 0)
         if (times.isEmpty()) return none
         val order = if (repeats) PlayOrder.of(score) else times.indices.toList()
         if (order.isEmpty()) return none
-        val skipped = if (skipRests) restOnlyMeasures(practice, focus) else emptySet()
+        val skipped = if (skipRests) restOnlyMeasures(practice, focusVoices) else emptySet()
         fun played(idx: Int) = order[idx] !in skipped
         fun ms(wholes: Double) = (wholes * msPerWhole).roundToLong()
 
@@ -238,12 +241,13 @@ object ScorePlayback {
             focusTranspose = focusTrack[it]?.firstOrNull()?.transpose ?: focusTranspose
             focusTranspose
         }
-        val voices = if (accompaniment) practice.tracks.keys else setOfNotNull(focus)
-        val backingGain = (0.5 / sqrt((voices.size - 1).coerceAtLeast(1).toDouble())).toFloat()
+        val voices = if (accompaniment) practice.tracks.keys else focusVoices
+        val backing = (voices.size - focusVoices.count { it in voices }).coerceAtLeast(1)
+        val backingGain = (0.5 / sqrt(backing.toDouble())).toFloat()
         val tones = ArrayList<ToneEvent>()
         for (trackId in voices) {
             val track = practice.track(trackId)
-            val gain = if (trackId == focus) 1f else backingGain
+            val gain = if (trackId in focusVoices) 1f else backingGain
             val ties = mutableMapOf<Int, Int>()
             var previous = -2
             for ((k, e) in entries.withIndex()) {
@@ -258,7 +262,7 @@ object ScorePlayback {
                     val end = lead + ms(to)
                     val shift = when {
                         concert -> note.transpose
-                        trackId == focus -> 0
+                        trackId in focusVoices -> 0
                         else -> note.transpose - pitchByMeasure[e.measure]
                     }
                     val midi = written + shift
