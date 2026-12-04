@@ -48,11 +48,15 @@ class ScoreConversionWorker(context: Context, params: WorkerParameters) : Corout
             ?: return@withContext failure(checkpoint, "The original PDF is no longer available.")
         try {
             val saved = checkpoint.readDraft()
-            if (library.get(resultId)?.status == IngestStatus.READY) return@withContext complete(sourceId, resultId, saved)
+            if (library.get(resultId)?.status == IngestStatus.READY) return@withContext complete(sourceId, resultId, saved, checkpoint)
             if (!app.aiClient.enabled) return@withContext failure(checkpoint, "Turn on AI before continuing.")
 
             // If Android refuses foreground execution, stop before sending any images.
-            setForeground(foreground(sourceId))
+            try {
+                setForeground(foreground(sourceId))
+            } catch (e: IllegalStateException) {
+                return@withContext failure(checkpoint, "Android could not start background conversion. Open the score and try again.")
+            }
             var shownPercent = -1
             val draft = checkpoint.recoverOrConvert(saveOnly = resumeId != null) { beforeSubmit, requestId ->
                 val connection = app.scoreConversions.approvedConnection(
@@ -84,12 +88,14 @@ class ScoreConversionWorker(context: Context, params: WorkerParameters) : Corout
             if (!app.scoreConversions.awaitReady(resultId)) {
                 return@withContext failure(checkpoint, "The draft was read, but it could not be added to the library yet.")
             }
-            complete(sourceId, resultId, draft)
+            complete(sourceId, resultId, draft, checkpoint)
         } catch (e: CancellationException) {
             currentCoroutineContext().ensureActive()
             failure(checkpoint, "Conversion stopped when AI became unavailable.")
         } catch (e: InterruptedScoreConversion) {
             failure(checkpoint, checkNotNull(e.message))
+        } catch (e: app.stillwater.ai.AiKeyException) {
+            failure(checkpoint, e.message ?: "Stillwater could not read your provider key.")
         } catch (e: AiProviderException) {
             failure(checkpoint, e.message ?: "Your provider could not read this PDF.")
         } catch (_: Exception) {
@@ -102,8 +108,9 @@ class ScoreConversionWorker(context: Context, params: WorkerParameters) : Corout
         FINISHED to System.currentTimeMillis(),
     ))
 
-    private fun complete(sourceId: String, resultId: String, draft: StoredScoreDraft?): Result {
+    private fun complete(sourceId: String, resultId: String, draft: StoredScoreDraft?, checkpoint: ScoreConversionCheckpoint): Result {
         notifyComplete(sourceId)
+        checkpoint.clearDraft()
         return Result.success(workDataOf(
             FILE to resultId, MEASURES to (draft?.measures ?: 0),
             WARNINGS to draft?.warnings.orEmpty().take(8).map { it.take(256) }.toTypedArray(),

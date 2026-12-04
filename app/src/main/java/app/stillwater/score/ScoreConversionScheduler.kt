@@ -1,9 +1,7 @@
 package app.stillwater.score
 
 import android.content.Context
-import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -43,38 +41,55 @@ internal sealed interface ScoreConversionStatus {
         val message: String,
         val chargePossible: Boolean,
         val savedDraft: UUID?,
+        val journalId: UUID = id,
     ) : ScoreConversionStatus
 }
 
-internal class ScoreConversionScheduler(private val context: Context) {
+internal data class CurrentScoreConversion(val status: ScoreConversionStatus?)
+
+internal class ScoreConversionScheduler(
+    private val context: Context,
+    private val resultIsReady: suspend (UUID) -> Boolean = { false },
+) {
     private val work get() = WorkManager.getInstance(context)
 
-    suspend fun enqueue(sourceId: String, start: Int, count: Int, connection: AiConnectionEntity) {
+    suspend fun enqueue(sourceId: String, start: Int, count: Int, connection: AiConnectionEntity, retryOf: UUID? = null) {
         require(start >= 0 && count > 0)
+        if (retryOf != null) {
+            val saved = withContext(Dispatchers.IO) {
+                ScoreConversionCheckpoint(ScoreConversionWorker.root(context), retryOf).hasDraft()
+            }
+            if (saved || resultIsReady(retryOf)) {
+                saveDraft(sourceId, retryOf)
+                return
+            }
+        }
         enqueue(sourceId, workDataOf(
             SOURCE to sourceId, START to start, COUNT to count, CONNECTION to connection.id,
             FINGERPRINT to connection.scoreFingerprint(),
-        ), needsNetwork = true)
+        ))
     }
 
     /** An approved retry of library import uses the original journal and never calls the provider. */
     suspend fun saveDraft(sourceId: String, journalId: UUID) {
-        enqueue(sourceId, workDataOf(SOURCE to sourceId, RESUME to journalId.toString()), needsNetwork = false, journalId = journalId)
+        enqueue(sourceId, workDataOf(SOURCE to sourceId, RESUME to journalId.toString()), journalId)
     }
 
-    private suspend fun enqueue(sourceId: String, input: androidx.work.Data, needsNetwork: Boolean, journalId: UUID? = null) {
+    private suspend fun enqueue(sourceId: String, input: androidx.work.Data, journalId: UUID? = null) {
+        // Vision endpoints can live on a local Wi-Fi network without Android-validated Internet access.
         val builder = OneTimeWorkRequestBuilder<ScoreConversionWorker>()
             .setInputData(input)
             .addTag("$ORDER${System.currentTimeMillis()}")
             .keepResultsForAtLeast(365, TimeUnit.DAYS)
-        if (needsNetwork) builder.setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
         if (journalId != null) builder.addTag("$JOURNAL$journalId")
         work.enqueueUniqueWork(name(sourceId), ExistingWorkPolicy.KEEP, builder.build()).await()
     }
 
-    fun status(sourceId: String): Flow<ScoreConversionStatus?> =
+    fun status(sourceId: String): Flow<CurrentScoreConversion> =
         work.getWorkInfosForUniqueWorkFlow(name(sourceId)).map { infos ->
-            withContext(Dispatchers.IO) { statusOf(infos) { ScoreConversionCheckpoint(ScoreConversionWorker.root(context), it) } }
+            withContext(Dispatchers.IO) {
+                CurrentScoreConversion(statusOf(infos) { ScoreConversionCheckpoint(ScoreConversionWorker.root(context), it) })
+            }
         }.distinctUntilChanged()
 
     fun cancel(id: UUID) { work.cancelWorkById(id) }
@@ -91,9 +106,9 @@ internal class ScoreConversionScheduler(private val context: Context) {
             val current = infos.firstOrNull { it.state == WorkInfo.State.RUNNING }
                 ?: infos.firstOrNull { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
                 ?: infos.maxByOrNull { info ->
-                    info.outputData.getLong(FINISHED, 0L).takeIf { it > 0 } ?: info.tags.firstNotNullOfOrNull { tag ->
-                        tag.removePrefix(ORDER).toLongOrNull()
-                    } ?: 0L
+                    info.tags.firstNotNullOfOrNull { tag ->
+                        tag.takeIf { it.startsWith(ORDER) }?.removePrefix(ORDER)?.toLongOrNull()
+                    } ?: info.outputData.getLong(FINISHED, 0L)
                 }
                 ?: return null
             val journalId = current.tags.firstOrNull { it.startsWith(JOURNAL) }
@@ -110,10 +125,12 @@ internal class ScoreConversionScheduler(private val context: Context) {
                 ) }
                 WorkInfo.State.FAILED -> ScoreConversionStatus.Failed(
                     current.id, result.getString(MESSAGE) ?: "Stillwater could not finish the conversion.",
-                    result.getBoolean(CHARGE, false), journalId.takeIf { result.getBoolean(DRAFT, false) },
+                    result.getBoolean(CHARGE, false), journalId.takeIf { result.getBoolean(DRAFT, false) }, journalId,
                 )
                 WorkInfo.State.CANCELLED -> checkpoint(journalId).let { saved ->
-                    ScoreConversionStatus.Failed(current.id, "Conversion stopped.", saved.submitted(), journalId.takeIf { saved.hasDraft() })
+                    ScoreConversionStatus.Failed(
+                        current.id, "Conversion stopped.", saved.submitted(), journalId.takeIf { saved.hasDraft() }, journalId,
+                    )
                 }
             }
         }

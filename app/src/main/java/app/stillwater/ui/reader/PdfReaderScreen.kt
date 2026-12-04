@@ -246,6 +246,15 @@ private fun Reader(
     val aiOn by container.aiSettings.enabled.collectAsStateWithLifecycle()
     // Music tools unless the file was marked as a book, programme or other PDF (#65).
     val music = app.stillwater.core.model.ContentRole.isMusic(score?.role)
+    val canConvert = local && music && aiOn
+    val conversionFlow = remember(fileId, canConvert) {
+        if (canConvert) container.scoreConversionJobs.status(fileId) else flowOf(null)
+    }
+    val conversion by conversionFlow.collectAsStateWithLifecycle(initialValue = null)
+    val conversionStatus = conversion?.status
+    val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
     val playerPrefs by container.playerPrefs.value.collectAsStateWithLifecycle()
     val voiceState by container.modelStore.state(app.stillwater.ai.models.UseCase.READ_ALOUD).collectAsStateWithLifecycle()
     val speech by container.aiSettings.speech.collectAsStateWithLifecycle()
@@ -261,7 +270,8 @@ private fun Reader(
     // when the reader comes back and after a conversion.
     var linkRefresh by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { linkRefresh++ }
-    val linkedScore by produceState<app.stillwater.score.LinkedScore?>(null, fileId, local, linkRefresh) {
+    val savedDraftId = (conversionStatus as? app.stillwater.score.ScoreConversionStatus.Complete)?.fileId
+    val linkedScore by produceState<app.stillwater.score.LinkedScore?>(null, fileId, local, linkRefresh, savedDraftId) {
         if (local) runCatching { container.playAlongSources.forSource(fileId) }.getOrNull()?.let { value = it }
     }
     ReaderContent(
@@ -290,19 +300,27 @@ private fun Reader(
         } else null,
         concertAvailable = music,
         setlist = setlist,
-        convertScore = if (local && music && aiOn) {
+        conversionStatus = conversionStatus.takeIf { canConvert },
+        convertScore = if (canConvert) {
             { page, dismiss ->
-                ConvertScoreDialog(
-                    target.title, vm.pageCount, page,
+                BackgroundScoreDialog(
+                    vm.pageCount, page, conversion,
                     findConnection = container.scoreConversions::connection,
-                    convert = { pages, onProgress ->
-                        container.scoreConversions.convertAndSave(target.title, fileId, score?.folderId, pages.size, render = { i ->
-                            vm.renderForScore(pages[i]) ?: throw app.stillwater.ai.provider.AiProviderException("The score closed before it was read.")
-                        }, onProgress = onProgress, sourcePages = pages)
+                    enqueue = { start, count, connection ->
+                        val retryOf = (conversionStatus as? app.stillwater.score.ScoreConversionStatus.Failed)?.journalId
+                        container.scoreConversionJobs.enqueue(fileId, start, count, connection, retryOf)
                     },
-                    onDismiss = { dismiss(); linkRefresh++ },
-                    awaitReady = container.scoreConversions::awaitReady,
-                    openFile = onOpenFile,
+                    saveDraft = { container.scoreConversionJobs.saveDraft(fileId, it) },
+                    cancel = container.scoreConversionJobs::cancel,
+                    onDismiss = dismiss,
+                    onQueued = {
+                        dismiss()
+                        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(
+                                context, android.Manifest.permission.POST_NOTIFICATIONS,
+                            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    },
+                    onOpenFile = onOpenFile,
                 )
             }
         } else null,
@@ -330,6 +348,7 @@ internal fun <S> ReaderContent(
     recordOptions: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
     concertAvailable: Boolean = true,
     convertScore: (@Composable (currentPage: Int, dismiss: () -> Unit) -> Unit)? = null,
+    conversionStatus: app.stillwater.score.ScoreConversionStatus? = null,
     swapPageTurn: Boolean = false,
     handleSide: HandleSide = HandleSide.RIGHT,
     /** Offers "Read aloud" in the menu when non-null ([pdfReadAloudOffered]); [readAloudVoice] is the Kokoro voice. */
@@ -472,7 +491,7 @@ internal fun <S> ReaderContent(
                     }
                     if (convertScore != null) {
                         DropdownMenuItem(
-                            text = { Text("Convert to MusicXML…") },
+                            text = { Text(conversionStatus?.label() ?: "Convert to MusicXML…") },
                             enabled = ready != null,
                             onClick = { options = false; showConvert = true },
                         )
@@ -490,6 +509,11 @@ internal fun <S> ReaderContent(
     ) {
         Column(Modifier.fillMaxSize()) {
             if (!concert) recordingIndicator()
+            if (!concert && convertScore != null && conversionStatus != null &&
+                conversionStatus !is app.stillwater.score.ScoreConversionStatus.Complete
+            ) {
+                TextButton(onClick = { showConvert = true }, enabled = ready != null) { Text(conversionStatus.label()) }
+            }
             if (readAloud != null && !concert) ReadAloudBar(readAloud)
             recordingMessage?.takeIf { !concert }?.let {
                 Text(it, color = Sw.Danger, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))

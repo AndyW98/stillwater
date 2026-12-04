@@ -173,8 +173,9 @@ class LocalLibrary(
      * the source score when there is one. Returns the new file id.
      */
     suspend fun addMusicXml(sourceId: String?, musicXml: String, title: String, folderId: Long?, resultId: String? = null): String {
-        if (resultId != null && get(resultId) != null) {
-            when (get(resultId)?.status) {
+        val existing = resultId?.let { get(it) }
+        if (resultId != null && existing != null) {
+            when (existing.status) {
                 IngestStatus.READY -> Unit
                 IngestStatus.FAILED -> retry(resultId)
                 else -> schedule(resultId)
@@ -187,12 +188,18 @@ class LocalLibrary(
             staged.toURI().toString(), keepInPlace = false, folderId = folderId, title = title, expectedKind = FileKind.OTHER,
         )
         if (resultId != null) {
-            val added = db.withTransaction {
-                if (videos.get(resultId) != null) return@withTransaction false
-                pipeline.submit(request, resultId)
-                sourceId?.let { db.versions().link(FileLinkEntity(resultId, it, "musicxml_of")) }
-                setRole(listOf(resultId), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
-                true
+            val added = try {
+                db.withTransaction {
+                    if (videos.get(resultId) != null) return@withTransaction false
+                    pipeline.submit(request, resultId)
+                    sourceId?.let { db.versions().link(FileLinkEntity(resultId, it, "musicxml_of")) }
+                    setRole(listOf(resultId), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
+                    true
+                }
+            } catch (e: Exception) {
+                // A cancellation at the commit boundary can leave the row admitted; it still owns that staged input.
+                if (kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { videos.get(resultId) } == null) staged.delete()
+                throw e
             }
             if (!added) staged.delete()
             schedule(resultId)

@@ -72,26 +72,6 @@ class ScoreConversions(
     } ?: throw AiProviderException(OFF)
 
     /**
-     * Converts [pageCount] pages ([render] returns each page as a bitmap the caller no longer needs) and saves the
-     * MusicXML next to [sourceId] in [folderId].
-     */
-    suspend fun convertAndSave(
-        title: String,
-        sourceId: String?,
-        folderId: Long?,
-        pageCount: Int,
-        render: suspend (index: Int) -> Bitmap,
-        onProgress: (Float) -> Unit,
-        /** The PDF page each converted page is ([render]'s index → page), so the score map points at the right one. */
-        sourcePages: List<Int> = List(pageCount) { it },
-    ): SavedScore = run(title, pageCount, sourcePages, { index ->
-        val bitmap = render(index)
-        try { withContext(Dispatchers.Default) { bitmap.toGray() } } finally { bitmap.recycle() }
-    }, onProgress) { draft ->
-        library.addMusicXml(sourceId, draft.musicXml, "$title (MusicXML)", folderId)
-    }
-
-    /**
      * Converts a photo of sheet music staged in [photo] (see [app.stillwater.storage.LibraryStorage.newCaptureInput]).
      * The page is cleaned and each staff straightened while it's read. After a successful conversion the photo is added to the library
      * too, with the MusicXML linked to it; on failure or cancel it is deleted.

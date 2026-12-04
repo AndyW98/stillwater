@@ -16,8 +16,9 @@ internal class ScoreConversionCheckpoint(root: File, jobId: UUID) {
 
     fun submitted(): Boolean = submission.present()
     fun hasDraft(): Boolean = draft.present()
-    fun markSubmitted() {
+    fun markSubmitted() = synchronized(journalLock) {
         if (!submitted()) submission.write(Submission())
+        if (!submitted()) throw IOException("Stillwater could not record the submission.")
     }
 
     fun recordRequestId(id: String) {
@@ -28,11 +29,14 @@ internal class ScoreConversionCheckpoint(root: File, jobId: UUID) {
     fun requestIds(): List<String> = submission.read<Submission>()?.providerRequestIds.orEmpty()
     fun readDraft(): StoredScoreDraft? = draft.read()
     fun writeDraft(result: ScoreDraft) = draft.write(StoredScoreDraft(result.musicXml, result.lines, result.measures, result.warnings))
-    fun clear() { directory.deleteRecursively() }
+    fun clearDraft() = synchronized(journalLock) { draft.delete() }
 
     @Serializable
     private data class Submission(val providerRequestIds: List<String> = emptyList())
 }
+
+// AtomicFile protects against partial writes; readers and writers in this process still need to be serialized.
+private val journalLock = Any()
 
 @Serializable
 internal data class StoredScoreDraft(
@@ -55,19 +59,15 @@ internal class InterruptedScoreConversion : IOException(
     "The previous request may have reached your provider. Stillwater could not recover its result.",
 )
 
-private fun AtomicFile.present(): Boolean = try {
-    openRead().use { true }
-} catch (_: FileNotFoundException) {
-    false
+private fun AtomicFile.present(): Boolean = synchronized(journalLock) {
+    try { openRead().use { true } } catch (_: FileNotFoundException) { false }
 }
 
-private inline fun <reified T> AtomicFile.read(): T? = try {
-    Json.decodeFromString<T>(readFully().decodeToString())
-} catch (_: FileNotFoundException) {
-    null
+private inline fun <reified T> AtomicFile.read(): T? = synchronized(journalLock) {
+    try { Json.decodeFromString<T>(readFully().decodeToString()) } catch (_: FileNotFoundException) { null }
 }
 
-private inline fun <reified T> AtomicFile.write(value: T) {
+private inline fun <reified T> AtomicFile.write(value: T) = synchronized(journalLock) {
     val bytes = Json.encodeToString(value).encodeToByteArray()
     val stream = startWrite()
     try {
