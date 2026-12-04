@@ -172,12 +172,32 @@ class LocalLibrary(
      * Adds a MusicXML draft converted from sheet music (#71) to [folderId], titled [title] and linked `musicxml_of`
      * the source score when there is one. Returns the new file id.
      */
-    suspend fun addMusicXml(sourceId: String?, musicXml: String, title: String, folderId: Long?): String {
+    suspend fun addMusicXml(sourceId: String?, musicXml: String, title: String, folderId: Long?, resultId: String? = null): String {
+        if (resultId != null && get(resultId) != null) {
+            when (get(resultId)?.status) {
+                IngestStatus.READY -> Unit
+                IngestStatus.FAILED -> retry(resultId)
+                else -> schedule(resultId)
+            }
+            return resultId
+        }
         val staged = storage.newScoreInput("score")
         staged.writeText(musicXml)
         val request = IngestRequest.File(
             staged.toURI().toString(), keepInPlace = false, folderId = folderId, title = title, expectedKind = FileKind.OTHER,
         )
+        if (resultId != null) {
+            val added = db.withTransaction {
+                if (videos.get(resultId) != null) return@withTransaction false
+                pipeline.submit(request, resultId)
+                sourceId?.let { db.versions().link(FileLinkEntity(resultId, it, "musicxml_of")) }
+                setRole(listOf(resultId), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
+                true
+            }
+            if (!added) staged.delete()
+            schedule(resultId)
+            return resultId
+        }
         return ingest(request, sourceId?.let { FileLinkTo(it, "musicxml_of") }).also {
             setRole(listOf(it), app.stillwater.core.model.ContentRole.SHEET_MUSIC) // MusicXML is always sheet music
         }

@@ -39,9 +39,37 @@ class ScoreConversions(
     /** The connection to use: the default if it can see images, else the first one that can. Null if none can. */
     suspend fun connection(): AiConnectionEntity? {
         val usable = dao.observeConnections().first()
-            .filter { it.providerType == AiProviderType.OPENAI_COMPATIBLE && it.canSeeImages && it.model.isNotBlank() }
+            .filter { it.canConvertScore() }
         return usable.firstOrNull { it.isDefault } ?: usable.firstOrNull()
     }
+
+    /** Uses only the setup the user approved. Never switches endpoints or models while queued. */
+    internal suspend fun approvedConnection(id: String, fingerprint: String): AiConnectionEntity {
+        val connection = dao.getConnection(id)?.takeIf { it.canConvertScore() && it.scoreFingerprint() == fingerprint }
+        return connection ?: throw AiProviderException("Your AI connection changed. Review the connection and start again.")
+    }
+
+    /** Converts an existing library PDF from an independent renderer owned by the background worker. */
+    internal suspend fun convertPdf(
+        title: String,
+        sourcePages: List<Int>,
+        connection: AiConnectionEntity,
+        render: suspend (Int) -> Bitmap,
+        onProgress: (Float) -> Unit,
+        beforeSubmit: () -> Unit,
+        requestId: (String) -> Unit,
+    ): ScoreDraft = client.request {
+        val provider = client.provider(connection) ?: throw AiProviderException(OFF)
+        val reader = ScoreConverter.reader(provider, connection.model, retryDelaysMs = emptyList(), onRequestId = requestId)
+        val converter = ScoreConverter({ images, prompt ->
+            beforeSubmit()
+            reader.read(images, prompt)
+        }, ::jpeg)
+        converter.convert(sourcePages.size, title, { index ->
+            val bitmap = render(sourcePages[index])
+            try { withContext(Dispatchers.Default) { bitmap.toGray() } } finally { bitmap.recycle() }
+        }, sourcePages::get, onProgress)
+    } ?: throw AiProviderException(OFF)
 
     /**
      * Converts [pageCount] pages ([render] returns each page as a bitmap the caller no longer needs) and saves the
@@ -176,3 +204,10 @@ class ScoreConversions(
         }
     }
 }
+
+private fun AiConnectionEntity.canConvertScore(): Boolean =
+    providerType == AiProviderType.OPENAI_COMPATIBLE && canSeeImages && model.isNotBlank()
+
+/** Avoid storing a configured URL or any credential in WorkManager input. */
+internal fun AiConnectionEntity.scoreFingerprint(): String = java.security.MessageDigest.getInstance("SHA-256")
+    .digest(listOf(id, baseUrl, model).joinToString("\u0000").encodeToByteArray()).joinToString("") { "%02x".format(it) }

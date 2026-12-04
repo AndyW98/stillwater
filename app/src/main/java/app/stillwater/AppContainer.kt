@@ -312,6 +312,7 @@ class AppContainer(context: Context) {
     val scoreConversions by lazy {
         app.stillwater.score.ScoreConversions(aiClient, db.ai(), localLibrary)
     }
+    internal val scoreConversionJobs by lazy { app.stillwater.score.ScoreConversionScheduler(appContext) }
     /** A PDF's or photo's converted MusicXML and its score map, for playing along on the original (#75). */
     val playAlongSources by lazy {
         suspend fun original(id: String): String? = kotlinx.coroutines.withContext(Dispatchers.IO) {

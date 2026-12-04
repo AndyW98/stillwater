@@ -38,6 +38,7 @@ class OpenAiCompatibleProvider(
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .build()
+    private val singleAttemptClient by lazy { client.newBuilder().retryOnConnectionFailure(false).build() }
 
     private fun request(path: String) = Request.Builder().url("$base/$path").apply {
         apiKey()?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer $it") }
@@ -97,8 +98,15 @@ class OpenAiCompatibleProvider(
         }
 
         coroutineContext.ensureActive()
-        val source = EventSources.createFactory(client).newEventSource(req, object : EventSourceListener() {
-            override fun onOpen(eventSource: EventSource, response: Response) { opened = true }
+        val transport = if (request.trackProviderRequestId) singleAttemptClient else client
+        val source = EventSources.createFactory(transport).newEventSource(req, object : EventSourceListener() {
+            override fun onOpen(eventSource: EventSource, response: Response) {
+                opened = true
+                if (request.trackProviderRequestId) {
+                    response.header("x-request-id")?.takeIf { it.isNotBlank() && it.length <= 256 }
+                        ?.let { trySend(AiEvent.RequestId(it)) }
+                }
+            }
 
             override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
                 if (finished) return
