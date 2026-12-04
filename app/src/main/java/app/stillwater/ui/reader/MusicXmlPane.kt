@@ -18,7 +18,7 @@ import app.stillwater.ui.score.ScoreWebView
 /**
  * The rendered MusicXML view of a play-along (#75): the same session keeps playing, so switching here from the
  * original page (and back) neither restarts the audio nor loses the place. The sounding note is highlighted; with
- * nothing playing, the chosen start is. A tap on a note chooses its bar to start from. Editing stays in the score
+ * nothing playing, the chosen start is. A tap on a note chooses its onset while paused or stopped. Editing stays in the score
  * viewer (Open with › the MusicXML file), so the original page never becomes an editable rendering.
  */
 @Composable
@@ -29,10 +29,10 @@ internal fun MusicXmlPane(playAlong: PlayAlongView) {
     Box(Modifier.fillMaxSize().background(Color.White /* paper behind the engraving */)) {
         ScoreWebView(
             xml = playAlong.session.linked.xml,
-            selected = step?.let { it.measure to it.onset } ?: (start to 0.0),
+            selected = step?.let { it.measure to it.onset } ?: playAlong.chosen.value ?: (start to 0.0),
             editing = false, revision = 0,
             onSelect = { _, _ -> },
-            onPick = { m, _ -> playAlong.choose(m) },
+            onPick = playAlong.choosePosition,
             onStatus = { status = it },
         )
         status?.let { Text(it, Modifier.align(Alignment.Center), color = Color.DarkGray /* on the white paper */) }

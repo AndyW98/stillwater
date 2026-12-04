@@ -266,6 +266,34 @@ class PdfReaderViewModelTest {
         assertEquals(listOf(4), saved)
     }
 
+    @Test fun `following playback displays its page but closes at the last manual reading position`() = runTest(dispatcher) {
+        val saved = mutableListOf<Int>()
+        val vm = vm(FakePages(5), saved = saved)
+        advanceUntilIdle()
+        vm.onPageVisible(1)
+        vm.onPageVisible(4, rememberPage = false)
+        assertEquals(ReaderState.Ready(5, 4), vm.state.value)
+        advanceUntilIdle()
+        vm.close()
+        advanceUntilIdle()
+        assertEquals(listOf(1), saved)
+    }
+
+    @Test fun `a manual turn after a music jump is saved when reopening immediately`() = runTest(dispatcher) {
+        val saved = mutableListOf<Int>()
+        val target = target(lastPage = 2)
+        val vm = vm(FakePages(5), target, saved)
+        advanceUntilIdle()
+        vm.onPageVisible(4, rememberPage = false)
+        vm.onPageVisible(3)
+        vm.onPageVisible(0, rememberPage = false)
+        vm.close()
+        vm.reopen(target.copy(lastPage = 3))
+        advanceUntilIdle()
+        assertEquals(listOf(3), saved)
+        assertEquals(ReaderState.Ready(5, 3), vm.state.value)
+    }
+
     @Test fun `closing saves a pending page and closes the document`() = runTest(dispatcher) {
         val saved = mutableListOf<Int>()
         val pages = FakePages(5)

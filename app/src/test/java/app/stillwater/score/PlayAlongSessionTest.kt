@@ -65,29 +65,85 @@ class PlayAlongSessionTest {
         assertEquals(0.5, into, 1e-9)
     }
 
-    @Test fun `choosing a bar while playing seeks there without a count-in and paused stays paused`() {
+    @Test fun `active taps during count-in or music leave the run and its start untouched`() {
         val (session, audio) = session()
         session.updateSettings { it.copy(countIn = true) }
         session.playPause()
-        audio.pos = 1500 // during the count-in bar
-        assertNull("counting in", session.position())
         val jumps = session.jumps.value
+        audio.pos = 1500
         session.select(5)
-        assertEquals(2, audio.starts)
-        assertEquals(jumps + 1, session.jumps.value)
-        audio.pos = 0
-        assertEquals(5 to 0.0, session.position())
-        session.playPause() // pause
-        session.select(8)
-        assertEquals(app.stillwater.score.ScorePlayer.State.PAUSED, session.state.value)
-        assertTrue(audio.paused)
+        assertNull(session.position())
+        audio.pos = 2500
+        session.select(8, 0.75)
+        assertEquals(0 to 0.25, session.position())
+        assertEquals(0, session.start.value)
+        assertEquals(jumps, session.jumps.value)
+        assertEquals(1, audio.starts)
     }
 
-    @Test fun `settings change only while stopped, the end of the audio stops, and positions follow the clock`() {
+    @Test fun `paused selection moves the shared cursor silently and play begins at the chosen bar or earlier note`() {
         val (session, audio) = session()
         session.playPause()
+        session.playPause()
+        session.select(8)
+        assertEquals(8 to 0.0, session.position())
+        assertEquals(PlayStep(0, 8, 0.0), session.step())
+        assertEquals(1, audio.starts)
+        session.playPause()
+        assertEquals(8 to 0.0, session.position())
+        session.playPause()
+        session.select(0, 0.5)
+        val page = session.linked.playAlong!!
+        val marker = page.marker(0, 0.5, TrackingMode.HIGHLIGHT)
+        assertEquals(PageMarker.Kind.NOTE, marker?.kind)
+        assertEquals(0 to 0.5, session.position())
+        assertEquals(PlayStep(0, 0, 0.5), session.step())
+        assertEquals(ScorePlayer.State.PAUSED, session.state.value)
         session.updateSettings { it.copy(tempo = 60) }
-        assertEquals(120, session.settings.value.tempo)
+        assertEquals(2, audio.starts)
+        session.playPause()
+        assertEquals(0 to 0.5, session.position())
+        audio.pos = 1000
+        assertEquals(0 to 0.75, session.position())
+        session.stop()
+        assertNull(session.position())
+        assertNull(session.step())
+    }
+
+    @Test fun `a chosen note sounds first after the count-in and the next loop pass plays the whole bar`() {
+        val plan = ScorePlayback.plan(MusicXmlScore.parse(xml), 120, countIn = true, metronome = false,
+            loop = LoopRange(0, 0), fromOnset = 0.5)
+        assertEquals(2000L, plan.countInMs)
+        assertEquals(0 to 0.5, plan.positionAt(2000))
+        assertEquals(ToneEvent(2000, 500, 64), plan.tones.first())
+        assertEquals(3000L, plan.loopStartMs)
+        assertEquals(ToneEvent(3000, 500, 60), plan.tones.first { it.startMs == plan.loopStartMs })
+    }
+
+    @Test fun `pause without choosing resumes the same audio including its fraction of a beat`() {
+        val (session, audio) = session()
+        session.playPause()
+        audio.pos = 3125
+        session.playPause()
+        assertEquals(1 to 0.5625, session.position())
+        session.playPause()
+        assertEquals(1 to 0.5625, session.position())
+        assertEquals(1, audio.starts)
+    }
+
+    @Test fun `exact mapped notehead selects its onset and other reliable bar hits select the downbeat`() {
+        val map = session().first.linked.playAlong!!
+        assertEquals(0 to 0.5, map.positionAt(0, 0.10f, 120f / 1400))
+        assertEquals(0 to 0.0, map.positionAt(0, 0.10f, 85f / 1400))
+        assertEquals(1 to 0.0, map.positionAt(0, 0.30f, 120f / 1400))
+        assertNull(map.positionAt(0, 0.10f, 0.9f))
+    }
+
+    @Test fun `most settings change only while stopped, the end of the audio stops, and positions follow the clock`() {
+        val (session, audio) = session()
+        session.playPause()
+        session.updateSettings { it.copy(countIn = true, skipRests = true, repeats = false) }
+        assertEquals(PracticeSettings(tempo = 120), session.settings.value)
         audio.pos = 4500 // 2 bars and a quarter in
         assertEquals(2 to 0.25, session.position()!!.let { it.first to it.second })
         audio.done()

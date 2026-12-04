@@ -34,7 +34,7 @@ data class ScoreNote(
     val wholes: Double = 0.0,
 )
 
-/** One measure's metre and length in whole notes (what the voice-1 notes add up to), for playback timing (#49). */
+/** One measure's metre and length in whole notes, for playback timing. */
 data class MeasureTime(val beats: Int, val beatType: Int, val wholes: Double)
 
 /** Transposing-instrument presets (MusicXML `<transpose>`: written → sounding). */
@@ -96,23 +96,10 @@ class MusicXmlScore private constructor(private val doc: Document) {
         return editable().mapIndexed { i, (m, e) -> describe(i, m, e).copy(onset = timing[i].first, wholes = timing[i].second) }
     }
 
-    /** Each measure's metre and length, for playback; a measure with no notes counts as a full bar. */
-    fun measureTimes(): List<MeasureTime> {
-        var beats = 4
-        var beatType = 4
-        var divisions = 1.0
-        return measures.map { m ->
-            m.child("attributes")?.let { a ->
-                a.childText("divisions")?.toDoubleOrNull()?.let { divisions = it }
-                a.child("time")?.let { t ->
-                    t.childText("beats")?.toIntOrNull()?.let { beats = it }
-                    t.childText("beat-type")?.toIntOrNull()?.let { beatType = it }
-                }
-            }
-            val sum = m.childElements("note").filter(::countsInVoiceOne).sumOf { it.childText("duration")?.toDoubleOrNull() ?: 0.0 }
-            MeasureTime(beats, beatType, if (sum > 0) sum / (4 * divisions) else beats.toDouble() / beatType)
-        }
-    }
+    /** Each written measure's metre and duration across the score's parts. */
+    fun measureTimes(): List<MeasureTime> = practiceScore().times
+
+    internal fun practiceScore(): PracticeScore = readPracticeScore(doc.documentElement, measures.size)
 
     /**
      * The note in [measure] starting [onset] whole notes into it (how the viewer identifies a tapped note, so the
@@ -410,6 +397,58 @@ class MusicXmlScore private constructor(private val doc: Document) {
         val style = measures[at].childElements("barline").firstOrNull { it.getAttribute("location") == "right" && it.child("repeat") == null }
             ?.childText("bar-style")
         return Barline.entries.firstOrNull { it.style == style } ?: Barline.REGULAR
+    }
+
+    /**
+     * What each measure says about the order it is played in (#76): repeat barlines, 1st/2nd endings, segno and coda
+     * signs and the jumps (`<sound dacapo / dalsegno / fine / tocoda>`). Read-only; see [PlayOrder].
+     */
+    fun measureMarks(): List<MeasureMarks> {
+        var active: Set<Int>? = null // the ending bracket the walk is inside
+        return measures.map { m ->
+            var forward = false
+            var backward = false
+            var times = 2
+            var closes = false
+            for (b in m.childElements("barline")) {
+                b.child("repeat")?.let { r ->
+                    if (r.getAttribute("direction") == "forward") forward = true
+                    else { backward = true; r.getAttribute("times").toIntOrNull()?.let { t -> times = t.coerceAtLeast(1) } }
+                }
+                b.child("ending")?.let { e ->
+                    when (e.getAttribute("type")) {
+                        "start" -> active = parseEndingNumbers(e.getAttribute("number"))
+                        "stop", "discontinue" -> closes = true
+                    }
+                }
+            }
+            val sounds = m.elementsDeep("sound")
+            fun label(attr: String): String? = sounds.firstOrNull { it.hasAttribute(attr) }?.getAttribute(attr)
+            val marks = MeasureMarks(
+                forward = forward, backward = backward, times = times, endings = active,
+                segno = label("segno") ?: "".takeIf { m.elementsDeep("segno").isNotEmpty() },
+                coda = label("coda") ?: "".takeIf { m.elementsDeep("coda").isNotEmpty() && label("tocoda") == null },
+                daCapo = sounds.any { it.getAttribute("dacapo").equals("yes", true) },
+                dalSegno = label("dalsegno"),
+                fine = sounds.any { it.hasAttribute("fine") },
+                toCoda = label("tocoda"),
+            )
+            if (closes) active = null
+            marks
+        }
+    }
+
+    private fun parseEndingNumbers(text: String): Set<Int> {
+        val out = LinkedHashSet<Int>()
+        for (part in text.split(',')) {
+            val p = part.trim()
+            val range = p.split('-').map { it.trim().toIntOrNull() }
+            when {
+                range.size == 2 && range[0] != null && range[1] != null -> for (n in range[0]!!..range[1]!!) out += n
+                p.toIntOrNull() != null -> out += p.toInt()
+            }
+        }
+        return out
     }
 
     // ---- score settings (#73) ----
@@ -743,7 +782,7 @@ class MusicXmlScore private constructor(private val doc: Document) {
     }
 }
 
-private fun Node.childElements(name: String? = null): List<Element> {
+internal fun Node.childElements(name: String? = null): List<Element> {
     val out = ArrayList<Element>()
     var c = firstChild
     while (c != null) {
@@ -753,8 +792,8 @@ private fun Node.childElements(name: String? = null): List<Element> {
     return out
 }
 
-private fun Element.child(name: String): Element? = childElements(name).firstOrNull()
-private fun Element.childText(name: String): String? = child(name)?.textContent?.trim()
+internal fun Element.child(name: String): Element? = childElements(name).firstOrNull()
+internal fun Element.childText(name: String): String? = child(name)?.textContent?.trim()
 private fun Element.elementsDeep(name: String): List<Element> {
     val list = getElementsByTagName(name)
     return (0 until list.length).map { list.item(it) as Element }
