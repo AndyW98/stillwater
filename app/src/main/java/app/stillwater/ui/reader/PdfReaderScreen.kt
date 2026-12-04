@@ -140,6 +140,7 @@ fun PdfReaderScreen(
     handleSystemBack: Boolean = true,
     /** Playing a concert (#28); null when reading or practising. */
     setlist: ConcertSetlist? = null,
+    navigation: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val container = appContainer()
     val actions: @Composable () -> Unit = {
@@ -160,7 +161,9 @@ fun PdfReaderScreen(
         Opening.Unavailable -> ReaderFrame(title = "", pageLabel = null, onBack = onBack, actions = beforeOpen) {
             ReaderError(ReaderState.Error("This file is not available", canRetry = false), onRetry = {})
         }
-        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions, onChat, onOpenRecording, handleSystemBack, onOpenFile, setlist)
+        is Opening.Found -> Reader(
+            source, fileId, o.target, onBack, actions, onChat, onOpenRecording, handleSystemBack, onOpenFile, setlist, navigation,
+        )
     }
 }
 
@@ -198,6 +201,7 @@ private fun Reader(
     handleSystemBack: Boolean,
     onOpenFile: ((String) -> Unit)?,
     setlist: ConcertSetlist?,
+    navigation: (@Composable BoxScope.() -> Unit)?,
 ) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
@@ -290,6 +294,7 @@ private fun Reader(
         } else null,
         concertAvailable = music,
         setlist = setlist,
+        navigation = navigation,
         convertScore = if (local && music && aiOn) {
             { page, dismiss ->
                 ConvertScoreDialog(
@@ -341,6 +346,7 @@ internal fun <S> ReaderContent(
     linkedScore: app.stillwater.score.LinkedScore? = null,
     /** Playing a concert (#28): always in Concert Mode, with the piece controls; leaving it ends the concert. */
     setlist: ConcertSetlist? = null,
+    navigation: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val pageJumps by vm.pageJumps.collectAsStateWithLifecycle()
@@ -510,7 +516,9 @@ internal fun <S> ReaderContent(
                     modifier = Modifier.fillMaxWidth().background(Sw.Card).padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                // The sidebar handle sits at the bottom edge. Keep the left drawing handle above it in short windows.
+                val shortLeftEdge = navigation != null && maxHeight < 160.dp && handleSide.left
                 if (showMusicXml && playAlong != null) MusicXmlPane(playAlong) else when (val s = state) {
                     is ReaderState.Loading -> Centered { Spinner(s.progress) }
                     is ReaderState.Error -> ReaderError(s, onRetry = vm::retry)
@@ -529,7 +537,7 @@ internal fun <S> ReaderContent(
                 // Floats over the pages (never in the Column flow), so showing it can't move, resize or rezoom them.
                 if (drawing) {
                     Surface(
-                        Modifier.align(Alignment.TopCenter).padding(top = 8.dp, start = 24.dp, end = 24.dp),
+                        Modifier.align(Alignment.TopCenter).padding(top = 8.dp, start = if (shortLeftEdge) 48.dp else 24.dp, end = 24.dp),
                         shape = RoundedCornerShape(16.dp), color = Sw.Card, shadowElevation = 8.dp,
                     ) {
                         InkToolbar(
@@ -542,9 +550,12 @@ internal fun <S> ReaderContent(
                     }
                 }
                 if (handles) {
-                    if (handleSide.left) ToolbarHandle(left = true, open = toolbarOpen) { toolbarOpen = toolbar.toggled().open }
+                    if (handleSide.left) ToolbarHandle(left = true, open = toolbarOpen, atTop = shortLeftEdge) {
+                        toolbarOpen = toolbar.toggled().open
+                    }
                     if (handleSide.right) ToolbarHandle(left = false, open = toolbarOpen) { toolbarOpen = toolbar.toggled().open }
                 }
+                if (!concert) navigation?.invoke(this)
             }
             if (showBar && playAlong != null) {
                 PlayAlongBar(

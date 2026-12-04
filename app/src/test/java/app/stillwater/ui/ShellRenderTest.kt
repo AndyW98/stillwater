@@ -48,6 +48,7 @@ import app.stillwater.source.SourceEntry
 import kotlinx.coroutines.flow.map
 import app.stillwater.source.SourceId
 import app.stillwater.ui.shell.StillwaterRoot
+import app.stillwater.ui.shell.ScoreNavigationSidebar
 import app.stillwater.ui.settings.SettingsPage
 import app.stillwater.ui.theme.Palettes
 import app.stillwater.ui.theme.StillwaterTheme
@@ -614,7 +615,12 @@ class ShellRenderTest {
         )
         vm.addStroke(0, "FF1565C0:380,300 400,280 420,300 440,280 460,300")
         compose.setContent {
-            StillwaterTheme(Palettes.default) { app.stillwater.ui.reader.ReaderContent(vm, "Clair de lune", ink, onBack = {}) }
+            StillwaterTheme(Palettes.default) {
+                app.stillwater.ui.reader.ReaderContent(
+                    vm, "Clair de lune", ink, onBack = {},
+                    navigation = { ScoreNavigationSidebar(handleSystemBack = true) {} },
+                )
+            }
         }
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()

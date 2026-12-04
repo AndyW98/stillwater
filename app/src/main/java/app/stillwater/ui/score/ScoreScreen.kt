@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -91,6 +92,7 @@ fun ScoreScreen(
     fileId: String, onBack: () -> Unit, onMessage: (String) -> Unit, handleSystemBack: Boolean = true,
     /** Playing a concert (#28): the piece controls above the score. */
     setlist: app.stillwater.ui.concerts.ConcertSetlist? = null,
+    navigation: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val container = appContainer()
     val context = LocalContext.current
@@ -233,6 +235,7 @@ fun ScoreScreen(
                     }) { error -> status = error }
             }
             status?.let { Text(it, Modifier.align(Alignment.Center), color = Color.DarkGray) }
+            navigation?.invoke(this)
         }
         editor?.let { e ->
             if (editing) EditPanel(e, revision, saving, onChanged = { revision++ }, onSave = { save() })

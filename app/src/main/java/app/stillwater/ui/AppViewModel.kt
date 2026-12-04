@@ -3,6 +3,9 @@ package app.stillwater.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.stillwater.AppContainer
+import app.stillwater.core.model.ContentRole
+import app.stillwater.core.model.FileKind
+import app.stillwater.core.model.IngestStatus
 import app.stillwater.data.local.FolderFilter
 import app.stillwater.data.local.FolderOverview
 import app.stillwater.ingest.IngestRequest
@@ -10,8 +13,6 @@ import app.stillwater.source.SourceEntry
 import app.stillwater.source.SourceId
 import app.stillwater.source.FileCard
 import app.stillwater.source.OpenTarget
-import app.stillwater.core.model.FileKind
-import app.stillwater.core.model.IngestStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -33,7 +34,12 @@ sealed interface Screen {
     /** [queue]: ids of the list it was opened from, for "play next". */
     data class Player(val source: SourceId, val videoId: String, val queue: List<String> = emptyList()) : Screen
     /** The in-app PDF reader; with [run], a concert's piece in Concert Mode (#28). */
-    data class Reader(val source: SourceId, val fileId: String, val run: app.stillwater.concerts.ConcertRun? = null) : Screen
+    data class Reader(
+        val source: SourceId,
+        val fileId: String,
+        val run: app.stillwater.concerts.ConcertRun? = null,
+        val role: ContentRole? = null,
+    ) : Screen
     /** A Markdown note. */
     data class Note(val source: SourceId, val fileId: String) : Screen
     /** A MusicXML score shown in the app, when no notation app can open it (#48). */
@@ -155,7 +161,7 @@ class AppViewModel(
             card.status != IngestStatus.READY -> viewModelScope.launch {
                 _messages.send(if (card.status == IngestStatus.FAILED) "Couldn't add this file. Retry it from Downloads." else "This file is still being added")
             }
-            card.kind == FileKind.PDF -> open(Screen.Reader(card.sourceId, card.id))
+            card.kind == FileKind.PDF -> open(Screen.Reader(card.sourceId, card.id, role = card.role))
             card.kind == FileKind.MARKDOWN -> open(Screen.Note(card.sourceId, card.id))
             else -> launchReporting {
                 when (val target = c.sources.source(card.sourceId)?.open(card.id)) {
@@ -223,7 +229,7 @@ class AppViewModel(
         if (top.source != card.sourceId || top.videoId != card.id) return
         when (playerReroute(card)) {
             null -> Unit
-            PlayerReroute.Reader -> replaceTop(Screen.Reader(card.sourceId, card.id))
+            PlayerReroute.Reader -> replaceTop(Screen.Reader(card.sourceId, card.id, role = card.role))
             PlayerReroute.Reopen -> { back(); openFile(card) }
         }
     }
