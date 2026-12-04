@@ -1,22 +1,16 @@
 # Iteration 4 — test results
 
-Only executed checks are listed. Local Gradle is unavailable (no JDK/Android SDK on this machine);
-CI is the authority.
+## 2026-12-04 — v3.0.0 baseline
 
-## 2026-12-04 — #112a staff-aware playback
+- 1,172 unit tests passed and lint reported zero errors. Strict MkDocs passed.
+- Kover recorded 63.9% line coverage and 45.9% branch coverage. The
+  [engineering baseline](../../testing/checkpoints/iteration-4.md) records the suite and coverage scope.
 
-- Branch: `feat/iteration-4/112-staff-aware-playback`
-- Local: `git diff --check` clean; no compiler available.
-- Unit tests added in `PracticeVoicesTest`:
-  - grand-staff part plays both staves by default, labels `Piano · Staff 1/2`, either staff alone
-  - alternative parts default to the top part
-  - skip rests follows every staff of a grand staff
-- CI: **pending push** (record run URL and conclusion here when the run finishes).
+## 2026-12-04 — #112 staff-aware conversion and playback
 
-## Baseline commands for future runs (on a machine with the toolchain)
-
-```
-./gradlew :app:testDebugUnitTest
-./gradlew :app:lintDebug
-./gradlew :app:assembleDebug
-```
+- Branch `feat/iteration-4/112-staff-aware-playback` at `fe57dc5`, integrated into `milestone/iteration-4`.
+- 1,184 unit tests passed and lint reported zero errors. Strict MkDocs passed.
+- The rendered phone Play Along screen showed both staff choices for the sample score.
+- Tests cover grand-staff playback, alternative parts, independent staff identity across pages,
+  preserving offsets around empty staves, and repeat, seek, and loop behavior.
+- Real OMR-provider output, rendered PDF cursor alignment, and audio still require a physical device.
