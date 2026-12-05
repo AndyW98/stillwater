@@ -382,6 +382,22 @@ class AppViewModelTest {
         assertEquals(null, vm.addToConcert.value)
     }
 
+    @Test fun `conversion notification opens the original PDF without opening other file kinds`() {
+        insertScore("source", "Score", app.stillwater.core.model.FileKind.PDF, "application/pdf")
+        insertScore("draft", "Draft", app.stillwater.core.model.FileKind.OTHER, app.stillwater.score.MusicXml.MIME)
+
+        vm.openConvertedScore("draft")
+        assertEquals("The original PDF is no longer available", await { vm.messages.first() })
+        assertEquals(Screen.Library, vm.screen.value)
+
+        vm.openConvertedScore("source")
+        val reader = await { vm.screen.first { it is Screen.Reader } } as Screen.Reader
+        assertEquals("source", reader.fileId)
+        vm.openConvertedScore("source")
+        vm.back()
+        assertEquals(Screen.Library, await { vm.screen.first { it == Screen.Library } })
+    }
+
     @Test fun `start concert opens the first piece in the reader, and next pieces replace it`() {
         insertScore("p1", "Overture", app.stillwater.core.model.FileKind.PDF, "application/pdf")
         insertScore("x2", "Finale", app.stillwater.core.model.FileKind.OTHER, app.stillwater.score.MusicXml.MIME)

@@ -148,6 +148,19 @@ class AppViewModel(
         }
     }
 
+    internal fun openConvertedScore(fileId: String) {
+        val open = _stack.value.lastOrNull() as? Screen.Reader
+        if (open?.source == SourceId.ThisDevice && open.fileId == fileId) return
+        launchReporting {
+            val card = c.sources.source(SourceId.ThisDevice)?.file(fileId)?.first()?.card
+            if (card?.kind != FileKind.PDF || card.status != IngestStatus.READY) {
+                return@launchReporting "The original PDF is no longer available"
+            }
+            openFile(card)
+            null
+        }
+    }
+
     /**
      * Opens a card inside Stillwater: videos in the player ([queue] is its "play next" list), PDFs in the reader,
      * notes in the note view, MusicXML in the score viewer. Tapping never hands a file to another app (catch-all

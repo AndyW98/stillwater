@@ -15,11 +15,13 @@ import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.sse.EventSource
 import okhttp3.sse.EventSourceListener
 import okhttp3.sse.EventSources
+import okio.BufferedSink
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -38,6 +40,7 @@ class OpenAiCompatibleProvider(
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .build()
+    private val singleAttemptClient by lazy { client.newBuilder().retryOnConnectionFailure(false).build() }
 
     private fun request(path: String) = Request.Builder().url("$base/$path").apply {
         apiKey()?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer $it") }
@@ -79,10 +82,27 @@ class OpenAiCompatibleProvider(
 
     override fun chat(request: AiRequest): Flow<AiEvent> = callbackFlow {
         val body = request.toJson().toRequestBody("application/json".toMediaType())
-        val req = request("chat/completions").post(body).header("Accept", "text/event-stream").build()
+        // The client forbids redirects. A one-shot body also prevents HTTP follow-ups such as 503 with Retry-After: 0.
+        val submitted = if (request.trackProviderRequestId) object : RequestBody() {
+            override fun contentType() = body.contentType()
+            override fun contentLength() = body.contentLength()
+            override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
+            override fun isOneShot() = true
+        } else body
+        val req = request("chat/completions").post(submitted).header("Accept", "text/event-stream").build()
         val tools = ToolCallAssembler()
         var finished = false
         var opened = false
+        var requestId: String? = null
+
+        fun rememberRequestId(response: Response?) {
+            if (!request.trackProviderRequestId) return
+            val value = response?.header("x-request-id")?.takeIf { it.isNotBlank() && it.length <= 256 } ?: return
+            val key = req.header("Authorization")?.removePrefix("Bearer ")
+            if (value == requestId || key != null && value.contains(key)) return
+            requestId = value
+            trySend(AiEvent.RequestId(value))
+        }
 
         fun finish(failure: String? = null, retryable: Boolean = false) {
             if (finished) return
@@ -97,8 +117,12 @@ class OpenAiCompatibleProvider(
         }
 
         coroutineContext.ensureActive()
-        val source = EventSources.createFactory(client).newEventSource(req, object : EventSourceListener() {
-            override fun onOpen(eventSource: EventSource, response: Response) { opened = true }
+        val transport = if (request.trackProviderRequestId) singleAttemptClient else client
+        val source = EventSources.createFactory(transport).newEventSource(req, object : EventSourceListener() {
+            override fun onOpen(eventSource: EventSource, response: Response) {
+                opened = true
+                rememberRequestId(response)
+            }
 
             override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
                 if (finished) return
@@ -125,6 +149,7 @@ class OpenAiCompatibleProvider(
             override fun onClosed(eventSource: EventSource) = finish()
 
             override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
+                rememberRequestId(response)
                 when {
                     response == null -> finish(UNREACHABLE, retryable = true)
                     !response.isSuccessful -> {

@@ -56,6 +56,16 @@ class OpenAiCompatibleProviderTest {
         assertEquals(listOf(AiEvent.InputUsage(127L), AiEvent.Done), ask())
     }
 
+    @Test fun `a paid score request records its response id and never follows a retry response`() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(503)
+            .addHeader("Retry-After", "0").addHeader("x-request-id", "request-123").build())
+        sse("text-stream.sse")
+        val events = provider.chat(AiRequest("m", emptyList(), trackProviderRequestId = true)).toList()
+        assertEquals(AiEvent.RequestId("request-123"), events.first())
+        assertTrue(events.last() is AiEvent.Failed)
+        assertEquals(1, server.requestCount)
+    }
+
     @Test fun `model list is parsed`() = runBlocking {
         server.enqueue(MockResponse.Builder().body("""{"object":"list","data":[{"id":"a"},{"id":"b","owned_by":"x"}]}""").build())
         assertEquals(listOf("a", "b"), provider.listModels())
