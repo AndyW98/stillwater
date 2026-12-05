@@ -72,12 +72,13 @@ interface VersionDao {
     @Query("SELECT fromId FROM file_links WHERE toId = :toId AND relation = :relation")
     suspend fun linkedFrom(toId: String, relation: String): List<String>
 
-    /** Drafts with a ready original PDF that the reader can use to open the score. */
+    /** Drafts with a ready original PDF or photo, whose viewer opens the generated score through the link. */
     @Query(
         """
         SELECT DISTINCT link.fromId FROM file_links AS link
         JOIN local_files AS original ON original.id = link.toId
-        WHERE link.relation = :relation AND original.kind = 'PDF' AND original.status = 'READY'
+        WHERE link.relation = :relation AND original.status = 'READY'
+          AND (original.kind = 'PDF' OR (original.kind = 'OTHER' AND original.mimeType LIKE 'image/%'))
         """,
     )
     fun observeDraftsWithPdfSource(relation: String): Flow<List<String>>

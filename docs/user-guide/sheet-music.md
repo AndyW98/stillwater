@@ -7,8 +7,9 @@ version with its date, device, and optional name. The PDF you added stays intact
 
 If a page fails to display, tap **Retry page** on the score. The reader keeps your place.
 
-If you convert a PDF to MusicXML, open the PDF from your library and switch to **MusicXML** in the
-reader. Standalone MusicXML files you import have their own library entries.
+If you convert a PDF or photo to MusicXML, the generated MusicXML is not listed in the library or the
+concert picker as a second score. Open the original from your library and switch to **MusicXML** in the
+viewer. If the original is deleted, the generated MusicXML appears in the library again. Standalone MusicXML files you import have their own library entries.
 
 PDF and MusicXML scores open with the navigation sidebar folded away. Tap the chevron at the
 lower left of the score to see your sources, Downloads, and Settings. Tap it again or press Android

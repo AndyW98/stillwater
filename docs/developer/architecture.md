@@ -37,7 +37,7 @@ implementations exist:
 | `RemotePeerSource` | `PEER` | no | `http://<peer>/api/v1/files/<id>/stream` (video, PDF copy, download) |
 
 `LocalLibrary.visibleVideos` drives the local library and concert picker (#94). It hides a MusicXML
-draft when a `musicxml_of` link points to a ready PDF. The reader resolves the draft through that
+draft when a `musicxml_of` link points to a ready PDF or photo (a deleted source makes it visible again). The reader resolves the draft through that
 same link, and direct file lookup and exports can still open the stored MusicXML.
 
 ### Opening a file: `OpenTarget`
