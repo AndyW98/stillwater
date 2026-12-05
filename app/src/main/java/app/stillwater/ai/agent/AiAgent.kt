@@ -65,7 +65,7 @@ class AiAgent(
                     is AiEvent.ToolCalls -> calls = event.calls
                     is AiEvent.InputUsage -> emit(context.copy(reportedTokens = event.tokens))
                     is AiEvent.Failed -> failure = event.message
-                    AiEvent.Done -> Unit
+                    is AiEvent.RequestId, AiEvent.Done -> Unit
                 }
             }
             failure?.let { emit(AgentEvent.Failed(it)); return@flow }

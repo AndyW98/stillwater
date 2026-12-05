@@ -255,6 +255,17 @@ class LocalLibraryTest {
             app.stillwater.core.model.ContentRole.SHEET_MUSIC, library.get(draft)!!.role)
     }
 
+    @Test fun `a conversion resumed before or after import keeps a single linked result`() = runTest {
+        val original = ingestReady(IngestRequest.File("content://docs/score.pdf", keepInPlace = false, title = "Score"))
+        val xml = "<score-partwise version=\"4.0\"/>"
+        val id = "conversion-result"
+        repeat(2) { assertEquals(id, library.addMusicXml(original, xml, "Score (MusicXML)", null, id)) }
+        pipeline.process(id)
+        assertEquals(id, library.addMusicXml(original, xml, "Score (MusicXML)", null, id))
+        assertEquals(listOf(id), db.versions().linkedFrom(original, "musicxml_of"))
+        assertEquals(IngestStatus.READY, library.get(id)?.status)
+    }
+
     @Test fun `a transcript is a note linked to its recording and listed beneath it`() = runTest {
         val score = ingestReady(IngestRequest.File("content://docs/score.pdf", keepInPlace = false, title = "Score"))
         val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = false, title = "Rec"))
