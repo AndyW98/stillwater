@@ -133,3 +133,68 @@ accessories. Use the same test library in both apps for the MobileSheets compari
 
 Device observations are pending. [#25](https://github.com/AndyW98/stillwater/issues/25) separately
 requires approval for microphone recording to continue after the app goes to the background.
+
+## Follow-up: regression tests and release-critical re-check (#90, #53)
+
+Measured on branch `test/iteration-4/90-regression-gaps`, which builds on `milestone/iteration-4`
+(including #112, #30, #92, #107, #96, and #95). The suite has 1,219 tests with zero failures and zero skips. Lint reports zero
+errors (94 warnings). Kover (`./gradlew :app:koverXmlReportDebug`, same exclusions) measures
+13,570 of 20,602 lines (65.9%) and 9,786 of 20,551 branches (47.6%). The v3.0.0 baseline was
+63.9% and 45.9%. The gain comes from the whole iteration's work, not these tests alone. The
+18 tests added here cover paths that already had code coverage but weak assertions, so they
+mostly harden the checks without moving the percentages. Package changes since the baseline:
+`peer` lines 64.9% to 65.8% and branches 45.1% to 49.1%, `backup` branches 45.0% to 46.0%,
+`ai` branches 54.7% to 54.9%, `score` lines 94.3% to 92.3% (new production code from #112 and
+#95 that the UI does not yet exercise).
+
+### Tests added
+
+| Workflow | Test | What it guards |
+| --- | --- | --- |
+| Score import | `MusicXmlHostileArchiveTest` (4) | An MXL container with an external entity is rejected and never resolved. Rootfile paths that are absolute, empty-segment, dot, backslash or scheme-qualified are refused. A 17 MiB inflating score is refused while a 1 MB score still opens. |
+| Backups and restore | `BackupRestoreIntegrityTest` (6) | A version payload outside the library, or with an unsafe id, aborts restore with no row and no file outside the library root. A payload missing from the backup leaves no row and no half-copied file. An intact payload restores its exact bytes. Entries with unsafe ids are not restored and nothing links to them. An existing saved position wins over the backup, positions for absent files are dropped, and links are restored only between files that exist. |
+| Peer sharing | `PeerServingRulesTest` (4) | Over HTTP against a real library: POST, PUT, DELETE and PATCH never change anything. A file still being added is neither listed, streamed nor thumbnailed. Path-shaped ids never reach the disk. A stored version path that escapes the library is not served. |
+| AI approval boundaries | `AiApprovalBoundaryTest` (4) | With the real `queue_download` action: a fresh install asks first and a denial leaves the library empty and stores no policy. Allow once queues exactly the approved link. Tools switched off or `Never` stop a model that names the action. |
+
+### Proof that the tests can fail
+
+Each break was applied locally, observed, then reverted (not committed):
+
+- Removing the `payload == path` check in `BackupRestorer.restoreVersions` failed both restore path tests.
+- Setting the default approval tier for state-changing actions to Allow failed the fresh-install denial test.
+- Raising the MXL score size limit failed the inflating-score test.
+- Removing the READY check in `LocalServedLibrary.handle` did **not** fail the pending-file test, because a pending row has no media file yet and the snapshot already filters on READY. That check is defence in depth and has no direct test.
+
+### #53 release-critical re-check
+
+| Item | Result on this branch |
+| --- | --- |
+| Path traversal: backup restore | Restore validates file ids, version ids and payload paths (now tested). `LibraryStorage.resolve` refuses paths that leave the root. Zip entry names are covered by `ZipBackupTest`. |
+| Path traversal: LAN server | Ids are database lookups, so a path-shaped id finds nothing. A stored version path outside the library is not served (new test). |
+| Peer read-only serving | Only GET routes exist. Only READY files are listed. No route writes. |
+| Peer allowlist | Enforced on the client (`PeerManagerTest`). The server has no authentication by documented decision (`docs/developer/decisions.md`), so anyone on the same LAN who learns an install id and port can read the library. Unchanged and accepted. |
+| Key storage | `AiKeyStore` is the only store, backups exclude every AI table, and no key or token appears in a log call. Android Keystore behaviour still needs a device. |
+| Backup restore validation | Manifest format and ids are validated. One non-blocking hardening gap: [#117](https://github.com/AndyW98/stillwater/issues/117), where a tampered manifest can relink a `file://` path into the library. |
+| MXL parsing | DOCTYPE and entities are refused, and sizes are bounded (new tests). |
+
+No new release-blocking defect was found. #117 is P2.
+
+### Remaining gaps
+
+| Gap | Reason | Follow-up |
+| --- | --- | --- |
+| `ui.player` (3.4%), `ui.downloads` (3.9%), `ui.image` (0%), `ui.storage` (0%), `ui.concerts` (10.6%), `ui.library` (30.6%) | Compose screens that need real playback, a device or screenshot runs. Their view models and logic are tested separately. | Add Compose tests alongside the next change to each screen. |
+| `audio` (21%) | Android codec and AudioTrack wrappers. | Device checks below. |
+| `peer` branches (49%), `extract` (52%) | Network error paths and yt-dlp, which runs only on Android. | Disconnect-during-fetch device check. |
+| Backup interrupted mid-restore, revoked provider grant | Needs a real SAF provider. | Device check. |
+| `LocalServedLibrary` pending-file check | See mutation result above. | Test with a pending row that already has media. |
+| #93 (reader and concerts) and #94 (library MusicXML visibility) | In progress on other branches, so left alone. | Add regressions with those changes. |
+
+### Device-only checks
+
+Real PdfRenderer reopen and cache loss, stylus and pedal input, AudioTrack and pedal timing,
+microphone and encoder behaviour, force-kill mid-recording, Android Keystore key storage,
+WebView rendering of MusicXML and the Python sandbox, SAF file picker grants, a large backup
+with an interrupted import, two phones on an offline LAN with a disconnect during and after the
+initial PDF fetch, and the installer consent for a signed update. The run sheet above has the
+reproduction steps.

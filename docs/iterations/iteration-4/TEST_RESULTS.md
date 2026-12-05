@@ -63,3 +63,15 @@
 - On a device, use an approved provider to convert a PDF. Navigate away and return during work.
   Background and interrupt a test job to verify notification, recovery, the original PDF and its
   MusicXML toggle, and the warning before a new paid submission. The automated tests use fixtures.
+
+## 2026-12-05 — #90 and #53 regression follow-up
+
+- Branch `test/iteration-4/90-regression-gaps`. The suite passed 1,219 tests (18 added) with zero
+  failures and zero lint errors. Kover recorded 65.9% line coverage (13,570/20,602) and 47.6% branch
+  coverage (9,786/20,551), measured with the baseline scope.
+- New tests cover hostile MXL archives, the read-only LAN endpoint and path-shaped ids, restore of
+  hostile or damaged version payloads and saved-position rules, and the real `queue_download` action
+  behind the approval flow. Three deliberate breaks made the matching tests fail.
+- Triage found no release-blocking defect. [#117](https://github.com/AndyW98/stillwater/issues/117)
+  tracks a P2 hardening gap in restore. See the
+  [checkpoint](../../testing/checkpoints/iteration-4.md) for the full table and device-only checks.
