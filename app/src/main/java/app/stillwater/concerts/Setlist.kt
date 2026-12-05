@@ -85,6 +85,20 @@ data class ConcertRun(val concertId: Long, val pieces: List<SetlistPiece>, val i
     fun afterTurn(forward: Boolean, page: Int, pageCount: Int): ConcertRun? =
         if (forward && pageCount > 0 && page >= pageCount - 1) next() else null
 
+    /**
+     * The run indices around the current piece that read as one continuous scroll (#93): the current piece and its
+     * neighbours on both sides for which [joins] holds, up to the first that doesn't. Just the current piece when it
+     * doesn't join itself.
+     */
+    fun stretch(joins: (Int) -> Boolean): IntRange {
+        if (!joins(index)) return index..index
+        var first = index
+        while (first > 0 && joins(first - 1)) first--
+        var last = index
+        while (last < pieces.lastIndex && joins(last + 1)) last++
+        return first..last
+    }
+
     companion object {
         /** A run of [pieces]' performance order, or null when nothing is in it yet. */
         fun start(concertId: Long, pieces: List<ConcertPiece>): ConcertRun? =
