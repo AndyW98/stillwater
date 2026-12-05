@@ -19,11 +19,16 @@ data class AiToolCall(val id: String, val name: String, val argumentsJson: Strin
 
 data class AiToolSpec(val name: String, val description: String, val parametersJsonSchema: String)
 
-class AiRequest(val model: String, val messages: List<AiMessage>, val tools: List<AiToolSpec> = emptyList())
+class AiRequest(
+    val model: String, val messages: List<AiMessage>, val tools: List<AiToolSpec> = emptyList(),
+    /** For a durable paid conversion, surface provider request IDs and avoid transport retransmission. */
+    val trackProviderRequestId: Boolean = false,
+)
 
 sealed interface AiEvent {
     data class Text(val delta: String) : AiEvent
     data class InputUsage(val tokens: Long) : AiEvent
+    data class RequestId(val value: String) : AiEvent
     data class ToolCalls(val calls: List<AiToolCall>) : AiEvent
     data object Done : AiEvent
     /** [retryable]: a temporary problem (the provider is busy, rate-limited or unreachable) worth trying again. */

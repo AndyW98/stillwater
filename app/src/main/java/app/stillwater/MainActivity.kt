@@ -63,8 +63,15 @@ class MainActivity : FragmentActivity() {
 
     /** What other apps shared or opened with us, buffered until the UI is ready. */
     private val shareIntents = kotlinx.coroutines.channels.Channel<app.stillwater.ui.IncomingShare>(kotlinx.coroutines.channels.Channel.BUFFERED)
+    private val convertedScores = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.BUFFERED)
 
     private fun handleIntent(intent: android.content.Intent?) {
+        if (intent?.action == app.stillwater.score.ScoreConversionWorker.OPEN_SCORE) {
+            intent.data?.takeIf { it.scheme == "stillwater" && it.authority == "score-conversion" }
+                ?.pathSegments?.singleOrNull()?.takeIf(app.stillwater.storage.SafeIds::isSafe)?.let { convertedScores.trySend(it) }
+            intent.action = null
+            return
+        }
         val share = app.stillwater.ui.IncomingShare.parse(intent) ?: return
         shareIntents.trySend(share)
         intent?.action = null // don't re-handle on recreation
@@ -127,6 +134,9 @@ class MainActivity : FragmentActivity() {
                             vm.addSharedFiles(staged)
                         }
                     }
+                }
+                LaunchedEffect(vm, locked) {
+                    if (!locked) for (fileId in convertedScores) vm.openConvertedScore(fileId)
                 }
                 LaunchedEffect(vm) {
                     repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
