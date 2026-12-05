@@ -63,7 +63,7 @@ class ConcertsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), listOf(ProgrammeItem.Divider))
 
     /** Scores on this device that can be added, not already in the open concert. */
-    val candidates: StateFlow<List<LocalFile>> = combine(library.videos(FolderFilter.All), programme) { files, items ->
+    val candidates: StateFlow<List<LocalFile>> = combine(library.visibleVideos(FolderFilter.All), programme) { files, items ->
         val inConcert = items.map { it.key }.toSet()
         files.filter { f ->
             f.status == IngestStatus.READY && f.id !in inConcert && ConcertEligibility.canAdd(f.kind, f.mimeType, f.role)

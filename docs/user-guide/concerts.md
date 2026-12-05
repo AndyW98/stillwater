@@ -35,7 +35,8 @@ There are two ways in:
 - **From the concert.** Tap **Add pieces**, tick the scores (search narrows the list) and tap **Add**.
   They go to the end of the performance order.
 
-PDFs not marked as a book, programme or other PDF can be added, and so can MusicXML scores.
+Sheet music PDFs and imported MusicXML scores can be added. For a MusicXML draft generated from a PDF,
+add its original PDF. The draft is still available from the original score.
 
 ## Put them in order
 

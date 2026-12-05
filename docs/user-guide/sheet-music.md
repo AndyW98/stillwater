@@ -7,6 +7,9 @@ version with its date, device, and optional name. The PDF you added stays intact
 
 If a page fails to display, tap **Retry page** on the score. The reader keeps your place.
 
+If you convert a PDF to MusicXML, open the PDF from your library and switch to **MusicXML** in the
+reader. Standalone MusicXML files you import have their own library entries.
+
 PDF and MusicXML scores open with the navigation sidebar folded away. Tap the chevron at the
 lower left of the score to see your sources, Downloads, and Settings. Tap it again or press Android
 Back to fold the sidebar away. Opening and closing it keeps your place, zoom, playback, and markup.

@@ -23,8 +23,7 @@ import java.io.File
 
 /**
  * In-memory Room + real LocalLibrary/pipeline, with an acquirer that writes [payload] instead of
- * downloading. Inputs ending in `.pdf` / `.txt` arrive as a PDF / plain text file, anything else
- * as an mp4. For Robolectric tests.
+ * downloading. Recognized inputs keep their file type. For Robolectric tests.
  */
 class TestLibrary(root: File, private val payload: ByteArray = ByteArray(1024) { it.toByte() }) {
     val db: StillwaterDatabase = Room.inMemoryDatabaseBuilder(
@@ -38,6 +37,7 @@ class TestLibrary(root: File, private val payload: ByteArray = ByteArray(1024) {
                 "pdf" -> "application/pdf" to "pdf"
                 "txt" -> "text/plain" to "txt"
                 "m4a" -> "audio/mp4" to "m4a"
+                "musicxml" -> app.stillwater.score.MusicXml.MIME to "musicxml"
                 else -> "video/mp4" to "mp4"
             }
             if (job.storageMode == StorageMode.REFERENCE) {

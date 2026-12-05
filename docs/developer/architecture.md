@@ -36,6 +36,10 @@ implementations exist:
 | `LocalLibrarySource` | `LOCAL` | yes | `file://…` (managed) or `content://…` (linked) |
 | `RemotePeerSource` | `PEER` | no | `http://<peer>/api/v1/files/<id>/stream` (video, PDF copy, download) |
 
+`LocalLibrary.visibleVideos` drives the local library and concert picker (#94). It hides a MusicXML
+draft when a `musicxml_of` link points to a ready PDF. The reader resolves the draft through that
+same link, and direct file lookup and exports can still open the stored MusicXML.
+
 ### Opening a file: `OpenTarget`
 
 `AppViewModel.openFile` routes by the card's kind, and `LibrarySource.open` answers with what to do:
