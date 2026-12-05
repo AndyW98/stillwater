@@ -68,8 +68,9 @@ session only: the next time you open a score it is off.
 Leaving Concert Mode takes you back to the page you were practising on. Page turns during the
 performance are never saved as your place, so practice always resumes where you left it.
 
-To play several scores in a row, make a [concert](concerts.md): **Start concert** opens each piece in
-Concert Mode at page one, and turning past the last page opens the next one.
+To play several scores in a row, make a [concert](concerts.md): **Start concert** reads its PDF pieces
+in Concert Mode as one continuous scroll, each from its page one, so the last page of one piece runs
+straight into the next.
 
 ## It remembers your page
 

@@ -1,8 +1,8 @@
 # Concerts
 
 A concert is an ordered programme of your sheet music. Build it before the performance, then play it
-in **Concert Mode**: each score opens at page one, and the pedal moves on to the next piece when you
-turn past the last page. Concerts live on this device and work offline.
+in **Concert Mode**: the PDF scores read as one continuous scroll, each from its page one, and the pedal
+moves straight on from one piece into the next. Concerts live on this device and work offline.
 
 A score can be in any number of concerts. Adding it to a concert links the file in your library; it is
 never copied. Taking a piece out of a programme, or deleting a concert, never deletes the score.
@@ -71,15 +71,28 @@ again** after making changes. The checklist is available from the programme befo
 Tap **Start concert**. The first piece of the performance order opens in Concert Mode at page one
 (pieces still in Unordered aren't played).
 
-- Turn pages with your pedal, keys, taps or swipes as usual. Turning forward on the last page opens the
-  next piece at its first page. Turning back on page one stays where you are, so a stray press can't
-  lose your place.
-- Tap the handle at the top edge to bring the controls back for a few seconds: the piece and where you
-  are (**2 / 7 · Next: …**), **Previous piece**, and **Next piece**.
-- The back arrow at the top of a PDF stays visible. Tap it once to end the performance and return to
-  the concert. Android Back also works once the controls are closed.
+- **One continuous scroll.** PDF pieces that follow each other in the performance order read as one
+  document: after the last page of a piece comes page one of the next, with no title, divider or extra
+  gap in between. Scroll, or turn with your pedal or keys, straight across; turning or scrolling back
+  from page one of a piece goes to the last page of the piece before it. Each piece keeps its own
+  annotations on its own pages.
+- Turning back on the very first page stays where you are, so a stray press can't lose your place.
+- Tap the handle at the top edge to bring the controls back for a few seconds: the piece you're in and
+  where it is in the concert (**2 / 7 · Next: …**), **Previous piece**, and **Next piece**. Previous
+  and next jump to page one of that piece.
+- The back arrow at the top stays visible. Tap it once to end the performance and return to the
+  concert. Android Back also works once the controls are closed.
 
-MusicXML pieces open in the score viewer, with the same previous / next / end controls above the score.
+**MusicXML pieces** open on their own in the score viewer, with the same previous / next / end
+controls above the score. The scroll stops before one: turning forward on the last page before it opens
+it, and turning forward at its end opens the next piece (and the scroll of PDFs after it) at page one.
+The same happens around a score that can't be opened.
+
+**Half pages and Two pages.** These layouts turn through one score's own pages, so with either of them
+chosen each piece is played on its own: turning forward on its last page opens the next piece at page
+one, and turning back on page one stays. Choose **Scroll** in the reader's options before the concert
+for the continuous scroll. (Two pages only applies on a wide screen; on a narrow one the reader scrolls,
+and so does the concert.)
 
 Playing a concert never changes where you were practising: each score still reopens at your practice
 page when you open it from the library.
