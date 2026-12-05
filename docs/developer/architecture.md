@@ -703,6 +703,20 @@ bytes. External apps and exports still receive the original archive.
   **End concert** returns to the concert. The reader gets a `ConcertSetlist`: it enters Concert Mode, shows the
   piece controls in the summoned edge controls, and turns that can't move (`pageTurnKeys`/`PagedPages`
   `onEdge`) go through `ConcertRun.afterTurn` (forward on the last page = next piece; back never leaves a piece).
+- Continuous setlist scroll (#93, `concerts/SetlistPages.kt`, `ui/reader/SetlistScroll.kt`): `ConcertSetlist`
+  carries the `ConcertRun` and its `play`, and `PdfReaderScreen` hands a concert's PDF piece to
+  `ConcertPdfReader`. `ConcertRun.stretch` picks the neighbours that can join (not MusicXML, an
+  `OpenTarget.Pdf`, opened `Ready`); each gets the ordinary per-file `readerViewModel` (so the
+  same ViewModel serves practice and concert), in Concert Mode, so nothing is saved. `SetlistPages` maps a global
+  page index to a piece and its own page and back; `SetlistScrollPages` is one `LazyColumn` over all of them with
+  the reader's usual 8 dp page gap everywhere, each item a `Page` of its own piece's ViewModel and selected version,
+  so ink is baked in from that score in its own page coordinates. `SetlistStretch` drives the summoned controls
+  (previous/next scroll within the stretch, `Play` beyond it, which `replaceTop`s as before) and the pedal at the
+  ends (forward past the last page plays the piece after the stretch; back at the start stays). The shell's
+  `Screen.Reader` keeps the piece the stretch was opened at; the scroll position is the list's saveable state. The
+  stretch is decided once every piece has opened, so pages never reshuffle under the player. Half-page and two-up
+  layouts (`effectiveMode` not `SCROLL`), a lone PDF piece, and MusicXML pieces (`ScoreScreen`) keep the
+  one-piece-at-a-time path.
 - Pre-concert check (#33) lives in the programme header. `AndroidConcertPreflight` inspects ordered pieces,
   managed paths, known version metadata, and Android battery, storage, notification and input-device state.
   `ConcertPreflight` applies the offline and recording-budget rules. PDF checks follow the reader's newest

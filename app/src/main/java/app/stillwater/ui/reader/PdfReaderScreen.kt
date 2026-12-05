@@ -144,6 +144,23 @@ fun PdfReaderScreen(
     setlist: ConcertSetlist? = null,
     navigation: (@Composable BoxScope.() -> Unit)? = null,
 ) {
+    val single: @Composable () -> Unit = {
+        SinglePdfReader(source, fileId, onBack, onDownload, onChat, onOpenRecording, onOpenFile, handleSystemBack, setlist, navigation)
+    }
+    val run = setlist?.run
+    val play = setlist?.play
+    // A concert reads its neighbouring PDF pieces as one continuous scroll (#93); concerts are this device's files.
+    if (run != null && play != null && source == SourceId.ThisDevice && run.current.fileId == fileId) {
+        ConcertPdfReader(run, play, setlist, handleSystemBack, single)
+    } else single()
+}
+
+@Composable
+private fun SinglePdfReader(
+    source: SourceId, fileId: String, onBack: () -> Unit, onDownload: (() -> Unit)?, onChat: ((PdfAttachment?) -> Unit)?,
+    onOpenRecording: ((FileCard) -> Unit)?, onOpenFile: ((String) -> Unit)?, handleSystemBack: Boolean,
+    setlist: ConcertSetlist?, navigation: (@Composable BoxScope.() -> Unit)?,
+) {
     val container = appContainer()
     val actions: @Composable () -> Unit = {
         if (source is SourceId.Peer && onDownload != null) DownloadAction(source, fileId, onDownload)
@@ -165,6 +182,45 @@ fun PdfReaderScreen(
         }
         is Opening.Found -> Reader(
             source, fileId, o.target, onBack, actions, onChat, onOpenRecording, handleSystemBack, onOpenFile, setlist, navigation,
+        )
+    }
+}
+
+/**
+ * One ViewModel per file: it survives activity recreation; closing the reader releases its document (and a peer
+ * PDF's temporary copy), and coming back to the file reopens it. A concert's continuous scroll (#93) opens its
+ * pieces through the same ViewModels.
+ */
+@Composable
+internal fun readerViewModel(source: SourceId, fileId: String, target: OpenTarget.Pdf): PdfReaderViewModel<InkStroke> {
+    val container = appContainer()
+    val context = LocalContext.current.applicationContext
+    return viewModel(key = "reader-$source-$fileId") {
+        // Saved ink is drawn into page bitmaps off the main thread, with its own renderer.
+        val pageInk = AndroidInkCanvas()
+        PdfReaderViewModel(
+            target = target,
+            pages = AndroidPdfPages(),
+            onPage = { page ->
+                when (source) {
+                    SourceId.ThisDevice -> container.localLibrary.setLastPage(fileId, page)
+                    // A peer's PDF keeps its page here, under the peer's key, like a video's position.
+                    is SourceId.Peer -> container.playback.save(PlaybackKeys.peer(source.peerId, fileId), page.toLong(), null)
+                }
+            },
+            openFd = { uri -> openForReading(context, uri) },
+            saveScope = container.appScope,
+            fetchCopy = container.peerViewCache::fetch,
+            releaseCopy = container.peerViewCache::release,
+            fileId = fileId,
+            versions = when (source) {
+                SourceId.ThisDevice -> container.localVersions
+                is SourceId.Peer -> container.peerVersions.reader(source.peerId)
+            },
+            renderer = InkPageRenderer(container.inkStore) { canvas, strokes -> pageInk.draw(canvas, strokes, canvas.width.toFloat()) },
+            onBackgroundSaveFailed = {
+                Toast.makeText(context, "Couldn't save your drawing. Reopen the score to retry.", Toast.LENGTH_LONG).show()
+            },
         )
     }
 }
@@ -208,36 +264,7 @@ private fun Reader(
     val container = appContainer()
     val context = LocalContext.current.applicationContext
     val local = source == SourceId.ThisDevice
-    // One ViewModel per file: it survives activity recreation; closing the reader releases its
-    // document (and a peer PDF's temporary copy), and coming back to the file reopens it.
-    val vm: PdfReaderViewModel<InkStroke> = viewModel(key = "reader-$source-$fileId") {
-        // Saved ink is drawn into page bitmaps off the main thread, with its own renderer.
-        val pageInk = AndroidInkCanvas()
-        PdfReaderViewModel(
-            target = target,
-            pages = AndroidPdfPages(),
-            onPage = { page ->
-                when (source) {
-                    SourceId.ThisDevice -> container.localLibrary.setLastPage(fileId, page)
-                    // A peer's PDF keeps its page here, under the peer's key, like a video's position.
-                    is SourceId.Peer -> container.playback.save(PlaybackKeys.peer(source.peerId, fileId), page.toLong(), null)
-                }
-            },
-            openFd = { uri -> openForReading(context, uri) },
-            saveScope = container.appScope,
-            fetchCopy = container.peerViewCache::fetch,
-            releaseCopy = container.peerViewCache::release,
-            fileId = fileId,
-            versions = when (source) {
-                SourceId.ThisDevice -> container.localVersions
-                is SourceId.Peer -> container.peerVersions.reader(source.peerId)
-            },
-            renderer = InkPageRenderer(container.inkStore) { canvas, strokes -> pageInk.draw(canvas, strokes, canvas.width.toFloat()) },
-            onBackgroundSaveFailed = {
-                Toast.makeText(context, "Couldn't save your drawing. Reopen the score to retry.", Toast.LENGTH_LONG).show()
-            },
-        )
-    }
+    val vm = readerViewModel(source, fileId, target)
     val activity = androidx.activity.compose.LocalActivity.current
     DisposableEffect(vm) {
         vm.reopen(target)
@@ -737,10 +764,13 @@ private fun <S> ScrollPages(
 }
 
 /** The page at the top of the screen (the next one once it's mostly scrolled past); the last at the end. */
-private fun pageInView(list: LazyListState, pageCount: Int): Int {
+internal fun pageInView(list: LazyListState, pageCount: Int): Int {
     if (!list.canScrollForward && list.layoutInfo.totalItemsCount > 0 && list.canScrollBackward) return pageCount - 1
-    val first = list.layoutInfo.visibleItemsInfo.firstOrNull() ?: return list.firstVisibleItemIndex
-    return if (list.firstVisibleItemScrollOffset > first.size / 2) first.index + 1 else first.index
+    // Not visibleItemsInfo.first(): that can be the page just scrolled up into the top content padding, and a turn
+    // from it would land back on the page already at the top.
+    val index = list.firstVisibleItemIndex
+    val first = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return index
+    return if (list.firstVisibleItemScrollOffset > first.size / 2) index + 1 else index
 }
 
 /** A displayed page and the version whose ink is in it. */
@@ -753,6 +783,8 @@ internal fun <S> Page(
     playOverlay: PageOverlay? = null,
     retryAlignment: Alignment? = null,
     retry: androidx.compose.runtime.MutableIntState = remember { mutableIntStateOf(0) },
+    /** What the page is called to accessibility services; a concert's scroll names the piece too (#93). */
+    label: String = "Page ${index + 1}",
 ) = key(index, widthPx) {
     var shown by remember { mutableStateOf<Shown?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -788,7 +820,7 @@ internal fun <S> Page(
     val ratio = current?.page?.bitmap?.let { it.width.toFloat() / it.height } ?: (1f / 1.4142f)
     Box(Modifier.fillMaxWidth().aspectRatio(ratio)) {
         if (current != null) {
-            Image(current.page.bitmap.asImageBitmap(), contentDescription = "Page ${index + 1}", modifier = Modifier.fillMaxSize())
+            Image(current.page.bitmap.asImageBitmap(), contentDescription = label, modifier = Modifier.fillMaxSize())
         } else {
             // A sheet of paper until it renders (A4 proportions).
             Box(Modifier.fillMaxSize().background(Color.White /* paper, not a theme colour */))
@@ -840,12 +872,12 @@ private fun ReaderError(error: ReaderState.Error, onRetry: () -> Unit) = Centere
 }
 
 @Composable
-private fun Centered(content: @Composable () -> Unit) =
+internal fun Centered(content: @Composable () -> Unit) =
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 
 /** Indeterminate, or filling up while a peer's PDF is copied over. */
 @Composable
-private fun Spinner(progress: Float? = null) {
+internal fun Spinner(progress: Float? = null) {
     if (progress == null) {
         CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
     } else {
@@ -905,7 +937,7 @@ private fun BoxScope.ConcertEdge(
 
 /** Concert Mode on the window: system bars hidden (swipe from the edge shows them briefly) and the screen kept on. */
 @Composable
-private fun ConcertModeWindow(on: Boolean) {
+internal fun ConcertModeWindow(on: Boolean) {
     val view = LocalView.current
     DisposableEffect(on, view) {
         view.keepScreenOn = on
