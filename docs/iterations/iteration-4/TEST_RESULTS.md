@@ -45,3 +45,10 @@
   The user guide uses the inspected screenshot.
 - On a real phone and tablet, open a PDF score and a MusicXML score. Check the handle with TalkBack
   and both orientations, and confirm that toggling preserves zoom, annotations, and active playback.
+
+## 2026-12-05 — #96 visible Add to concert
+
+- The combined suite passed 1,192 tests with zero lint errors. Strict MkDocs passed.
+- The 360 dp phone scenario selected an imported MusicXML score, exposed the action, added a PDF to
+  the selection, opened the picker, and verified confirmation and both saved programme entries.
+- The phone render was inspected. Device verification and generated-score exclusion (#94) are pending.
