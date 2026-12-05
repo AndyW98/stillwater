@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.1.0](https://github.com/AndyW98/stillwater/compare/v3.0.0...v3.1.0) (2026-12-05)
+
+### Features
+
+* **concerts:** map a setlist's pieces onto one page sequence ([8f7a214](https://github.com/AndyW98/stillwater/commit/8f7a2141d89fcc26a1a1664ad4f33c5b83db44de)), closes [#93](https://github.com/AndyW98/stillwater/issues/93)
+* **concerts:** read a setlist's PDF pieces as one continuous scroll ([e4f9e12](https://github.com/AndyW98/stillwater/commit/e4f9e12651a48aaefeca787e8fc2370f7570a3e6)), closes [#93](https://github.com/AndyW98/stillwater/issues/93)
+* **concerts:** show Add to concert in the library selection ([178dfe4](https://github.com/AndyW98/stillwater/commit/178dfe4d5b6f82d1eb4a55b7edc3248b3a059fa5))
+* **library:** hide generated MusicXML behind its photo or PDF source ([6220498](https://github.com/AndyW98/stillwater/commit/62204986d0a9979122445a969e9df31ea6177275))
+* **reader:** collapse navigation when opening scores ([b12f231](https://github.com/AndyW98/stillwater/commit/b12f231a0cf64c89fb729ab37d4745d0a12c71d7))
+* **recording:** keep recording with the screen off ([192cba8](https://github.com/AndyW98/stillwater/commit/192cba8491f8a10d9067126a2e8b6312f16c7f48))
+* **score:** play both staves of a grand staff by default ([#112](https://github.com/AndyW98/stillwater/issues/112)) ([2ec111e](https://github.com/AndyW98/stillwater/commit/2ec111e813d274235c8a3353f766db9bbf74e4c6))
+* **score:** preserve staff identities in conversion and playback ([fe57dc5](https://github.com/AndyW98/stillwater/commit/fe57dc58d87dad5d077ba684e28a73f3d20c46f3)), closes [#112](https://github.com/AndyW98/stillwater/issues/112)
+* **score:** run PDF conversion as recoverable background work ([3353fa1](https://github.com/AndyW98/stillwater/commit/3353fa16f4637f6f2ea85a000f726173f2c5f9a8))
+
+### Bug fixes
+
+* **concerts:** keep a visible exit in concert mode ([9740e0b](https://github.com/AndyW98/stillwater/commit/9740e0bc79d21d1f1f90ef3aad1dfe08ca0c3312))
+* **recording:** recover unfinished takes without duplicating them ([18d31a2](https://github.com/AndyW98/stillwater/commit/18d31a22457626dd0ee957159ceab18d6b83cfe7))
+
 ## [3.0.0](https://github.com/AndyW98/stillwater/compare/v2.12.1...v3.0.0) (2026-12-04)
 
 ### ⚠ BREAKING CHANGES
