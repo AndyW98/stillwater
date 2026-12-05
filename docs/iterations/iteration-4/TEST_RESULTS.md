@@ -52,3 +52,14 @@
 - The 360 dp phone scenario selected an imported MusicXML score, exposed the action, added a PDF to
   the selection, opened the picker, and verified confirmation and both saved programme entries.
 - The phone render was inspected. Device verification and generated-score exclusion (#94) are pending.
+
+## 2026-12-05 — #95 durable PDF conversion
+
+- The combined suite passed 1,201 tests with zero lint errors. Strict MkDocs passed. Focused checks
+  cover WorkManager deduplication, saved-result
+  recovery, notification routing and permission, suppressing notifications when AI is off, and
+  preventing OkHttp from replaying a tracked paid request.
+- The rendered phone dialog shows progress, a close action, and a stop action with a confirmation.
+- On a device, use an approved provider to convert a PDF. Navigate away and return during work.
+  Background and interrupt a test job to verify notification, recovery, the original PDF and its
+  MusicXML toggle, and the warning before a new paid submission. The automated tests use fixtures.
