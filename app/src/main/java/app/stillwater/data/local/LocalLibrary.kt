@@ -273,6 +273,13 @@ class LocalLibrary(
         return rows.map { list -> list.map { it.toDomain() } }
     }
 
+    /** The library overview and concert picker show the PDF as the entry point to its generated score. */
+    internal fun visibleVideos(filter: FolderFilter, query: String = ""): Flow<List<LocalFile>> =
+        combine(videos(filter, query), pdfDraftIds()) { files, hidden -> files.filterNot { it.id in hidden } }
+
+    internal fun pdfDraftIds(): Flow<Set<String>> =
+        db.versions().observeDraftsWithPdfSource(app.stillwater.score.PlayAlongSources.RELATION).map { it.toSet() }
+
     // ---- tags ----
 
     fun tags(): Flow<List<TagSummary>> = db.tags().observeWithCounts().map { l -> l.map { TagSummary(it.id, it.name, it.videoCount) } }
