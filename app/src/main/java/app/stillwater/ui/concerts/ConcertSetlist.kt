@@ -30,6 +30,9 @@ class ConcertSetlist(
     val onPrevious: (() -> Unit)?,
     val onNext: (() -> Unit)?,
     val onEnd: () -> Unit,
+    /** The run being played and how to open another piece of it: a PDF reader scrolls on through its neighbours (#93). */
+    val run: ConcertRun? = null,
+    val play: ((ConcertRun) -> Unit)? = null,
     /** A page turn that couldn't move ([ConcertRun.afterTurn]): forward past the last page plays the next piece. */
     val onEdgeTurn: (forward: Boolean, page: Int, pageCount: Int) -> Unit,
 ) {
@@ -41,13 +44,15 @@ class ConcertSetlist(
             onNext = run.next()?.let { n -> { play(n) } },
             onEnd = end,
             onEdgeTurn = { forward, page, count -> run.afterTurn(forward, page, count)?.let(play) },
+            run = run,
+            play = play,
         )
     }
 }
 
 /** The summoned Concert Mode controls while playing a concert: title, position, previous / next piece, end. */
 @Composable
-fun SetlistControls(title: String, setlist: ConcertSetlist, modifier: Modifier = Modifier) {
+fun SetlistControls(title: String, setlist: ConcertSetlist, modifier: Modifier = Modifier, showEnd: Boolean = true) {
     Row(
         modifier.fillMaxWidth().background(Sw.Card).padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -62,6 +67,6 @@ fun SetlistControls(title: String, setlist: ConcertSetlist, modifier: Modifier =
         IconButton(onClick = { setlist.onNext?.invoke() }, enabled = setlist.onNext != null) {
             Icon(Icons.Rounded.SkipNext, "Next piece")
         }
-        TextButton(onClick = setlist.onEnd) { Text("End concert") }
+        if (showEnd) TextButton(onClick = setlist.onEnd) { Text("End concert") }
     }
 }

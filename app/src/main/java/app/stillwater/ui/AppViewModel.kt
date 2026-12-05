@@ -3,6 +3,9 @@ package app.stillwater.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.stillwater.AppContainer
+import app.stillwater.core.model.ContentRole
+import app.stillwater.core.model.FileKind
+import app.stillwater.core.model.IngestStatus
 import app.stillwater.data.local.FolderFilter
 import app.stillwater.data.local.FolderOverview
 import app.stillwater.ingest.IngestRequest
@@ -10,8 +13,6 @@ import app.stillwater.source.SourceEntry
 import app.stillwater.source.SourceId
 import app.stillwater.source.FileCard
 import app.stillwater.source.OpenTarget
-import app.stillwater.core.model.FileKind
-import app.stillwater.core.model.IngestStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -33,7 +34,12 @@ sealed interface Screen {
     /** [queue]: ids of the list it was opened from, for "play next". */
     data class Player(val source: SourceId, val videoId: String, val queue: List<String> = emptyList()) : Screen
     /** The in-app PDF reader; with [run], a concert's piece in Concert Mode (#28). */
-    data class Reader(val source: SourceId, val fileId: String, val run: app.stillwater.concerts.ConcertRun? = null) : Screen
+    data class Reader(
+        val source: SourceId,
+        val fileId: String,
+        val run: app.stillwater.concerts.ConcertRun? = null,
+        val role: ContentRole? = null,
+    ) : Screen
     /** A Markdown note. */
     data class Note(val source: SourceId, val fileId: String) : Screen
     /** A MusicXML score shown in the app, when no notation app can open it (#48). */
@@ -142,6 +148,19 @@ class AppViewModel(
         }
     }
 
+    internal fun openConvertedScore(fileId: String) {
+        val open = _stack.value.lastOrNull() as? Screen.Reader
+        if (open?.source == SourceId.ThisDevice && open.fileId == fileId) return
+        launchReporting {
+            val card = c.sources.source(SourceId.ThisDevice)?.file(fileId)?.first()?.card
+            if (card?.kind != FileKind.PDF || card.status != IngestStatus.READY) {
+                return@launchReporting "The original PDF is no longer available"
+            }
+            openFile(card)
+            null
+        }
+    }
+
     /**
      * Opens a card inside Stillwater: videos in the player ([queue] is its "play next" list), PDFs in the reader,
      * notes in the note view, MusicXML in the score viewer. Tapping never hands a file to another app (catch-all
@@ -155,7 +174,7 @@ class AppViewModel(
             card.status != IngestStatus.READY -> viewModelScope.launch {
                 _messages.send(if (card.status == IngestStatus.FAILED) "Couldn't add this file. Retry it from Downloads." else "This file is still being added")
             }
-            card.kind == FileKind.PDF -> open(Screen.Reader(card.sourceId, card.id))
+            card.kind == FileKind.PDF -> open(Screen.Reader(card.sourceId, card.id, role = card.role))
             card.kind == FileKind.MARKDOWN -> open(Screen.Note(card.sourceId, card.id))
             else -> launchReporting {
                 when (val target = c.sources.source(card.sourceId)?.open(card.id)) {
@@ -223,7 +242,7 @@ class AppViewModel(
         if (top.source != card.sourceId || top.videoId != card.id) return
         when (playerReroute(card)) {
             null -> Unit
-            PlayerReroute.Reader -> replaceTop(Screen.Reader(card.sourceId, card.id))
+            PlayerReroute.Reader -> replaceTop(Screen.Reader(card.sourceId, card.id, role = card.role))
             PlayerReroute.Reopen -> { back(); openFile(card) }
         }
     }
@@ -472,8 +491,11 @@ class AppViewModel(
      */
     fun openAddToConcert() = launchReporting {
         val ids = selectedIds()
-        val scores = ids.filter { id ->
-            c.localLibrary.get(id)?.let { app.stillwater.concerts.ConcertEligibility.canAdd(it.kind, it.mimeType, it.role) } == true
+        val hiddenDrafts = c.localLibrary.pdfDraftIds().first()
+        val scores = (ids - hiddenDrafts).filter { id ->
+            c.localLibrary.get(id)?.let {
+                it.status == IngestStatus.READY && app.stillwater.concerts.ConcertEligibility.canAdd(it.kind, it.mimeType, it.role)
+            } == true
         }
         if (scores.isNotEmpty()) _addToConcert.value = scores
         when {
@@ -488,7 +510,10 @@ class AppViewModel(
     /** Ticks ([on]) or unticks a concert in the sheet: the scores join its Unordered pieces, or leave it. */
     fun setConcertMembership(concertId: Long, on: Boolean) {
         val ids = _addToConcert.value ?: return
-        launchReporting { c.concerts.setMembership(concertId, ids, on); null }
+        launchReporting {
+            c.concerts.setMembership(concertId, ids, on)
+            if (!on) null else if (ids.size == 1) "Score is in the concert" else "${ids.size} scores are in the concert"
+        }
     }
 
     /** "New concert" inside the sheet: made and ticked straight away. */

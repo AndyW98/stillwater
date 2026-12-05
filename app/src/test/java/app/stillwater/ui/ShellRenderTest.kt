@@ -15,7 +15,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -45,9 +48,11 @@ import app.stillwater.data.db.PeerEntity
 import app.stillwater.data.local.FolderFilter
 import app.stillwater.source.LibrarySource
 import app.stillwater.source.SourceEntry
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import app.stillwater.source.SourceId
 import app.stillwater.ui.shell.StillwaterRoot
+import app.stillwater.ui.shell.ScoreNavigationSidebar
 import app.stillwater.ui.settings.SettingsPage
 import app.stillwater.ui.theme.Palettes
 import app.stillwater.ui.theme.StillwaterTheme
@@ -224,16 +229,18 @@ class ShellRenderTest {
     }
 
     /** Concerts (#28, #64): a few scores in two concerts, one past. */
-    private fun seedConcerts(): Long = runBlocking {
+    private fun seedConcerts(musicXmlId: String? = null): Long = runBlocking {
         val scores = listOf("s1" to "Bach – Suite No. 1", "s2" to "Elgar – Salut d'amour", "s3" to "Fauré – Après un rêve",
             "s4" to "Piazzolla – Libertango")
         scores.forEach { (id, title) ->
+            val musicXml = id == musicXmlId
             c.db.localFiles().insert(
                 LocalFileEntity(
                     id = id, title = title, titleIsExplicit = true, origin = Origin.LOCAL_FILE, storageMode = StorageMode.MANAGED,
-                    input = "", sourceUrl = null, location = "library/unsorted/$id.pdf", folderId = null,
-                    sizeBytes = 1_000_000L, mimeType = "application/pdf", thumbnailPath = null,
-                    addedAt = 1_764_300_000_000L, status = IngestStatus.READY, progress = null, error = null, kind = FileKind.PDF,
+                    input = "", sourceUrl = null, location = "library/unsorted/$id.${if (musicXml) "musicxml" else "pdf"}", folderId = null,
+                    sizeBytes = 1_000_000L, mimeType = if (musicXml) app.stillwater.score.MusicXml.MIME else "application/pdf",
+                    thumbnailPath = null, addedAt = 1_764_300_000_000L, status = IngestStatus.READY, progress = null, error = null,
+                    kind = if (musicXml) FileKind.OTHER else FileKind.PDF,
                 ),
             )
         }
@@ -250,6 +257,30 @@ class ShellRenderTest {
     @Test fun tabletConcerts() {
         seedConcerts()
         render("tablet-concerts", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Autumn gala") { it.open(Screen.Concerts) }
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test fun phoneAddToConcert() {
+        seedConcerts(musicXmlId = "s2")
+        render("phone-add-to-concert", WindowWidthSizeClass.Compact, onlinePeer = false) { vm ->
+            compose.waitUntil(10_000) { vm.videos.value.orEmpty().any { it.id == "s2" } }
+            compose.runOnIdle { vm.toggleSelect("s2") }
+            compose.onNodeWithText("Add to concert").assertExists()
+            compose.runOnIdle { vm.toggleSelect("s1") }
+        }
+        compose.onNodeWithText("Add to concert").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Spring chamber evening").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Add 2 scores to concert").assertExists()
+        compose.onNodeWithText("Spring chamber evening").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("2 scores are in the concert").fetchSemanticsNodes().isNotEmpty()
+        }
+        runBlocking {
+            val id = c.concerts.concerts().first().single { it.name == "Spring chamber evening" }.id
+            org.junit.Assert.assertEquals(setOf("s1", "s2"), c.concerts.piecesNow(id).map { it.fileId }.toSet())
+        }
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
@@ -502,7 +533,9 @@ class ShellRenderTest {
                 override fun close() = fd.close()
             }
         }
-        val xml = app.stillwater.score.AbcToMusicXml.convert("T:Gavotte\nL:1/4\nM:4/4\nK:G\n" + (1..48).joinToString("") { "G A B c|" }).musicXml
+        val staff = app.stillwater.score.AbcToMusicXml.convert("T:Gavotte\nL:1/4\nM:4/4\nK:G\n" + (1..48).joinToString("") { "G A B c|" })
+        val layout = app.stillwater.score.StaffLayout(app.stillwater.score.StaffLayoutKind.ALTERNATIVES, listOf(1, 1))
+        val xml = app.stillwater.score.assembleStaffScore(listOf(staff, staff), layout).musicXml
         val score = app.stillwater.score.MusicXmlScore.parse(xml)
         val shapes = app.stillwater.score.ScoreMap.shapes(score)
         val lines = (0 until 6).map { s -> app.stillwater.score.MapLine(80, 920, 1000.0 * (lineY(s) + 0.024f), 0.0, 0.0, 12.0) }
@@ -537,7 +570,35 @@ class ShellRenderTest {
         File(out, "phone-reader-play-along.png").outputStream().use {
             compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+        compose.onNodeWithText("Top staff").assertExists()
+        compose.onNodeWithContentDescription("Play-along options").performClick()
+        compose.onNodeWithText("Bottom staff").assertExists()
+        compose.onNodeWithText("Bottom staff").performClick()
+        compose.runOnIdle { vm.enterConcertMode() }
+        compose.onNodeWithContentDescription("Exit Concert Mode").assertExists()
+        File(out, "phone-reader-concert-exit.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
         vm.close()
+    }
+
+    @Config(qualifiers = "w412dp-h900dp-xxhdpi")
+    @Test fun phoneBackgroundScoreConversion() {
+        val progress = app.stillwater.score.ScoreConversionStatus.Running(java.util.UUID.randomUUID(), 35, false)
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                app.stillwater.ui.reader.BackgroundScoreDialog(
+                    6, 0, app.stillwater.score.CurrentScoreConversion(progress),
+                    findConnection = { null }, enqueue = { _, _, _ -> }, saveDraft = {}, cancel = {},
+                    onDismiss = {}, onQueued = {}, onOpenFile = null,
+                )
+            }
+        }
+        compose.onNodeWithText("Reading sheet music… 35%").assertExists()
+        val out = File("build/shell-renders").apply { mkdirs() }
+        File(out, "phone-score-conversion.png").outputStream().use {
+            compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
     }
 
     /**
@@ -609,7 +670,12 @@ class ShellRenderTest {
         )
         vm.addStroke(0, "FF1565C0:380,300 400,280 420,300 440,280 460,300")
         compose.setContent {
-            StillwaterTheme(Palettes.default) { app.stillwater.ui.reader.ReaderContent(vm, "Clair de lune", ink, onBack = {}) }
+            StillwaterTheme(Palettes.default) {
+                app.stillwater.ui.reader.ReaderContent(
+                    vm, "Clair de lune", ink, onBack = {},
+                    navigation = { ScoreNavigationSidebar(handleSystemBack = true) {} },
+                )
+            }
         }
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()

@@ -1,6 +1,6 @@
 # Convert sheet music to MusicXML
 
-Stillwater can turn a printed part into a **MusicXML draft**. You can open the draft in MuseScore or another
+Stillwater can turn printed sheet music into a **MusicXML draft**. You can open the draft in MuseScore or another
 notation app to play it back, transpose it or edit it. Conversion uses your own AI connection, so it needs
 an AI model that can see images (see [Connect a provider](ai-assistant.md#connect-a-provider)).
 
@@ -12,17 +12,30 @@ an AI model that can see images (see [Connect a provider](ai-assistant.md#connec
 
 1. Turn on the AI assistant and add a connection that can see images: OpenRouter, Gemini, ChatGPT or Claude.
 2. Open the PDF in Stillwater and choose **⋮ → Convert to MusicXML…**.
-3. Choose **This page** or **All pages**, then **Convert**. The button fills as each line of music is
-   read. **Cancel** stops it, and nothing is saved.
-4. When it finishes, **"‹title› (MusicXML)"** appears in the same folder as the score, linked to it. The
-   dialog lists anything that looked wrong, such as a measure whose notes don't add up to the time
-   signature. **Open** shows the draft in Stillwater's score viewer, the same as tapping it in your library (see below).
-5. Back on the PDF, a play bar appears under the pages: you can now play along on the original page
+3. Choose **This page** or **All pages**, then **Convert**. Keep reading, switch to another file, or
+   leave the app. When you return, tap the conversion status in the reader to see how much of the
+   score Stillwater has read. The percentage measures the printed music read so far.
+4. When the draft is ready, **"‹title› (MusicXML)"** appears next to the original. If Android
+   notifications are enabled for Stillwater, the completion notification opens the original score.
+   **MusicXML draft ready** in the reader options shows the conversion warnings and can open the draft.
+5. Back on the PDF, a play bar appears under the pages. You can play along on the original page
    (see [Play along on the original page](practise-with-a-score.md#play-along-on-the-original-page)).
+
+**Stop…** stops the local job after you confirm. Your provider may still complete and bill a request it
+already received. If Android or the connection interrupts a submitted conversion, Stillwater shows the outcome
+as uncertain and waits for you to approve a new conversion that may be billed again. When the draft was
+already downloaded, **Finish saving** tries adding it to the library without another provider request.
 
 While converting, Stillwater also notes where each line, bar and note is on the page, by looking for bar
 lines and noteheads in each straightened line and matching them to the music the AI read. This needs no
 extra AI requests. The map is saved inside the MusicXML file, so it is backed up with it.
+
+The first staff request on a page with multiple staves also includes a small page overview. If the
+model can identify alternative lines, a grand staff, or an ensemble with up to eight staves
+per system, the draft keeps the staves
+separate and checks that their bars line up across systems. The draft flags uncertain grouping for
+review. If the transcribed staves disagree on bar boundaries or durations, conversion stops with an
+error.
 
 ## Open MusicXML files
 
@@ -79,8 +92,9 @@ sent at once instead, with a warning to check it closely: that is less accurate 
 
 ## What works best
 
-- **Clear printed parts for one instrument**, such as a clarinet, flute or saxophone part. Piano and other
-  multi-staff scores, chords, lyrics and grace notes aren't supported yet.
+- **Clear printed music**, with staves that are easy to identify. Check the result closely for piano and
+  ensemble scores. During conversion only the first note of each chord is kept, and lyrics and grace notes
+  are omitted.
 - **A strong vision model.** In published tests the largest models read music much better than small or
   "flash" ones.
 - **Photos that fill the frame with the music.** Tilt, a slight angle and page curl are straightened out line

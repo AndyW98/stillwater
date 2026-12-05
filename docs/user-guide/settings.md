@@ -79,3 +79,5 @@ thumbnails/…          subtitles/<video>/…
 ```
 
 Folders live in the app's database, so directory names are numbers. Manage videos from inside the app.
+
+**Recording** (Library page): **Keep recording with the screen off** lets a score recording continue with the screen off or the app in the background, with a notification and Stop. Off by default; see [Record while you play](sheet-music.md#record-while-you-play).

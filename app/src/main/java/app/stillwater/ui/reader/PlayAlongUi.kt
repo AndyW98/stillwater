@@ -248,6 +248,11 @@ internal fun PlayAlongBar(
         }
         loop?.let { LoopControls(it, session.measureCount, session::setLoop, Modifier.horizontalScroll(rememberScrollState())) }
         tempoNote?.let { Text(it, color = Sw.Warning, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) }
+        if (session.voices.size > 1) {
+            val activeStaff = session.defaultGroupLabel?.takeIf { settings.voice == null }
+                ?: session.voiceChoice(settings.voice)?.label
+            activeStaff?.let { Text(it, color = Sw.TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 8.dp)) }
+        }
         notice?.let { Text(it, color = Sw.TextDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) }
     }
 }

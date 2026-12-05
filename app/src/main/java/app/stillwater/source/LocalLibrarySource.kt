@@ -29,7 +29,7 @@ class LocalLibrarySource(
     override fun folders(): Flow<FolderOverview> = library.folderOverview()
 
     override fun files(filter: FolderFilter, query: String): Flow<List<FileCard>> =
-        combine(library.videos(filter, query), states, versionCounts, library.musicLabelLinks()) { list, st, counts, labels ->
+        combine(library.visibleVideos(filter, query), states, versionCounts, library.musicLabelLinks()) { list, st, counts, labels ->
             list.map { it.toCard(st, counts).copy(musicLabels = labels[it.id].orEmpty()) }
         }
 
@@ -99,6 +99,7 @@ class LocalLibrarySource(
         pageCount = pdf?.pageCount,
         extension = extensionOf(location, title),
         versionCount = versions[id] ?: 0,
+        mimeType = mimeType,
     ) }
 
     private fun extensionOf(location: MediaLocation?, name: String): String? {

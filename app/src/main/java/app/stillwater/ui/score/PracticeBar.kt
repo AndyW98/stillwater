@@ -110,7 +110,10 @@ internal fun PracticeBar(
         Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             if (session.voices.size > 1) {
                 Box {
-                    TextButton(onClick = { chooseVoice = true }, enabled = idle) { Text(voice?.label ?: "Part and voice") }
+                    val together = settings.voice == null && session.defaultGroupLabel != null
+                    TextButton(onClick = { chooseVoice = true }, enabled = idle) {
+                        Text(session.defaultGroupLabel?.takeIf { together } ?: voice?.label ?: "Part and voice")
+                    }
                     DropdownMenu(expanded = chooseVoice, onDismissRequest = { chooseVoice = false }) {
                         PracticeVoiceOptions(session, settings, idle, onSelected = { chooseVoice = false })
                     }
@@ -154,12 +157,27 @@ internal fun PracticeVoiceOptions(
     session: PlayAlongSession, settings: PracticeSettings, enabled: Boolean, onSelected: () -> Unit,
 ) {
     val selected = session.voiceChoice(settings.voice)?.id
+    // A grand-staff score sounds both staves until a voice is chosen (#112).
+    val together = settings.voice == null && session.defaultGroupLabel != null
+    session.defaultGroupLabel?.let { label ->
+        DropdownMenuItem(
+            text = { Text(label) },
+            enabled = enabled,
+            trailingIcon = {
+                if (together) Icon(Icons.Rounded.Check, "Selected", tint = Sw.Accent)
+            },
+            onClick = {
+                session.updateSettings { it.copy(voice = null) }
+                onSelected()
+            },
+        )
+    }
     session.voices.forEach { choice ->
         DropdownMenuItem(
             text = { Text(choice.label) },
             enabled = enabled,
             trailingIcon = {
-                if (choice.id == selected) Icon(Icons.Rounded.Check, "Selected", tint = Sw.Accent)
+                if (choice.id == selected && !together) Icon(Icons.Rounded.Check, "Selected", tint = Sw.Accent)
             },
             onClick = {
                 session.updateSettings { it.copy(voice = choice.id) }
@@ -167,7 +185,7 @@ internal fun PracticeVoiceOptions(
             },
         )
     }
-    DropdownMenuItem(
+    if (session.offersAccompaniment) DropdownMenuItem(
         text = { Text("Accompaniment") },
         enabled = enabled,
         trailingIcon = {

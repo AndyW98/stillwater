@@ -90,6 +90,9 @@ class MusicXmlScore private constructor(private val doc: Document) {
 
     private val measures: List<Element> get() = part.childElements("measure")
 
+    /** Only for assembling newly generated staff drafts before the MusicXML is saved. */
+    internal val conversionRoot: Element get() = doc.documentElement
+
     /** The editable notes, in order. */
     fun notes(): List<ScoreNote> {
         val timing = timing()

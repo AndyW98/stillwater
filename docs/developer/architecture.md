@@ -36,6 +36,10 @@ implementations exist:
 | `LocalLibrarySource` | `LOCAL` | yes | `file://…` (managed) or `content://…` (linked) |
 | `RemotePeerSource` | `PEER` | no | `http://<peer>/api/v1/files/<id>/stream` (video, PDF copy, download) |
 
+`LocalLibrary.visibleVideos` drives the local library and concert picker (#94). It hides a MusicXML
+draft when a `musicxml_of` link points to a ready PDF or photo (a deleted source makes it visible again). The reader resolves the draft through that
+same link, and direct file lookup and exports can still open the stored MusicXML.
+
 ### Opening a file: `OpenTarget`
 
 `AppViewModel.openFile` routes by the card's kind, and `LibrarySource.open` answers with what to do:
@@ -478,11 +482,23 @@ score…** (`ui/reader/ScoreRecordingControls.kt`: `RecordOptionsDialog`, `StopR
   `MediaMuxer`, no re-encode) in the normal recording staging area, ingests it with the `recording_of`
   link, and only then removes the take's files. `RecordingRecovery` runs from
   `StillwaterApp.startBackgroundWork`: every marker (and any `.aac` without one) goes through the same
-  `TakeIngest`; empty or unreadable takes are removed, takes that can't be finished are kept for the next
-  launch, and each outcome is a message (a toast).
-- **Limits.** If the process dies between the library accepting the take and the files being removed, the
-  next launch adds it again (a duplicate, never a loss). A stream with only a torn frame is reported as
-  empty. `Preflight` estimates free space as three copies of a 90-minute take and warns below 20% battery
+  `TakeIngest`. A missing or corrupt marker can still yield an unlinked recording. Read or
+  staging failures preserve the source audio for another launch. A stable library ID derived from
+  the take ID makes admission and its score link idempotent. Existing queued files retain their
+  staging input for the normal startup ingest recovery.
+- **Background recording (#25).** `RecordingPrefs.keepRunning` (Settings › Library › Recording, default off) decides.
+  When on, the Record action (foreground, from the dialog) calls `RecordingService.start`, a foreground service of type
+  `microphone` (`FOREGROUND_SERVICE_MICROPHONE`), then `ScoreRecorder.start(..., background = true)`. The recorder stays the
+  process-wide owner of the take (so the reader only observes it and leaving the reader doesn't stop it); the service keeps
+  the process alive and renders `BackgroundRecordingSession` (pure state machine over `ScoreRecorder.state`/`busy`):
+  `RecordingNotification.content` gives the title and elapsed time, **Stop** calls the same `ScoreRecorder.stop`, and the
+  service ends only when `busy` is false, i.e. after ingest, so crash-recovery markers are removed by `TakeIngest` as before.
+  `StopRecordingAction` stops on `ON_STOP`/dispose only for non-`background` takes. If notifications are off or the start is
+  refused, the take is foreground-only. The service is `START_NOT_STICKY`: if it is killed, `RecordingRecovery` picks the take
+  up at next launch. It holds audio focus (`GAIN_TRANSIENT_MAY_DUCK`); a loss marks the notification "may be silent" and never
+  stops the take. Tests: `BackgroundRecordingTest`, `RecordingServiceTest`.
+- **Limits.** A stream with only a torn frame is reported as empty. `Preflight` estimates free
+  space as three copies of a 90-minute take and warns below 20% battery
   while not charging; it never blocks. Lossless (WAV/FLAC) recording is not implemented.
 - **Tests.** `LevelsTest`, `SoundCheckTest`, `RecordingProfilesTest`, `AdtsAndPreflightTest`,
   `RecordingRecoveryTest` and `ScoreRecorderTest` use fakes for `Recorder`, `LevelInput`, `InputDevices` and
@@ -503,9 +519,27 @@ then `StaffFinder.find`, which looks for five evenly spaced lines in each of 16 
 staves with a fitted centre curve, so tilted, keystoned and curled lines and short last lines are found.
 `StaffFinder.straighten` resamples each staff along its curve; `halves` cuts it into two overlapping halves that are
 sent, scaled to 1568 px wide, in one request per line. A page with ink but no staves is sent whole as a fallback.
+On a page with multiple staves, the first request includes a page overview and asks for a bounded
+`SW-LAYOUT` comment. The converter keeps separate ABC contexts in system order, verifies matching measure
+spans and durations, and writes numbered MusicXML staves for a grand-staff part and separate part IDs
+for alternatives or ensembles. A draft reports unconfirmed grouping. Conflicting layouts or bar alignment
+abort the conversion.
 These choices come from the #50 bench (synthetic renders with known notes, simulated phone photos, blind
 transcription): halves cut note errors on photos from about 25% to about 6%, and binarizing made reading worse.
 The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic pages.
+
+For a library PDF, `ScoreConversionScheduler` enqueues unique WorkManager work per original file.
+`ScoreConversionWorker` owns its renderer, so the open reader can keep its document and reattach to
+WorkManager status when it returns. The selected pages and a fingerprint of the approved connection
+are stored in the job. Credentials still come from the encrypted key store at request time.
+An atomic journal in the app's no-backup directory marks submission before the first provider call
+and keeps provider request IDs when the server exposes them. The Chat Completions stream offers
+no portable resume or status lookup. If a worker starts again after submission, it imports a
+journaled draft or reports the uncertain outcome. The worker requests no transport retry and
+never automatically resends a submitted conversion. The draft uses a stable ingest ID, so
+recovery after library admission does not create a second result or link. A completion
+notification opens the original through the normal library navigation and respects Android
+notification settings.
 
 ### Playing along on the original page (#75)
 
@@ -537,8 +571,10 @@ The image steps are pure Kotlin on `GrayImage`, tested on the JVM with synthetic
     measure indices; repeated bars appear again). Pure, tested on `MeasureMarks` lists and on XML.
   - `PracticeScore` reads the per-part MusicXML time cursor, including `backup`, `forward` and chords.
     Each voice is scoped to its part, and score duration follows the longest voice in each measure.
-    The selected voice sounds alone by default. Accompaniment uses the same timeline with the other
-    voices mixed more softly. The editor and visual highlight still use the reference voice.
+    A default selection plays the top alternative, both staves of a grand-staff instrument, or a declared
+    ensemble. Individual parts, staves and voices can be isolated. Accompaniment mixes the remaining
+    voices more softly. Secondary page maps are additive and track measures; the editor continues to
+    use the reference voice.
   - `plan(... repeats, loop, loopCountIn, resume)` lays that order (minus Skip rests bars) on a timeline.
     `PlayPlan.bars` has one entry per bar *played*, `indexes` the order index of each, so `locate(ms)` returns a
     `PlaySpot(index, measure, into)` and `positionAt` reports the written measure. A **loop** keeps occurrences
@@ -653,6 +689,10 @@ bytes. External apps and exports still receive the original archive.
     - Compact: drawer + top bar.
 - Navigation is a small back stack in `AppViewModel` (Library, Player, Reader, Score, Settings, Downloads,
   Storage, Concerts, Concert).
+- Score navigation (#107) starts collapsed for MusicXML and PDFs that support sheet-music features.
+  In practice mode, the reader's lower-left handle reveals the shell's existing source rail as an overlay.
+  It shares the page's layout slot so toggling it leaves the viewport, playback session, and ink intact.
+  The score window owns this toggle independently of the library sidebar.
 - Concerts (#28, #64, `concerts/`, `ui/concerts/`): `ConcertLibrary` (Room facade), pure `Setlist.kt`
   (`ConcertSchedule` upcoming/past split with an injected day, `ProgrammeOrder` for the editor's one list with a
   divider between the performance order and Unordered, `ConcertRun` for a concert being played). Concerts are
@@ -663,6 +703,20 @@ bytes. External apps and exports still receive the original archive.
   **End concert** returns to the concert. The reader gets a `ConcertSetlist`: it enters Concert Mode, shows the
   piece controls in the summoned edge controls, and turns that can't move (`pageTurnKeys`/`PagedPages`
   `onEdge`) go through `ConcertRun.afterTurn` (forward on the last page = next piece; back never leaves a piece).
+- Continuous setlist scroll (#93, `concerts/SetlistPages.kt`, `ui/reader/SetlistScroll.kt`): `ConcertSetlist`
+  carries the `ConcertRun` and its `play`, and `PdfReaderScreen` hands a concert's PDF piece to
+  `ConcertPdfReader`. `ConcertRun.stretch` picks the neighbours that can join (not MusicXML, an
+  `OpenTarget.Pdf`, opened `Ready`); each gets the ordinary per-file `readerViewModel` (so the
+  same ViewModel serves practice and concert), in Concert Mode, so nothing is saved. `SetlistPages` maps a global
+  page index to a piece and its own page and back; `SetlistScrollPages` is one `LazyColumn` over all of them with
+  the reader's usual 8 dp page gap everywhere, each item a `Page` of its own piece's ViewModel and selected version,
+  so ink is baked in from that score in its own page coordinates. `SetlistStretch` drives the summoned controls
+  (previous/next scroll within the stretch, `Play` beyond it, which `replaceTop`s as before) and the pedal at the
+  ends (forward past the last page plays the piece after the stretch; back at the start stays). The shell's
+  `Screen.Reader` keeps the piece the stretch was opened at; the scroll position is the list's saveable state. The
+  stretch is decided once every piece has opened, so pages never reshuffle under the player. Half-page and two-up
+  layouts (`effectiveMode` not `SCROLL`), a lone PDF piece, and MusicXML pieces (`ScoreScreen`) keep the
+  one-piece-at-a-time path.
 - Pre-concert check (#33) lives in the programme header. `AndroidConcertPreflight` inspects ordered pieces,
   managed paths, known version metadata, and Android battery, storage, notification and input-device state.
   `ConcertPreflight` applies the offline and recording-budget rules. PDF checks follow the reader's newest

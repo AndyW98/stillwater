@@ -7,8 +7,9 @@ it never goes full screen (Concert Mode is for PDFs).
 
 ## Play it back
 
-- **Play / Pause** plays the first part and voice by default. Rests are silent and tied notes
-  sound as one long note. The highlight follows the score’s reference voice.
+- **Play / Pause** plays the first part and voice by default; a piano-style part written on two
+  staves plays both staves together. Rests are silent and tied notes sound as one long note. The
+  highlight follows the score’s reference voice.
 - **Tempo** is set with **− / +** (4 quarter notes per minute a step, 40 to 208), or tap the
   **♩ = 100** and type a number, then press **Done** or **Enter** (or tap elsewhere). A value out of
   range is set to the nearest allowed tempo, a decimal is rounded, and anything that isn't a number
@@ -98,16 +99,20 @@ bars, so a rehearsal goes straight from one entry to the next:
 - It works with loops and repeats: a rest bar inside a repeat is skipped every time round, and a
   loop that begins or ends in rest bars gets a bar of clicks before each lap.
 
-## Choose a part or voice
+## Choose a staff, part or voice
 
-For a score with multiple parts or voices, stop playback and tap the part name in the practice
-controls. Pick the line you want to hear by itself. Turn on **Accompaniment** in the same menu
-to hear the other written voices underneath it at a lower volume. The linked PDF or photo play
-bar has the same choices under its options button.
+A converted score with alternative lines starts on **Top staff**. To hear the other line, stop
+playback and choose **Bottom staff** in the part menu. The original PDF stays intact, and your
+selection carries across pages, pauses, seeks and loops for the current practice session.
 
-**Skip rests** follows the voice you picked. When accompaniment is on, the other voices still
-play in the bars that are kept. **Notes** mutes both the selected voice and the accompaniment.
-The highlight follows the reference voice in the engraving or page map.
+A grand-staff instrument starts with **Both staves**. An ensemble identified in the MusicXML starts
+with **All parts**. For a score with unmarked part grouping, Stillwater starts on the top part and
+offers the other parts in the picker. The linked PDF or photo play bar shows the active selection
+and has the same choices in **Play-along options**.
+
+**Accompaniment** adds other written voices more softly on scores whose parts can play together. **Skip rests** skips bars where the
+chosen selection is silent, and **Notes** mutes both the selection and accompaniment. Secondary
+staves are followed by the bar where the score map identifies them.
 
 ## Transposing instruments
 
@@ -174,6 +179,6 @@ double-tap to fit), and the play bar appears if it has a converted MusicXML.
   ahead) need checking on a phone.
 - The metronome's time signature follows the score; it can't be set to a different one.
 - The metronome stops when you leave the score, start editing it, or send Stillwater to the background.
-- Play-along needs a score converted by this version of Stillwater (convert older ones again). Piano and
-  other multi-staff scores, and handwritten music, aren't followed yet.
+- To follow the other staves on the original page, convert the score again if it was made with an older
+  version. Note-by-note highlighting uses the reference staff. Handwritten music still needs close review.
 - The sound is a plain tone, meant for pitch and rhythm rather than for listening pleasure.

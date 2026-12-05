@@ -53,8 +53,10 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -140,6 +142,24 @@ fun PdfReaderScreen(
     handleSystemBack: Boolean = true,
     /** Playing a concert (#28); null when reading or practising. */
     setlist: ConcertSetlist? = null,
+    navigation: (@Composable BoxScope.() -> Unit)? = null,
+) {
+    val single: @Composable () -> Unit = {
+        SinglePdfReader(source, fileId, onBack, onDownload, onChat, onOpenRecording, onOpenFile, handleSystemBack, setlist, navigation)
+    }
+    val run = setlist?.run
+    val play = setlist?.play
+    // A concert reads its neighbouring PDF pieces as one continuous scroll (#93); concerts are this device's files.
+    if (run != null && play != null && source == SourceId.ThisDevice && run.current.fileId == fileId) {
+        ConcertPdfReader(run, play, setlist, handleSystemBack, single)
+    } else single()
+}
+
+@Composable
+private fun SinglePdfReader(
+    source: SourceId, fileId: String, onBack: () -> Unit, onDownload: (() -> Unit)?, onChat: ((PdfAttachment?) -> Unit)?,
+    onOpenRecording: ((FileCard) -> Unit)?, onOpenFile: ((String) -> Unit)?, handleSystemBack: Boolean,
+    setlist: ConcertSetlist?, navigation: (@Composable BoxScope.() -> Unit)?,
 ) {
     val container = appContainer()
     val actions: @Composable () -> Unit = {
@@ -160,7 +180,48 @@ fun PdfReaderScreen(
         Opening.Unavailable -> ReaderFrame(title = "", pageLabel = null, onBack = onBack, actions = beforeOpen) {
             ReaderError(ReaderState.Error("This file is not available", canRetry = false), onRetry = {})
         }
-        is Opening.Found -> Reader(source, fileId, o.target, onBack, actions, onChat, onOpenRecording, handleSystemBack, onOpenFile, setlist)
+        is Opening.Found -> Reader(
+            source, fileId, o.target, onBack, actions, onChat, onOpenRecording, handleSystemBack, onOpenFile, setlist, navigation,
+        )
+    }
+}
+
+/**
+ * One ViewModel per file: it survives activity recreation; closing the reader releases its document (and a peer
+ * PDF's temporary copy), and coming back to the file reopens it. A concert's continuous scroll (#93) opens its
+ * pieces through the same ViewModels.
+ */
+@Composable
+internal fun readerViewModel(source: SourceId, fileId: String, target: OpenTarget.Pdf): PdfReaderViewModel<InkStroke> {
+    val container = appContainer()
+    val context = LocalContext.current.applicationContext
+    return viewModel(key = "reader-$source-$fileId") {
+        // Saved ink is drawn into page bitmaps off the main thread, with its own renderer.
+        val pageInk = AndroidInkCanvas()
+        PdfReaderViewModel(
+            target = target,
+            pages = AndroidPdfPages(),
+            onPage = { page ->
+                when (source) {
+                    SourceId.ThisDevice -> container.localLibrary.setLastPage(fileId, page)
+                    // A peer's PDF keeps its page here, under the peer's key, like a video's position.
+                    is SourceId.Peer -> container.playback.save(PlaybackKeys.peer(source.peerId, fileId), page.toLong(), null)
+                }
+            },
+            openFd = { uri -> openForReading(context, uri) },
+            saveScope = container.appScope,
+            fetchCopy = container.peerViewCache::fetch,
+            releaseCopy = container.peerViewCache::release,
+            fileId = fileId,
+            versions = when (source) {
+                SourceId.ThisDevice -> container.localVersions
+                is SourceId.Peer -> container.peerVersions.reader(source.peerId)
+            },
+            renderer = InkPageRenderer(container.inkStore) { canvas, strokes -> pageInk.draw(canvas, strokes, canvas.width.toFloat()) },
+            onBackgroundSaveFailed = {
+                Toast.makeText(context, "Couldn't save your drawing. Reopen the score to retry.", Toast.LENGTH_LONG).show()
+            },
+        )
     }
 }
 
@@ -198,40 +259,12 @@ private fun Reader(
     handleSystemBack: Boolean,
     onOpenFile: ((String) -> Unit)?,
     setlist: ConcertSetlist?,
+    navigation: (@Composable BoxScope.() -> Unit)?,
 ) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
     val local = source == SourceId.ThisDevice
-    // One ViewModel per file: it survives activity recreation; closing the reader releases its
-    // document (and a peer PDF's temporary copy), and coming back to the file reopens it.
-    val vm: PdfReaderViewModel<InkStroke> = viewModel(key = "reader-$source-$fileId") {
-        // Saved ink is drawn into page bitmaps off the main thread, with its own renderer.
-        val pageInk = AndroidInkCanvas()
-        PdfReaderViewModel(
-            target = target,
-            pages = AndroidPdfPages(),
-            onPage = { page ->
-                when (source) {
-                    SourceId.ThisDevice -> container.localLibrary.setLastPage(fileId, page)
-                    // A peer's PDF keeps its page here, under the peer's key, like a video's position.
-                    is SourceId.Peer -> container.playback.save(PlaybackKeys.peer(source.peerId, fileId), page.toLong(), null)
-                }
-            },
-            openFd = { uri -> openForReading(context, uri) },
-            saveScope = container.appScope,
-            fetchCopy = container.peerViewCache::fetch,
-            releaseCopy = container.peerViewCache::release,
-            fileId = fileId,
-            versions = when (source) {
-                SourceId.ThisDevice -> container.localVersions
-                is SourceId.Peer -> container.peerVersions.reader(source.peerId)
-            },
-            renderer = InkPageRenderer(container.inkStore) { canvas, strokes -> pageInk.draw(canvas, strokes, canvas.width.toFloat()) },
-            onBackgroundSaveFailed = {
-                Toast.makeText(context, "Couldn't save your drawing. Reopen the score to retry.", Toast.LENGTH_LONG).show()
-            },
-        )
-    }
+    val vm = readerViewModel(source, fileId, target)
     val activity = androidx.activity.compose.LocalActivity.current
     DisposableEffect(vm) {
         vm.reopen(target)
@@ -246,6 +279,15 @@ private fun Reader(
     val aiOn by container.aiSettings.enabled.collectAsStateWithLifecycle()
     // Music tools unless the file was marked as a book, programme or other PDF (#65).
     val music = app.stillwater.core.model.ContentRole.isMusic(score?.role)
+    val canConvert = local && music && aiOn
+    val conversionFlow = remember(fileId, canConvert) {
+        if (canConvert) container.scoreConversionJobs.status(fileId) else flowOf(null)
+    }
+    val conversion by conversionFlow.collectAsStateWithLifecycle(initialValue = null)
+    val conversionStatus = conversion?.status
+    val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
     val playerPrefs by container.playerPrefs.value.collectAsStateWithLifecycle()
     val voiceState by container.modelStore.state(app.stillwater.ai.models.UseCase.READ_ALOUD).collectAsStateWithLifecycle()
     val speech by container.aiSettings.speech.collectAsStateWithLifecycle()
@@ -261,7 +303,8 @@ private fun Reader(
     // when the reader comes back and after a conversion.
     var linkRefresh by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { linkRefresh++ }
-    val linkedScore by produceState<app.stillwater.score.LinkedScore?>(null, fileId, local, linkRefresh) {
+    val savedDraftId = (conversionStatus as? app.stillwater.score.ScoreConversionStatus.Complete)?.fileId
+    val linkedScore by produceState<app.stillwater.score.LinkedScore?>(null, fileId, local, linkRefresh, savedDraftId) {
         if (local) runCatching { container.playAlongSources.forSource(fileId) }.getOrNull()?.let { value = it }
     }
     ReaderContent(
@@ -290,19 +333,28 @@ private fun Reader(
         } else null,
         concertAvailable = music,
         setlist = setlist,
-        convertScore = if (local && music && aiOn) {
+        navigation = navigation,
+        conversionStatus = conversionStatus.takeIf { canConvert },
+        convertScore = if (canConvert) {
             { page, dismiss ->
-                ConvertScoreDialog(
-                    target.title, vm.pageCount, page,
+                BackgroundScoreDialog(
+                    vm.pageCount, page, conversion,
                     findConnection = container.scoreConversions::connection,
-                    convert = { pages, onProgress ->
-                        container.scoreConversions.convertAndSave(target.title, fileId, score?.folderId, pages.size, render = { i ->
-                            vm.renderForScore(pages[i]) ?: throw app.stillwater.ai.provider.AiProviderException("The score closed before it was read.")
-                        }, onProgress = onProgress, sourcePages = pages)
+                    enqueue = { start, count, connection ->
+                        val retryOf = (conversionStatus as? app.stillwater.score.ScoreConversionStatus.Failed)?.journalId
+                        container.scoreConversionJobs.enqueue(fileId, start, count, connection, retryOf)
                     },
-                    onDismiss = { dismiss(); linkRefresh++ },
-                    awaitReady = container.scoreConversions::awaitReady,
-                    openFile = onOpenFile,
+                    saveDraft = { container.scoreConversionJobs.saveDraft(fileId, it) },
+                    cancel = container.scoreConversionJobs::cancel,
+                    onDismiss = dismiss,
+                    onQueued = {
+                        dismiss()
+                        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(
+                                context, android.Manifest.permission.POST_NOTIFICATIONS,
+                            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    },
+                    onOpenFile = onOpenFile,
                 )
             }
         } else null,
@@ -330,6 +382,7 @@ internal fun <S> ReaderContent(
     recordOptions: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
     concertAvailable: Boolean = true,
     convertScore: (@Composable (currentPage: Int, dismiss: () -> Unit) -> Unit)? = null,
+    conversionStatus: app.stillwater.score.ScoreConversionStatus? = null,
     swapPageTurn: Boolean = false,
     handleSide: HandleSide = HandleSide.RIGHT,
     /** Offers "Read aloud" in the menu when non-null ([pdfReadAloudOffered]); [readAloudVoice] is the Kokoro voice. */
@@ -341,6 +394,7 @@ internal fun <S> ReaderContent(
     linkedScore: app.stillwater.score.LinkedScore? = null,
     /** Playing a concert (#28): always in Concert Mode, with the piece controls; leaving it ends the concert. */
     setlist: ConcertSetlist? = null,
+    navigation: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val pageJumps by vm.pageJumps.collectAsStateWithLifecycle()
@@ -472,7 +526,7 @@ internal fun <S> ReaderContent(
                     }
                     if (convertScore != null) {
                         DropdownMenuItem(
-                            text = { Text("Convert to MusicXML…") },
+                            text = { Text(conversionStatus?.label() ?: "Convert to MusicXML…") },
                             enabled = ready != null,
                             onClick = { options = false; showConvert = true },
                         )
@@ -490,6 +544,11 @@ internal fun <S> ReaderContent(
     ) {
         Column(Modifier.fillMaxSize()) {
             if (!concert) recordingIndicator()
+            if (!concert && convertScore != null && conversionStatus != null &&
+                conversionStatus !is app.stillwater.score.ScoreConversionStatus.Complete
+            ) {
+                TextButton(onClick = { showConvert = true }, enabled = ready != null) { Text(conversionStatus.label()) }
+            }
             if (readAloud != null && !concert) ReadAloudBar(readAloud)
             recordingMessage?.takeIf { !concert }?.let {
                 Text(it, color = Sw.Danger, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -510,7 +569,9 @@ internal fun <S> ReaderContent(
                     modifier = Modifier.fillMaxWidth().background(Sw.Card).padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                // The sidebar handle sits at the bottom edge. Keep the left drawing handle above it in short windows.
+                val shortLeftEdge = navigation != null && maxHeight < 160.dp && handleSide.left
                 if (showMusicXml && playAlong != null) MusicXmlPane(playAlong) else when (val s = state) {
                     is ReaderState.Loading -> Centered { Spinner(s.progress) }
                     is ReaderState.Error -> ReaderError(s, onRetry = vm::retry)
@@ -529,7 +590,7 @@ internal fun <S> ReaderContent(
                 // Floats over the pages (never in the Column flow), so showing it can't move, resize or rezoom them.
                 if (drawing) {
                     Surface(
-                        Modifier.align(Alignment.TopCenter).padding(top = 8.dp, start = 24.dp, end = 24.dp),
+                        Modifier.align(Alignment.TopCenter).padding(top = 8.dp, start = if (shortLeftEdge) 48.dp else 24.dp, end = 24.dp),
                         shape = RoundedCornerShape(16.dp), color = Sw.Card, shadowElevation = 8.dp,
                     ) {
                         InkToolbar(
@@ -542,9 +603,12 @@ internal fun <S> ReaderContent(
                     }
                 }
                 if (handles) {
-                    if (handleSide.left) ToolbarHandle(left = true, open = toolbarOpen) { toolbarOpen = toolbar.toggled().open }
+                    if (handleSide.left) ToolbarHandle(left = true, open = toolbarOpen, atTop = shortLeftEdge) {
+                        toolbarOpen = toolbar.toggled().open
+                    }
                     if (handleSide.right) ToolbarHandle(left = false, open = toolbarOpen) { toolbarOpen = toolbar.toggled().open }
                 }
+                if (!concert) navigation?.invoke(this)
             }
             if (showBar && playAlong != null) {
                 PlayAlongBar(
@@ -700,10 +764,13 @@ private fun <S> ScrollPages(
 }
 
 /** The page at the top of the screen (the next one once it's mostly scrolled past); the last at the end. */
-private fun pageInView(list: LazyListState, pageCount: Int): Int {
+internal fun pageInView(list: LazyListState, pageCount: Int): Int {
     if (!list.canScrollForward && list.layoutInfo.totalItemsCount > 0 && list.canScrollBackward) return pageCount - 1
-    val first = list.layoutInfo.visibleItemsInfo.firstOrNull() ?: return list.firstVisibleItemIndex
-    return if (list.firstVisibleItemScrollOffset > first.size / 2) first.index + 1 else first.index
+    // Not visibleItemsInfo.first(): that can be the page just scrolled up into the top content padding, and a turn
+    // from it would land back on the page already at the top.
+    val index = list.firstVisibleItemIndex
+    val first = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return index
+    return if (list.firstVisibleItemScrollOffset > first.size / 2) index + 1 else index
 }
 
 /** A displayed page and the version whose ink is in it. */
@@ -716,6 +783,8 @@ internal fun <S> Page(
     playOverlay: PageOverlay? = null,
     retryAlignment: Alignment? = null,
     retry: androidx.compose.runtime.MutableIntState = remember { mutableIntStateOf(0) },
+    /** What the page is called to accessibility services; a concert's scroll names the piece too (#93). */
+    label: String = "Page ${index + 1}",
 ) = key(index, widthPx) {
     var shown by remember { mutableStateOf<Shown?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -751,7 +820,7 @@ internal fun <S> Page(
     val ratio = current?.page?.bitmap?.let { it.width.toFloat() / it.height } ?: (1f / 1.4142f)
     Box(Modifier.fillMaxWidth().aspectRatio(ratio)) {
         if (current != null) {
-            Image(current.page.bitmap.asImageBitmap(), contentDescription = "Page ${index + 1}", modifier = Modifier.fillMaxSize())
+            Image(current.page.bitmap.asImageBitmap(), contentDescription = label, modifier = Modifier.fillMaxSize())
         } else {
             // A sheet of paper until it renders (A4 proportions).
             Box(Modifier.fillMaxSize().background(Color.White /* paper, not a theme colour */))
@@ -803,12 +872,12 @@ private fun ReaderError(error: ReaderState.Error, onRetry: () -> Unit) = Centere
 }
 
 @Composable
-private fun Centered(content: @Composable () -> Unit) =
+internal fun Centered(content: @Composable () -> Unit) =
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 
 /** Indeterminate, or filling up while a peer's PDF is copied over. */
 @Composable
-private fun Spinner(progress: Float? = null) {
+internal fun Spinner(progress: Float? = null) {
     if (progress == null) {
         CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
     } else {
@@ -829,7 +898,7 @@ private fun openForReading(context: Context, uri: String): ParcelFileDescriptor 
 /** How long the controls summoned in Concert Mode stay before hiding again. */
 internal const val CONCERT_CONTROLS_MS = 5_000L
 
-/** The only chrome in Concert Mode: a small handle on the top edge that brings the controls back for a moment. */
+/** Keep the exit at the same corner while the other concert controls come and go. */
 @Composable
 private fun BoxScope.ConcertEdge(
     title: String, shown: Boolean, onShow: () -> Unit, onHide: () -> Unit, onExit: () -> Unit,
@@ -838,15 +907,15 @@ private fun BoxScope.ConcertEdge(
     LaunchedEffect(shown) {
         if (shown) { delay(CONCERT_CONTROLS_MS); onHide() }
     }
+    val controls = Modifier.align(Alignment.TopCenter).padding(start = 48.dp)
     if (shown && setlist != null) {
-        app.stillwater.ui.concerts.SetlistControls(title, setlist, Modifier.align(Alignment.TopCenter))
+        app.stillwater.ui.concerts.SetlistControls(title, setlist, controls, showEnd = false)
     } else if (shown) {
         Row(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Sw.Card).padding(horizontal = 16.dp, vertical = 4.dp),
+            controls.fillMaxWidth().height(48.dp).background(Sw.Card).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, color = Sw.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            TextButton(onClick = onExit) { Text("Exit Concert Mode") }
         }
     } else {
         Box(
@@ -857,11 +926,18 @@ private fun BoxScope.ConcertEdge(
             Box(Modifier.padding(top = 6.dp).size(width = 40.dp, height = 4.dp).background(Sw.TextDim.copy(alpha = 0.35f), RoundedCornerShape(2.dp)))
         }
     }
+    FilledTonalIconButton(
+        onClick = onExit,
+        modifier = Modifier.align(Alignment.TopStart).size(48.dp),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Sw.Card, contentColor = Sw.Text),
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.ArrowBack, if (setlist == null) "Exit Concert Mode" else "End concert")
+    }
 }
 
 /** Concert Mode on the window: system bars hidden (swipe from the edge shows them briefly) and the screen kept on. */
 @Composable
-private fun ConcertModeWindow(on: Boolean) {
+internal fun ConcertModeWindow(on: Boolean) {
     val view = LocalView.current
     DisposableEffect(on, view) {
         view.keepScreenOn = on

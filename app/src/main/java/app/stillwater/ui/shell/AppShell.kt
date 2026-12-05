@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -92,6 +93,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stillwater.concerts.ConcertEligibility
+import app.stillwater.core.model.ContentRole
+import app.stillwater.core.model.IngestStatus
 import app.stillwater.data.local.FolderFilter
 import app.stillwater.data.local.FolderOverview
 import app.stillwater.source.SourceEntry
@@ -152,6 +156,14 @@ fun StillwaterRoot(
     val showChat = aiEnabled && chatOpen && chatScreen && !locked
     val dockChat = showChat && widthClass == WindowWidthSizeClass.Expanded && !fullscreen && chatScreen
     val phoneSheet = showChat && !dockChat && !fullscreen
+    val scoreSurface = when (val current = screen) {
+        is Screen.Reader -> current.run != null || ContentRole.isMusic(current.role)
+        is Screen.Score -> true
+        else -> false
+    }
+    val scoreNavigation: @Composable BoxScope.() -> Unit = {
+        ScoreNavigationSidebar(handleSystemBack = !dockChat && !phoneSheet) { SourceRail(vm) }
+    }
     val target = if (showChat) {
         when (val current = screen) {
             is Screen.Player -> chatTarget?.takeIf { it.source == current.source && it.fileId == current.videoId }
@@ -173,7 +185,7 @@ fun StillwaterRoot(
         val mediaLayout = Modifier.fillMaxSize().then(if (modalChat) Modifier.semantics { hideFromAccessibility() } else Modifier)
         Column(if (fullscreen) mediaLayout else mediaLayout.safeDrawingPadding()) {
             Row(Modifier.weight(1f).fillMaxWidth()) {
-                if (wide && !fullscreen) SourceRail(vm)
+                if (wide && !fullscreen && !scoreSurface) SourceRail(vm)
                 Box(
                     Modifier.weight(1f).fillMaxHeight()
                         .then(if (dockChat && !chatFocused) Modifier.clip(RoundedCornerShape(topEnd = PanelCorner)) else Modifier),
@@ -240,6 +252,7 @@ fun StillwaterRoot(
                                 fileId = s.fileId, onBack = { vm.back() }, onMessage = vm::showMessage,
                                 handleSystemBack = !dockChat && !phoneSheet,
                                 setlist = s.run?.let { app.stillwater.ui.concerts.ConcertSetlist.of(it, vm::playConcertPiece) { vm.back() } },
+                                navigation = if (s.run == null) scoreNavigation else null,
                             )
                         }
                         is Screen.Reader -> androidx.compose.runtime.key(s.source, s.fileId) {
@@ -250,6 +263,7 @@ fun StillwaterRoot(
                                 onOpenFile = vm::openLocalFile,
                                 handleSystemBack = !dockChat && !phoneSheet,
                                 setlist = s.run?.let { app.stillwater.ui.concerts.ConcertSetlist.of(it, vm::playConcertPiece) { vm.back() } },
+                                navigation = if (scoreSurface && s.run == null) scoreNavigation else null,
                                 onChat = if (aiEnabled) {
                                     { attachment ->
                                         if (chatOpen) closeChat()
@@ -636,16 +650,20 @@ private fun LibraryPane(
             if (showFolderChips) FolderChips(folders, tags, filter, readOnly, vm::selectFolder, onNewFolder,
                 onConcerts = if (readOnly) null else ({ vm.open(Screen.Concerts) }))
             if (selection.isNotEmpty()) {
+                val selectedFiles = videos.orEmpty().filter { it.id in selection }
+                val hasScores = selectedFiles.any {
+                    it.status == IngestStatus.READY && ConcertEligibility.canAdd(it.kind, it.mimeType, it.role)
+                }
                 app.stillwater.ui.library.SelectionBar(
                     count = selection.size, readOnly = readOnly, folders = folders,
                     onClear = vm::clearSelection, onSelectAll = vm::selectAll, onMove = vm::moveSelected,
                     onDelete = vm::deleteSelected, onWatched = vm::markSelectedWatched,
                     onFavorite = vm::setSelectedFavorite, onDownload = vm::downloadSelected, onTag = vm::tagSelected,
-                    allVideos = videos.orEmpty().filter { it.id in selection }.all { it.kind == app.stillwater.core.model.FileKind.VIDEO },
+                    allVideos = selectedFiles.all { it.kind == app.stillwater.core.model.FileKind.VIDEO },
                     onOpenWith = if (!readOnly && selection.size == 1) vm::openSelectedWith else null,
                     onSetRole = if (!readOnly) vm::setSelectedRole else null,
                     onMusicDetails = if (!readOnly) vm::openMusicDetails else null,
-                    onAddToConcert = if (!readOnly) vm::openAddToConcert else null,
+                    onAddToConcert = if (!readOnly && hasScores) vm::openAddToConcert else null,
                     onShare = if (!readOnly) vm::shareSelected else null,
                     onSaveCopy = if (!readOnly && selection.size == 1) vm::saveCopySelected else null,
                 )

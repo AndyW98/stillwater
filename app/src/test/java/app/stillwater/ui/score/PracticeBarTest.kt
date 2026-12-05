@@ -97,6 +97,27 @@ class PracticeBarTest {
         compose.onNodeWithText("Bassoon").assertIsNotEnabled()
     }
 
+    @Test fun `a piano shows both staves as active and lets the player choose the lower staff`() {
+        val xml = """
+            <score-partwise>
+              <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+              <part id="P1"><measure number="1">
+                <attributes><staves>2</staves></attributes>
+                <note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><staff>1</staff></note>
+                <backup><duration>4</duration></backup>
+                <note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><staff>2</staff></note>
+              </measure></part>
+            </score-partwise>
+        """.trimIndent()
+        val s = PlayAlongSession(ScorePlayer(Audio()), LinkedScore("piano", xml, MusicXmlScore.parse(xml), null))
+        show(s)
+
+        compose.onNodeWithText("Both staves").performClick()
+        compose.onNodeWithText("Piano · Staff 2").performClick()
+        assertEquals(PracticeVoice(0, "1", staff = 2), s.settings.value.voice)
+        compose.onNodeWithText("Piano · Staff 2").assertExists()
+    }
+
     @Test fun `a typed tempo is committed with Done, the steppers carry on from it, and a bad one is explained and ignored`() {
         val s = session("C D E F|C D E F|")
         show(s)

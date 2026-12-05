@@ -7,6 +7,15 @@ version with its date, device, and optional name. The PDF you added stays intact
 
 If a page fails to display, tap **Retry page** on the score. The reader keeps your place.
 
+If you convert a PDF or photo to MusicXML, the generated MusicXML is not listed in the library or the
+concert picker as a second score. Open the original from your library and switch to **MusicXML** in the
+viewer. If the original is deleted, the generated MusicXML appears in the library again. Standalone MusicXML files you import have their own library entries.
+
+PDF and MusicXML scores open with the navigation sidebar folded away. Tap the chevron at the
+lower left of the score to see your sources, Downloads, and Settings. Tap it again or press Android
+Back to fold the sidebar away. Opening and closing it keeps your place, zoom, playback, and markup.
+Concert Mode keeps the sidebar folded away.
+
 ## Draw and save a version
 
 1. Tap **Draw**, or the small handle on the screen edge, to open the toolbar. Choose one of the three pens, the highlighter, or the eraser.
@@ -38,7 +47,8 @@ arrow at the end of the toolbar, to hide it and turn drawing off. The toolbar fl
 opening or closing it never moves, resizes or rezooms the score, and it stays put while you draw.
 
 Choose which edge carries the handle in **Settings > Library & playback > Annotation toolbar**:
-**Left**, **Right** (the default) or **Both**. Concert Mode hides the handle and keeps drawing off.
+**Left**, **Right** (the default) or **Both**. Concert Mode hides the drawing handle and keeps drawing
+off. Tap the back arrow at the top of the score to leave Concert Mode and return to your practice page.
 
 Stillwater doesn't open the toolbar when you pull a stylus out of its holder. Android has no standard
 event for that, so use the handle.
@@ -79,9 +89,29 @@ Recording starts from a menu, so there is no record button in the way while you 
    first if storage or battery is too low for a 90-minute take. A red timer and the level meter
    show while recording. If the sound clips (peaks at full scale), a red warning stays on screen
    until you tap it, and is repeated once after the take if you never saw it.
-6. Tap **Stop recording**, leave the reader, or put the app in the background to finish.
+6. Tap **Stop recording** to finish. By default a take also ends when you leave the reader, the screen
+   turns off or the app goes to the background. To keep recording instead, turn on
+   **Settings → Library → Recording → Keep recording with the screen off** (off until you choose it;
+   see below).
 7. Open **Reader options → Recordings of this score** to play it. Stillwater stores the AAC audio
    in the score's folder as `<score title> — recording <yyyy-MM-dd HH:mm>`.
+
+### Keep recording with the screen off
+
+With **Keep recording with the screen off** on, a take continues when the screen turns off, the phone
+locks, you open another app or you leave the reader. The Record dialog says so, and Android shows an
+ongoing notification with the score's name, the elapsed time and **Stop**. Tap the notification to
+return to the app. **Stop** in the notification or in the reader finishes the take exactly as before:
+it is added to your library and linked to the score. Nothing records until you tap **Start recording**.
+
+- On Android 13 and later Stillwater asks to show notifications when you start. If you refuse, or
+  notifications are switched off, that take records the ordinary way and stops when the app leaves the screen.
+- If a call or another app takes the microphone, the take is not stopped, but it can be silent while the
+  other app uses the microphone; the notification says so.
+- If Android ends the app anyway (very low memory, battery management), the take is saved as it
+  goes and is recovered the next time you open Stillwater.
+- Holding the phone with the screen off is the long-take case; long takes can still be limited by your
+  phone's battery settings. Allow Stillwater to run unrestricted if a take is cut short.
 
 In Concert Mode nothing about recording appears on screen.
 
@@ -89,7 +119,8 @@ In Concert Mode nothing about recording appears on screen.
 
 A take is saved as it is recorded, so a crash, a force-close or a flat battery should not lose it.
 The next time Stillwater opens, it adds the unfinished take to your library, linked to its score
-and titled `… (recovered)`, and shows a message. If nothing had been saved, it tells you that
+and titled `… (recovered)`, and shows a message. If the score link was damaged, look for the
+recovered take in the library. If nothing had been saved, Stillwater tells you that
 instead. The last fraction of a second before the interruption may be missing. If a take can't be
 added yet (for example the phone is out of space), it stays on the phone and Stillwater tries
 again at the next start.

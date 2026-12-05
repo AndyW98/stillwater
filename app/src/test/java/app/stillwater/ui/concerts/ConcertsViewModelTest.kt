@@ -88,4 +88,18 @@ class ConcertsViewModelTest {
         await { vm.programme.first { it.size == 3 } }
         assertTrue("removing from the programme keeps the file", await { t.library.get(b) } != null)
     }
+
+    @Test fun `add pieces offers standalone MusicXML and the source PDF instead of its generated duplicate`() {
+        val pdf = score("Original")
+        val imported = await {
+            t.add(IngestRequest.File("file:///standalone.musicxml", keepInPlace = false, title = "Imported"))
+        }
+        await {
+            val derivative = t.library.addMusicXml(pdf, "<score-partwise/>", "Derived", folderId = null)
+            t.pipeline.process(derivative)
+        }
+        vm.open(await { concerts.create("Gala")!! })
+
+        assertEquals(setOf(pdf, imported), await { vm.candidates.first { it.isNotEmpty() } }.map { it.id }.toSet())
+    }
 }

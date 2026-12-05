@@ -121,6 +121,18 @@ class LocalLibrary(
         return id
     }
 
+    /** Admits a recovered take once, even if the recorder restarts before clearing its recovery files. */
+    internal suspend fun ingestTake(id: String, request: IngestRequest.File, link: FileLinkTo?): Boolean {
+        val added = db.withTransaction {
+            if (videos.get(id) != null) return@withTransaction false
+            pipeline.submit(request, fixedId = id)
+            link?.let { db.versions().link(FileLinkEntity(id, it.toId, it.relation)) }
+            true
+        }
+        if (added) scheduler.enqueue(id, needsNetwork = false)
+        return added
+    }
+
     /**
      * Adds an isolated [encoded] part of [recordingId]: a copy in the recording's folder, titled
      * "recording title — label", linked `part_of` the recording. Returns the new file id.
@@ -172,12 +184,39 @@ class LocalLibrary(
      * Adds a MusicXML draft converted from sheet music (#71) to [folderId], titled [title] and linked `musicxml_of`
      * the source score when there is one. Returns the new file id.
      */
-    suspend fun addMusicXml(sourceId: String?, musicXml: String, title: String, folderId: Long?): String {
+    suspend fun addMusicXml(sourceId: String?, musicXml: String, title: String, folderId: Long?, resultId: String? = null): String {
+        val existing = resultId?.let { get(it) }
+        if (resultId != null && existing != null) {
+            when (existing.status) {
+                IngestStatus.READY -> Unit
+                IngestStatus.FAILED -> retry(resultId)
+                else -> schedule(resultId)
+            }
+            return resultId
+        }
         val staged = storage.newScoreInput("score")
         staged.writeText(musicXml)
         val request = IngestRequest.File(
             staged.toURI().toString(), keepInPlace = false, folderId = folderId, title = title, expectedKind = FileKind.OTHER,
         )
+        if (resultId != null) {
+            val added = try {
+                db.withTransaction {
+                    if (videos.get(resultId) != null) return@withTransaction false
+                    pipeline.submit(request, resultId)
+                    sourceId?.let { db.versions().link(FileLinkEntity(resultId, it, "musicxml_of")) }
+                    setRole(listOf(resultId), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
+                    true
+                }
+            } catch (e: Exception) {
+                // A cancellation at the commit boundary can leave the row admitted; it still owns that staged input.
+                if (kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { videos.get(resultId) } == null) staged.delete()
+                throw e
+            }
+            if (!added) staged.delete()
+            schedule(resultId)
+            return resultId
+        }
         return ingest(request, sourceId?.let { FileLinkTo(it, "musicxml_of") }).also {
             setRole(listOf(it), app.stillwater.core.model.ContentRole.SHEET_MUSIC) // MusicXML is always sheet music
         }
@@ -233,6 +272,13 @@ class LocalLibrary(
         }
         return rows.map { list -> list.map { it.toDomain() } }
     }
+
+    /** The library overview and concert picker show the PDF as the entry point to its generated score. */
+    internal fun visibleVideos(filter: FolderFilter, query: String = ""): Flow<List<LocalFile>> =
+        combine(videos(filter, query), pdfDraftIds()) { files, hidden -> files.filterNot { it.id in hidden } }
+
+    internal fun pdfDraftIds(): Flow<Set<String>> =
+        db.versions().observeDraftsWithPdfSource(app.stillwater.score.PlayAlongSources.RELATION).map { it.toSet() }
 
     // ---- tags ----
 

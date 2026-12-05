@@ -363,6 +363,7 @@ class AppViewModelTest {
         assertTrue("the selection is cleared", vm.selection.value.isEmpty())
 
         vm.setConcertMembership(gala, true)
+        assertEquals("2 scores are in the concert", await { vm.messages.first() })
         assertEquals(setOf("s1", "s2"), await { vm.concertMemberships.first { it[gala]?.size == 2 } }.getValue(gala))
         runBlocking { assertTrue("new pieces wait in Unordered", c.concerts.piecesNow(gala).none { it.ordered }) }
         vm.setConcertMembership(gala, false)
@@ -379,6 +380,22 @@ class AppViewModelTest {
         vm.openAddToConcert()
         assertEquals("Only sheet music (PDF or MusicXML) can be added to a concert", await { vm.messages.first() })
         assertEquals(null, vm.addToConcert.value)
+    }
+
+    @Test fun `conversion notification opens the original PDF without opening other file kinds`() {
+        insertScore("source", "Score", app.stillwater.core.model.FileKind.PDF, "application/pdf")
+        insertScore("draft", "Draft", app.stillwater.core.model.FileKind.OTHER, app.stillwater.score.MusicXml.MIME)
+
+        vm.openConvertedScore("draft")
+        assertEquals("The original PDF is no longer available", await { vm.messages.first() })
+        assertEquals(Screen.Library, vm.screen.value)
+
+        vm.openConvertedScore("source")
+        val reader = await { vm.screen.first { it is Screen.Reader } } as Screen.Reader
+        assertEquals("source", reader.fileId)
+        vm.openConvertedScore("source")
+        vm.back()
+        assertEquals(Screen.Library, await { vm.screen.first { it == Screen.Library } })
     }
 
     @Test fun `start concert opens the first piece in the reader, and next pieces replace it`() {

@@ -66,6 +66,41 @@ class LocalLibrarySourceTest {
         assertEquals(false, opened.isRemote)
     }
 
+    @Test fun `library and search show the source PDF and standalone MusicXML without deleting its derivative`() = runTest {
+        val pdf = t.add(IngestRequest.Link("https://h/score.pdf", title = "Original score"))
+        val imported = t.add(IngestRequest.File("file:///standalone.musicxml", keepInPlace = false, title = "Imported score"))
+        val derivative = t.library.addMusicXml(pdf, "<score-partwise/>", "Converted draft", folderId = null)
+        t.pipeline.process(derivative)
+
+        assertEquals(setOf(pdf, imported), source.files(FolderFilter.All, "").first().map { it.id }.toSet())
+        assertTrue(source.files(FolderFilter.All, "Converted draft").first().isEmpty())
+        assertTrue(source.open(pdf) is OpenTarget.Pdf)
+        assertTrue(source.open(derivative) is OpenTarget.External)
+        assertEquals(listOf(derivative), t.db.versions().linkedFrom(pdf, app.stillwater.score.PlayAlongSources.RELATION))
+    }
+
+    @Test fun `a generated MusicXML reappears when its source PDF is deleted and stays when only unrelated files go`() = runTest {
+        val pdf = t.add(IngestRequest.Link("https://h/score.pdf", title = "Original score"))
+        val derivative = t.library.addMusicXml(pdf, "<score-partwise/>", "Converted draft", folderId = null)
+        t.pipeline.process(derivative)
+        assertEquals(setOf(pdf), source.files(FolderFilter.All, "").first().map { it.id }.toSet())
+
+        t.library.deleteVideo(pdf)
+
+        assertEquals(setOf(derivative), source.files(FolderFilter.All, "").first().map { it.id }.toSet())
+        assertTrue(t.library.get(derivative) != null)
+    }
+
+    @Test fun `a MusicXML generated from a photo is hidden behind the photo`() = runTest {
+        val photo = t.add(IngestRequest.Link("https://h/page.mp4", title = "Page photo"))
+        t.db.openHelper.writableDatabase.execSQL("UPDATE local_files SET kind = 'OTHER', mimeType = 'image/jpeg' WHERE id = '$photo'")
+        val derivative = t.library.addMusicXml(photo, "<score-partwise/>", "Photo draft", folderId = null)
+        t.pipeline.process(derivative)
+
+        assertEquals(setOf(photo), source.files(FolderFilter.All, "").first().map { it.id }.toSet())
+        assertEquals(setOf(derivative), t.library.pdfDraftIds().first())
+    }
+
     @Test fun `other files open externally through the content uri for managed files and the original uri for links`() = runTest {
         val shared = LocalLibrarySource(t.library, sharedUri = { f -> "content://test.files/library/${f.name}" })
         val managed = t.add(IngestRequest.Link("https://h/notes.txt"))
