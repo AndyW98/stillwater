@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,10 +62,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
@@ -77,6 +80,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stillwater.concerts.Concert
 import app.stillwater.concerts.ConcertPiece
+import app.stillwater.concerts.DragRow
+import app.stillwater.concerts.ProgrammeDrag
 import app.stillwater.concerts.PreflightReport
 import app.stillwater.concerts.ProgrammeItem
 import app.stillwater.concerts.ProgrammeOrder
@@ -376,7 +381,7 @@ fun ConcertScreen(concertId: Long, onBack: () -> Unit, onStart: (Long) -> Unit) 
  * finger lifts ([onArrange]), so a cancelled drag changes nothing.
  */
 @Composable
-private fun ProgrammeList(
+internal fun ProgrammeList(
     items: List<ProgrammeItem>,
     onArrange: (List<ProgrammeItem>) -> Unit,
     onMove: (String, Boolean) -> Unit,
@@ -390,6 +395,41 @@ private fun ProgrammeList(
     LaunchedEffect(items) { if (dragKey == null) local = items }
     val arrange by rememberUpdatedState(onArrange)
     val list = rememberLazyListState()
+    var autoScroll by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val edgePx = with(density) { 48.dp.toPx() }
+    val maxStepPx = with(density) { 14.dp.toPx() }
+    /** Swaps the dragged row with the one it has crossed, if the layout is current. */
+    fun evaluate() {
+        val key = dragKey ?: return
+        val info = list.layoutInfo
+        val rows = info.visibleItemsInfo.map { DragRow(it.key.toString(), it.index, it.offset, it.size) }
+        val step = ProgrammeDrag.step(local, key, rows, dragOffset)
+        if (step != null) {
+            // Without this the lazy list keeps its scroll anchored to the first visible row's key and scrolls to
+            // follow it when it is the one that moved.
+            val first = list.firstVisibleItemIndex
+            if (step.from == first || step.to == first) list.requestScrollToItem(first, list.firstVisibleItemScrollOffset)
+            local = step.items
+            dragOffset = step.dragOffset
+        }
+        // Edge auto-scroll, so a piece can be dragged beyond the visible rows.
+        val current = rows.firstOrNull { it.key == key }
+        autoScroll = if (current == null) 0f else ProgrammeDrag.edgeScroll(
+            centre = current.offset + dragOffset + current.size / 2f,
+            start = info.viewportStartOffset.toFloat(), end = info.viewportEndOffset.toFloat(),
+            edge = edgePx, maxStep = maxStepPx,
+            canScrollBackward = list.canScrollBackward, canScrollForward = list.canScrollForward,
+        )
+    }
+    LaunchedEffect(autoScroll != 0f) {
+        while (autoScroll != 0f && dragKey != null) {
+            val consumed = list.scrollBy(autoScroll)
+            dragOffset += consumed // the row scrolls with the list; keep it under the finger
+            withFrameNanos { }
+            evaluate()
+        }
+    }
     val divider = local.indexOf(ProgrammeItem.Divider)
     LazyColumn(modifier.fillMaxWidth(), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp)) {
         itemsIndexed(local, key = { _, it -> it.key }) { index, item ->
@@ -418,17 +458,10 @@ private fun ProgrammeList(
                                     onDrag = { change, amount ->
                                         change.consume()
                                         dragOffset += amount.y
-                                        val visible = list.layoutInfo.visibleItemsInfo
-                                        val current = visible.firstOrNull { it.key == dragKey } ?: return@detectDragGesturesAfterLongPress
-                                        val centre = current.offset + dragOffset + current.size / 2f
-                                        val target = visible.firstOrNull { it.key != dragKey && centre > it.offset && centre < it.offset + it.size }
-                                        if (target != null) {
-                                            local = ProgrammeOrder.move(local, current.index, target.index)
-                                            dragOffset += current.offset - target.offset // stay under the finger
-                                        }
+                                        evaluate()
                                     },
-                                    onDragEnd = { dragKey = null; dragOffset = 0f; arrange(local) },
-                                    onDragCancel = { dragKey = null; dragOffset = 0f; local = items },
+                                    onDragEnd = { dragKey = null; dragOffset = 0f; autoScroll = 0f; arrange(local) },
+                                    onDragCancel = { dragKey = null; dragOffset = 0f; autoScroll = 0f; local = items },
                                 )
                             },
                             onMoveUp = if (ordered && index > 0) ({ arrange(ProgrammeOrder.move(local, index, index - 1)) }) else null,
