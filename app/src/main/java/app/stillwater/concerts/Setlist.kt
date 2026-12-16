@@ -60,6 +60,55 @@ object ProgrammeOrder {
     }
 }
 
+/** A laid-out row of the programme list, as the lazy list reports it: its [key], [index], and pixel [offset] and [size]. */
+data class DragRow(val key: String, val index: Int, val offset: Int, val size: Int)
+
+/** The outcome of one drag step: the new [items], the new drag offset, and which indices swapped. */
+data class DragStep(val items: List<ProgrammeItem>, val dragOffset: Float, val from: Int, val to: Int)
+
+/** The pure part of drag-to-reorder: when the dragged row has crossed another row, and where it then sits. */
+object ProgrammeDrag {
+    /**
+     * Decides whether the dragged row [dragKey] (moved [dragOffset] px from where it is laid out) has crossed another
+     * row, given the rows the layout currently reports. Returns null when nothing should change: the divider is never
+     * dragged, the drag centre is not over another row, or the layout is stale (it doesn't yet reflect [items], because
+     * several pointer events can arrive before the next layout pass), in which case the caller just keeps accumulating
+     * the offset. The returned offset keeps the row under the finger.
+     */
+    fun step(items: List<ProgrammeItem>, dragKey: String, visible: List<DragRow>, dragOffset: Float): DragStep? {
+        if (dragKey == ProgrammeItem.Divider.key) return null
+        val from = items.indexOfFirst { it.key == dragKey }
+        if (from < 0) return null
+        // Stale layout: every reported row must still be where the list says it is.
+        if (visible.any { items.getOrNull(it.index)?.key != it.key }) return null
+        val current = visible.firstOrNull { it.key == dragKey } ?: return null
+        val centre = current.offset + dragOffset + current.size / 2f
+        val target = visible.firstOrNull { it.key != dragKey && centre > it.offset && centre < it.offset + it.size } ?: return null
+        val to = target.index
+        if (to == from) return null
+        // Where the dragged row will be laid out once the move is applied.
+        val newOffset = if (to > from) target.offset + target.size - current.size else target.offset
+        return DragStep(ProgrammeOrder.move(items, from, to), current.offset + dragOffset - newOffset, from, to)
+    }
+
+    /**
+     * How far to scroll this frame while dragging: negative near the top edge, positive near the bottom, 0 elsewhere or
+     * when the list can't scroll that way. [centre] is the dragged row's centre between [start] and [end]; the speed
+     * grows to [maxStep] as the centre reaches [edge] px past the boundary.
+     */
+    fun edgeScroll(
+        centre: Float, start: Float, end: Float, edge: Float, maxStep: Float,
+        canScrollBackward: Boolean, canScrollForward: Boolean,
+    ): Float {
+        if (edge <= 0f) return 0f
+        return when {
+            canScrollBackward && centre < start + edge -> -maxStep * ((start + edge - centre) / edge).coerceIn(0f, 1f)
+            canScrollForward && centre > end - edge -> maxStep * ((centre - (end - edge)) / edge).coerceIn(0f, 1f)
+            else -> 0f
+        }
+    }
+}
+
 /**
  * A concert being played (#28): the performance order as it was when the concert started (editing happens outside
  * Concert Mode, so nothing here can reorder it) and the piece on the stand.

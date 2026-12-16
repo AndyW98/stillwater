@@ -154,6 +154,10 @@ a cursor moves across the page in time with it.
 - **Pages turn by themselves** when the music reaches a line that isn't on screen, in every layout. In
   **Half pages**, reaching the bottom half of a page brings the top of the next page in above it. Your own
   turns always win: turn early with the pedal and Stillwater never turns you back.
+- **Switch to MusicXML / Back to page**: a button under the top bar, always there outside Concert Mode (even with
+  the play bar hidden or while drawing), does the same switch. Without a converted score it reads **Convert to
+  MusicXML** (when the AI assistant is on and the PDF is sheet music) or shows the conversion progress, and while
+  Stillwater looks for the score it reads **Finding MusicXML…**. Concert Mode hides it; leaving Concert Mode brings it back.
 - **×** hides the play bar for this score. **⋮ → Play along (MusicXML)** brings it back. It's hidden in
   Concert Mode and while you draw (the music keeps playing).
 
