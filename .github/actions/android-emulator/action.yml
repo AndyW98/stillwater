@@ -43,8 +43,10 @@ runs:
         INI
         nohup emulator -avd e2e -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-metrics \
           > "$RUNNER_TEMP/emulator.log" 2>&1 &
-        adb wait-for-device
-        timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done'
+        sleep 20
+        echo "--- emulator.log (start)"; cat "$RUNNER_TEMP/emulator.log" || true; adb devices
+        timeout 120 adb wait-for-device || { echo "::error::emulator never appeared"; cat "$RUNNER_TEMP/emulator.log"; exit 1; }
+        timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done' || { echo "::error::emulator did not finish booting"; tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
         adb shell input keyevent 82
         adb shell settings put global window_animation_scale 0
         adb shell settings put global transition_animation_scale 0
