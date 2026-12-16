@@ -112,8 +112,10 @@ jobs:
                       print("    " + (bad.get("message") or bad.text or "")[:1500].replace("\n", "\n    "))
           print(f"{total} tests, {failed} failed")
           PY
-          echo "--- app crashes and ANRs in logcat"
-          grep -E "FATAL EXCEPTION|ANR in|Process: app.stillwater|AndroidRuntime" "$RUNNER_TEMP/logcat.txt" | head -40 || true
+          echo "--- last app process log"
+          PID=$(grep -E "Start proc [0-9]+:app.stillwater/" "$RUNNER_TEMP/logcat.txt" | tail -n 1 | sed -E 's/.*Start proc ([0-9]+):.*/\1/')
+          echo "app pid $PID"
+          awk -v p="$PID" '$3==p' "$RUNNER_TEMP/logcat.txt" | tail -n 150 || true
       - name: Collect failure screenshots
         if: always()
         run: |
@@ -162,7 +164,10 @@ jobs:
           grep -q "^OK" "$RUNNER_TEMP/seed.txt"
       - name: Logcat on failure
         if: failure()
-        run: adb logcat -d -v threadtime | grep -E "FATAL EXCEPTION|ANR in|AndroidRuntime|app.stillwater" | head -80
+        run: |
+          PID=$(adb logcat -d | grep -E "Start proc [0-9]+:app.stillwater/" | tail -n 1 | sed -E 's/.*Start proc ([0-9]+):.*/\1/')
+          echo "app pid $PID"
+          adb logcat -d -v threadtime | awk -v p="$PID" '$3==p' | tail -n 150
       - name: Run the harness
         # Usability findings never fail the build; only a crash of the harness itself does (exit code 2).
         run: python3 tests/ai-usability/run.py --scenario all --policy heuristic
