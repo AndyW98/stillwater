@@ -71,6 +71,8 @@ class AppContainer(context: Context) {
     val noteSettings = app.stillwater.ui.note.NoteSettings(appContext)
     val viewPrefs = app.stillwater.ui.library.ViewPrefs(appContext)
     val playerPrefs = app.stillwater.playback.PlaybackPrefs(appContext)
+    /** Each score's playback transposition and instrument overrides (#108, #124), apart from the files. */
+    val transpositionStore: app.stillwater.score.TranspositionStore = app.stillwater.score.PrefsTranspositionStore(appContext)
     val appLock = app.stillwater.lock.AppLock(appContext)
 
     /** App-specific external storage (no permission needed); falls back to internal. */

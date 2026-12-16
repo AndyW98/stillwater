@@ -133,6 +133,7 @@ fun ScoreScreen(
     DisposableEffect(session) {
         onDispose { session?.stop() }
     }
+    PersistTransposition(session, fileId)
     // Remember the settings and loop as they change, so the next session (after an edit) starts with them.
     LaunchedEffect(session) { session?.settings?.collect { carried = it } }
     LaunchedEffect(session) { session?.loop?.collect { carriedLoop = it } }

@@ -61,6 +61,8 @@ data class PlayPlan(
      * for ever. -1 when the run plays once.
      */
     val loopStartMs: Long = -1,
+    /** Notes left out because the transposition moved them outside MIDI 0..127 (#108). */
+    val outOfRange: Int = 0,
 ) {
     val loops: Boolean get() = loopStartMs in 0 until totalMs
 
@@ -152,6 +154,7 @@ object ScorePlayback {
         countIn: Boolean, metronome: Boolean, skipRests: Boolean = false,
         repeats: Boolean = true, loop: LoopRange? = null, loopCountIn: Boolean = false, resume: Resume? = null,
         voice: PracticeVoice? = null, accompaniment: Boolean = false, fromOnset: Double = 0.0,
+        transposition: ScoreTransposition = ScoreTransposition(),
     ): PlayPlan {
         val msPerWhole = 4 * 60_000.0 / bpm.coerceAtLeast(1)
         val practice = score.practiceScore()
@@ -244,16 +247,20 @@ object ScorePlayback {
 
         val focusTrack = practice.track(focus)
         // In written pitch, raise or lower the backing by the same interval as the focus so the harmony still fits.
+        val focusPart = focus?.part ?: 0
         var focusTranspose = 0
         val pitchByMeasure = times.indices.map {
-            focusTranspose = focusTrack[it]?.firstOrNull()?.transpose ?: focusTranspose
+            focusTranspose = focusTrack[it]?.firstOrNull()?.let { n -> transposition.base(focusPart, n.transpose) } ?: focusTranspose
             focusTranspose
         }
         val voices = if (accompaniment) practice.voicesForMix(focusVoices) else focusVoices
         val backing = (voices.size - focusVoices.count { it in voices }).coerceAtLeast(1)
         val backingGain = (0.5 / sqrt(backing.toDouble())).toFloat()
         val tones = ArrayList<ToneEvent>()
+        var outOfRange = 0
         for (trackId in voices) {
+            val part = trackId.part
+            val percussion = practice.instruments.getOrNull(part)?.percussion == true
             val track = practice.track(trackId)
             val gain = if (trackId in focusVoices) 1f else backingGain
             val ties = mutableMapOf<Int, Int>()
@@ -268,13 +275,17 @@ object ScorePlayback {
                     if (to <= 1e-9) continue
                     val start = lead + ms(max(from, 0.0))
                     val end = lead + ms(to)
+                    // The transposition is applied here, to each note's pitch, so chords, seeks, loops and tempo changes
+                    // (which only re-time the plan) all sound the same. Percussion is never moved.
+                    val base = if (percussion) 0 else transposition.base(part, note.transpose)
+                    val adjust = if (percussion) 0 else transposition.adjustment
                     val shift = when {
-                        concert -> note.transpose
-                        trackId in focusVoices -> 0
-                        else -> note.transpose - pitchByMeasure[e.measure]
+                        concert -> base + adjust
+                        trackId in focusVoices -> adjust
+                        else -> base - pitchByMeasure[e.measure] + adjust
                     }
                     val midi = written + shift
-                    if (midi !in 0..127) continue
+                    if (midi !in 0..127) { outOfRange++; continue }
                     val previousTie = ties.remove(midi)?.takeIf { i ->
                         note.tieStop && tones[i].startMs + tones[i].durationMs == start
                     }
@@ -312,7 +323,7 @@ object ScorePlayback {
         val bars = entries.mapIndexed { k, e -> Triple(e.measure, at[k], times[e.measure].wholes) }
         return PlayPlan(
             tones, clicks.sortedBy { it.startMs }, steps, lead + ms(cursor), lead, first.measure, msPerWhole, bars,
-            entries.map { it.idx }, if (loopIndices != null) lead + ms(loopStartWholes) else -1,
+            entries.map { it.idx }, if (loopIndices != null) lead + ms(loopStartWholes) else -1, outOfRange,
         )
     }
 

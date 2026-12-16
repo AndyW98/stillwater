@@ -552,6 +552,15 @@ notification settings.
   common offset. Confidence is per measure: `NOTE` (each note's x), `MEASURE` (the span only; notes spaced by
   onset) or `LINE`; see the rules in `ScoreMapper`'s KDoc. Coordinates are page-image pixels; the straightened x
   is the page x, and y comes back through the staff's centre curve.
+- **Playback transposition and instruments (#108, #124):** `PartInstruments.kt`. `readPartInstruments` reads each
+  part's `<score-part>` and `<transpose>`/clef data into `PartInstrument` (null where the file is silent; viewing
+  never writes). `ScoreTransposition(adjustment, parts)` holds the listener's choices: a `PartOverride` REPLACES the
+  file's `<transpose>` for that part (so the matching preset is not applied twice) and `adjustment` (±24) is added to
+  every pitched part. `ScorePlayback.plan` applies it per note at pitch resolution (percussion excluded; notes
+  outside MIDI 0..127 are dropped and counted in `PlayPlan.outOfRange`), so chords, seeking, loops and tempo
+  changes need no special handling. `PracticeSettings.transposition` changes take effect live. Persistence is a
+  `TranspositionStore` port (`PrefsTranspositionStore`: SharedPreferences, keyed by file id, compact text), kept apart
+  from the MusicXML, which is never rewritten; no database change. MIDI sources will feed the same model.
 - **Storage:** the map is JSON (kotlinx.serialization) inside the MusicXML's
   `<identification><miscellaneous><miscellaneous-field name="stillwater-score-map">`. No database change, no new
   relation: the MusicXML is already linked `musicxml_of` its source, so the map goes into backups, versions and
