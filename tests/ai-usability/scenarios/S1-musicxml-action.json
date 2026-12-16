@@ -1,0 +1,84 @@
+{
+  "id": "S1-musicxml-action",
+  "title": "Find the MusicXML view of a PDF score (#123)",
+  "persona": "A pianist who has a PDF of an etude called Alpha Etude and wants to see or hear it as a MusicXML score on screen.",
+  "goal": "Open Alpha Etude from your library. Work out how to view its MusicXML version, or, if there is none, how you would get one. Then try Concert Mode on the piece and come back out of it.",
+  "success": [
+    {
+      "any_text": [
+        "Page 1 of",
+        "Page 2 of",
+        "Page 3 of"
+      ]
+    },
+    {
+      "any_text": [
+        "Switch to MusicXML",
+        "Back to page",
+        "Convert to MusicXML",
+        "Finding MusicXML",
+        "Converting",
+        "Play along (MusicXML)"
+      ]
+    },
+    {
+      "none_text": [
+        "Exit Concert Mode"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "musicxml-action-missing",
+      "when": {
+        "any_text": [
+          "Reader options"
+        ],
+        "none_text": [
+          "Exit Concert Mode",
+          "End concert"
+        ]
+      },
+      "expect": {
+        "any_text": [
+          "Switch to MusicXML",
+          "Back to page",
+          "Convert to MusicXML",
+          "Finding MusicXML",
+          "Converting"
+        ]
+      },
+      "message": "The PDF reader shows no MusicXML action (switch, convert or converting) outside Concert Mode (#123)."
+    },
+    {
+      "id": "musicxml-action-in-concert-mode",
+      "when": {
+        "any_text": [
+          "Exit Concert Mode"
+        ]
+      },
+      "expect": {
+        "none_text": [
+          "Switch to MusicXML",
+          "Back to page",
+          "Convert to MusicXML"
+        ]
+      },
+      "message": "The MusicXML action is still on screen in Concert Mode (allowed to be hidden there)."
+    }
+  ],
+  "heuristic": {
+    "keywords": [
+      "Alpha",
+      "Switch to MusicXML",
+      "Convert to MusicXML",
+      "Reader options",
+      "Concert Mode",
+      "Exit Concert Mode"
+    ],
+    "max_back": 1
+  },
+  "max_actions": 25,
+  "max_seconds": 240,
+  "setup": {}
+}

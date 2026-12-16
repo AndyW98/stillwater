@@ -145,3 +145,7 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
   to end. Check the unknown-app permission prompt, Android's separate install confirmation,
   version and data after restarting, and a store-managed or restricted device. JVM tests use
   mocked releases, downloads and package identity checks.
+
+## End-to-end and usability tests
+
+On-device journeys and the AI usability harness are described in [End-to-end tests](e2e-tests.md).

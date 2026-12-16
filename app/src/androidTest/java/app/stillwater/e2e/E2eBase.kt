@@ -1,0 +1,222 @@
+package app.stillwater.e2e
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.core.content.FileProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import app.stillwater.MainActivity
+import app.stillwater.StillwaterApp
+import org.junit.After
+import org.junit.Rule
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import java.io.File
+
+/**
+ * Shared set-up for the end-to-end journeys (docs/developer/e2e-tests.md).
+ *
+ * Each test starts from cleared app data (the orchestrator, see app/build.gradle.kts). Files reach the app the way a
+ * user's do: a "Share to Stillwater" intent carrying content URIs ([launchWithShare]), never by writing into the
+ * library behind the app's back.
+ */
+abstract class E2eBase {
+    @get:Rule(order = 0) val screenshotOnFailure = object : TestWatcher() {
+        override fun failed(e: Throwable?, description: Description) = captureScreenshot(description.methodName)
+    }
+
+    @get:Rule(order = 1) val rule = createEmptyComposeRule()
+
+    protected val ctx: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    protected var scenario: ActivityScenario<MainActivity>? = null
+
+    protected val container get() = (ctx.applicationContext as StillwaterApp).container
+
+    @After fun closeApp() {
+        scenario?.close()
+        scenario = null
+    }
+
+    protected class Seed(val fileName: String, val mime: String, val bytes: ByteArray)
+
+    protected fun pdf(name: String, pages: Int = 3) = Seed("$name.pdf", Fixtures.PDF_MIME, Fixtures.pdf(name, pages))
+    protected fun musicXml(name: String) = Seed("$name.musicxml", Fixtures.MUSICXML_MIME, Fixtures.musicXml(name))
+
+    /** Launches the app the way Android's share sheet does: Share → Stillwater with [seeds] attached. */
+    protected fun launchWithShare(vararg seeds: Seed) {
+        val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "library/e2e-fixtures").apply { mkdirs() }
+        val uris = ArrayList<android.net.Uri>()
+        for (s in seeds) {
+            val f = File(dir, s.fileName).also { it.writeBytes(s.bytes) }
+            uris += FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
+        }
+        val share = Intent(ctx, MainActivity::class.java).apply {
+            action = Intent.ACTION_SEND_MULTIPLE
+            type = "*/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        scenario = ActivityScenario.launch(share)
+    }
+
+    protected fun launchPlain() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    // ------------------------------------------------------------------ waiting and finding
+
+    protected fun waitFor(timeoutMs: Long = 30_000, condition: () -> Boolean) = rule.waitUntil(timeoutMs, condition)
+
+    protected fun shows(text: String, substring: Boolean = false): Boolean =
+        rule.onAllNodesWithText(text, substring = substring, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
+
+    protected fun showsDesc(text: String, substring: Boolean = false): Boolean =
+        rule.onAllNodesWithContentDescription(text, substring = substring, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
+
+    protected fun showsClickLabel(label: String): Boolean = rule.onAllNodes(clickLabel(label)).fetchSemanticsNodes().isNotEmpty()
+
+    protected fun clickLabel(label: String) = SemanticsMatcher("has click label '$label'") {
+        it.config.getOrNull(SemanticsActions.OnClick)?.label == label
+    }
+
+    /** Clicks the first node matching [matcher] that is actually on screen (a closed drawer or sheet may hold duplicates). */
+    protected fun clickFirstDisplayed(matcher: SemanticsMatcher) {
+        val count = rule.onAllNodes(matcher).fetchSemanticsNodes().size
+        for (i in 0 until count) {
+            val node = rule.onAllNodes(matcher)[i]
+            if (runCatching { node.assertIsDisplayed() }.isSuccess) {
+                node.performClick()
+                return
+            }
+        }
+        throw AssertionError("No displayed node for: ${matcher.description}")
+    }
+
+    protected fun clickText(text: String) = clickFirstDisplayed(hasText(text) and hasClickAction())
+
+    protected fun clickBack() {
+        waitFor { showsDesc("Back") }
+        clickFirstDisplayed(androidx.compose.ui.test.hasContentDescription("Back") and hasClickAction())
+    }
+
+    // ------------------------------------------------------------------ library
+
+    /** Waits until every title is in the library and nothing is still being added. */
+    protected fun waitForLibrary(vararg titles: String) =
+        waitFor(120_000) { titles.all { shows(it, substring = true) } && !shows("Adding…") }
+
+    protected fun openFromLibrary(title: String) {
+        waitForLibrary(title)
+        rule.onAllNodesWithText(title, substring = true, ignoreCase = true).onFirst().performClick()
+    }
+
+    /** Selects [titles] in the library and adds them to a new concert [concert] (they land in Unordered). */
+    protected fun createConcertFromLibrary(concert: String, vararg titles: String) {
+        waitForLibrary(*titles)
+        rule.onAllNodesWithText(titles[0], substring = true, ignoreCase = true).onFirst().performTouchInput { longClick() }
+        for (t in titles.drop(1)) rule.onAllNodesWithText(t, substring = true, ignoreCase = true).onFirst().performClick()
+        waitFor { shows("Add to concert") }
+        rule.onNodeWithText("Add to concert").performClick()
+        val nameField = hasSetTextAction() and hasText("New concert")
+        waitFor { rule.onAllNodes(nameField).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(nameField).performTextInput(concert)
+        clickText("Add")
+        waitFor { shows(concert) }
+        rule.onNodeWithText("Done").performClick()
+    }
+
+    protected fun openConcert(concert: String) {
+        waitFor { rule.onAllNodes(hasText("Concerts") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        clickText("Concerts")
+        waitFor { shows(concert) }
+        rule.onAllNodesWithText(concert, ignoreCase = true).onFirst().performClick()
+        waitFor { shows("Performance order") }
+    }
+
+    // ------------------------------------------------------------------ concert programme
+
+    protected fun yOf(title: String): Float {
+        waitFor { shows(title, substring = true) }
+        return rule.onAllNodesWithText(title, substring = true, ignoreCase = true).onFirst().fetchSemanticsNode().positionInRoot.y
+    }
+
+    /** The number of rows with a "1." style label, which only pieces in the performance order have. */
+    protected fun orderedCount(): Int = rule.onAllNodes(
+        SemanticsMatcher("numbered row") {
+            it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text?.matches(Regex("\\d+\\.")) == true
+        },
+    ).fetchSemanticsNodes().size
+
+    /** [titles] are on screen top to bottom in this order, and the first [ordered] of them are numbered. */
+    protected fun assertProgramme(ordered: Int, vararg titles: String) {
+        val ys = titles.map { yOf(it) }
+        check(ys.zipWithNext().all { (a, b) -> a < b }) { "Expected order ${titles.toList()} but rows are at $ys" }
+        check(orderedCount() == ordered) { "Expected $ordered pieces in the performance order, saw ${orderedCount()}" }
+    }
+
+    /** The piece's own menu button (the one level with its title). */
+    protected fun pieceMenu(title: String) {
+        val y = yOf(title)
+        val nodes = rule.onAllNodesWithContentDescription("Piece options").fetchSemanticsNodes()
+        val best = nodes.indices.minByOrNull { Math.abs(nodes[it].boundsInRoot.center.y - (y + 20f)) } ?: error("No piece menus")
+        rule.onAllNodesWithContentDescription("Piece options")[best].performClick()
+    }
+
+    /** Long-press the piece's handle and drag it [dy] pixels (negative: up), like a finger would. */
+    protected fun dragPiece(title: String, dy: Float) {
+        rule.onNodeWithContentDescription("Reorder $title", substring = true).performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 200)
+            val steps = 30
+            repeat(steps) { moveBy(Offset(0f, dy / steps), delayMillis = 32) }
+            advanceEventTime(200)
+            up()
+        }
+        rule.waitForIdle()
+    }
+
+    // ------------------------------------------------------------------ reader
+
+    protected fun waitForPage(label: String) = waitFor(60_000) { shows(label) }
+
+    /** Scrolls the open PDF until the reader reports [label] (for example "Page 2 of 3"). */
+    protected fun scrollToPage(label: String, maxSwipes: Int = 10) {
+        repeat(maxSwipes) {
+            if (shows(label)) return
+            rule.onAllNodes(androidx.compose.ui.test.isRoot()).onFirst().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.55f) }
+            rule.waitForIdle()
+        }
+        waitForPage(label)
+    }
+
+    // ------------------------------------------------------------------ failure evidence
+
+    private fun captureScreenshot(testName: String) {
+        runCatching {
+            val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
+            fun shell(cmd: String) = android.os.ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(cmd)).use { it.readBytes() }
+            shell("mkdir -p /sdcard/e2e-failures")
+            shell("screencap -p /sdcard/e2e-failures/$testName.png")
+        }
+    }
+}
