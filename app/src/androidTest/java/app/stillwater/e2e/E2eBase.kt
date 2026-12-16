@@ -23,7 +23,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.FileProvider
-import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import app.stillwater.MainActivity
 import app.stillwater.StillwaterApp
@@ -48,13 +47,56 @@ abstract class E2eBase {
     @get:Rule(order = 1) val rule = createEmptyComposeRule()
 
     protected val ctx: Context = InstrumentationRegistry.getInstrumentation().targetContext
-    protected var scenario: ActivityScenario<MainActivity>? = null
+    private val instr = InstrumentationRegistry.getInstrumentation()
 
     protected val container get() = (ctx.applicationContext as StillwaterApp).container
 
     @After fun closeApp() {
-        scenario?.close()
-        scenario = null
+        closeActivity()
+        (ctx.applicationContext as android.app.Application).unregisterActivityLifecycleCallbacks(callbacks)
+    }
+
+    // Activities are started with Instrumentation.startActivitySync, not ActivityScenario: the scenario waits for
+    // lifecycle callbacks of the test runner's monitor that never complete for this activity on the CI emulator.
+    private fun start(intent: Intent) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        instr.startActivitySync(intent)
+        waitFor(60_000) { activity() != null }
+    }
+
+    @Volatile private var resumed: MainActivity? = null
+    private val callbacks = object : android.app.Application.ActivityLifecycleCallbacks {
+        override fun onActivityResumed(a: android.app.Activity) { if (a is MainActivity) resumed = a }
+        override fun onActivityPaused(a: android.app.Activity) { if (a === resumed) resumed = null }
+        override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+        override fun onActivityStarted(a: android.app.Activity) {}
+        override fun onActivityStopped(a: android.app.Activity) {}
+        override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+        override fun onActivityDestroyed(a: android.app.Activity) { if (a === resumed) resumed = null }
+    }
+
+    @org.junit.Before fun trackActivities() {
+        (ctx.applicationContext as android.app.Application).registerActivityLifecycleCallbacks(callbacks)
+    }
+
+    /** The app's activity that is on screen now, if any (tracked with the platform's lifecycle callbacks). */
+    protected fun activity(): MainActivity? = resumed
+
+    protected fun onActivity(block: (MainActivity) -> Unit) {
+        val a = checkNotNull(activity()) { "No resumed MainActivity" }
+        instr.runOnMainSync { block(a) }
+    }
+
+    protected fun recreateActivity() {
+        onActivity { it.recreate() }
+        instr.waitForIdleSync()
+        waitFor(60_000) { activity() != null }
+    }
+
+    protected fun closeActivity() {
+        val a = activity() ?: return
+        instr.runOnMainSync { a.finish() }
+        waitFor(30_000) { activity() == null }
     }
 
     protected class Seed(val fileName: String, val mime: String, val bytes: ByteArray)
@@ -76,11 +118,11 @@ abstract class E2eBase {
             putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        scenario = ActivityScenario.launch(share)
+        start(share)
     }
 
     protected fun launchPlain() {
-        scenario = ActivityScenario.launch(MainActivity::class.java)
+        start(Intent(ctx, MainActivity::class.java))
     }
 
     // ------------------------------------------------------------------ waiting and finding

@@ -44,12 +44,12 @@ class ConcertJourneysTest : E2eBase() {
         assertProgramme(3, "Beta", "Gamma", "Alpha")
 
         // Recreate the activity (rotation-style) and look again.
-        scenario!!.recreate()
+        recreateActivity()
         waitFor { orderedCount() == 3 }
         assertProgramme(3, "Beta", "Gamma", "Alpha")
 
         // Relaunch the app: the order comes back from the database.
-        scenario!!.close()
+        closeActivity()
         launchPlain()
         openConcert("E2E Recital")
         waitFor { orderedCount() == 3 }

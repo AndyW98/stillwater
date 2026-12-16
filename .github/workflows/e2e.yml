@@ -112,6 +112,8 @@ jobs:
                       print("    " + (bad.get("message") or bad.text or "")[:1500].replace("\n", "\n    "))
           print(f"{total} tests, {failed} failed")
           PY
+          echo "--- activity manager lines"
+          grep -E "Displayed app.stillwater|ANR in|am_anr|am_crash|am_on_resumed|am_on_create" "$RUNNER_TEMP/logcat.txt" | grep -i stillwater | tail -n 30 || true
           echo "--- last app process log"
           PID=$(grep -E "Start proc [0-9]+:app.stillwater/" "$RUNNER_TEMP/logcat.txt" | tail -n 1 | sed -E 's/.*Start proc ([0-9]+):.*/\1/')
           echo "app pid $PID"

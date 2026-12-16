@@ -33,14 +33,14 @@ class ReaderJourneysTest : E2eBase() {
         waitForPage("Page 1 of 3")
         scrollToPage("Page 2 of 3")
 
-        scenario!!.onActivity { it.moveTaskToBack(true) }
+        onActivity { it.moveTaskToBack(true) }
         InstrumentationRegistry.getInstrumentation().waitForIdleSync()
         ctx.startActivity(
             Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
         )
         waitForPage("Page 2 of 3")
 
-        scenario!!.recreate()
+        recreateActivity()
         waitForPage("Page 2 of 3")
     }
 
