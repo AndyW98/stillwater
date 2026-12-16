@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.FileProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -45,6 +46,27 @@ abstract class E2eBase {
     }
 
     @get:Rule(order = 1) val rule = createEmptyComposeRule()
+
+    /** On failure, logs what was on screen (every Compose root's semantics tree) while the compose rule is still up. */
+    @get:Rule(order = 2) val treeOnFailure = org.junit.rules.TestRule { base, description ->
+        object : org.junit.runners.model.Statement() {
+            override fun evaluate() {
+                try {
+                    base.evaluate()
+                } catch (t: Throwable) {
+                    dumpTree(description.methodName)
+                    throw t
+                }
+            }
+        }
+    }
+
+    /** Logs the semantics trees under the tag E2E-TREE (CI prints these lines when a journey fails). */
+    protected fun dumpTree(label: String) {
+        android.util.Log.e("E2E-TREE", "---- $label: resumed=${activity()?.javaClass?.simpleName}")
+        runCatching { rule.onAllNodes(androidx.compose.ui.test.isRoot()).printToLog("E2E-TREE") }
+            .onFailure { android.util.Log.e("E2E-TREE", "could not print the tree", it) }
+    }
 
     protected val ctx: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private val instr = InstrumentationRegistry.getInstrumentation()

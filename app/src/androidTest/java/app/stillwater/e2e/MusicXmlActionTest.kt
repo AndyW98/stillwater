@@ -26,7 +26,7 @@ class MusicXmlActionTest : E2eBase() {
         rule.onNodeWithContentDescription("Reader options").performClick()
     }
 
-    @DependsOnFix(123)
+    @Smoke
     @Test fun e2e04a_switchActionVisibleOutsideConcertMode() {
         launchWithShare(pdf("Alpha Etude"), musicXml("Gamma Scale"))
         waitForLibrary("Alpha", "Gamma")
@@ -55,7 +55,7 @@ class MusicXmlActionTest : E2eBase() {
         waitFor(30_000) { shows("Switch to MusicXML") || shows("Back to page") }
     }
 
-    @DependsOnFix(123)
+    @Smoke
     @Test fun e2e04b_convertActionVisibleWhenNotLinked() {
         container.aiSettings.setEnabled(true) // the AI master switch; conversion is offered only when it is on
         launchWithShare(pdf("Alpha Etude"))

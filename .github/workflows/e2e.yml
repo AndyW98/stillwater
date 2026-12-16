@@ -13,10 +13,6 @@ on:
         type: choice
         options: [full, smoke]
         default: full
-      include_dependent:
-        description: "Include journeys that need a fix from another branch (@DependsOnFix)"
-        type: boolean
-        default: true
       run_e2e:
         description: "Run the instrumented journeys"
         type: boolean
@@ -63,20 +59,18 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref_name }}
           SUITE: ${{ inputs.suite }}
-          DEPENDENT: ${{ inputs.include_dependent }}
         run: |
           # Smoke on every push and pull request; the full suite on milestone branches and on demand.
           args=""
           if [ "$EVENT" = "workflow_dispatch" ]; then
             suite="$SUITE"
-            [ "$DEPENDENT" = "true" ] || args="-Pandroid.testInstrumentationRunnerArguments.notAnnotation=app.stillwater.e2e.DependsOnFix"
           elif [[ "$REF" == milestone/* ]]; then
             suite=full
           else
             suite=smoke
           fi
           if [ "$suite" = "smoke" ]; then
-            args="-Pandroid.testInstrumentationRunnerArguments.annotation=app.stillwater.e2e.Smoke -Pandroid.testInstrumentationRunnerArguments.notAnnotation=app.stillwater.e2e.DependsOnFix"
+            args="-Pandroid.testInstrumentationRunnerArguments.annotation=app.stillwater.e2e.Smoke"
           fi
           echo "suite=$suite" >> "$GITHUB_OUTPUT"
           echo "args=$args" >> "$GITHUB_OUTPUT"
@@ -112,6 +106,8 @@ jobs:
                       print("    " + (bad.get("message") or bad.text or "")[:1500].replace("\n", "\n    "))
           print(f"{total} tests, {failed} failed")
           PY
+          echo "--- screen when a journey failed (semantics trees)"
+          grep -E " E2E-TREE" "$RUNNER_TEMP/logcat.txt" | cut -c 33- | head -n 400 || true
           echo "--- activity manager lines"
           grep -E "Displayed app.stillwater|ANR in|am_anr|am_crash|am_on_resumed|am_on_create" "$RUNNER_TEMP/logcat.txt" | grep -i stillwater | tail -n 30 || true
           echo "--- last app process log"

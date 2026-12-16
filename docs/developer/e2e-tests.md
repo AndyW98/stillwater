@@ -42,19 +42,18 @@ Neither runs in the Robolectric unit-test job. They need an emulator (or a devic
   imports a MusicXML through the share path and then writes the same `FileLinkEntity` the converter writes, through
   the app's own DAO. Everything after that is real UI. E2E-04b needs only the AI master switch
   (`AiSettings.setEnabled`).
-- **E2E-01 and E2E-04 fail until the fixes are merged.** They assert the behaviour the issues describe. They are
-  marked `@DependsOnFix(issue)` and the smoke run excludes them.
+- **E2E-01 and E2E-04 guard the #118 and #123 fixes.** They are in the smoke suite, so a regression in concert
+  drag-and-drop or in the PDF reader's MusicXML action fails every push.
 
 ## Suites
 
 | Run | When | Selected by |
 |---|---|---|
-| Smoke | every push to `iteration-5/**`, every pull request | `annotation=Smoke`, `notAnnotation=DependsOnFix` |
-| Full | pushes to `milestone/**`; *Run workflow* (default) | everything, including `@DependsOnFix` |
-| Full without dependent journeys | *Run workflow* with *include_dependent* off | `notAnnotation=DependsOnFix` |
+| Smoke | every push to `iteration-5/**`, every pull request | `annotation=Smoke` |
+| Full | pushes to `milestone/**`; *Run workflow* (default) | every journey |
 
-Once #118 and #123 are merged, delete the `@DependsOnFix` markers: the smoke suite should then include those
-journeys.
+When a journey fails, the test logs every Compose root's semantics tree under the tag `E2E-TREE`, and the workflow
+prints those lines, so the log shows what was on screen.
 
 ## Running locally
 
@@ -64,8 +63,7 @@ journeys.
 
 # Only the smoke subset
 ./gradlew :app:connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.annotation=app.stillwater.e2e.Smoke \
-  -Pandroid.testInstrumentationRunnerArguments.notAnnotation=app.stillwater.e2e.DependsOnFix
+  -Pandroid.testInstrumentationRunnerArguments.annotation=app.stillwater.e2e.Smoke
 
 # One class
 ./gradlew :app:connectedDebugAndroidTest \

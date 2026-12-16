@@ -12,7 +12,7 @@ class ConcertJourneysTest : E2eBase() {
      * E2E-01: import PDFs, add them to a concert, drag an Unordered piece into the performance order, reorder by drag,
      * then leave and reopen the editor, recreate the activity and relaunch the app: the order is still there.
      */
-    @DependsOnFix(118)
+    @Smoke
     @Test fun e2e01_dragReorderPersists() {
         launchWithShare(pdf("Alpha Etude"), pdf("Beta Etude"), pdf("Gamma Etude"))
         createConcertFromLibrary("E2E Recital", "Alpha", "Beta", "Gamma")
