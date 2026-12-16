@@ -1,0 +1,163 @@
+name: E2E
+
+# On-device end-to-end journeys (app/src/androidTest) and the AI usability harness (tests/ai-usability).
+# See docs/developer/e2e-tests.md.
+on:
+  push:
+    branches: ["milestone/**", "iteration-5/**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Which journeys to run"
+        type: choice
+        options: [full, smoke]
+        default: full
+      include_dependent:
+        description: "Include journeys that need a fix from another branch (@DependsOnFix)"
+        type: boolean
+        default: true
+      run_e2e:
+        description: "Run the instrumented journeys"
+        type: boolean
+        default: true
+      run_ai_harness:
+        description: "Run the AI usability harness (heuristic policy, offline)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: e2e-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  harness-tests:
+    name: Harness unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python3 -m unittest discover tests/ai-usability
+
+  journeys:
+    name: Emulator journeys
+    if: github.event_name != 'workflow_dispatch' || inputs.run_e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
+      - uses: ./.github/actions/android-setup
+      - uses: ./.github/actions/android-emulator
+        with:
+          api-level: "35"
+      - name: Choose the suite
+        id: suite
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref_name }}
+          SUITE: ${{ inputs.suite }}
+          DEPENDENT: ${{ inputs.include_dependent }}
+        run: |
+          # Smoke on every push and pull request; the full suite on milestone branches and on demand.
+          args=""
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            suite="$SUITE"
+            [ "$DEPENDENT" = "true" ] || args="-Pandroid.testInstrumentationRunnerArguments.notAnnotation=app.stillwater.e2e.DependsOnFix"
+          elif [[ "$REF" == milestone/* ]]; then
+            suite=full
+          else
+            suite=smoke
+          fi
+          if [ "$suite" = "smoke" ]; then
+            args="-Pandroid.testInstrumentationRunnerArguments.annotation=app.stillwater.e2e.Smoke -Pandroid.testInstrumentationRunnerArguments.notAnnotation=app.stillwater.e2e.DependsOnFix"
+          fi
+          echo "suite=$suite" >> "$GITHUB_OUTPUT"
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+      - name: Job summary
+        run: |
+          {
+            echo "### E2E journeys"
+            echo "- Commit: \`${GITHUB_SHA}\` (${GITHUB_REF_NAME})"
+            echo "- Suite: ${{ steps.suite.outputs.suite }}"
+            echo "- Emulator: API $(adb shell getprop ro.build.version.sdk | tr -d '\r') ($(adb shell getprop ro.build.version.release | tr -d '\r')), ABI $(adb shell getprop ro.product.cpu.abi | tr -d '\r'), model $(adb shell getprop ro.product.model | tr -d '\r')"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Start logcat
+        run: |
+          adb logcat -c
+          nohup adb logcat -v threadtime > "$RUNNER_TEMP/logcat.txt" 2>&1 &
+      - name: Run journeys
+        run: ./gradlew :app:connectedDebugAndroidTest ${{ steps.suite.outputs.args }} --stacktrace
+      - name: Collect failure screenshots
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e-failures"
+          adb pull /sdcard/e2e-failures/. "$RUNNER_TEMP/e2e-failures/" || true
+          cp "$RUNNER_TEMP/emulator.log" "$RUNNER_TEMP/e2e-failures/" || true
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-reports
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+            ${{ runner.temp }}/logcat.txt
+            ${{ runner.temp }}/e2e-failures/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ai-usability:
+    name: AI usability harness (heuristic policy)
+    if: github.event_name == 'workflow_dispatch' && inputs.run_ai_harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: ./.github/actions/android-setup
+      - uses: ./.github/actions/android-emulator
+        with:
+          api-level: "35"
+      - name: Build the app and the seeding test APK
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Install and seed the synthetic library
+        run: |
+          APK=$(ls app/build/outputs/apk/debug/*x86_64*.apk | head -n 1)
+          TEST_APK=$(ls app/build/outputs/apk/androidTest/debug/*.apk | head -n 1)
+          adb install -r -t "$APK"
+          adb install -r -t "$TEST_APK"
+          adb shell am instrument -w -e class app.stillwater.e2e.SeedLibraryForHarness -e seed true \
+            app.stillwater.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/seed.txt"
+          grep -q "^OK" "$RUNNER_TEMP/seed.txt"
+      - name: Run the harness
+        # Usability findings never fail the build; only a crash of the harness itself does (exit code 2).
+        run: python3 tests/ai-usability/run.py --scenario all --policy heuristic
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "### AI usability harness"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Emulator: API $(adb shell getprop ro.build.version.sdk | tr -d '\r'), ABI $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+            echo
+            cat "$(ls -d tests/ai-usability/reports/*/ | tail -n 1)summary.md" 2>/dev/null || echo "No report was written."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ai-usability-reports
+          path: tests/ai-usability/reports/
+          if-no-files-found: ignore
+          retention-days: 14
