@@ -85,6 +85,7 @@ internal fun PracticeBar(
     val idle = state == ScorePlayer.State.STOPPED
     val voice = session.voiceChoice(settings.voice)
     var chooseVoice by remember { mutableStateOf(false) }
+    var transposeOpen by remember { mutableStateOf(false) }
     var tempoNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(tempoNote) { if (tempoNote != null) { delay(5000); tempoNote = null } }
     val accent by remember(session) { session.metronome?.accent ?: kotlinx.coroutines.flow.MutableStateFlow(true) }.collectAsStateWithLifecycle()
@@ -135,10 +136,16 @@ internal fun PracticeBar(
                 FilterChip(settings.repeats, { session.updateSettings { it.copy(repeats = !it.repeats) } }, { Text("Repeats") }, Modifier.padding(end = 8.dp), enabled = idle)
             }
             FilterChip(settings.notes, { session.updateSettings { it.copy(notes = !it.notes) } }, { Text("Notes") }, Modifier.padding(end = 8.dp))
+            val offset = session.soundingOffset(settings)
+            FilterChip(
+                offset != 0 || !settings.transposition.isOriginal, { transposeOpen = true },
+                { Text(transpositionLabel(offset, settings.transposition)) }, Modifier.padding(end = 8.dp),
+            )
             if (voice?.transposes == true) {
                 FilterChip(settings.concert, { session.updateSettings { it.copy(concert = !it.concert) } }, { Text(if (settings.concert) "Concert pitch" else "Written pitch") }, enabled = idle)
             }
         }
+        if (transposeOpen) TranspositionDialog(session) { transposeOpen = false }
         loop?.let { range ->
             Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 LoopControls(range, session.measureCount, session::setLoop)

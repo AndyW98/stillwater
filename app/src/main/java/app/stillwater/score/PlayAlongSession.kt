@@ -23,6 +23,8 @@ data class PracticeSettings(
     /** Null uses the reference voice. */
     val voice: PracticeVoice? = null,
     val accompaniment: Boolean = false,
+    /** Playback-only transposition and per-part instrument overrides (#108, #124); never touches the file. */
+    val transposition: ScoreTransposition = ScoreTransposition(),
 ) {
     companion object {
         /** The settings a score opens with: its written tempo (or 100). */
@@ -62,6 +64,32 @@ class PlayAlongSession(
     val defaultGroupLabel = practice.defaultGroupLabel
     val offersAccompaniment = !practice.alternatives && voices.size > 1
     val measureCount = practice.times.size
+
+    /** Each part's instrument data as the file states it (#124). */
+    val instruments: List<PartInstrument> = practice.instruments
+
+    /** The part the transposition controls speak for: the one being practised. */
+    fun focusPart(voice: PracticeVoice? = _settings.value.voice): Int = (voice ?: practice.defaultVoice)?.part ?: 0
+
+    /** Changes the playback transposition; it takes effect at once, even while playing (#108). */
+    fun setTransposition(change: (ScoreTransposition) -> ScoreTransposition) =
+        updateSettings { it.copy(transposition = change(it.transposition)) }
+
+    /** Applies a score's saved transposition to a session that is still at the original. */
+    fun restoreTransposition(saved: ScoreTransposition) {
+        if (_settings.value.transposition.isOriginal && !saved.isOriginal) setTransposition { saved }
+    }
+
+    /**
+     * How far the practised part's written pitches move when played now: the file's `<transpose>` (or the override that
+     * replaces it) plus the adjustment, at concert pitch; only the adjustment when set to sound as written.
+     */
+    fun soundingOffset(settings: PracticeSettings = _settings.value): Int {
+        val part = focusPart(settings.voice)
+        val instrument = instruments.getOrNull(part)
+        if (instrument?.percussion == true) return 0
+        return if (settings.concert) settings.transposition.effectiveFor(instrument, part) else settings.transposition.adjustment
+    }
 
     fun voiceChoice(voice: PracticeVoice?): PracticeVoiceChoice? =
         voices.firstOrNull { it.id == (voice ?: practice.defaultVoice) }
@@ -138,7 +166,10 @@ class PlayAlongSession(
             if (new.metronome != old.metronome) m.setRunning(new.metronome)
         }
         if (_state.value == ScorePlayer.State.STOPPED) { _settings.value = new; return }
-        val live = old.copy(tempo = new.tempo, metronome = new.metronome, notes = new.notes, loopCountIn = new.loopCountIn)
+        val live = old.copy(
+            tempo = new.tempo, metronome = new.metronome, notes = new.notes, loopCountIn = new.loopCountIn,
+            transposition = new.transposition,
+        )
         if (live == old) return
         _settings.value = live
         // The metronome switching on or off never touches the music (#87): the mixer sounds the clicks or not.
@@ -266,6 +297,7 @@ class PlayAlongSession(
         return ScorePlayback.plan(
             linked.score, s.tempo, s.concert, from, countIn, true, s.skipRests, s.repeats, _loop.value,
             s.loopCountIn, resume, voice = s.voice, accompaniment = s.accompaniment, fromOnset = fromOnset,
+            transposition = s.transposition,
         )
     }
 

@@ -102,6 +102,9 @@ class MusicXmlScore private constructor(private val doc: Document) {
     /** Each written measure's metre and duration across the score's parts. */
     fun measureTimes(): List<MeasureTime> = practiceScore().times
 
+    /** Every part's instrument metadata as the file states it; reading never changes the score (#124). */
+    fun partInstruments(): List<PartInstrument> = readPartInstruments(doc.documentElement)
+
     internal fun practiceScore(): PracticeScore = readPracticeScore(doc.documentElement, measures.size)
 
     /**

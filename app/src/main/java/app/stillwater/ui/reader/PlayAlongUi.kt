@@ -22,6 +22,8 @@ import app.stillwater.score.LoopEdit
 import app.stillwater.score.LoopRange
 import app.stillwater.ui.score.LoopControls
 import app.stillwater.ui.score.PracticeVoiceOptions
+import app.stillwater.ui.score.TranspositionDialog
+import app.stillwater.ui.score.transpositionLabel
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -161,6 +163,7 @@ internal fun PlayAlongBar(
     val loop by session.loop.collectAsStateWithLifecycle()
     val idle = state == ScorePlayer.State.STOPPED
     var options by remember { mutableStateOf(false) }
+    var transposeOpen by remember { mutableStateOf(false) }
     var tempoNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(tempoNote) { if (tempoNote != null) { delay(5000); tempoNote = null } }
     val accent by remember(session) { session.metronome?.accent ?: MutableStateFlow(true) }.collectAsStateWithLifecycle()
@@ -215,6 +218,10 @@ internal fun PlayAlongBar(
                         trailingIcon = { if (settings.skipRests) Icon(Icons.Rounded.Check, "On", tint = Sw.Accent) },
                         onClick = { session.updateSettings { it.copy(skipRests = !it.skipRests) } },
                     )
+                    DropdownMenuItem(
+                        text = { Text(transpositionLabel(session.soundingOffset(settings), settings.transposition)) },
+                        onClick = { options = false; transposeOpen = true },
+                    )
                     if (session.voices.size > 1) {
                         HorizontalDivider()
                         PracticeVoiceOptions(session, settings, idle, onSelected = { options = false })
@@ -247,6 +254,8 @@ internal fun PlayAlongBar(
             )
         }
         loop?.let { LoopControls(it, session.measureCount, session::setLoop, Modifier.horizontalScroll(rememberScrollState())) }
+        if (transposeOpen) TranspositionDialog(session) { transposeOpen = false }
+        session.soundingOffset(settings).takeIf { it != 0 }?.let { Text(app.stillwater.score.soundingLabel(it), color = Sw.Accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 8.dp)) }
         tempoNote?.let { Text(it, color = Sw.Warning, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) }
         if (session.voices.size > 1) {
             val activeStaff = session.defaultGroupLabel?.takeIf { settings.voice == null }
