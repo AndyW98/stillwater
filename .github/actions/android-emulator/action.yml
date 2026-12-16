@@ -35,6 +35,7 @@ runs:
         echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n e2e -k "$IMAGE" -d pixel_6
         CFG=$(find "$HOME" -path '*e2e.avd/config.ini' | head -n 1)
         echo "AVD config: $CFG"
+        export ANDROID_AVD_HOME="$(dirname "$(dirname "$CFG")")"
         sed -i '/^hw.ramSize=/d;/^disk.dataPartition.size=/d;/^hw.keyboard=/d' "$CFG"
         cat >> "$CFG" <<'INI'
         hw.ramSize=3072
