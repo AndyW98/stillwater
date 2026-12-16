@@ -120,6 +120,31 @@ If the score is for a transposing instrument (set in **Score settings**), playba
 pitch**, the pitch that actually sounds. Use the **Concert pitch / Written pitch** chip to hear the
 notes as written instead. Accompaniment moves to the same key as the selected voice.
 
+### Playback transposition
+
+The **Transpose** chip on the practice bar (or **Transposition** in the play-along options menu) changes only
+how the notes *sound*. The notation and the MusicXML file are never changed.
+
+- **In the file** shows what the score says: if it has MusicXML `<transpose>` information, its written
+  notes already sound that far from the page (a B♭ clarinet's written C sounds a whole step lower, **−2**).
+  Without it, the notes are taken as sounding as written.
+- Pick an **instrument** to say what the part is: Concert C (0), B♭ clarinet or trumpet (−2), A clarinet (−3),
+  E♭ alto sax (−9), E♭ clarinet (+3), F horn (−7), B♭ tenor sax (−14), E♭ baritone sax (−21). The number is
+  always how far the written note *sounds* from the page. Choosing the instrument the file already declares does
+  not transpose twice: your choice replaces the file's value rather than adding to it.
+- **Adjust** adds up to ±24 semitones on top, for every pitched part.
+- The active setting is shown as, for example, **Sounding −2 (B♭)**, so a pitch change is never a surprise.
+  Percussion is never transposed. A note moved outside the playable range (MIDI 0 to 127) is left out.
+- **Reset to original** puts everything back as the file has it. The setting is remembered for each score on this
+  device and is not saved into the score or any backup of it.
+- The same dialog lists **Instruments in this score**: for each part its name, instrument, MIDI channel and
+  program, the *written* transposition the file states, the *playback* transposition you hear, clef and staves.
+  Anything the file leaves out reads **Not set**. Viewing never changes the score. **Edit instrument settings**
+  lets you override the sounding transposition and MIDI program for one part; **Reset to imported** undoes it.
+
+On-device playback uses a simple tone, so the MIDI program is kept and shown but doesn't change the sound yet.
+MIDI files are not played in Stillwater yet, so this applies to MusicXML only.
+
 ## Play along on the original page
 
 A PDF or photo you converted with **Convert to MusicXML** stays on the **original page**: your edition,
