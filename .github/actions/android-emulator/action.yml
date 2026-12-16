@@ -23,7 +23,12 @@ runs:
       run: |
         SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
         yes | "$SDKM" --licenses > /dev/null || true
-        "$SDKM" "emulator" "platform-tools" "$IMAGE" > /dev/null
+        # The download occasionally fails mid-way ("Error reading Zip content"): try again.
+        for attempt in 1 2 3; do
+          "$SDKM" "emulator" "platform-tools" "$IMAGE" > /dev/null && break
+          [ "$attempt" = 3 ] && exit 1
+          echo "sdkmanager failed, retrying ($attempt)"; sleep 10
+        done
         echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
         echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
     - name: Create and boot the AVD
