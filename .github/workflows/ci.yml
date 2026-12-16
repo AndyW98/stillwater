@@ -2,8 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # Iteration branches get the same checks as main before they are merged.
+    branches: [main, "milestone/**", "iteration-5/**"]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
