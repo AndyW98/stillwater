@@ -33,8 +33,10 @@ runs:
       run: |
         export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
         echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n e2e -k "$IMAGE" -d pixel_6
-        sed -i '/^hw.ramSize=/d;/^disk.dataPartition.size=/d;/^hw.keyboard=/d' ~/.android/avd/e2e.avd/config.ini
-        cat >> ~/.android/avd/e2e.avd/config.ini <<'INI'
+        CFG=$(find "$HOME" -path '*e2e.avd/config.ini' | head -n 1)
+        echo "AVD config: $CFG"
+        sed -i '/^hw.ramSize=/d;/^disk.dataPartition.size=/d;/^hw.keyboard=/d' "$CFG"
+        cat >> "$CFG" <<'INI'
         hw.ramSize=3072
         disk.dataPartition.size=6G
         hw.keyboard=yes
