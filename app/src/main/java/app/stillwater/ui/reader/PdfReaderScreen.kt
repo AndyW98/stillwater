@@ -304,8 +304,23 @@ private fun Reader(
     var linkRefresh by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { linkRefresh++ }
     val savedDraftId = (conversionStatus as? app.stillwater.score.ScoreConversionStatus.Complete)?.fileId
-    val linkedScore by produceState<app.stillwater.score.LinkedScore?>(null, fileId, local, linkRefresh, savedDraftId) {
-        if (local) runCatching { container.playAlongSources.forSource(fileId) }.getOrNull()?.let { value = it }
+    // Kept stable (#123): replaced only when the linked file or its MusicXML changes, and kept while looking again or
+    // when looking fails, so coming back doesn't restart the play-along session or blank the MusicXML action.
+    var linkedScore by remember(fileId) { mutableStateOf<app.stillwater.score.LinkedScore?>(null) }
+    var linkResolved by remember(fileId) { mutableStateOf(!local) }
+    LaunchedEffect(fileId, local, linkRefresh, savedDraftId) {
+        if (!local) return@LaunchedEffect
+        if (savedDraftId != null && linkedScore == null) linkResolved = false
+        try {
+            val found = container.playAlongSources.forSource(fileId)
+            val previous = linkedScore
+            if (found == null || previous == null || !found.sameAs(previous)) linkedScore = found
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Keep what was found before.
+        }
+        linkResolved = true
     }
     ReaderContent(
         vm, target.title, ink.takeIf { local }, onBack, actions, onChat,
@@ -313,6 +328,7 @@ private fun Reader(
         swapPageTurn = playerPrefs.swapPageTurn,
         layoutKey = "$source:$fileId",
         linkedScore = linkedScore,
+        linkResolving = !linkResolved,
         handleSide = playerPrefs.toolbarHandle,
         handleSystemBack = handleSystemBack,
         recordingMessage = recordingError?.text?.takeIf { local && recordingError?.scoreId == fileId },
@@ -392,6 +408,8 @@ internal fun <S> ReaderContent(
     layoutKey: String = "",
     /** The MusicXML converted from this score (and its page map): the play bar and play-along (#75). */
     linkedScore: app.stillwater.score.LinkedScore? = null,
+    /** The converted MusicXML is still being looked for (#123): the MusicXML action shows as loading. */
+    linkResolving: Boolean = false,
     /** Playing a concert (#28): always in Concert Mode, with the piece controls; leaving it ends the concert. */
     setlist: ConcertSetlist? = null,
     navigation: (@Composable BoxScope.() -> Unit)? = null,
@@ -544,10 +562,22 @@ internal fun <S> ReaderContent(
     ) {
         Column(Modifier.fillMaxSize()) {
             if (!concert) recordingIndicator()
-            if (!concert && convertScore != null && conversionStatus != null &&
-                conversionStatus !is app.stillwater.score.ScoreConversionStatus.Complete
-            ) {
-                TextButton(onClick = { showConvert = true }, enabled = ready != null) { Text(conversionStatus.label()) }
+            val mxAction = musicXmlAction(
+                concert,
+                when {
+                    linkedScore != null -> ScoreLink.LINKED
+                    linkResolving -> ScoreLink.RESOLVING
+                    else -> ScoreLink.NONE
+                },
+                canConvert = convertScore != null, conversion = conversionStatus, view = scoreView,
+            )
+            MusicXmlActionRow(mxAction, enabled = ready != null) {
+                when (mxAction) {
+                    is MusicXmlAction.Switch ->
+                        playPrefs.setView(if (mxAction.toMusicXml) ScoreView.MUSICXML else ScoreView.ORIGINAL)
+                    MusicXmlAction.Convert, is MusicXmlAction.Converting -> showConvert = true
+                    MusicXmlAction.Resolving, MusicXmlAction.Hidden -> {}
+                }
             }
             if (readAloud != null && !concert) ReadAloudBar(readAloud)
             recordingMessage?.takeIf { !concert }?.let {

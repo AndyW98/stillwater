@@ -34,6 +34,11 @@ android {
         versionCode = versionCodeOf(appVersion).coerceAtLeast(1)
         versionName = appVersion
 
+        // On-device end-to-end tests (app/src/androidTest, docs/developer/e2e-tests.md).
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // With the orchestrator every test starts from freshly cleared app data.
+        testInstrumentationRunnerArguments["clearPackageData"] = "true"
+
         externalNativeBuild {
             cmake {
                 // The ABIs come from the APK splits below (ndk.abiFilters can't be combined with them).
@@ -111,6 +116,8 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
+        animationsDisabled = true
     }
 
     // Robolectric unit tests read assets from the tested (debug) variant, so the exported Room
@@ -223,4 +230,10 @@ dependencies {
     testImplementation(libs.androidx.work.testing)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
+
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestUtil(libs.androidx.test.orchestrator)
 }

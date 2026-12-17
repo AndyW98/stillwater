@@ -1,0 +1,19 @@
+{
+  "_comment": "Copy to config.json (gitignored) and adjust. Command-line flags override these values.",
+  "adb_serial": null,
+  "apk": null,
+  "policy": "heuristic",
+  "budget": {
+    "max_actions": 40,
+    "max_seconds": 300,
+    "max_cost_usd": 1.0
+  },
+  "settle_seconds": 1.0,
+  "anthropic": {
+    "model": "claude-sonnet-5-5",
+    "send_screenshot": false,
+    "price_in_per_mtok": 3.0,
+    "price_out_per_mtok": 15.0,
+    "_note": "Prices are only used for the cost budget: check them against Anthropic's current price list."
+  }
+}

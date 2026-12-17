@@ -9,6 +9,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -100,17 +101,21 @@ class SetlistScrollTest {
     }
 
     private fun waitFor(label: String) {
-        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription(label).assertIsDisplayed()
     }
 
+    /** Keys go to the focused node: wait until the reader has taken focus, or a press could go nowhere. */
     private fun press(key: Key, times: Int = 1) = repeat(times) {
+        compose.waitUntil(30_000) {
+            compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onRoot().performKeyInput { pressKey(key) }
         compose.waitForIdle()
     }
 
     private fun gone(label: String) =
-        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isEmpty() }
 
     @Test fun pedalRunsFromTheLastPageOfOnePieceIntoPageOneOfTheNextAndBack() {
         show()

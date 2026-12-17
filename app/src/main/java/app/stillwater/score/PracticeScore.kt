@@ -28,6 +28,8 @@ internal data class PracticeScore(
     val partStaffCounts: List<Int>,
     val ensemble: Boolean,
     val alternatives: Boolean,
+    /** Each part's instrument data as the file states it (#124). */
+    val instruments: List<PartInstrument> = emptyList(),
 ) {
     val defaultVoice: PracticeVoice? = tracks.keys
         .minWithOrNull(compareBy<PracticeVoice> { it.part }
@@ -166,7 +168,7 @@ internal fun readPracticeScore(root: Element, measureCount: Int): PracticeScore 
     return PracticeScore(times, choices, tracks.mapValues { (_, measures) ->
         measures.mapValues { (_, notes) -> notes.sortedBy { it.onset } }
     }, staves.mapValues { (_, numbers) -> numbers.toSet() }, partStaffCounts.toList(), ensemble,
-        declaredLayout == StaffLayoutKind.ALTERNATIVES.wire)
+        declaredLayout == StaffLayoutKind.ALTERNATIVES.wire, readPartInstruments(root))
 }
 
 private fun Element.wholes(divisions: Double): Double =

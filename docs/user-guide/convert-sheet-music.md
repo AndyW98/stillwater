@@ -11,7 +11,7 @@ an AI model that can see images (see [Connect a provider](ai-assistant.md#connec
 ## Convert a score
 
 1. Turn on the AI assistant and add a connection that can see images: OpenRouter, Gemini, ChatGPT or Claude.
-2. Open the PDF in Stillwater and choose **⋮ → Convert to MusicXML…**.
+2. Open the PDF in Stillwater and tap **Convert to MusicXML** under the top bar (or choose **⋮ → Convert to MusicXML…**).
 3. Choose **This page** or **All pages**, then **Convert**. Keep reading, switch to another file, or
    leave the app. When you return, tap the conversion status in the reader to see how much of the
    score Stillwater has read. The percentage measures the printed music read so far.

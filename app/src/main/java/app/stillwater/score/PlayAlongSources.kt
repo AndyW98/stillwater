@@ -1,7 +1,10 @@
 package app.stillwater.score
 
 /** A source's linked MusicXML ready to play along with: the file, its current text and the map checked against it. */
-class LinkedScore(val musicXmlId: String, val xml: String, val score: MusicXmlScore, val playAlong: PlayAlong?)
+class LinkedScore(val musicXmlId: String, val xml: String, val score: MusicXmlScore, val playAlong: PlayAlong?) {
+    /** The same file with the same MusicXML, so a fresh lookup needn't replace it (and restart playback). */
+    fun sameAs(other: LinkedScore): Boolean = musicXmlId == other.musicXmlId && xml == other.xml
+}
 
 /**
  * Finds the MusicXML converted from a PDF or photo (linked `musicxml_of` it, #71) and its [ScoreMap] (#75). The

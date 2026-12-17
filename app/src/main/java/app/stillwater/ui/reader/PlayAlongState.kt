@@ -99,6 +99,7 @@ internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): Pla
             if (on != playerPrefs.value.value.skipRestBars) playerPrefs.update { it.copy(skipRestBars = on) }
         }
     }
+    app.stillwater.ui.score.PersistTransposition(session, linked.musicXmlId)
     DisposableEffect(session) { onDispose { session.stop() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { session.silence() }
     val state by session.state.collectAsStateWithLifecycle()

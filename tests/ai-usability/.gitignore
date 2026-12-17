@@ -1,0 +1,6 @@
+# Run output: traces, screenshots, accessibility dumps and logcat. Never committed.
+reports/*
+!reports/.gitkeep
+__pycache__/
+*.pyc
+config.json

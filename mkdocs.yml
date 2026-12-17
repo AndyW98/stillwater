@@ -67,6 +67,7 @@ nav:
       - Architecture: developer/architecture.md
       - Building: developer/building.md
       - Testing: developer/testing.md
+      - End-to-end tests: developer/e2e-tests.md
       - Peer protocol: developer/peer-protocol.md
       - Releasing: developer/releasing.md
       - CI and Pages: developer/ci-and-pages.md
