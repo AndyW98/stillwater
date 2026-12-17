@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -64,7 +65,7 @@ internal class WorkManagerConversionRunner(
         .distinctUntilChanged()
 
     override suspend fun lookup(jobId: String): RunnerUpdate? {
-        val info = work.getWorkInfoById(UUID.fromString(jobId)).await() ?: return null
+        val info = work.getWorkInfoByIdFlow(UUID.fromString(jobId)).first() ?: return null
         return withContext(Dispatchers.IO) { toUpdate(info) }
     }
 
