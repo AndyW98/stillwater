@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.2.0](https://github.com/AndyW98/stillwater/compare/v3.1.0...v3.2.0) (2026-12-17)
+
+### Features
+
+* **practice:** playback transposition and instrument metadata for MusicXML scores ([5ee0502](https://github.com/AndyW98/stillwater/commit/5ee05026674b6b2a818a1a4ff11bc8e88f06f048))
+
+### Bug fixes
+
+* **concerts:** finish a quick drag where the finger stops ([31ec8e8](https://github.com/AndyW98/stillwater/commit/31ec8e8472919786b260e5e4ec13d1bf5afd6149)), closes [#118](https://github.com/AndyW98/stillwater/issues/118)
+* **concerts:** make drag-to-reorder reliable and scroll at the edges ([1322526](https://github.com/AndyW98/stillwater/commit/1322526d9e430c4dc068af046f3ec4d0d4a79509))
+* **reader:** keep the MusicXML action visible outside Concert Mode ([4fefde6](https://github.com/AndyW98/stillwater/commit/4fefde6795ce1019345ffffbfd42176ef27c9f09))
+* **reader:** show a concert's later pieces once their PDF opens instead of as failed ([0353cd7](https://github.com/AndyW98/stillwater/commit/0353cd7e9c0cbbce7da2d1baad666b8d6936950a))
+* **share:** keep the real name of files shared into Stillwater ([738219b](https://github.com/AndyW98/stillwater/commit/738219b5a7603ccfedbe468ed7131ab0193ea9a3)), closes [#119](https://github.com/AndyW98/stillwater/issues/119)
+
 ## [3.1.0](https://github.com/AndyW98/stillwater/compare/v3.0.0...v3.1.0) (2026-12-05)
 
 ### Features
