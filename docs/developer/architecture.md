@@ -12,6 +12,7 @@ app.stillwater
 ├── data/db           Room entities/DAOs (schema v9)
 ├── playback          resume positions (PlaybackStore, ResumePolicy), player prefs
 ├── downloads         download prefs and the DownloadGate concurrency limit
+├── conversions       the one conversion queue: ConversionCoordinator, persisted jobs, WorkManager runner
 ├── subscriptions     playlist/channel subscriptions + periodic worker
 ├── watch             watched device folders + periodic worker
 ├── backup            manifest, exporter, restore planner/restorer, BackupWorker
@@ -241,10 +242,32 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
 | Job | Runs | Notes |
 |---|---|---|
 | `IngestWorker` (one per item) | On demand | Passes through `DownloadGate` (simultaneous limit). Link downloads require a network (unmetered with *Wi-Fi only*); local copies don't. `PAUSED` items are skipped; pausing keeps partial data. |
+| `ScoreConversionWorker` (one per conversion job) | On demand, one at a time | Dispatched by `ConversionCoordinator` (below); foreground `dataSync`; never re-sends pages it already submitted. |
 | `SubscriptionWorker` | Every 6 h | `SubscriptionManager.checkAll()` queues unseen entries. |
 | `WatchFolderWorker` | Every 6 h (+ app start) | `WatchFolders.scanAll()` queues unseen files (link or copy). |
 | `BackupWorker` | On demand | Export to a SAF `.zip` / plan+restore from a `.zip` or an old folder; foreground with progress; deletes a partial zip on failure or cancel. |
 | `SharingService` | Opt-in | Foreground `specialUse` service; keeps `PeerNetworking` running after the app leaves the foreground, with Wi-Fi + partial wake locks. |
+
+## Conversion queue
+
+Every conversion (the reader's **Convert to MusicXML**, and later multi-select, **Convert all PDFs** and
+rescans, #121) is submitted as a `ConversionRequest` to the one `ConversionCoordinator` (#122). Screens never
+run their own conversion loops; Downloads › Conversions and the reader observe the same Room tables
+(`conversion_batches`, `conversion_jobs`).
+
+- **State machine:** `QUEUED → RUNNING → COMPLETED | FAILED | CANCELLED`. A queued job is *dispatched* to the
+  `ConversionRunner` (WorkManager, `ScoreConversionWorker`) only when a slot is free (one at a time by default);
+  a queued job that was never dispatched is cancelled without sending anything.
+- **Idempotency:** a job's id is also its WorkManager request id and checkpoint journal. One active job per
+  source and kind; a request whose key (kind, source, pages, connection fingerprint) already produced a result
+  still in the library is skipped unless the request is an explicit rescan.
+- **Costs:** a request must carry `costApproved`. Retrying a job whose pages may have been billed needs a second,
+  explicit approval, unless its draft was saved, in which case the retry only saves the draft.
+- **Recovery:** at start-up the coordinator asks WorkManager about every dispatched, unfinished job, applies the
+  result, then keeps following WorkManager's updates and dispatching the next job. Finished jobs are kept as
+  recent history (the newest 200); **Clear finished** removes the rows, never the files.
+- **Kinds:** `ConversionKind` names what a job produces. A new kind (MIDI, #97) adds its runner rather than a
+  second queue.
 
 ## Backup format
 
