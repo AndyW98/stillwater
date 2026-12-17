@@ -21,7 +21,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.FileProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -69,8 +68,23 @@ abstract class E2eBase {
     /** Logs the semantics trees under the tag E2E-TREE (CI prints these lines when a journey fails). */
     protected fun dumpTree(label: String) {
         android.util.Log.e("E2E-TREE", "---- $label: resumed=${activity()?.javaClass?.simpleName}")
-        runCatching { rule.onAllNodes(androidx.compose.ui.test.isRoot()).printToLog("E2E-TREE") }
-            .onFailure { android.util.Log.e("E2E-TREE", "could not print the tree", it) }
+        // One line per node with text or a label (printToLog's collection default stops at the roots, and long log
+        // messages are cut), then what the library holds.
+        runCatching {
+            val any = SemanticsMatcher("any node") { true }
+            rule.onAllNodes(any).fetchSemanticsNodes().forEach { n ->
+                val text = n.config.getOrNull(SemanticsProperties.Text)?.joinToString("|") { it.text }
+                val desc = n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString("|")
+                val dialog = n.config.getOrNull(SemanticsProperties.IsDialog) != null
+                if (text != null || desc != null || dialog) {
+                    android.util.Log.e("E2E-TREE", "node ${n.id} ${n.boundsInRoot} text=$text desc=$desc dialog=$dialog")
+                }
+            }
+        }.onFailure { android.util.Log.e("E2E-TREE", "could not read the tree", it) }
+        runCatching {
+            val ready = kotlinx.coroutines.runBlocking { container.localLibrary.allReady() }
+            android.util.Log.e("E2E-TREE", "ready files: " + ready.joinToString { "${it.title} (${it.kind})" })
+        }.onFailure { android.util.Log.e("E2E-TREE", "could not read the library", it) }
     }
 
     protected val ctx: Context = InstrumentationRegistry.getInstrumentation().targetContext
