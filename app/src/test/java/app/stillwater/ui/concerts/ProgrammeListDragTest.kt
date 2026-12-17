@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.down
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -68,5 +69,16 @@ class ProgrammeListDragTest {
         assertTrue("u joined the performance order: $ordered", "u" in ordered)
         assertEquals(3, ordered.size)
         assertTrue(unordered.isEmpty())
+    }
+
+    @Test fun `a quick drag lands where the finger stops, even past several rows`() {
+        show(piece("a"), piece("b"), piece("u", ordered = false))
+        val from = compose.onNodeWithContentDescription("Reorder U: long-press and drag").getBoundsInRoot()
+        val to = compose.onNodeWithContentDescription("Reorder A: long-press and drag").getBoundsInRoot()
+        val dy = with(compose.density) { (to.top - from.top).toPx() }
+        // Few, large moves: several swaps are due before the list has laid out again.
+        drag("U", dy = dy, steps = 3)
+        assertEquals(1, arranged.size)
+        assertEquals(listOf("u", "a", "b") to emptyList<String>(), ProgrammeOrder.split(arranged.single()))
     }
 }

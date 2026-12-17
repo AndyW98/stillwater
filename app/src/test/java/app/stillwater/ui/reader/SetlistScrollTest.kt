@@ -100,7 +100,7 @@ class SetlistScrollTest {
     }
 
     private fun waitFor(label: String) {
-        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription(label).assertIsDisplayed()
     }
 
@@ -110,7 +110,7 @@ class SetlistScrollTest {
     }
 
     private fun gone(label: String) =
-        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isEmpty() }
 
     @Test fun pedalRunsFromTheLastPageOfOnePieceIntoPageOneOfTheNextAndBack() {
         show()

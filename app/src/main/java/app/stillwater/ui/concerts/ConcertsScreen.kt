@@ -62,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -422,6 +423,28 @@ internal fun ProgrammeList(
             canScrollBackward = list.canScrollBackward, canScrollForward = list.canScrollForward,
         )
     }
+    // Pointer events can arrive faster than layout passes, and a swap waits for a current layout: look again after
+    // every layout while dragging, so a quick drag still lands where the finger stopped.
+    var releasing by remember { mutableStateOf(false) }
+    LaunchedEffect(dragKey != null) {
+        if (dragKey != null) snapshotFlow { list.layoutInfo }.collect { evaluate() }
+    }
+    // On release, let the last swaps land (a few frames at most) before saving the order.
+    LaunchedEffect(releasing) {
+        if (!releasing) return@LaunchedEffect
+        var settled = 0
+        var frames = 0
+        while (settled < 2 && frames < 30) {
+            val before = local
+            withFrameNanos { }
+            evaluate()
+            if (local == before) settled++ else settled = 0
+            frames++
+        }
+        val order = local
+        dragKey = null; dragOffset = 0f; autoScroll = 0f; releasing = false
+        arrange(order)
+    }
     LaunchedEffect(autoScroll != 0f) {
         while (autoScroll != 0f && dragKey != null) {
             val consumed = list.scrollBy(autoScroll)
@@ -454,14 +477,14 @@ internal fun ProgrammeList(
                             piece = item.piece, number = if (ordered) index + 1 else null, dragging = dragging,
                             handle = Modifier.pointerInput(item.key) {
                                 detectDragGesturesAfterLongPress(
-                                    onDragStart = { dragKey = item.key; dragOffset = 0f },
+                                    onDragStart = { releasing = false; dragKey = item.key; dragOffset = 0f },
                                     onDrag = { change, amount ->
                                         change.consume()
                                         dragOffset += amount.y
                                         evaluate()
                                     },
-                                    onDragEnd = { dragKey = null; dragOffset = 0f; autoScroll = 0f; arrange(local) },
-                                    onDragCancel = { dragKey = null; dragOffset = 0f; autoScroll = 0f; local = items },
+                                    onDragEnd = { autoScroll = 0f; releasing = true },
+                                    onDragCancel = { releasing = false; dragKey = null; dragOffset = 0f; autoScroll = 0f; local = items },
                                 )
                             },
                             onMoveUp = if (ordered && index > 0) ({ arrange(ProgrammeOrder.move(local, index, index - 1)) }) else null,
