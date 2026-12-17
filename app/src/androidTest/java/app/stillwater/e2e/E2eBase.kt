@@ -176,7 +176,15 @@ abstract class E2eBase {
 
     // ------------------------------------------------------------------ waiting and finding
 
-    protected fun waitFor(timeoutMs: Long = 30_000, condition: () -> Boolean) = rule.waitUntil(timeoutMs, condition)
+    /**
+     * Waits for [condition]. While the app is between activities (for example coming back from the background) there is
+     * briefly no Compose hierarchy to read: that counts as "not yet", not as a failure.
+     */
+    protected fun waitFor(timeoutMs: Long = 30_000, condition: () -> Boolean) = rule.waitUntil(timeoutMs) {
+        try { condition() } catch (e: IllegalStateException) {
+            if (e.message?.startsWith("No compose hierarchies found") == true) false else throw e
+        }
+    }
 
     protected fun shows(text: String, substring: Boolean = false): Boolean =
         rule.onAllNodesWithText(text, substring = substring, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
