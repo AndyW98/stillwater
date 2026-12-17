@@ -26,6 +26,8 @@ open class StillwaterApp : Application() {
         // LAN serving + discovery follow the app's foreground lifecycle.
         ProcessLifecycleOwner.get().lifecycle.addObserver(container.peerNetworking)
         container.appScope.launch { container.localLibrary.resumeUnfinished() }
+        // Conversions the last run left queued or running: reconcile with WorkManager and keep the queue moving.
+        container.conversions.start(container.appScope)
         // A recording the last run never finished (killed, crashed, out of battery): rescue it and say so.
         container.appScope.launch {
             val notices = runCatching { container.scoreRecorder.recoverUnfinished() }.getOrDefault(emptyList())
