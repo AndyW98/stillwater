@@ -269,8 +269,9 @@ abstract class E2eBase {
     }
 
     protected fun openConcert(concert: String) {
-        waitFor { rule.onAllNodes(hasText("Concerts") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-        clickText("Concerts")
+        // Already on the Concerts list (for example after Back from the editor), or go there from the navigation.
+        waitFor { shows(concert) || rule.onAllNodes(hasText("Concerts") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        if (!shows(concert)) clickText("Concerts")
         waitFor { shows(concert) }
         rule.onAllNodesWithText(concert, ignoreCase = true).onFirst().performClick()
         waitFor { shows("Performance order") }
