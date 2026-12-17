@@ -18,8 +18,14 @@ import org.junit.Test
  */
 class MusicXmlActionTest : E2eBase() {
 
-    private fun idOf(titlePart: String): String = runBlocking {
-        container.localLibrary.allReady().first { it.title.contains(titlePart, ignoreCase = true) }.id
+    /** The id of the ready library file whose title contains [titlePart], waiting for its import to finish. */
+    private fun idOf(titlePart: String): String {
+        var id: String? = null
+        waitFor(60_000) {
+            id = runBlocking { container.localLibrary.allReady() }.firstOrNull { it.title.contains(titlePart, ignoreCase = true) }?.id
+            id != null
+        }
+        return checkNotNull(id)
     }
 
     private fun openReaderOptions() {

@@ -27,7 +27,6 @@ import androidx.core.content.FileProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import app.stillwater.MainActivity
 import app.stillwater.StillwaterApp
-import org.junit.After
 import org.junit.Rule
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
@@ -47,7 +46,10 @@ abstract class E2eBase {
 
     @get:Rule(order = 1) val rule = createEmptyComposeRule()
 
-    /** On failure, logs what was on screen (every Compose root's semantics tree) while the compose rule is still up. */
+    /**
+     * On failure, logs what was on screen (every Compose root's semantics tree) while the app is still open, then
+     * closes the app. This wraps the test body and its @Before/@After, so it runs before the activity is finished.
+     */
     @get:Rule(order = 2) val treeOnFailure = org.junit.rules.TestRule { base, description ->
         object : org.junit.runners.model.Statement() {
             override fun evaluate() {
@@ -56,6 +58,9 @@ abstract class E2eBase {
                 } catch (t: Throwable) {
                     dumpTree(description.methodName)
                     throw t
+                } finally {
+                    runCatching { closeActivity() }
+                    (ctx.applicationContext as android.app.Application).unregisterActivityLifecycleCallbacks(callbacks)
                 }
             }
         }
@@ -72,11 +77,6 @@ abstract class E2eBase {
     private val instr = InstrumentationRegistry.getInstrumentation()
 
     protected val container get() = (ctx.applicationContext as StillwaterApp).container
-
-    @After fun closeApp() {
-        closeActivity()
-        (ctx.applicationContext as android.app.Application).unregisterActivityLifecycleCallbacks(callbacks)
-    }
 
     // Activities are started with Instrumentation.startActivitySync, not ActivityScenario: the scenario waits for
     // lifecycle callbacks of the test runner's monitor that never complete for this activity on the CI emulator.
@@ -141,6 +141,18 @@ abstract class E2eBase {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         start(share)
+        if (seeds.any { it.mime == Fixtures.PDF_MIME }) answerRolePrompt()
+    }
+
+    /**
+     * Adding PDFs asks once what they are (#65): a dialog over the library that blocks every tap until answered.
+     * Answer it the way a musician would, with "Sheet music", and wait for it to close.
+     */
+    protected fun answerRolePrompt() {
+        val choice = hasText("Sheet music") and hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())
+        waitFor(60_000) { rule.onAllNodes(choice).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(choice).onFirst().performClick()
+        waitFor(30_000) { rule.onAllNodes(androidx.compose.ui.test.isDialog()).fetchSemanticsNodes().isEmpty() }
     }
 
     protected fun launchPlain() {
