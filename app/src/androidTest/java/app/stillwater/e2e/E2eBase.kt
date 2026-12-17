@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.FileProvider
@@ -211,20 +212,52 @@ abstract class E2eBase {
 
     // ------------------------------------------------------------------ library
 
-    /** Waits until every title is in the library and nothing is still being added. */
-    protected fun waitForLibrary(vararg titles: String) =
-        waitFor(120_000) { titles.all { shows(it, substring = true) } && !shows("Adding…") }
+    /**
+     * Waits until every title has finished importing (the library's own record), then until the library grid shows the
+     * first of them. The grid is lazy and its cards are large, so on a phone only the first one or two exist in the UI
+     * at a time: the others are reached by scrolling ([scrollLibraryTo]), as a user would.
+     */
+    protected fun waitForLibrary(vararg titles: String) {
+        waitFor(120_000) {
+            val ready = kotlinx.coroutines.runBlocking { container.localLibrary.allReady() }
+            titles.all { t -> ready.any { it.title.contains(t, ignoreCase = true) } }
+        }
+        titles.firstOrNull()?.let(::scrollLibraryTo)
+    }
+
+    /** Scrolls the library grid (the tallest scrollable on screen) until the card titled [title] is visible. */
+    protected fun scrollLibraryTo(title: String) {
+        val target = hasText(title, substring = true, ignoreCase = true)
+        waitFor(60_000) {
+            val grids = rule.onAllNodes(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNodes()
+            val tallest = grids.indices.maxByOrNull { grids[it].boundsInRoot.height }
+            if (tallest != null) {
+                runCatching {
+                    rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[tallest]
+                        .performScrollToNode(target)
+                }
+            }
+            rule.onAllNodes(target).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
 
     protected fun openFromLibrary(title: String) {
         waitForLibrary(title)
+        scrollLibraryTo(title)
         rule.onAllNodesWithText(title, substring = true, ignoreCase = true).onFirst().performClick()
     }
 
     /** Selects [titles] in the library and adds them to a new concert [concert] (they land in Unordered). */
     protected fun createConcertFromLibrary(concert: String, vararg titles: String) {
         waitForLibrary(*titles)
+        scrollLibraryTo(titles[0])
         rule.onAllNodesWithText(titles[0], substring = true, ignoreCase = true).onFirst().performTouchInput { longClick() }
-        for (t in titles.drop(1)) rule.onAllNodesWithText(t, substring = true, ignoreCase = true).onFirst().performClick()
+        // Selecting adds the selection bar above the grid, which can push the next cards out of view.
+        waitFor { shows("Add to concert") }
+        for (t in titles.drop(1)) {
+            scrollLibraryTo(t)
+            rule.onAllNodesWithText(t, substring = true, ignoreCase = true).onFirst().performClick()
+        }
         waitFor { shows("Add to concert") }
         rule.onNodeWithText("Add to concert").performClick()
         val nameField = hasSetTextAction() and hasText("New concert")

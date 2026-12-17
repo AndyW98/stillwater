@@ -17,12 +17,12 @@ class ReaderJourneysTest : E2eBase() {
         openFromLibrary("Alpha")
         waitForPage("Page 1 of 3")
         clickBack()
-        waitFor(30_000) { shows("Alpha", substring = true) && shows("Gamma", substring = true) }
+        waitForLibrary("Alpha", "Gamma")
 
         openFromLibrary("Gamma")
         waitFor(60_000) { showsDesc("Score settings") || showsDesc("Open with another app") }
         clickBack()
-        waitFor(30_000) { shows("Alpha", substring = true) && shows("Gamma", substring = true) }
+        waitForLibrary("Alpha", "Gamma")
     }
 
     /** E2E-05: send the app to the background and bring it back, then recreate it: the reader stays on the same page. */
