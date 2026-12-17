@@ -100,8 +100,16 @@ class SetlistScrollTest {
         return vms.map { it.second }
     }
 
+    /** Every page label on screen, for a failure message. */
+    private fun labels(): List<String> = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription), useUnmergedTree = true)
+        .fetchSemanticsNodes().flatMap { it.config[SemanticsProperties.ContentDescription] }
+
     private fun waitFor(label: String) {
-        compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
+        try {
+            compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError("Waited for \"$label\"; on screen: ${labels()}; played=$played", e)
+        }
         compose.onNodeWithContentDescription(label).assertIsDisplayed()
     }
 
