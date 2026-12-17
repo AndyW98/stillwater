@@ -42,7 +42,7 @@ happens you see what will be done:
 - **copied from the backup**: files that are in the backup;
 - **downloaded again from their links**: no file in the backup, but it came from a link
   (switch **Re-download videos without a file** off to skip these);
-- **linked files reconnected**: files you'd kept in place, if the file is still readable;
+- **linked files reconnected**: files you'd kept in place, if Android still gives Stillwater access to them;
 - **skipped**, with the reason: already in your library, downloaded from another device
   (download it again from there), or no file and no link.
 
