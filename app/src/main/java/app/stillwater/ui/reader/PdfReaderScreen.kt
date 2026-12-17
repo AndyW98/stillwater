@@ -821,6 +821,12 @@ internal fun <S> Page(
     // A new version (e.g. the draft just saved) keeps the old picture up until the new one is ready.
     LaunchedEffect(version?.id, erased, retry.intValue) {
         failed = false
+        // A concert's scroll shows every piece's pages at once, some before their PDF has opened (#93): wait for it,
+        // or the first render finds no document and the page shows as failed.
+        if (vm.state.first { it !is ReaderState.Loading } is ReaderState.Error) {
+            failed = true
+            return@LaunchedEffect
+        }
         val page = try {
             vm.acquirePage(index, widthPx, version, erased)
         } catch (e: CancellationException) {
