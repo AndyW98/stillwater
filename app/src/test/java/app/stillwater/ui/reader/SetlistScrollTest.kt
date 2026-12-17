@@ -63,9 +63,9 @@ class SetlistScrollTest {
                 override fun renderPage(index: Int, maxEdge: Int): Bitmap {
                     rendered += index
                     return Bitmap.createBitmap(maxEdge * 3 / 4, maxEdge, Bitmap.Config.ARGB_8888)
-            }
-            override fun pageText(index: Int): String? = null
-            override fun close() = fd.close()
+                }
+                override fun pageText(index: Int): String? = null
+                override fun close() = fd.close()
             }
         }
     }
