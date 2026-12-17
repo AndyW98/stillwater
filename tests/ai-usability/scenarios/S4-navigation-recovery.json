@@ -1,0 +1,30 @@
+{
+  "id": "S4-navigation-recovery",
+  "title": "Recover from a wrong turn",
+  "persona": "A first-time user who tapped the wrong place and does not know how the app is organised.",
+  "goal": "You wanted to read Alpha Etude but you are somewhere else. Get back to your library and open Alpha Etude.",
+  "success": [
+    {
+      "any_text": [
+        "Page 1 of",
+        "Page 2 of",
+        "Page 3 of"
+      ]
+    }
+  ],
+  "invariants": [],
+  "heuristic": {
+    "keywords": [
+      "Alpha",
+      "Back"
+    ],
+    "max_back": 3
+  },
+  "max_actions": 20,
+  "max_seconds": 180,
+  "setup": {
+    "wrong_turn": [
+      "Concerts"
+    ]
+  }
+}

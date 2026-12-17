@@ -1,0 +1,52 @@
+{
+  "id": "S3-playback-and-concert-mode",
+  "title": "Start and stop playback, enter and leave Concert Mode",
+  "persona": "A violinist who practises along with a score and then wants a distraction-free view for a performance.",
+  "goal": "Open the Delta Scale score, start its playback and stop it again. Then open Alpha Etude, switch to Concert Mode and leave Concert Mode.",
+  "success": [
+    {
+      "any_text": [
+        "Reader options"
+      ]
+    },
+    {
+      "none_text": [
+        "Exit Concert Mode"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "concert-mode-no-exit",
+      "when": {
+        "any_text": [
+          "Show controls"
+        ]
+      },
+      "expect": {
+        "any_text": [
+          "Exit Concert Mode",
+          "End concert"
+        ]
+      },
+      "message": "Concert Mode is showing but there is no visible way to exit it."
+    }
+  ],
+  "heuristic": {
+    "keywords": [
+      "Delta",
+      "Play",
+      "Stop",
+      "Pause",
+      "Back",
+      "Alpha",
+      "Reader options",
+      "Concert Mode",
+      "Exit Concert Mode"
+    ],
+    "max_back": 1
+  },
+  "max_actions": 35,
+  "max_seconds": 300,
+  "setup": {}
+}

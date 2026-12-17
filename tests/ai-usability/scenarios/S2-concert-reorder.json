@@ -1,0 +1,45 @@
+{
+  "id": "S2-concert-reorder",
+  "title": "Build a concert and reorder its setlist by dragging (#118)",
+  "persona": "A music teacher preparing a recital who wants the pieces in a specific running order.",
+  "goal": "Make a concert called Recital with the Alpha, Beta and Gamma etudes. Put all three in the performance order so that Gamma comes first, then Alpha, then Beta.",
+  "success": [
+    {
+      "order_text": [
+        "Gamma",
+        "Alpha",
+        "Beta",
+        "Unordered"
+      ]
+    }
+  ],
+  "invariants": [],
+  "heuristic": {
+    "keywords": [
+      "Concerts",
+      "New concert",
+      "Create",
+      "Recital",
+      "Add pieces",
+      "Alpha",
+      "Beta",
+      "Gamma",
+      "Add to performance order",
+      "Piece options",
+      "Add"
+    ],
+    "inputs": [
+      "Recital"
+    ],
+    "drags": [
+      {
+        "from": "Reorder Gamma",
+        "to": "Reorder Alpha"
+      }
+    ],
+    "max_back": 1
+  },
+  "max_actions": 45,
+  "max_seconds": 300,
+  "setup": {}
+}
