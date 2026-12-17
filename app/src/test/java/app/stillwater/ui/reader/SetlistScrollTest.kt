@@ -54,23 +54,26 @@ class SetlistScrollTest {
     @get:Rule val tmp = TemporaryFolder()
 
     /** A score of [count] pages that records which of its own pages were rendered. */
-    private class Pages(private val count: Int) : PdfPages {
+    private class Pages(private val count: Int, private val openDelayMs: Long = 0) : PdfPages {
         val rendered: MutableList<Int> = Collections.synchronizedList(mutableListOf())
-        override fun open(fd: ParcelFileDescriptor): PdfDoc = object : PdfDoc {
-            override val pageCount = count
-            override fun renderPage(index: Int, maxEdge: Int): Bitmap {
-                rendered += index
-                return Bitmap.createBitmap(maxEdge * 3 / 4, maxEdge, Bitmap.Config.ARGB_8888)
+        override fun open(fd: ParcelFileDescriptor): PdfDoc {
+            Thread.sleep(openDelayMs) // a slow document, still opening when its pages are first shown
+            return object : PdfDoc {
+                override val pageCount = count
+                override fun renderPage(index: Int, maxEdge: Int): Bitmap {
+                    rendered += index
+                    return Bitmap.createBitmap(maxEdge * 3 / 4, maxEdge, Bitmap.Config.ARGB_8888)
+                }
+                override fun pageText(index: Int): String? = null
+                override fun close() = fd.close()
             }
-            override fun pageText(index: Int): String? = null
-            override fun close() = fd.close()
         }
     }
 
     private val run = ConcertRun(
         1, listOf(SetlistPiece("a", "Allegro"), SetlistPiece("b", "Bourrée"), SetlistPiece("x", "Xylo", musicXml = true)),
     )
-    private val pages = listOf(Pages(2), Pages(3))
+    private var pages = listOf(Pages(2), Pages(3))
     private val saved = Collections.synchronizedList(mutableListOf<Int>())
     private val played = mutableListOf<ConcertRun>()
     private var ended = 0
@@ -100,8 +103,16 @@ class SetlistScrollTest {
         return vms.map { it.second }
     }
 
+    /** Every page label on screen, for a failure message. */
+    private fun labels(): List<String> = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription), useUnmergedTree = true)
+        .fetchSemanticsNodes().flatMap { it.config[SemanticsProperties.ContentDescription] }
+
     private fun waitFor(label: String) {
-        compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
+        try {
+            compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError("Waited for \"$label\"; on screen: ${labels()}; played=$played", e)
+        }
         compose.onNodeWithContentDescription(label).assertIsDisplayed()
     }
 
@@ -178,5 +189,12 @@ class SetlistScrollTest {
         gone("Allegro, page 1")
         compose.onNodeWithContentDescription("End concert").performClick()
         compose.runOnIdle { assertEquals(1, ended) }
+    }
+
+    @Test fun aPieceStillOpeningShowsItsPagesOnceItOpensInsteadOfFailing() {
+        pages = listOf(Pages(2), Pages(3, openDelayMs = 500))
+        show(at = 1)
+        waitFor("Bourrée, page 1")
+        assertTrue("no page failed: ${labels()}", labels().none { it.startsWith("Couldn't show") })
     }
 }
