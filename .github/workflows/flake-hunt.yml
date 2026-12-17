@@ -12,6 +12,6 @@ jobs:
       - name: Run SetlistScrollTest repeatedly
         run: |
           for i in 1 2 3 4 5 6; do
-            ./gradlew :app:testDebugUnitTest --tests 'app.stillwater.ui.reader.SetlistScrollTest' --rerun-tasks -q > /dev/null 2>&1 || echo "run $i failed"
+            ./gradlew :app:testDebugUnitTest --tests 'app.stillwater.ui.reader.SetlistScrollTest' --rerun -q > /dev/null 2>&1 || echo "run $i failed"
             for f in app/build/test-results/testDebugUnitTest/*.xml; do grep -q "<failure" "$f" && sed -n '/<failure/,/<\/failure>/p' "$f" | head -40; done || true
           done
