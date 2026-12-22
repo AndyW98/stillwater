@@ -390,23 +390,7 @@ class AppViewModel(
 
     /** Copies the file's bytes to [destination] (the document the person picked), off the main thread. */
     fun saveCopyTo(event: UiEvent.SaveCopy, destination: String, io: ContentIo) {
-        viewModelScope.launch {
-            val message = try {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val file = c.localLibrary.get(event.fileId) ?: error("This file is no longer in your library")
-                    val (path, uri) = c.localLibrary.mediaFileOrUri(file)
-                    val input = path?.takeIf { it.exists() }?.inputStream() ?: uri?.let(io::openInput) ?: error("The file is missing")
-                    val output = io.openOutput(destination) ?: run { input.close(); error("Couldn't write to that location") }
-                    copyTo(input, output)
-                }
-                "Saved a copy"
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                "Couldn't save a copy: ${e.message ?: "unknown error"}"
-            }
-            _messages.send(message)
-        }
+        viewModelScope.launch { _messages.send(saveCopy(c.localLibrary, event.fileId, destination, io) ?: "Saved a copy") }
     }
 
     private val _rolePrompt = MutableStateFlow<List<String>?>(null)

@@ -2,8 +2,11 @@ package app.stillwater.ui.midi
 
 import android.content.Context
 import android.media.MediaPlayer
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -29,11 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.stillwater.AppContainer
 import app.stillwater.conversions.ConversionJobEntity
 import app.stillwater.conversions.ConversionKind
 import app.stillwater.conversions.ConversionState
@@ -43,14 +45,10 @@ import app.stillwater.ui.ShareFiles
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.ProgressButton
 import app.stillwater.ui.openExternally
-import app.stillwater.ui.suggestedFileName
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 
 /** Where an export the person asked for has got to. */
 internal sealed interface MidiExportState {
@@ -82,6 +80,7 @@ internal fun MidiExport(musicXmlId: String, onDismiss: () -> Unit, unsavedEdits:
     var jobId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var saved by remember { mutableStateOf(false) }
     LaunchedEffect(musicXmlId, attempt) {
         jobId = null
         error = null
@@ -107,62 +106,47 @@ internal fun MidiExport(musicXmlId: String, onDismiss: () -> Unit, unsavedEdits:
     DisposableEffect(preview) { onDispose { preview.stop() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { preview.stop() }
 
-    fun withFile(fileId: String, use: (File, String) -> Unit) {
+    val save = rememberMidiSaver { failure -> problem = failure; saved = failure == null }
+    fun withFile(fileId: String, use: suspend (OpenTarget.External) -> Unit) {
         problem = null
+        saved = false
         scope.launch {
-            val found = exportedFile(container, fileId)
-            if (found == null) problem = "The MIDI file is no longer in your library. Convert the score again." else use(found.first, found.second)
+            val target = midiTarget(context, container, fileId)
+            if (target == null) problem = "The MIDI file is no longer in your library. Convert the score again." else use(target)
         }
     }
     MidiExportDialog(
         state = midiExportState(error, job?.takeIf { it.id == jobId }),
-        playing = playing, unsavedEdits = unsavedEdits, transposed = transposed, problem = problem,
+        playing = playing, unsavedEdits = unsavedEdits, transposed = transposed, problem = problem, saved = saved,
         onPlay = { fileId ->
-            if (playing) preview.stop() else withFile(fileId) { file, _ ->
+            if (playing) preview.stop() else withFile(fileId) {
                 playing = true
-                if (!preview.start(file)) problem = "This device couldn't play the file. Share it or open it with another app."
+                if (!preview.start(context, it.uri.toUri())) problem = "This device couldn't play the file. Share it or open it with another app."
             }
         },
         onShare = { fileId ->
-            withFile(fileId) { file, title ->
-                val target = shareable(context, container, file, title)
-                if (target == null || !ShareFiles.start(context, listOf(target))) problem = "No app on this device can take this file."
-            }
+            withFile(fileId) { if (!ShareFiles.start(context, listOf(it))) problem = "No app on this device can take this file." }
         },
         onOpenWith = { fileId ->
-            withFile(fileId) { file, title ->
-                val target = shareable(context, container, file, title)
-                if (target == null || !openExternally(context, target)) problem = "No app on this device can open this file."
-            }
+            withFile(fileId) { if (!openExternally(context, it)) problem = "No app on this device can open this file." }
         },
+        onSaveCopy = { fileId -> withFile(fileId) { save(fileId, it.title) } },
         onRetry = { attempt++ }, onDismiss = onDismiss,
     )
 }
-
-/** The export's file and title; null once it is gone. */
-private suspend fun exportedFile(container: AppContainer, fileId: String): Pair<File, String>? = withContext(Dispatchers.IO) {
-    val file = container.localLibrary.get(fileId) ?: return@withContext null
-    container.localLibrary.mediaFileOrUri(file).first?.takeIf { it.exists() }?.let { it to file.title }
-}
-
-/** The file for another app under its score's name, rather than the name it is stored under. */
-private fun shareable(context: Context, container: AppContainer, file: File, title: String): OpenTarget.External? = runCatching {
-    val name = suggestedFileName(title.removeSuffix(" (MIDI)"), "mid")
-    OpenTarget.External(FileProvider.getUriForFile(context, container.fileProviderAuthority, file, name).toString(), "audio/midi", name)
-}.getOrNull()
 
 /** Plays a MIDI file with Android's own synthesizer. [onStopped] runs whenever it stops, however that happens. */
 private class MidiPreview(private val onStopped: () -> Unit) {
     private var player: MediaPlayer? = null
 
-    fun start(file: File): Boolean {
+    fun start(context: Context, uri: Uri): Boolean {
         stop()
         val next = MediaPlayer()
         player = next
         return runCatching {
             next.setOnCompletionListener { stop() }
             next.setOnErrorListener { _, _, _ -> stop(); true }
-            next.setDataSource(file.path)
+            next.setDataSource(context, uri)
             next.prepare() // a small local file
             next.start()
         }.onFailure { stop() }.isSuccess
@@ -176,6 +160,7 @@ private class MidiPreview(private val onStopped: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MidiExportDialog(
     state: MidiExportState,
@@ -183,9 +168,11 @@ internal fun MidiExportDialog(
     unsavedEdits: Boolean,
     transposed: Boolean,
     problem: String?,
+    saved: Boolean,
     onPlay: (fileId: String) -> Unit,
     onShare: (fileId: String) -> Unit,
     onOpenWith: (fileId: String) -> Unit,
+    onSaveCopy: (fileId: String) -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -209,10 +196,14 @@ internal fun MidiExportDialog(
                         if (transposed) Text("It includes your playback transposition.")
                         if (unsavedEdits) Text("Your unsaved edits aren't in it. Save a version, then convert again.")
                         state.warnings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-                        OutlinedButton(onClick = { onPlay(state.fileId) }) {
-                            Icon(if (playing) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, null)
-                            Text(if (playing) "Stop" else "Play")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { onPlay(state.fileId) }) {
+                                Icon(if (playing) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, null)
+                                Text(if (playing) "Stop" else "Play")
+                            }
+                            OutlinedButton(onClick = { onSaveCopy(state.fileId) }) { Text("Save a copy…") }
                         }
+                        if (saved) Text("Saved a copy.")
                     }
                 }
                 problem?.let { Text(it, color = Sw.Danger) }
