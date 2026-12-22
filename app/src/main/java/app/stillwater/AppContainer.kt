@@ -70,6 +70,7 @@ class AppContainer(context: Context) {
     val settingsPrefs = app.stillwater.ui.settings.SettingsPrefs(appContext)
     val noteSettings = app.stillwater.ui.note.NoteSettings(appContext)
     val viewPrefs = app.stillwater.ui.library.ViewPrefs(appContext)
+    val recentScores = app.stillwater.ui.library.RecentScores(appContext)
     val playerPrefs = app.stillwater.playback.PlaybackPrefs(appContext)
     /** Each score's playback transposition and instrument overrides (#108, #124), apart from the files. */
     val transpositionStore: app.stillwater.score.TranspositionStore = app.stillwater.score.PrefsTranspositionStore(appContext)
@@ -334,6 +335,10 @@ class AppContainer(context: Context) {
                 }
             },
         )
+    }
+    /** Reviews a multi-select or Convert all and submits it to [conversions] (#121). */
+    val bulkConversions by lazy {
+        app.stillwater.conversions.BulkConversions(localLibrary, versionDao, db.conversions(), conversions)
     }
     /** A MusicXML score as a MIDI file, made on this device (#97). */
     val midiExports by lazy {

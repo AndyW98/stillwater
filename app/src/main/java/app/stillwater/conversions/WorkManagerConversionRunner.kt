@@ -1,6 +1,7 @@
 package app.stillwater.conversions
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
@@ -46,6 +47,8 @@ internal class WorkManagerConversionRunner(
             .addTag("${ScoreConversionScheduler.ORDER}${job.createdAt}")
             .addTag("${ScoreConversionScheduler.JOURNAL}${job.journal}")
             .keepResultsForAtLeast(30, TimeUnit.DAYS)
+            // For a batch item the worker puts back before sending anything (offline, or refused by Android).
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
             .build()
         work.enqueueUniqueWork(name(job.id), ExistingWorkPolicy.KEEP, request).await()
     }

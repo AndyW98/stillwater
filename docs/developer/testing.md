@@ -144,6 +144,11 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
   Stop mid-sentence, leave the screen, and turn off AI to check that playback stops and the model
   is released. JVM tests use the synthesis and playback ports.
 
+- **Bulk conversion** (the queue, review and worker are tested with fakes, and E2E-07 on an emulator): on a phone with
+  a real provider, convert at least three scores, turn the screen off after the first, and check whether Android lets
+  the next ones start or they show *Waiting to start…* until you return. Turn on airplane mode mid-batch: scores not
+  yet sent must wait, not fail.
+
 - **Streaming read-aloud** (`SpeechChunker`, `speakPipelined` are tested with fakes): on a phone, check the
   time to first sound while a reply streams, gaps between sentences, and that Stop, a new message and
   interrupting in voice mode silence it at once, with Kokoro, Android speech and a server voice.

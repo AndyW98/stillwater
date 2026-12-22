@@ -27,6 +27,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -272,7 +276,7 @@ class ShellRenderTest {
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletLibrary() {
-        render("tablet-library", WindowWidthSizeClass.Expanded)
+        render("tablet-library", WindowWidthSizeClass.Expanded, waitForText = "Continue watching")
         compose.onNodeWithContentDescription("AI assistant").assertDoesNotExist()
     }
 
@@ -328,6 +332,79 @@ class ShellRenderTest {
         runBlocking {
             val id = c.concerts.concerts().first().single { it.name == "Spring chamber evening" }.id
             org.junit.Assert.assertEquals(setOf("s1", "s2"), c.concerts.piecesNow(id).map { it.fileId }.toSet())
+        }
+    }
+
+    /** Scores with composers and instruments, three of them opened before (#83). */
+    private fun seedMusicLibrary() {
+        seedConcerts()
+        runBlocking {
+            val kinds = app.stillwater.data.db.MusicLabelKind.entries.associateBy { it.name }
+            suspend fun label(kind: String, name: String, vararg ids: String) =
+                c.localLibrary.setMusicLabel(ids.toList(), c.localLibrary.createMusicLabel(kinds.getValue(kind), name)!!, true)
+            listOf("s1" to "Suite No. 1", "s2" to "Salut d'amour", "s3" to "Après un rêve", "s4" to "Libertango")
+                .forEach { (id, title) -> c.localLibrary.renameVideo(id, title) }
+            c.localLibrary.setRole(listOf("s1", "s2", "s3", "s4"), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
+            label("COMPOSER", "Bach", "s1"); label("COMPOSER", "Elgar", "s2")
+            label("COMPOSER", "Fauré", "s3"); label("COMPOSER", "Piazzolla", "s4")
+            label("INSTRUMENT", "Cello", "s1", "s2", "s3"); label("GROUP", "Winter recital", "s1", "s2")
+            c.localLibrary.setFavorite("s2", true)
+        }
+        listOf("s4", "s1", "s2").forEach(c.recentScores::opened)
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletMusicLibrary() {
+        seedMusicLibrary()
+        render("tablet-music-library", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Recent scores") { vm ->
+            vm.updateListOptions { it.copy(filter = app.stillwater.ui.library.QuickFilter.SHEET_MUSIC) }
+        }
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test fun phoneScoreSearch() {
+        seedMusicLibrary()
+        render("phone-recent-scores", WindowWidthSizeClass.Compact, onlinePeer = false, waitForText = "Recent scores")
+        compose.onNodeWithText("Recent scores").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.waitForIdle()
+        val field = compose.onNode(androidx.compose.ui.test.hasSetTextAction())
+        field.assert(androidx.compose.ui.test.isFocused()) // ready to type after one tap
+        field.performTextInput("cello faure")
+        compose.waitUntil(10_000) {
+            compose.mainClock.advanceTimeBy(100)
+            compose.onAllNodesWithText("Libertango").fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithText("Après un rêve").assertExists()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        File("build/shell-renders/phone-score-search.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    @Config(qualifiers = "w360dp-h640dp-port-xhdpi")
+    @Test fun phoneConcertPieces() {
+        val pieces = listOf("Suite No. 1", "Salut d'amour", "Après un rêve", "Libertango")
+        val setlist = app.stillwater.ui.concerts.ConcertSetlist(
+            "2 / 4 · Next: Après un rêve", {}, {}, {}, pieces = pieces, index = 1, onPiece = {},
+        ) { _, _, _ -> }
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                app.stillwater.ui.reader.ReaderFrame(
+                    title = "Salut d'amour", pageLabel = null, onBack = {}, concert = true, concertControlsShown = true, setlist = setlist,
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White),
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("2 / 4 · Next: Après un rêve").performClick()
+        compose.waitForIdle()
+        val out = File("build/shell-renders").apply { mkdirs() }
+        File(out, "phone-concert-pieces.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
 
@@ -499,6 +576,41 @@ class ShellRenderTest {
         it.open(Screen.Downloads)
     }
 
+    /** Bulk conversion (#121): scores in every state the review explains. */
+    private fun seedBulkConversion() {
+        seedConcerts()
+        runBlocking {
+            c.localLibrary.setRole(listOf("s1", "s2", "s3"), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
+            c.localLibrary.setRole(listOf("pdf1"), app.stillwater.core.model.ContentRole.OTHER)
+            listOf("s1" to 6, "s2" to 2, "s3" to 3, "s4" to 8).forEach { (id, pages) -> c.db.details().upsertPdf(PdfDetailsEntity(id, pages)) }
+            c.db.ai().upsertConnection(app.stillwater.ai.data.AiConnectionEntity(
+                "vision", "OpenRouter", app.stillwater.ai.data.AiProviderType.OPENAI_COMPATIBLE, "https://example.com/v1", "vision-model",
+                null, canSeeImages = true, isDefault = true, createdAt = 0,
+            ))
+            c.localLibrary.allReady().forEach { f ->
+                c.localLibrary.mediaFileOrUri(f).first?.apply { parentFile?.mkdirs(); if (!exists()) writeBytes(byteArrayOf(1)) }
+            }
+        }
+        c.aiSettings.setEnabled(true)
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletConvertAll() = render("tablet-convert-all", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Sends ") {
+        seedBulkConversion()
+        it.convertAllPdfs()
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test fun phoneConvertAll() = render("phone-convert-all", WindowWidthSizeClass.Compact, onlinePeer = false, waitForText = "Sends ") {
+        seedBulkConversion()
+        it.convertAllPdfs()
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test fun phoneLibraryActions() = render("phone-library-actions", WindowWidthSizeClass.Compact, onlinePeer = false, waitForDescription = "Actions") {
+        c.aiSettings.setEnabled(true)
+    }
+
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletListSelect() = render("tablet-list-select", WindowWidthSizeClass.Expanded) {
         runBlocking { c.localLibrary.setFavorite("v0", true) }
@@ -510,12 +622,12 @@ class ShellRenderTest {
     @Test fun tabletDaylight() = render("tablet-daylight", WindowWidthSizeClass.Expanded, palette = Palettes.Daylight)
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
-    @Test fun phonePlum() = render("phone-plum", WindowWidthSizeClass.Compact, palette = Palettes.Plum)
+    @Test fun phonePlum() = render("phone-plum", WindowWidthSizeClass.Compact, palette = Palettes.Plum, waitForText = "Continue watching")
     @Test fun phoneRoyalPurple() = render("phone-royal-purple", WindowWidthSizeClass.Compact, palette = Palettes.RoyalPurple)
     @Test fun phoneRoyalBlue() = render("phone-royal-blue", WindowWidthSizeClass.Compact, palette = Palettes.RoyalBlue)
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
-    @Test fun phoneLibrary() = render("phone-library", WindowWidthSizeClass.Compact)
+    @Test fun phoneLibrary() = render("phone-library", WindowWidthSizeClass.Compact, waitForText = "Continue watching")
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phoneReaderPageRetry() {

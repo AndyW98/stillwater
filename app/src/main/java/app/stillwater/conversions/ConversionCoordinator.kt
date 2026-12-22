@@ -200,6 +200,18 @@ class ConversionCoordinator(
         return result
     }
 
+    /**
+     * Retries every failed or cancelled score of a batch, leaving out attempts an earlier retry replaced. Without
+     * [approveNewCharge], scores whose pages may already have been billed are left as they are. Returns how many were queued.
+     */
+    suspend fun retryBatch(batchId: String, approveNewCharge: Boolean = false): Int {
+        val jobs = dao.jobsIn(batchId)
+        val replaced = jobs.mapNotNull { it.retryOf }.toSet()
+        return jobs.filter { it.id !in replaced && (it.state == ConversionState.FAILED || it.state == ConversionState.CANCELLED) }
+            .sortedBy { it.position }
+            .count { retry(it.id, approveNewCharge) is RetryResult.Queued }
+    }
+
     /** Finishes saving [journal]'s draft (from the reader's "Finish saving"). Never calls the provider. */
     suspend fun saveDraft(sourceId: String, journal: String): RetryResult {
         val old = dao.finishedWithJournal(sourceId, journal) ?: return RetryResult.NotRetryable
@@ -298,7 +310,8 @@ class ConversionCoordinator(
     }
 
     private fun merge(job: ConversionJobEntity, update: RunnerUpdate): ConversionJobEntity = when (update) {
-        is RunnerUpdate.Waiting -> job
+        // Also a started job the runner put back, for example until the phone is online again.
+        is RunnerUpdate.Waiting -> job.copy(state = ConversionState.QUEUED, progress = null, saving = false)
         is RunnerUpdate.Running -> job.copy(
             state = ConversionState.RUNNING, progress = update.percent ?: job.progress, saving = update.saving,
         )

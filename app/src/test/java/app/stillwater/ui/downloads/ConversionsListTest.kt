@@ -97,4 +97,22 @@ class ConversionsListTest {
         }
         compose.onNodeWithText("No conversions").assertExists()
     }
+
+    @Test fun `a finished batch retries what's left and asks before sending pages again`() {
+        val retried = mutableListOf<Pair<String, Boolean>>()
+        val views = ConversionBatchView.group(listOf(batch("b", "3 scores to MusicXML", 1)), listOf(
+            job("a", "b", "Prelude", ConversionState.COMPLETED),
+            job("f", "b", "Fugue", ConversionState.FAILED, position = 1).copy(chargePossible = true),
+            job("g", "b", "Gigue", ConversionState.CANCELLED, position = 2),
+        ))
+        assertEquals(1, views.single().chargedAgain)
+        val actions = ConversionActions({}, {}, { _, _ -> }, {}, {}, retryBatch = { id, approve -> retried += id to approve })
+        compose.setContent { StillwaterTheme(Palettes.default) { LazyColumn { conversionsSection(views, actions) } } }
+        compose.onNodeWithText("Retry 2 not finished").performClick()
+        compose.onNodeWithText("Pages of 1 score were already sent", substring = true).assertExists()
+        compose.onNodeWithText("Only the others").performClick()
+        compose.onNodeWithText("Retry 2 not finished").performClick()
+        compose.onNodeWithText("Convert again").performClick()
+        assertEquals(listOf("b" to false, "b" to true), retried)
+    }
 }

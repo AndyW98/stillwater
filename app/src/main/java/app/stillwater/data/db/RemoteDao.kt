@@ -15,11 +15,10 @@ interface RemoteDao {
         SELECT $WITH_DETAILS
         WHERE f.peerId = :peerId
           AND (:allFolders OR f.folderId IS :folderId)
-          AND (:query = '' OR f.title LIKE '%' || :query || '%' ESCAPE '\')
         ORDER BY f.addedAt DESC
         """,
     )
-    fun observeFiles(peerId: String, allFolders: Boolean, folderId: Long?, query: String): Flow<List<RemoteFileWithDetails>>
+    fun observeFiles(peerId: String, allFolders: Boolean, folderId: Long?): Flow<List<RemoteFileWithDetails>>
 
     @Query("SELECT $WITH_DETAILS WHERE f.peerId = :peerId AND f.remoteId = :remoteId")
     fun observeFile(peerId: String, remoteId: String): Flow<RemoteFileWithDetails?>

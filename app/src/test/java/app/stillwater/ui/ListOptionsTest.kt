@@ -5,6 +5,7 @@ import app.stillwater.source.SourceId
 import app.stillwater.core.model.FileKind
 import app.stillwater.source.FileCard
 import app.stillwater.ui.library.ListOptions
+import app.stillwater.ui.library.MusicFilter
 import app.stillwater.ui.library.QuickFilter
 import app.stillwater.ui.library.SortOrder
 import org.junit.Assert.assertEquals
@@ -109,5 +110,28 @@ class ListOptionsTest {
         assertEquals("any of several instruments", listOf("a", "b", "c"), ids(app.stillwater.ui.library.MusicFilter(instruments = setOf(10, 11))))
         val kept = app.stillwater.ui.library.MusicFilter(group = 1, instruments = setOf(10, 11), genres = setOf(20)).keepOnly(setOf(11, 20))
         assertEquals(app.stillwater.ui.library.MusicFilter(null, setOf(11), setOf(20)), kept)
+    }
+
+    @Test fun `music filters narrow by composer and favourites too`() {
+        val role = app.stillwater.core.model.ContentRole.SHEET_MUSIC
+        val scores = listOf(
+            c("a", kind = FileKind.PDF, role = role, fav = true).copy(musicLabels = setOf(5L, 10L)), // Mozart, clarinet
+            c("b", kind = FileKind.PDF, role = role).copy(musicLabels = setOf(5L)),                  // Mozart
+            c("c", kind = FileKind.PDF, role = role, fav = true).copy(musicLabels = setOf(6L, 10L)), // Brahms, clarinet
+        )
+        fun ids(m: MusicFilter) = ListOptions(filter = QuickFilter.SHEET_MUSIC, music = m, sort = SortOrder.TITLE).apply(scores).map { it.id }
+        assertEquals(listOf("a", "b"), ids(MusicFilter(composers = setOf(5))))
+        assertEquals(listOf("a"), ids(MusicFilter(composers = setOf(5), instruments = setOf(10))))
+        assertEquals(listOf("a", "c"), ids(MusicFilter(favorites = true)))
+        assertEquals(listOf("c"), ids(MusicFilter(composers = setOf(6), favorites = true)))
+
+        val filter = MusicFilter(composers = setOf(5, 6), favorites = true)
+        assertEquals("a deleted composer leaves the filter", MusicFilter(composers = setOf(6), favorites = true), filter.without(5))
+        assertEquals(MusicFilter(composers = setOf(5), favorites = true), filter.keepOnly(setOf(5)))
+        assertEquals(true, MusicFilter(favorites = true).active)
+        assertEquals(false, MusicFilter().active)
+        for (kind in app.stillwater.data.db.MusicLabelKind.entries) {
+            assertEquals("$kind", setOf(7L), MusicFilter().choosing(kind, setOf(7)).chosen(kind))
+        }
     }
 }

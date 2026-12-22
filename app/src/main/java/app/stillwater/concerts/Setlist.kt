@@ -123,6 +123,9 @@ data class ConcertRun(val concertId: Long, val pieces: List<SetlistPiece>, val i
     fun next(): ConcertRun? = if (hasNext) copy(index = index + 1) else null
     fun previous(): ConcertRun? = if (hasPrevious) copy(index = index - 1) else null
 
+    /** The same run at piece [index] (#83). */
+    fun at(index: Int): ConcertRun = copy(index = index)
+
     /** "2 / 7 · Next: Title", or "7 / 7 · Last piece". */
     val label: String get() = "${index + 1} / ${pieces.size} · " + (pieces.getOrNull(index + 1)?.let { "Next: ${it.title}" } ?: "Last piece")
 

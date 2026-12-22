@@ -185,6 +185,9 @@ internal fun <S> SetlistScrollPages(
         onPrevious = stretch.previous(inView)?.let { m -> { controls = false; go(m) } },
         onNext = stretch.next(inView)?.let { m -> { controls = false; go(m) } },
         onEnd = onEnd,
+        pieces = here.pieces.map { it.title },
+        index = here.index,
+        onPiece = { i -> controls = false; go(stretch.to(i)) },
         onEdgeTurn = { forward, _, _ -> go(stretch.edgeTurn(forward)) },
     )
     BackHandler(enabled = handleSystemBack) { if (controls) controls = false else onEnd() }

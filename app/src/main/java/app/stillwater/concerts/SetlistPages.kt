@@ -74,25 +74,18 @@ class SetlistStretch(val run: ConcertRun, val range: IntRange, val pages: Setlis
     /** The run as it stands with global page [index] in view: its current piece is the one that page belongs to. */
     fun runAt(index: Int): ConcertRun = run.copy(index = range.first + pages.pieceAt(index).piece)
 
-    /** The previous piece from global page [index]: its page one here, or opened on its own before the stretch. */
-    fun previous(index: Int): SetlistMove? {
-        val piece = pages.pieceAt(index).piece
-        return when {
-            piece > 0 -> SetlistMove.Scroll(pages.firstPage(piece - 1))
-            range.first > 0 -> SetlistMove.Play(run.copy(index = range.first - 1))
-            else -> null
-        }
+    /** Piece [index] of the whole run (#83): its page one here, or opened on its own outside the stretch; null when there is none. */
+    fun to(index: Int): SetlistMove? = when (index) {
+        in range -> SetlistMove.Scroll(pages.firstPage(index - range.first))
+        in run.pieces.indices -> SetlistMove.Play(run.at(index))
+        else -> null
     }
 
-    /** The next piece from global page [index]: its page one here, or opened on its own after the stretch. */
-    fun next(index: Int): SetlistMove? {
-        val piece = pages.pieceAt(index).piece
-        return when {
-            piece < pages.pieceCount - 1 -> SetlistMove.Scroll(pages.firstPage(piece + 1))
-            range.last < run.pieces.lastIndex -> SetlistMove.Play(run.copy(index = range.last + 1))
-            else -> null
-        }
-    }
+    /** The previous piece from global page [index]. */
+    fun previous(index: Int): SetlistMove? = to(runAt(index).index - 1)
+
+    /** The next piece from global page [index]. */
+    fun next(index: Int): SetlistMove? = to(runAt(index).index + 1)
 
     /**
      * A turn that couldn't move (forward on the last page of the stretch, back on its first). Forward plays the piece

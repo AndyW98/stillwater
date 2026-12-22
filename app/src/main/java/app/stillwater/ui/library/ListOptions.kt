@@ -3,6 +3,7 @@ package app.stillwater.ui.library
 import android.content.Context
 import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
+import app.stillwater.data.db.MusicLabelKind
 import app.stillwater.source.FileCard
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,21 +21,45 @@ enum class QuickFilter(val label: String) {
 
 /**
  * Narrows sheet music by labels (#68): in [group] if one is chosen, and carrying any of the chosen [instruments] and any
- * of the chosen [genres] (Clarinet + Video Game Music shows clarinet scores of video game music).
+ * of the chosen [genres] (Clarinet + Video Game Music shows clarinet scores of video game music), and likewise
+ * [composers]. [favorites] keeps only favourite scores (#83).
  */
-data class MusicFilter(val group: Long? = null, val instruments: Set<Long> = emptySet(), val genres: Set<Long> = emptySet()) {
-    val active: Boolean get() = group != null || instruments.isNotEmpty() || genres.isNotEmpty()
+data class MusicFilter(
+    val group: Long? = null, val instruments: Set<Long> = emptySet(), val genres: Set<Long> = emptySet(),
+    val composers: Set<Long> = emptySet(), val favorites: Boolean = false,
+) {
+    val active: Boolean get() = this != MusicFilter()
 
-    fun matches(labels: Set<Long>): Boolean =
-        (group == null || group in labels) &&
+    /** The chosen labels of [kind]. */
+    fun chosen(kind: MusicLabelKind): Set<Long> = when (kind) {
+        MusicLabelKind.GROUP -> setOfNotNull(group)
+        MusicLabelKind.COMPOSER -> composers
+        MusicLabelKind.INSTRUMENT -> instruments
+        MusicLabelKind.GENRE -> genres
+    }
+
+    /** The same filter with [ids] as the chosen labels of [kind] (a group is one at a time: the last). */
+    fun choosing(kind: MusicLabelKind, ids: Set<Long>): MusicFilter = when (kind) {
+        MusicLabelKind.GROUP -> copy(group = ids.lastOrNull())
+        MusicLabelKind.COMPOSER -> copy(composers = ids)
+        MusicLabelKind.INSTRUMENT -> copy(instruments = ids)
+        MusicLabelKind.GENRE -> copy(genres = ids)
+    }
+
+    fun matches(labels: Set<Long>, favorite: Boolean = false): Boolean =
+        (!favorites || favorite) &&
+            (group == null || group in labels) &&
+            (composers.isEmpty() || labels.any { it in composers }) &&
             (instruments.isEmpty() || labels.any { it in instruments }) &&
             (genres.isEmpty() || labels.any { it in genres })
 
     /** Drops ids of labels that no longer exist (deleted, or hidden from the library). */
-    fun keepOnly(ids: Set<Long>) = MusicFilter(group?.takeIf { it in ids }, instruments intersect ids, genres intersect ids)
+    fun keepOnly(ids: Set<Long>) =
+        copy(group = group?.takeIf { it in ids }, instruments = instruments intersect ids, genres = genres intersect ids, composers = composers intersect ids)
 
     /** The same filter without label [id] (deleted or hidden). */
-    fun without(id: Long) = MusicFilter(group?.takeIf { it != id }, instruments - id, genres - id)
+    fun without(id: Long) =
+        copy(group = group?.takeIf { it != id }, instruments = instruments - id, genres = genres - id, composers = composers - id)
 }
 
 /** Kind chips show only when there is a choice to make, or a kind filter that needs clearing. */
@@ -48,7 +73,7 @@ data class ListOptions(
     val view: ViewMode = ViewMode.GRID,
     /** Null shows every kind. */
     val kind: FileKind? = null,
-    /** Group, instrument and genre filters, used with the Sheet music filter (#68). Not remembered between launches. */
+    /** Group, composer, instrument, genre and favourite filters, used with the Sheet music filter (#68). Not remembered between launches. */
     val music: MusicFilter = MusicFilter(),
 ) {
     /** Sorts and filters any source's cards the same way. Items still being added stay visible. */
@@ -60,7 +85,7 @@ data class ListOptions(
                 QuickFilter.IN_PROGRESS -> c.resumable
                 QuickFilter.WATCHED -> c.watched
                 QuickFilter.FAVORITES -> c.favorite
-                QuickFilter.SHEET_MUSIC -> c.role == app.stillwater.core.model.ContentRole.SHEET_MUSIC && music.matches(c.musicLabels)
+                QuickFilter.SHEET_MUSIC -> c.role == app.stillwater.core.model.ContentRole.SHEET_MUSIC && music.matches(c.musicLabels, c.favorite)
                 QuickFilter.SHORT -> (c.durationMs ?: Long.MAX_VALUE) < 5 * 60_000
                 QuickFilter.LONG -> (c.durationMs ?: 0) > 20 * 60_000
             }

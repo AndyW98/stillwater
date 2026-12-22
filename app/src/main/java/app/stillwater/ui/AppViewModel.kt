@@ -51,6 +51,13 @@ sealed interface Screen {
     /** Settings; [page] opens a specific page (null: the one last viewed). */
     data class Settings(val page: app.stillwater.ui.settings.SettingsPage? = null) : Screen
     data object Downloads : Screen
+    /** The Downloads screen on its Conversions tab (#122). */
+    data object Conversions : Screen
+    /**
+     * The review before converting several PDFs to MusicXML (#121): [ids], or every PDF on this device when null.
+     * [openedAt] tells one visit from the next, so each starts from a fresh look at the library.
+     */
+    data class BulkConvert(val ids: List<String>?, val openedAt: Long = System.nanoTime()) : Screen
     data object Storage : Screen
     /** This device's concerts, upcoming and past (#28, #64). */
     data object Concerts : Screen
@@ -135,9 +142,20 @@ class AppViewModel(
     val screen: StateFlow<Screen> = _stack.map { it.last() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Screen.Library)
 
-    fun open(screen: Screen) { _stack.value = _stack.value + screen }
+    fun open(screen: Screen) { noteOpened(screen); _stack.value = _stack.value + screen }
     /** Swap the current screen (e.g. the next video) without growing the back stack. */
-    fun replaceTop(screen: Screen) { _stack.value = _stack.value.dropLast(1) + screen }
+    fun replaceTop(screen: Screen) { noteOpened(screen); _stack.value = _stack.value.dropLast(1) + screen }
+
+    /** Remembers this device's scores as they're opened, for [recentScores]; not the pieces of a concert being played. */
+    private fun noteOpened(screen: Screen) {
+        when (screen) {
+            is Screen.Reader -> if (screen.run == null && screen.source == SourceId.ThisDevice && ContentRole.isMusic(screen.role)) {
+                c.recentScores.opened(screen.fileId)
+            }
+            is Screen.Score -> if (screen.run == null) c.recentScores.opened(screen.fileId)
+            else -> Unit
+        }
+    }
 
     private val _events = Channel<UiEvent>(Channel.BUFFERED)
     val events: Flow<UiEvent> = _events.receiveAsFlow()
@@ -438,7 +456,7 @@ class AppViewModel(
         viewModelScope.launch { c.localLibrary.setMusicLabel(ids, labelId, on) }
     }
 
-    /** Makes a group, instrument or genre; from Music details it's added to those scores too. */
+    /** Makes a group, composer, instrument or genre; from Music details it's added to those scores too. */
     fun createMusicLabel(kind: app.stillwater.data.db.MusicLabelKind, name: String) = launchReporting {
         val id = c.localLibrary.createMusicLabel(kind, name) ?: return@launchReporting null
         _musicDetails.value?.let { ids -> c.localLibrary.setMusicLabel(ids, id, true) }
@@ -458,6 +476,20 @@ class AppViewModel(
     fun deleteMusicLabel(id: Long) {
         updateListOptions { it.copy(music = it.music.without(id)) }
         launchReporting { c.localLibrary.deleteMusicLabel(id); null }
+    }
+
+    // ---- bulk conversion (#121) ----
+
+    /** "Convert to MusicXML…" for the selection (which is cleared): opens the review, nothing is sent yet. */
+    fun convertSelected() { selectedIds().takeIf { it.isNotEmpty() }?.let { open(Screen.BulkConvert(it)) } }
+
+    /** "Convert all PDFs…": opens the review of every PDF on this device. */
+    fun convertAllPdfs() { open(Screen.BulkConvert(null)) }
+
+    /** The review was confirmed: on to the queue, where every conversion is followed. */
+    internal fun bulkConversionStarted(message: String) {
+        if (_stack.value.last() is Screen.BulkConvert) replaceTop(Screen.Conversions)
+        showMessage(message)
     }
 
     private fun selectedIds(): List<String> = _selection.value.toList().also { clearSelection() }
@@ -586,6 +618,19 @@ class AppViewModel(
         .map { list -> list.filter { it.resumable }.sortedByDescending { it.lastPlayedAt ?: 0 }.take(12) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** The scores last opened on this device, newest first (#83); empty while a peer's library is shown. */
+    val recentScores: StateFlow<List<FileCard>> = selected
+        .flatMapLatest { s ->
+            val local = c.sources.source(s)?.takeIf { s == SourceId.ThisDevice } ?: return@flatMapLatest flowOf(emptyList())
+            combine(local.files(FolderFilter.All, ""), c.recentScores.ids) { list, ids ->
+                val byId = list.associateBy { it.id }
+                ids.mapNotNull(byId::get)
+                    .filter { it.status == IngestStatus.READY && app.stillwater.concerts.ConcertEligibility.canAdd(it.kind, it.mimeType, it.role) }
+                    .take(app.stillwater.ui.library.RecentScores.SHOWN)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** Items still on their way (downloads queued, downloading, paused or failed, and unfinished conversions), for the badge. */
     val queueCount: StateFlow<Int> = combine(c.localLibrary.downloads(), c.conversions.jobs()) { downloads, jobs ->
         downloads.size + jobs.count { !it.state.finished }
@@ -607,6 +652,14 @@ class AppViewModel(
 
     fun selectFolder(filter: FolderFilter) { clearSelection(); _filter.value = filter }
     fun setQuery(q: String) { _query.value = q }
+
+    /** From an empty search: looks for the same words in the whole library, without the folder or any filter. */
+    fun searchEverywhere() {
+        selectFolder(FolderFilter.All)
+        updateListOptions {
+            it.copy(filter = app.stillwater.ui.library.QuickFilter.ALL, kind = null, music = app.stillwater.ui.library.MusicFilter())
+        }
+    }
 
     // ---- ingest (this device only) ----
 

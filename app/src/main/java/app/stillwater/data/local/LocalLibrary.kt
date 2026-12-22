@@ -21,8 +21,10 @@ import app.stillwater.score.ScoreProvenance
 import app.stillwater.score.ScoreProvenanceEntity
 import app.stillwater.storage.LibraryStorage
 import app.stillwater.versions.FileLinkEntity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.io.File
 
@@ -67,7 +69,7 @@ sealed interface FolderFilter {
 
 data class TagSummary(val id: Long, val name: String, val videoCount: Int)
 
-/** A group, instrument or genre on sheet music (#68), with how many files carry it. */
+/** A group, composer, instrument or genre on sheet music (#68), with how many files carry it. */
 data class MusicLabel(
     val id: Long, val kind: app.stillwater.data.db.MusicLabelKind, val name: String, val hidden: Boolean, val fileCount: Int,
 )
@@ -306,16 +308,27 @@ class LocalLibrary(
     // ---- browse ----
 
     fun videos(filter: FolderFilter, query: String = ""): Flow<List<LocalFile>> {
-        val q = escapeLike(query.trim())
+        val search = LibrarySearch(query)
         val rows = when (filter) {
-            FolderFilter.All -> videos.observeList(true, null, q)
-            FolderFilter.Unsorted -> videos.observeList(false, null, q)
-            is FolderFilter.InFolder -> videos.observeList(false, filter.id, q)
-            FolderFilter.Favorites -> videos.observeFavorites(q)
-            is FolderFilter.Tagged -> videos.observeTagged(filter.tagId, q)
+            FolderFilter.All -> videos.observeList(true, null)
+            FolderFilter.Unsorted -> videos.observeList(false, null)
+            is FolderFilter.InFolder -> videos.observeList(false, filter.id)
+            FolderFilter.Favorites -> videos.observeFavorites()
+            is FolderFilter.Tagged -> videos.observeTagged(filter.tagId)
         }
-        return rows.map { list -> list.map { it.toDomain() } }
+        if (search.isBlank) return rows.map { list -> list.map { it.toDomain() } }
+        return combine(rows, searchNames()) { list, names ->
+            list.filter { search.matches(it.file.title, names[it.file.id].orEmpty()) }.map { it.toDomain() }
+        }.flowOn(Dispatchers.Default) // reads every title and name: not on the main thread while typing
     }
+
+    /** What each file can be found by besides its title: composer, instrument, genre, group and tag names (#83). */
+    fun searchNames(): Flow<Map<String, List<String>>> =
+        videos.observeNames().map { rows -> rows.groupBy({ it.fileId }, { it.name }) }
+
+    /** Each file's composers, as one line ("Gilbert, Sullivan"); files without one aren't in the map. */
+    fun composers(): Flow<Map<String, String>> =
+        videos.observeComposers().map { rows -> rows.groupBy({ it.fileId }, { it.name }).mapValues { it.value.joinToString(", ") } }
 
     /** The library overview and concert picker show the PDF as the entry point to its generated score. */
     internal fun visibleVideos(filter: FolderFilter, query: String = ""): Flow<List<LocalFile>> =
@@ -347,7 +360,7 @@ class LocalLibrary(
     suspend fun renameTag(id: Long, name: String) { name.trim().takeIf { it.isNotEmpty() }?.let { db.tags().rename(id, it) } }
     suspend fun deleteTag(id: Long) = db.tags().delete(id)
 
-    // ---- music labels (#68): groups, instruments and genres ----
+    // ---- music labels (#68): groups, composers, instruments and genres ----
 
     fun musicLabels(): Flow<List<MusicLabel>> = db.musicLabels().observeWithCounts().map { l ->
         l.map { MusicLabel(it.id, it.kind, it.name, it.hidden, it.fileCount) }
@@ -558,8 +571,6 @@ class LocalLibrary(
         if (folders.countNamed(clean, exceptId) > 0) throw FolderNameException("A folder named \"$clean\" already exists")
         return clean
     }
-
-    private fun escapeLike(q: String) = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 }
 
 internal fun LocalFileWithDetails.toDomain() = file.toDomain(
