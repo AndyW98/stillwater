@@ -1,6 +1,8 @@
 package app.stillwater.ui.library
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -98,7 +100,11 @@ fun LibraryActions(onConvertAll: () -> Unit, onConversions: () -> Unit) {
 /** All / Videos / PDFs / Other chips; call only when [showKindChips] says so. */
 @Composable
 fun KindChips(active: FileKind?, onSelect: (FileKind?) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Scrolls sideways: on a narrow phone the last chip would otherwise be squeezed into a tall, one-letter column.
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         listOf<Pair<String, FileKind?>>("All" to null, "Videos" to FileKind.VIDEO, "PDFs" to FileKind.PDF, "Notes" to FileKind.MARKDOWN, "Other" to FileKind.OTHER)
             .forEach { (label, kind) ->
                 FilterChip(active == kind, { onSelect(kind) }, { Text(label) })

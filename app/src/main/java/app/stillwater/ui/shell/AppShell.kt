@@ -916,7 +916,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, titlesOnly: B
     TextField(
         value = query,
         onValueChange = onChange,
-        modifier = modifier.height(48.dp),
+        modifier = modifier.height(56.dp),
         singleLine = true,
         placeholder = { Text(if (titlesOnly) "Search titles" else "Title, composer…", maxLines = 1, overflow = TextOverflow.Ellipsis, color = Sw.TextMuted) },
         leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Sw.TextMuted) },

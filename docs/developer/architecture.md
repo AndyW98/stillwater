@@ -207,7 +207,7 @@ The Room database is the source of truth; files follow it.
 |---|---|
 | `folders` | This device's folders. |
 | `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection), and `role` (`ContentRole`: sheet music, book, concert programme, other; null = unclassified, which keeps every feature; #65). |
-| `music_labels`, `file_music_labels` | Music groups, instruments and genres (`MusicLabelKind`) and which local files carry them (#68). Unique per kind and name; deleting a label or a file removes only the link. Starter genres are seeded once (`MusicLabelDefaults`: on create and in the 15→16 migration spec). Not shared with peers yet. |
+| `music_labels`, `file_music_labels` | Music groups, composers, instruments and genres (`MusicLabelKind`, stored by name, so a new kind needs no migration) and which local files carry them (#68). Unique per kind and name; deleting a label or a file removes only the link. Starter genres are seeded once (`MusicLabelDefaults`: on create and in the 15→16 migration spec). Not shared with peers yet. |
 | `concerts`, `concert_pieces` | Concerts (#28, #64): name, optional ISO `date`, venue, notes; and their pieces, which link local files (`(concertId, fileId)` primary key, so a score is in a concert at most once, never copied). `ordered` pieces form the performance order by `position`; the rest wait in Unordered. Cascade on both sides: deleting a concert or a file removes only the link. Added in database 17. Not shared with peers. |
 | `video_details`, `pdf_details` | Per-kind details of a local file, keyed by `fileId` (cascade on delete): duration and dimensions for videos, page count and last page for PDFs. |
 | `tags`, `file_tags` | Tags and their files (cascade on delete). Local only. |
@@ -793,6 +793,12 @@ bytes. External apps and exports still receive the original archive.
   state and bulk actions live in `AppViewModel`.
 - Cross-device search combines each source's own `videos(All, query)` flow into
   `SearchGroup`s, one per device, never merged.
+- What a search matches (#83) is `LibrarySearch`: every word, in the title or in the file's music labels and tags
+  (`LocalLibrary.searchNames`), ignoring case and accents. Peers share titles only, so `RemotePeerSource` matches those.
+  `RecentScores` keeps the ids of the scores last opened from the library in preferences (no table, not in backups);
+  `AppViewModel.recentScores` joins them with the visible files, so deleted or reclassified ones drop out.
+- The list of pieces in Concert Mode is part of `SetlistControls`, not a popup: a focused popup window would take the
+  pedal's keys and could bring the system bars back. `SetlistStretch.to` decides whether a piece is scrolled to or opened.
 - Picture-in-picture: `PipController` (CompositionLocal) connects the player screen and `MainActivity`.
 - App lock: `AppLock` (pure timing policy) + `LockScreen` overlay using `BiometricPrompt` with
   `BIOMETRIC_WEAK | DEVICE_CREDENTIAL`; `MainActivity` is a `FragmentActivity` for the prompt.

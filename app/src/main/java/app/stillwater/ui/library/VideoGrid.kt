@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +64,14 @@ fun VideoGrid(
     selection: Set<String> = emptySet(),
     onLongPress: ((FileCard) -> Unit)? = null,
 ) {
+    val state = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    // The header's content loads after the files. The grid would keep the first file in place and put the header out of
+    // sight above it, so at the top of the list stay at the top.
+    LaunchedEffect(header != null) {
+        if (header != null && state.firstVisibleItemIndex <= 1 && state.firstVisibleItemScrollOffset == 0) state.scrollToItem(0)
+    }
     LazyVerticalGrid(
+        state = state,
         columns = if (view == ViewMode.LIST) GridCells.Adaptive(minSize = 420.dp) else GridCells.Adaptive(minSize = 172.dp),
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,

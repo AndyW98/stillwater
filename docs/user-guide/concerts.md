@@ -32,7 +32,7 @@ There are two ways in:
   concert** to make one straight away. A box shows a dash when only some of the selected scores are
   in that concert. Files that aren't sheet music (videos, books) are left out.
   The checked box confirms the scores are in the concert. Newly added scores wait in its **Unordered** list.
-- **From the concert.** Tap **Add pieces**, tick the scores (search narrows the list) and tap **Add**.
+- **From the concert.** Tap **Add pieces**, tick the scores (search narrows the list by title, composer, instrument or tag) and tap **Add**.
   They go to the end of the performance order.
 
 Sheet music PDFs and imported MusicXML scores can be added. For a MusicXML draft generated from a PDF,
@@ -82,8 +82,12 @@ Tap **Start concert**. The first piece of the performance order opens in Concert
 - Tap the handle at the top edge to bring the controls back for a few seconds: the piece you're in and
   where it is in the concert (**2 / 7 · Next: …**), **Previous piece**, and **Next piece**. Previous
   and next jump to page one of that piece.
+- To go straight to any other piece, tap the title in those controls and pick it from the list. It opens at page
+  one. The controls stay up while the list is open.
 - The back arrow at the top stays visible. Tap it once to end the performance and return to the
   concert. Android Back also works once the controls are closed.
+
+![Choosing another piece in Concert Mode](../assets/screens/phone-concert-pieces.png){ .screen }
 
 **MusicXML pieces** open on their own in the score viewer, with the same previous / next / end
 controls above the score. The scroll stops before one: turning forward on the last page before it opens
