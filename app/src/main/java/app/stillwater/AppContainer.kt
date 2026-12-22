@@ -114,6 +114,7 @@ class AppContainer(context: Context) {
         FileKind.PDF to app.stillwater.ingest.PdfProber(appContext, storage, app.stillwater.ingest.AndroidPdfPages()),
         FileKind.MARKDOWN to app.stillwater.ingest.OtherProber(FileKind.MARKDOWN),
         FileKind.OTHER to app.stillwater.ingest.OtherProber(),
+        FileKind.MIDI to app.stillwater.ingest.MidiProber(appContext.contentResolver, storage),
     )
 
     /** yt-dlp, for pasted links to video sites (MeTube-style). */
