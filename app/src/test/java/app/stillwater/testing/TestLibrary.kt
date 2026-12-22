@@ -35,6 +35,7 @@ class TestLibrary(root: File, private val payload: ByteArray = ByteArray(1024) {
         override suspend fun acquire(job: AcquireJob, onProgress: suspend (Float?) -> Unit): Acquired {
             val (mime, ext) = when (job.input.substringAfterLast('.').lowercase()) {
                 "pdf" -> "application/pdf" to "pdf"
+                "mid" -> "audio/midi" to "mid"
                 "txt" -> "text/plain" to "txt"
                 "m4a" -> "audio/mp4" to "m4a"
                 "musicxml" -> app.stillwater.score.MusicXml.MIME to "musicxml"
@@ -62,7 +63,7 @@ class TestLibrary(root: File, private val payload: ByteArray = ByteArray(1024) {
             return ProbeResult(null, null, null, null, "application/pdf", wroteThumbnail = true, kind = FileKind.PDF, pageCount = pdfPageCount)
         }
     }
-    val probers: Map<FileKind, FileProber> = mapOf(FileKind.VIDEO to prober, FileKind.PDF to pdfProber, FileKind.MARKDOWN to OtherProber(FileKind.MARKDOWN), FileKind.OTHER to OtherProber())
+    val probers: Map<FileKind, FileProber> = mapOf(FileKind.VIDEO to prober, FileKind.PDF to pdfProber, FileKind.MARKDOWN to OtherProber(FileKind.MARKDOWN), FileKind.OTHER to OtherProber(), FileKind.MIDI to OtherProber(FileKind.MIDI))
     val pipeline = IngestPipeline(
         RoomIngestIndex(db), storage,
         mapOf(Origin.REMOTE_LINK to acquirer, Origin.LOCAL_FILE to acquirer), probers,

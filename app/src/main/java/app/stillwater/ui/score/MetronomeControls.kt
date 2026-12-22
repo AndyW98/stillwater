@@ -144,7 +144,7 @@ internal fun MetronomeChip(session: PlayAlongSession, modifier: Modifier = Modif
 
 /** The metre ("3/4") and a dot per beat, the sounding one lit; beat 1 larger. Follows the click about 30 times a second. */
 @Composable
-private fun BeatLights(metronome: Metronome) {
+internal fun BeatLights(metronome: Metronome) {
     val meter by metronome.meter.collectAsStateWithLifecycle()
     var beat by remember { mutableStateOf<Beat?>(null) }
     LaunchedEffect(metronome) { while (true) { beat = metronome.beat(); delay(33) } }

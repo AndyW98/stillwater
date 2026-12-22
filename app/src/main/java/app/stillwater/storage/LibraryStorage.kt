@@ -77,6 +77,10 @@ class LibraryStorage(
     fun newScoreInput(prefix: String): File =
         File.createTempFile("$prefix-", ".musicxml", recordingInputs.apply { mkdirs() })
 
+    /** A staged MIDI file made from a score (#97), removed like a recording once ingested. */
+    fun newMidiInput(): File =
+        File.createTempFile("midi-", ".mid", recordingInputs.apply { mkdirs() })
+
     /**
      * Only the app's own staging files may be removed after a managed ingest: recordings and notes,
      * and media a zip restore unpacked.
@@ -144,7 +148,7 @@ class LibraryStorage(
     private fun sanitizeExt(ext: String) = ext.lowercase().filter { it.isLetterOrDigit() }.take(8).ifBlank { "bin" }
 }
 
-private val STAGED_EXTENSIONS = setOf("m4a", "md", "musicxml", "jpg")
+private val STAGED_EXTENSIONS = setOf("m4a", "md", "musicxml", "mid", "jpg")
 
 /**
  * A safe file name for a shared file called [displayName]: no folders or characters file systems reject, at most 100

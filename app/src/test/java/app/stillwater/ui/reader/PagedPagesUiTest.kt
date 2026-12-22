@@ -210,6 +210,35 @@ class PagedPagesUiTest {
         close.assertDoesNotExist()
     }
 
+    /** #97: the reader offers both formats, and MIDI goes through MusicXML when there is none yet. */
+    @Test fun theMenuOffersMusicXmlAndMidi() {
+        val target = OpenTarget.Pdf(Uri.fromFile(tmp.newFile("midi.pdf")).toString(), "Score", 0, false)
+        val vm = PdfReaderViewModel<String>(target, Pages(1), onPage = {})
+        val xml = app.stillwater.score.AbcToMusicXml.convert("L:1/4\nM:4/4\nK:C\nC D E F|").musicXml
+        val linked = mutableStateOf<app.stillwater.score.LinkedScore?>(null)
+        compose.setContent {
+            DisposableEffect(vm) { onDispose { vm.close() } }
+            StillwaterTheme(Palettes.default) {
+                ReaderContent(
+                    vm, "Score", ink = null, onBack = {}, layoutKey = "midi-test", linkedScore = linked.value,
+                    convertScore = { _, _ -> Text("MusicXML conversion") }, exportMidi = { id, _ -> Text("Exporting $id") },
+                )
+            }
+        }
+        waitForPages("1")
+        fun openMidi() {
+            compose.onNodeWithContentDescription("Reader options").performClick()
+            compose.onNodeWithText("Convert to MusicXML…").assertExists()
+            compose.onNodeWithText("Convert to MIDI…").performClick()
+        }
+        openMidi()
+        compose.onNodeWithText("Convert to MusicXML first").assertIsDisplayed()
+        compose.onNodeWithText("Not now").performClick()
+        linked.value = app.stillwater.score.LinkedScore("xml-id", xml, app.stillwater.score.MusicXmlScore.parse(xml), null)
+        openMidi()
+        compose.onNodeWithText("Exporting xml-id").assertExists()
+    }
+
     /** Playing a concert (#28): the pedal on the last spread reports the edge (the next piece), never mid-piece. */
     @Test fun pedalPastTheLastPageReportsTheEdge() {
         val edges = mutableListOf<Triple<Boolean, Int, Int>>()

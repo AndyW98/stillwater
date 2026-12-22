@@ -114,6 +114,9 @@ android {
         }
     }
 
+    // The instrument sounds are compressed already, and are mapped from the APK rather than unpacked.
+    androidResources { noCompress += "sf3" }
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
         execution = "ANDROIDX_TEST_ORCHESTRATOR"

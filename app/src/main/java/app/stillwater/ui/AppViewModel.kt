@@ -42,6 +42,8 @@ sealed interface Screen {
     ) : Screen
     /** A Markdown note. */
     data class Note(val source: SourceId, val fileId: String) : Screen
+    /** A MIDI file: its tracks, tempo and other facts (#99). */
+    data class Midi(val source: SourceId, val fileId: String) : Screen
     /** A MusicXML score shown in the app, when no notation app can open it (#48). */
     data class Score(val fileId: String, val run: app.stillwater.concerts.ConcertRun? = null) : Screen
     /** A photo or other image on this device, shown in the app (#7), with play-along for sheet music (#75). */
@@ -163,7 +165,7 @@ class AppViewModel(
 
     /**
      * Opens a card inside Stillwater: videos in the player ([queue] is its "play next" list), PDFs in the reader,
-     * notes in the note view, MusicXML in the score viewer. Tapping never hands a file to another app (catch-all
+     * notes in the note view, MIDI in the MIDI view, MusicXML in the score viewer. Tapping never hands a file to another app (catch-all
      * apps kept taking files); that's the explicit [openSelectedWith]. A peer's other files can only be downloaded.
      */
     fun openFile(card: FileCard, queue: List<String> = emptyList()) {
@@ -176,6 +178,7 @@ class AppViewModel(
             }
             card.kind == FileKind.PDF -> open(Screen.Reader(card.sourceId, card.id, role = card.role))
             card.kind == FileKind.MARKDOWN -> open(Screen.Note(card.sourceId, card.id))
+            card.kind == FileKind.MIDI -> open(Screen.Midi(card.sourceId, card.id))
             else -> launchReporting {
                 when (val target = c.sources.source(card.sourceId)?.open(card.id)) {
                     is OpenTarget.External -> when {
@@ -496,7 +499,7 @@ class AppViewModel(
      */
     fun openAddToConcert() = launchReporting {
         val ids = selectedIds()
-        val hiddenDrafts = c.localLibrary.pdfDraftIds().first()
+        val hiddenDrafts = c.localLibrary.generatedIds().first()
         val scores = (ids - hiddenDrafts).filter { id ->
             c.localLibrary.get(id)?.let {
                 it.status == IngestStatus.READY && app.stillwater.concerts.ConcertEligibility.canAdd(it.kind, it.mimeType, it.role)

@@ -1,0 +1,43 @@
+# MIDI files
+
+A MIDI file (`.mid`, `.midi`) holds the notes of a piece rather than a recording of it. Add one like any
+other file: [pick it, paste a link to it](adding-videos.md), share it to Stillwater from another app, or open it
+with Stillwater from a file manager.
+
+Tap the file to see what it holds:
+
+![A MIDI file with its length, tempo, meter, key and tracks](../assets/screens/tablet-midi.png)
+
+- **Length**, **Tempo**, **Meter** and **Key**, with how often each changes during the piece. The meter and key
+  appear only when the file states them.
+- Every **track**: its name, channel, instrument, number of notes and range (middle C is C4). Channel 10 is drums.
+
+## Play it
+
+Tap **Play** at the bottom. Every track plays with its own instrument, and channel 10 with drums. The first time you
+play a file, its sounds take a moment to load. Playing needs no connection and no other app.
+
+- **Position:** drag the slider to move through the piece, while it plays or while it's paused.
+- **Speed:** **−** and **+** change it in steps of 10%, from 25% to 200%, without changing the pitch. The file's own
+  tempo changes are kept, and the tempo you hear is shown beside the speed. Tap the number for the original speed.
+  While the piece plays, a new speed starts on the next beat.
+- **Metronome** clicks along with the beats, including tempo and meter changes. If it's already clicking when you
+  press Play, the music comes in on the right beat.
+- **Loop** repeats four bars from where you are. Use the buttons beside the bar numbers to change them.
+
+A phone call pauses the music and it carries on afterwards. Leaving the app pauses it too, and keeps your place.
+
+A file timed by the clock instead of by beats has no bars, so it has no metronome or loop. If the file doesn't state
+a meter, the bars are counted in 4/4. Playback is mono.
+
+Your file is kept exactly as it was. On another of your devices you can view its MIDI files without
+copying them; **Download to this device** keeps a copy.
+
+## If a file is damaged
+
+When part of a file can't be read, Stillwater shows the rest and says which track is affected. A file that
+isn't MIDI, or has nothing readable in it, isn't added: **Downloads** shows the reason. Files over 16 MB or
+with more than a million events are too large to open.
+
+Some files hold several separate patterns instead of one piece (MIDI "format 2"). Stillwater lists each
+pattern with its own length, and plays the one you choose beside the speed.

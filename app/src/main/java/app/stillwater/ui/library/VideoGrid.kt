@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.foundation.combinedClickable
@@ -243,6 +244,7 @@ private fun ThumbPlaceholder(file: FileCard) {
             FileKind.VIDEO -> Icons.Rounded.Movie
             FileKind.PDF -> Icons.Rounded.PictureAsPdf
             FileKind.MARKDOWN -> Icons.Rounded.Description
+            FileKind.MIDI -> Icons.Rounded.Piano
             FileKind.OTHER -> Icons.Rounded.InsertDriveFile
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -289,6 +291,7 @@ internal fun cornerBadge(file: FileCard): String? = when (file.kind) {
     FileKind.VIDEO -> formatDuration(file.durationMs)
     FileKind.PDF -> "PDF"
     FileKind.MARKDOWN -> "MD"
+    FileKind.MIDI -> "MIDI"
     FileKind.OTHER -> file.extension?.uppercase()
 }
 

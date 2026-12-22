@@ -73,6 +73,7 @@ class LocalLibrarySource(
                 rawUri, v.title, isRemote = false,
                 shareUri = if (file != null) runCatching { sharedUri(file) }.getOrNull() else rawUri,
             )
+            FileKind.MIDI -> OpenTarget.Midi(rawUri, v.title, isRemote = false)
             FileKind.OTHER -> OpenTarget.External(file?.let(sharedUri) ?: rawUri, externalType(v.mimeType, file?.extension), v.title)
         }
     }
