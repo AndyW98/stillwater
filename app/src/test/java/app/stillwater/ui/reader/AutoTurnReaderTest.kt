@@ -5,11 +5,12 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -18,7 +19,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.stillwater.ingest.PdfDoc
 import app.stillwater.ingest.PdfPages
@@ -94,7 +94,7 @@ class AutoTurnReaderTest {
         compose.setContent {
             CompositionLocalProvider(LocalPcmOutput provides { output }) {
                 StillwaterTheme(Palettes.default) {
-                    Box(Modifier.size(600.dp, 850.dp)) {
+                    Box(Modifier.fillMaxSize()) {
                         ReaderContent(vm, "Etude", null, onBack = {}, linkedScore = LinkedScore("x", xml, score, PlayAlong(map, score)))
                     }
                 }
@@ -169,5 +169,18 @@ class AutoTurnReaderTest {
         bars(4)
         compose.onNodeWithText("Paused: you turned the page").assertDoesNotExist()
         onPage(3)
+    }
+
+    @Config(qualifiers = "w412dp-h900dp")
+    @Test fun `on a phone the options stay in reach while playing`() {
+        show(ReadingMode.SCROLL, lead = 0)
+        compose.onNodeWithContentDescription("Play-along options").assertIsDisplayed().performClick()
+        settle()
+        compose.onNodeWithText("Automatic page turns\u2026").performClick()
+        settle()
+        compose.onNodeWithText("Turn pages with the music").performClick()
+        settle()
+        bars(5)
+        onPage(1)
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
@@ -112,7 +113,7 @@ class PlayAlongBarTest {
             }
         }
         session.select(4)
-        compose.onNodeWithText("Loop").performClick()
+        compose.onNodeWithText("Loop").performScrollTo().performClick()
         assertEquals(app.stillwater.score.LoopRange(4, 7), session.loop.value)
         compose.onNodeWithContentDescription("Loop end later").performClick()
         compose.onNodeWithContentDescription("Loop start earlier").performClick()
@@ -139,7 +140,7 @@ class PlayAlongBarTest {
         compose.onNodeWithContentDescription("Faster").performClick()
         assertEquals(before + 4, session.settings.value.tempo)
         assertEquals(2, audio.starts)
-        compose.onNodeWithText("Metronome").performClick()
+        compose.onNodeWithText("Metronome").performScrollTo().performClick()
         assertTrue(session.settings.value.metronome)
         assertEquals(3, audio.starts)
     }

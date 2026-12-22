@@ -161,7 +161,7 @@ a cursor moves across the page in time with it.
   A tap directly on a reliably mapped notehead selects that note. If the map only identifies the line,
   use the play bar to choose a measure.
 - **Play / Pause**, **Stop**, **− / +** and the typed tempo (also while playing), **Metronome** and **Loop**
-  sit on the bar; the metronome works here just as under a MusicXML score. The options button (sliders) has
+  sit on the bar (on a narrow screen, swipe them sideways for the rest); the metronome works here just as under a MusicXML score. The options button (sliders) has
   **Count-in bar**, **Accent beat 1**, **Play the notes**, **Count-in each loop**, **Follow repeats** and
   **Skip rests** (when the score has them) and the tracking choice. Hiding the play bar stops the music and
   the metronome.

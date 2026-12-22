@@ -196,18 +196,21 @@ internal fun PlayAlongBar(
     val lengths = remember(session) { session.linked.score.measureTimes().map { it.wholes } }
     Column(Modifier.fillMaxWidth().background(Sw.Sidebar).padding(horizontal = 4.dp, vertical = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPlayPause) {
-                val playing = state == ScorePlayer.State.PLAYING
-                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play from bar ${start + 1}")
+            // Scrolls on a narrow screen, so the options and Hide are always in reach.
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onPlayPause) {
+                    val playing = state == ScorePlayer.State.PLAYING
+                    Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play from bar ${start + 1}")
+                }
+                if (!idle) IconButton(onClick = session::stop) { Icon(Icons.Rounded.Stop, "Stop") }
+                TempoControl(session) { tempoNote = it }
+                MetronomeChip(session, Modifier.padding(horizontal = 4.dp))
+                FilterChip(
+                    loop != null, { session.setLoop(if (loop == null) LoopEdit.around(start, session.measureCount) else null) },
+                    { Text("Loop") }, Modifier.padding(end = 4.dp),
+                )
+                WaitingForBeat(session, Modifier.padding(horizontal = 4.dp))
             }
-            if (!idle) IconButton(onClick = session::stop) { Icon(Icons.Rounded.Stop, "Stop") }
-            TempoControl(session) { tempoNote = it }
-            MetronomeChip(session, Modifier.padding(horizontal = 4.dp))
-            FilterChip(
-                loop != null, { session.setLoop(if (loop == null) LoopEdit.around(start, session.measureCount) else null) },
-                { Text("Loop") }, Modifier.padding(end = 4.dp),
-            )
-            Box(Modifier.weight(1f)) { WaitingForBeat(session, Modifier.padding(horizontal = 4.dp)) }
             Box {
                 IconButton(onClick = { options = true }) { Icon(Icons.Rounded.Tune, "Play-along options") }
                 DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
