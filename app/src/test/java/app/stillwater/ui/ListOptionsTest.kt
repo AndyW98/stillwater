@@ -63,6 +63,7 @@ class ListOptionsTest {
             FileCard(SourceId.ThisDevice, "x", "X", kind, dur, null, size, pageCount = pages, extension = ext)
         assertEquals("1:05", app.stillwater.ui.library.cornerBadge(card(FileKind.VIDEO, dur = 65_000)))
         assertEquals("PDF", app.stillwater.ui.library.cornerBadge(card(FileKind.PDF, pages = 3)))
+        assertEquals("MIDI", app.stillwater.ui.library.cornerBadge(card(FileKind.MIDI, ext = "mid")))
         assertEquals("ZIP", app.stillwater.ui.library.cornerBadge(card(FileKind.OTHER, ext = "zip")))
         assertEquals(null, app.stillwater.ui.library.cornerBadge(card(FileKind.OTHER)))
         assertEquals("3 pages · 2.0 KB", app.stillwater.ui.library.cardSubtitle(card(FileKind.PDF, pages = 3)))

@@ -30,7 +30,7 @@ Used as the health check. The `installId` must match the one advertised over mDN
 
 ### `GET /api/v1/library`
 
-Only the server's own `READY` files: **every** one, videos included, in `files`, each with its `kind` (`VIDEO`, `PDF`, `MARKDOWN` or `OTHER`) and the fields that kind has (`durationMs`/`width`/`height`/`subtitles` for videos, `pageCount` for PDFs).
+Only the server's own `READY` files: **every** one, videos included, in `files`, each with its `kind` (`VIDEO`, `PDF`, `MARKDOWN`, `MIDI` or `OTHER`; a client shows a kind it doesn't know as `OTHER`) and the fields that kind has (`durationMs`/`width`/`height`/`subtitles` for videos, `pageCount` for PDFs).
 
 ```json
 {

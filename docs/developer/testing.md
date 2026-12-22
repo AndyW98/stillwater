@@ -20,6 +20,7 @@ Run a single class or test:
 |---|---|---|
 | Ingestion | `IngestPipelineTest`, `NormalizerAndMediaTypesTest`, `LinkResolverTest`, `HttpLinkAcquirerTest`, `ContentUriAcquirerTest`, `PdfProberTest`, `FileDetailsTest` | Links and files share one pipeline. Copy vs. reference. Title priority. Failures clean up partial files. `og:video` pages. HTTP errors. Streams, player-script URLs, embeds and widgets in pages; manifests never saved as files. The prober is chosen by kind: PDFs get a page count and first-page thumbnail, other files neither; an unreadable PDF fails the item. Direct PDF links download; web pages never do. |
 | Link extraction | `YtDlpJsonTest`, `QualityTest`, `SmartLinkAcquirerTest`, `PageScanningExtractorTest`, `YtDlpUpdatePolicyTest` | Parsing real yt-dlp output (fixtures in `src/test/resources/ytdlp/`). Relative thumbnails. Playlists. Quality caps offered only for real stream heights. Format selectors validated against yt-dlp. Routing between direct, yt-dlp and the fallback parser. Site thumbnails. Progress throttling. Streaming playlists routed to yt-dlp. Page scanning: one video, several, a lone embed, yt-dlp errors kept, stream fallback on download. Daily update policy. |
+| MIDI | `MidiParserTest`, `MidiTimelineTest`, `MidiImportTest`, `MidiScreenTest` | Formats 0, 1 and 2, running status, long times, every channel message, SMPTE, tempo, meter and key, percussion, SysEx, text encodings. Damaged, cut-off, oversized and 20,000 randomly corrupted files never crash the reader. Exact tick and time conversion. Import keeps the bytes; corrupt files fail with a reason. Files are built byte by byte in `testing/MidiBytes.kt`. |
 | Themes | `ThemeStoreTest` | Persistence, unknown-id fallback, unique palette ids. |
 | Storage | `LibraryStorageTest` | Folder layout, moves, extension sanitizing, path-escape guard. |
 | Database & library | `LocalLibraryTest`, `MigrationTest` | Folder filters and search (wildcards matched literally). Moving files with rows. Deleting never touches referenced files. Unique folder names. Migration v1 → latest keeps data; v8 → v9 moves every row into `local_files` + `video_details` with tags, positions and peer catalogs intact. |
@@ -107,6 +108,8 @@ These need real devices on a real network:
 Before a release, check by hand:
 
 - Add a YouTube link at 720p, a small playlist, a direct `.mp4` link, a direct PDF link, a copied file and a linked file.
+- Import a `.mid` file from the picker, from **Share** and from **Open with** in a file manager, and compare the tempo, length
+  and tracks with a notation app. Try one large file and one renamed `.txt`; the second should fail with a reason.
 - Add a second device, stream from it, seek, and download from it.
 - Switch themes, including Daylight.
 - Share a YouTube link into the app; pause/resume a download; subscribe to a small playlist.

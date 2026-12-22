@@ -51,6 +51,11 @@ class RemoteCatalogTest {
         assertEquals(listOf("v1"), c.versions.map { it.versionId })
     }
 
+    @Test fun `MIDI files come through as MIDI`() {
+        val c = parse("""{"installId":"b","folders":[],"files":[{"id":"w","title":"Waltz","kind":"MIDI"}]}""").toCatalog("b", 1)
+        assertEquals(FileKind.MIDI, c.files.single().kind)
+    }
+
     @Test fun `a peer with an empty catalog reads as empty`() {
         val c = parse("""{"installId":"b","folders":[],"files":[]}""").toCatalog("b", 0)
         assertEquals(emptyList<Any>(), c.files)

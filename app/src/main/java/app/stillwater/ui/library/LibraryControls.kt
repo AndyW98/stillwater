@@ -1,5 +1,7 @@
 package app.stillwater.ui.library
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,11 +83,14 @@ fun ListControls(options: ListOptions, showFavorites: Boolean, onChange: ((ListO
     }
 }
 
-/** All / Videos / PDFs / Other chips; call only when [showKindChips] says so. */
+/** All / Videos / PDFs / Notes / MIDI / Other chips; call only when [showKindChips] says so. */
 @Composable
 fun KindChips(active: FileKind?, onSelect: (FileKind?) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf<Pair<String, FileKind?>>("All" to null, "Videos" to FileKind.VIDEO, "PDFs" to FileKind.PDF, "Notes" to FileKind.MARKDOWN, "Other" to FileKind.OTHER)
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf<Pair<String, FileKind?>>("All" to null, "Videos" to FileKind.VIDEO, "PDFs" to FileKind.PDF, "Notes" to FileKind.MARKDOWN, "MIDI" to FileKind.MIDI, "Other" to FileKind.OTHER)
             .forEach { (label, kind) ->
                 FilterChip(active == kind, { onSelect(kind) }, { Text(label) })
             }

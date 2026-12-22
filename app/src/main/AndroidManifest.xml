@@ -78,7 +78,7 @@
                 <data android:mimeType="audio/*" />
                 <data android:mimeType="video/*" />
             </intent-filter>
-            <!-- "Open with Stillwater" for a PDF or MusicXML file in a file manager, mail app or chat. -->
+            <!-- "Open with Stillwater" for a PDF, MusicXML or MIDI file in a file manager, mail app or chat. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -87,8 +87,14 @@
                 <data android:mimeType="application/pdf" />
                 <data android:mimeType="application/vnd.recordare.musicxml+xml" />
                 <data android:mimeType="application/vnd.recordare.musicxml" />
+                <data android:mimeType="audio/midi" />
+                <data android:mimeType="audio/mid" />
+                <data android:mimeType="audio/x-midi" />
+                <data android:mimeType="audio/x-mid" />
+                <data android:mimeType="application/midi" />
+                <data android:mimeType="application/x-midi" />
             </intent-filter>
-            <!-- Same for .musicxml / .mxl files that a provider labels as XML or generic binary: matched by file name only,
+            <!-- Same for .musicxml / .mxl / .mid / .midi files that a provider labels as XML or generic binary: matched by file name only,
                  so Stillwater is not offered for every XML or binary file. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -99,6 +105,8 @@
                 <data android:mimeType="*/*" />
                 <data android:pathPattern=".*\\.musicxml" />
                 <data android:pathPattern=".*\\.mxl" />
+                <data android:pathPattern=".*\\.mid" />
+                <data android:pathPattern=".*\\.midi" />
             </intent-filter>
         </activity>
 

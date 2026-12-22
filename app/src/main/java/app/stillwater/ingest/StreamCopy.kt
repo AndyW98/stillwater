@@ -44,6 +44,7 @@ internal object MediaTypes {
         "video/quicktime" to "mov", "video/3gpp" to "3gp", "video/mp2t" to "ts",
         "video/x-msvideo" to "avi", "video/mpeg" to "mpg", "audio/mp4" to "m4a",
         "application/pdf" to "pdf", "application/mp4" to "mp4", "text/markdown" to "md",
+        "audio/midi" to "mid",
         "application/vnd.recordare.musicxml+xml" to "musicxml", "application/vnd.recordare.musicxml" to "mxl",
         // Images: photos of sheet music open in the in-app viewer (#75), which goes by this type.
         "image/jpeg" to "jpg", "image/png" to "png", "image/webp" to "webp", "image/gif" to "gif", "image/bmp" to "bmp",
@@ -62,7 +63,7 @@ internal object MediaTypes {
     /**
      * The extension to store a file under: a known one from the name, else the MIME type's,
      * else whatever the name has, else `mp4` for other video/audio types (or when [expectedKind]
-     * says video), `pdf` when it says PDF, and `bin` for the rest.
+     * says video), `pdf`, `md` or `mid` when it says so, and `bin` for the rest.
      */
     fun extensionFor(mime: String?, nameOrUrl: String?, expectedKind: FileKind? = null): String {
         val fromName = extensionOf(nameOrUrl)
@@ -71,10 +72,12 @@ internal object MediaTypes {
             fromName != null && kindOfExtension(fromName) != FileKind.OTHER -> fromName
             m != null && extByMime.containsKey(m) -> extByMime.getValue(m)
             fromName != null -> fromName
+            m in FileKinds.MIDI_MIMES -> "mid"
             m != null && FileKinds.detect(m, null) == FileKind.VIDEO -> "mp4"
             expectedKind == FileKind.VIDEO -> "mp4"
             expectedKind == FileKind.PDF -> "pdf"
             expectedKind == FileKind.MARKDOWN -> "md"
+            expectedKind == FileKind.MIDI -> "mid"
             else -> "bin"
         }
     }
@@ -95,6 +98,7 @@ internal object MediaTypes {
     fun mimeForExtension(ext: String): String? =
         extByMime.entries.firstOrNull { it.value == ext.lowercase() }?.key ?: when (ext.lowercase()) {
             "m4v" -> "video/mp4"
+            "midi" -> "audio/midi"
             "jpeg", "jpe" -> "image/jpeg"
             else -> null
         }

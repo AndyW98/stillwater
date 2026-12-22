@@ -54,6 +54,7 @@ import app.stillwater.source.OpenTarget
 import app.stillwater.source.SourceId
 import app.stillwater.ui.ai.ChatAction
 import app.stillwater.ui.appContainer
+import app.stillwater.ui.readFrom
 import app.stillwater.ui.reader.DownloadAction
 import app.stillwater.ui.reader.ReaderFrame
 import app.stillwater.ui.reader.VersionPicker
@@ -63,15 +64,7 @@ import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.model.ImageData
 import com.mikepenz.markdown.model.ImageTransformer
 import com.mikepenz.markdown.model.NoOpImageTransformerImpl
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.io.File
-import java.io.FileNotFoundException
-import java.io.IOException
-import java.io.InputStream
 
 private sealed interface Opening {
     data object Pending : Opening
@@ -119,7 +112,7 @@ private fun Note(
                 SourceId.ThisDevice -> container.localVersions.notes
                 is SourceId.Peer -> container.peerVersions.notes(source.peerId)
             },
-            readOriginal = { readNote(context, container.http, target.uri) },
+            readOriginal = { readFrom(context, container.http, target.uri) { NoteText.read(it) } },
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -274,19 +267,5 @@ private fun openWithAnotherApp(context: Context, uri: String, title: String, rep
         context.startActivity(chooser)
     } catch (_: ActivityNotFoundException) {
         report("No app on this device can open this file")
-    }
-}
-
-/** Reads a note into memory: this device's file or content URI, or a peer's stream (never stored here). */
-private suspend fun readNote(context: Context, http: OkHttpClient, uri: String): NoteText = withContext(Dispatchers.IO) {
-    val u = uri.toUri()
-    when (u.scheme) {
-        "file" -> File(requireNotNull(u.path)).inputStream().use { NoteText.read(it) }
-        "content" -> (context.contentResolver.openInputStream(u) ?: throw FileNotFoundException(uri)).use { NoteText.read(it) }
-        "http", "https" -> http.newCall(Request.Builder().url(uri).build()).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("Device responded ${r.code}")
-            r.body.byteStream().use { input: InputStream -> NoteText.read(input) }
-        }
-        else -> throw IOException("Unsupported address")
     }
 }

@@ -70,6 +70,21 @@ class IncomingShareTest {
         assertEquals(IncomingShare.Files(listOf(xml)), IncomingShare.parse(Intent(Intent.ACTION_VIEW).setDataAndType(xml, "application/octet-stream")))
     }
 
+    @Test fun `a MIDI file can be shared or opened with Stillwater`() {
+        val mid = Uri.parse("content://files.example/scores/Waltz.mid")
+        val files = IncomingShare.Files(listOf(mid))
+        assertEquals(files, IncomingShare.parse(Intent(Intent.ACTION_SEND).setType("audio/midi").putExtra(Intent.EXTRA_STREAM, mid)))
+        for (type in listOf("audio/midi", "audio/x-midi", "application/octet-stream")) {
+            assertEquals(files, IncomingShare.parse(Intent(Intent.ACTION_VIEW).setDataAndType(mid, type)))
+        }
+        val pm = ApplicationProvider.getApplicationContext<android.app.Application>().packageManager
+        fun offered(uri: Uri, type: String) =
+            pm.queryIntentActivities(Intent(Intent.ACTION_VIEW).addCategory(Intent.CATEGORY_DEFAULT).setDataAndType(uri, type), 0).isNotEmpty()
+        assertEquals(true, offered(Uri.parse("content://mail.example/7"), "audio/midi"))
+        assertEquals(true, offered(mid, "application/octet-stream"))
+        assertEquals("other audio is not ours to open", false, offered(Uri.parse("content://mail.example/7"), "audio/mpeg"))
+    }
+
     @Test fun `open with ignores other types and non-content uris`() {
         val png = Uri.parse("content://x/pic.png")
         assertNull(IncomingShare.parse(Intent(Intent.ACTION_VIEW).setDataAndType(png, "image/png")))
