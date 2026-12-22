@@ -80,8 +80,24 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Which view a score with a linked MusicXML shows: the original page (default) or the rendered MusicXML. */
-enum class ScoreView { ORIGINAL, MUSICXML }
+/**
+ * Which view a score with a linked MusicXML shows: the original page (default), the rendered MusicXML, or its MIDI
+ * (#102), which is never remembered: a score doesn't open on it.
+ */
+enum class ScoreView(val label: String) { ORIGINAL("Page"), MUSICXML("MusicXML"), MIDI("MIDI") }
+
+/** Chooses between a score's [views]. */
+@Composable
+internal fun ScoreViewChooser(view: ScoreView, onView: (ScoreView) -> Unit, modifier: Modifier = Modifier, views: List<ScoreView> = ScoreView.entries, enabled: Boolean = true) {
+    SingleChoiceSegmentedButtonRow(modifier.semantics { contentDescription = "View" }) {
+        views.forEachIndexed { i, v ->
+            SegmentedButton(
+                selected = view == v, onClick = { if (v != view) onView(v) }, enabled = enabled,
+                shape = SegmentedButtonDefaults.itemShape(i, views.size), icon = {},
+            ) { Text(v.label, style = MaterialTheme.typography.labelMedium) }
+        }
+    }
+}
 
 /**
  * Play-along preferences, remembered on this device (#75): the tracking mode for all scores (a subtle cursor by
@@ -92,7 +108,9 @@ class PlayAlongPrefs(context: Context, private val fileKey: String) {
     private val _tracking = MutableStateFlow(
         runCatching { TrackingMode.valueOf(prefs.getString("tracking", "")!!) }.getOrDefault(TrackingMode.CURSOR),
     )
-    private val _view = MutableStateFlow(runCatching { ScoreView.valueOf(prefs.getString("view:$fileKey", "")!!) }.getOrDefault(ScoreView.ORIGINAL))
+    private val _view = MutableStateFlow(
+        runCatching { ScoreView.valueOf(prefs.getString("view:$fileKey", "")!!) }.getOrNull()?.takeIf { it != ScoreView.MIDI } ?: ScoreView.ORIGINAL,
+    )
     private val _barShown = MutableStateFlow(prefs.getBoolean("bar:$fileKey", true))
     val tracking: StateFlow<TrackingMode> = _tracking.asStateFlow()
     val view: StateFlow<ScoreView> = _view.asStateFlow()
@@ -112,7 +130,7 @@ class PlayAlongPrefs(context: Context, private val fileKey: String) {
     }
 
     fun setTracking(mode: TrackingMode) { prefs.edit().putString("tracking", mode.name).apply(); _tracking.value = mode }
-    fun setView(view: ScoreView) { prefs.edit().putString("view:$fileKey", view.name).apply(); _view.value = view }
+    fun setView(view: ScoreView) { if (view == ScoreView.MIDI) return; prefs.edit().putString("view:$fileKey", view.name).apply(); _view.value = view }
     fun setBarShown(shown: Boolean) { prefs.edit().putBoolean("bar:$fileKey", shown).apply(); _barShown.value = shown }
 }
 
@@ -164,7 +182,7 @@ internal fun PageOverlayLayer(overlay: PageOverlay, page: Int) {
 }
 
 /**
- * The measure play bar (#75): play/pause, stop, tempo, metronome and count-in, the view and tracking, and every
+ * The measure play bar (#75): play/pause, stop, tempo, metronome and count-in, the tracking, and every
  * measure of the piece in order, with page and line breaks marked. Tap or drag along the measures to choose the
  * start (dragging while playing moves playback there). The playing position follows the music.
  */
@@ -173,13 +191,14 @@ internal fun PlayAlongBar(
     session: PlayAlongSession,
     position: State<Pair<Int, Double>?>,
     tracking: TrackingMode, onTracking: (TrackingMode) -> Unit,
-    view: ScoreView, onView: (ScoreView) -> Unit,
     onChoose: (measure: Int) -> Unit,
     onPlayPause: () -> Unit,
     onClose: () -> Unit,
     notice: String?,
     /** The pages being turned with the music (#60); null where there are none to turn. */
     turns: PlayAlongView? = null,
+    /** Whether the pages are what is shown: only they turn. */
+    onPages: Boolean = true,
 ) {
     val state by session.state.collectAsStateWithLifecycle()
     val start by session.start.collectAsStateWithLifecycle()
@@ -270,23 +289,13 @@ internal fun PlayAlongBar(
             }
             IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Hide the play bar") }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SingleChoiceSegmentedButtonRow(Modifier.padding(start = 4.dp, end = 8.dp)) {
-                ScoreView.entries.forEachIndexed { i, v ->
-                    SegmentedButton(
-                        selected = view == v, onClick = { onView(v) },
-                        shape = SegmentedButtonDefaults.itemShape(i, ScoreView.entries.size),
-                        icon = {},
-                    ) { Text(if (v == ScoreView.ORIGINAL) "Page" else "MusicXML", style = MaterialTheme.typography.labelMedium) }
-                }
-            }
-            MeasureStrip(
-                cells.size, cells.map { it.newPage }, cells.map { it.newLine }, start, loop, position, lengths, Modifier.weight(1f),
-                onChoose, onLoop = { session.setLoop(it) }, turnAt = turns?.autoTurn?.upcoming?.takeIf { it.early > 0 }?.atBar,
-            )
-        }
+        MeasureStrip(
+            cells.size, cells.map { it.newPage }, cells.map { it.newLine }, start, loop, position, lengths,
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp), onChoose, onLoop = { session.setLoop(it) },
+            turnAt = turns?.autoTurn?.upcoming?.takeIf { it.early > 0 }?.atBar,
+        )
         loop?.let { LoopControls(it, session.measureCount, session::setLoop, Modifier.horizontalScroll(rememberScrollState())) }
-        if (turns != null && view == ScoreView.ORIGINAL) PageTurnRow(turns)
+        if (turns != null && onPages) PageTurnRow(turns)
         if (turns != null && turnsOpen) PageTurnDialog(turns.prefs) { turnsOpen = false }
         if (transposeOpen) TranspositionDialog(session) { transposeOpen = false }
         session.soundingOffset(settings).takeIf { it != 0 }?.let { Text(app.stillwater.score.soundingLabel(it), color = Sw.Accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 8.dp)) }

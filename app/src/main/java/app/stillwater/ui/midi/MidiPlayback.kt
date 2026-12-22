@@ -119,6 +119,7 @@ internal class MidiPlayback(
             if (chosen != pattern) return@launch
             player.load(laidOut)
             loop = null
+            moves++
             bars = laidOut.beats.filter { it.index == 0 }.map { it.micros }
             piece = laidOut
         }

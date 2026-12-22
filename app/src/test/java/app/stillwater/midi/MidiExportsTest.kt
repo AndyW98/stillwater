@@ -8,6 +8,7 @@ import app.stillwater.core.model.IngestStatus
 import app.stillwater.data.local.FolderFilter
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.score.ScoreTransposition
+import app.stillwater.testing.MidiBytes
 import app.stillwater.testing.TestLibrary
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -68,6 +69,32 @@ class MidiExportsTest {
         assertEquals(listOf("result"), t.db.versions().linkedFrom(source, MidiExports.RELATION))
         assertEquals("the library lists the score only", listOf(source), t.library.visibleVideos(FolderFilter.All).first().map { it.id })
         assertTrue("the staged copy is gone", java.io.File(tmp.root, "recordings-pending").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun `files made from a score are listed and counted under it, and imported MIDI on its own`() = runTest {
+        val folder = t.library.createFolder("Trio")
+        val pdf = t.add(IngestRequest.File("content://docs/score.pdf", keepInPlace = false, title = "Score", folderId = folder, expectedKind = FileKind.PDF))
+        val xml = t.library.addMusicXml(pdf, "<score-partwise version=\"4.0\"/>", "Score (MusicXML)", folder).also { t.pipeline.process(it) }
+        t.library.addMidi(xml, MidiBytes.trio(), "Score (MIDI)", folder, "made")
+        t.pipeline.process("made")
+        val imported = t.add(IngestRequest.File("content://docs/waltz.mid", keepInPlace = false, title = "Waltz", folderId = folder, expectedKind = FileKind.MIDI))
+
+        assertEquals(setOf(pdf, imported), t.library.visibleVideos(FolderFilter.InFolder(folder)).first().map { it.id }.toSet())
+        t.library.folderOverview().first().let {
+            assertEquals("the count is what the folder lists", 2, it.folders.single().videoCount)
+            assertEquals(2, it.total)
+            assertEquals(0, it.unsorted)
+        }
+        assertEquals("opens from the PDF", pdf, t.library.scoreOfMidi("made"))
+        assertNull(t.library.scoreOfMidi(imported))
+
+        t.library.deleteVideo(pdf)
+        assertEquals("the MusicXML now stands for the score", setOf(xml, imported), t.library.visibleVideos(FolderFilter.All).first().map { it.id }.toSet())
+        assertEquals(xml, t.library.scoreOfMidi("made"))
+        assertEquals(2, t.library.folderOverview().first().total)
+        t.library.deleteVideo(xml)
+        assertEquals(setOf("made", imported), t.library.visibleVideos(FolderFilter.All).first().map { it.id }.toSet())
+        assertNull(t.library.scoreOfMidi("made"))
     }
 
     @Test fun `without its score an export shows in the library`() = runTest {

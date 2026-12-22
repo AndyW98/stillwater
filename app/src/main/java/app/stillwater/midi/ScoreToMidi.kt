@@ -8,8 +8,13 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/** A score turned into MIDI, and what a listener should know about it. */
-data class ScoreMidi(val file: MidiFile, val measures: Int, val warnings: List<String>)
+/** A written measure as it is played: once for each time it comes round. [wholes] is its length in whole notes. */
+data class PlayedBar(val measure: Int, val startTick: Long, val wholes: Double)
+
+/** A score turned into MIDI, the measures it plays in order, and what a listener should know about it. */
+data class ScoreMidi(val file: MidiFile, val bars: List<PlayedBar>, val warnings: List<String>) {
+    val measures: Int get() = bars.size
+}
 
 /** The score can't become MIDI; the message says why, for the person. */
 class ScoreToMidiException(message: String) : Exception(message)
@@ -146,7 +151,7 @@ object ScoreToMidi {
         val file = MidiFile(
             MidiFormat.SIMULTANEOUS, MidiDivision.Ppq(TICKS_PER_QUARTER), listOf(MidiTrack(conductor, starts.last())) + tracks,
         )
-        return ScoreMidi(file, order.size, warnings)
+        return ScoreMidi(file, order.mapIndexed { k, m -> PlayedBar(m, starts[k], practice.times[m].wholes) }, warnings)
     }
 
     private fun ticks(wholes: Double): Long = (wholes * 4 * TICKS_PER_QUARTER).roundToLong()

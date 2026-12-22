@@ -33,6 +33,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -93,6 +94,8 @@ fun MidiScreen(
     onDownload: (() -> Unit)? = null,
     /** Playing a concert (#103): Concert Mode, with the piece controls. Nothing sounds until Play is tapped. */
     setlist: ConcertSetlist? = null,
+    /** Opens the score a MIDI file was made from (#102), where the MIDI is one of its views. */
+    onOpenScore: ((String) -> Unit)? = null,
 ) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
@@ -112,7 +115,11 @@ fun MidiScreen(
             MidiState.Error("Couldn't read this MIDI file")
         }
     }
+    val scoreId by produceState<String?>(null, source, fileId) {
+        value = if (source == SourceId.ThisDevice) container.localLibrary.scoreOfMidi(fileId) else null
+    }
     val actions: @Composable () -> Unit = {
+        scoreId?.let { id -> if (onOpenScore != null) TextButton(onClick = { onOpenScore(id) }) { Text("Open score") } }
         if (source is SourceId.Peer && onDownload != null) DownloadAction(source, fileId, onDownload)
         if (source == SourceId.ThisDevice) {
             fun withFile(use: (OpenTarget.External) -> Unit) {

@@ -50,13 +50,16 @@ import android.widget.Toast
 import app.stillwater.score.LinkedScore
 import app.stillwater.source.SourceId
 import app.stillwater.ui.appContainer
+import app.stillwater.ui.midi.ScoreMidiBar
+import app.stillwater.ui.midi.ScoreMidiPane
 import app.stillwater.ui.openExternally
 import app.stillwater.ui.reader.MusicXmlPane
 import app.stillwater.ui.reader.PageOverlayLayer
 import app.stillwater.ui.reader.PlayAlongBar
 import app.stillwater.ui.reader.PlayAlongPrefs
 import app.stillwater.ui.reader.ScoreView
-import app.stillwater.ui.reader.rememberPlayAlong
+import app.stillwater.ui.reader.ScoreViewChooser
+import app.stillwater.ui.reader.rememberScoreViews
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -96,9 +99,10 @@ fun ImageViewerScreen(fileId: String, onBack: () -> Unit, onMessage: (String) ->
         runCatching { container.playAlongSources.forSource(fileId) }.getOrNull()?.let { value = it }
     }
     val prefs = remember(fileId) { PlayAlongPrefs(context.applicationContext, "image:$fileId") }
-    val playAlong = rememberPlayAlong(linked, prefs)
+    val views = rememberScoreViews(linked, prefs, onMessage)
+    val playAlong = views.playAlong
     val barShown by prefs.barShown.collectAsStateWithLifecycle()
-    val view by prefs.view.collectAsStateWithLifecycle()
+    val view = views.view
     val tracking by prefs.tracking.collectAsStateWithLifecycle()
     var showMidi by remember { mutableStateOf(false) }
 
@@ -110,7 +114,7 @@ fun ImageViewerScreen(fileId: String, onBack: () -> Unit, onMessage: (String) ->
                 IconButton(onClick = { prefs.setBarShown(true) }) { Icon(Icons.Rounded.MusicNote, "Play along (MusicXML)") }
             }
             if (linked != null) {
-                IconButton(onClick = { playAlong?.session?.silence(); showMidi = true }) { Icon(Icons.Rounded.Piano, "Convert to MIDI") }
+                IconButton(onClick = { playAlong?.session?.silence(); views.closeMidi(); showMidi = true }) { Icon(Icons.Rounded.Piano, "Convert to MIDI") }
             }
             IconButton(onClick = {
                 scope.launch {
@@ -119,22 +123,24 @@ fun ImageViewerScreen(fileId: String, onBack: () -> Unit, onMessage: (String) ->
                 }
             }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open with another app") }
         }
+        if (playAlong != null) ScoreViewChooser(view, views.choose, Modifier.align(Alignment.CenterHorizontally))
         Box(Modifier.weight(1f).fillMaxWidth().background(Sw.Rail).clipToBounds()) {
             val result = image
             when {
+                views.midi != null && view == ScoreView.MIDI -> ScoreMidiPane(views.midi)
                 playAlong != null && view == ScoreView.MUSICXML -> MusicXmlPane(playAlong)
                 result == null -> Unit
                 result.isFailure -> Text(result.exceptionOrNull()?.message ?: "This image can't be shown", Modifier.align(Alignment.Center), color = Sw.TextDim)
                 else -> ZoomableImage(result.getOrThrow(), title) {
-                    if (playAlong != null) PageOverlayLayer(playAlong.overlay(taps = barShown), page = 0)
+                    if (playAlong != null) PageOverlayLayer(playAlong.overlay(taps = barShown || views.midi != null), page = 0)
                 }
             }
         }
-        if (playAlong != null && barShown) {
+        if (views.midi != null) ScoreMidiBar(views.midi, onClose = views.closeMidi)
+        else if (playAlong != null && barShown) {
             PlayAlongBar(
                 playAlong.session, playAlong.position,
                 tracking = tracking, onTracking = prefs::setTracking,
-                view = view, onView = prefs::setView,
                 onChoose = playAlong.choose,
                 onPlayPause = { if (!playAlong.session.playPause()) Toast.makeText(context, "Nothing to play here", Toast.LENGTH_SHORT).show() },
                 onClose = { playAlong.session.stop(); prefs.setBarShown(false) },

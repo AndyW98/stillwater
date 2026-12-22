@@ -24,7 +24,6 @@ import app.stillwater.ui.score.ScoreWebView
 @Composable
 internal fun MusicXmlPane(playAlong: PlayAlongView) {
     val start by playAlong.session.start.collectAsStateWithLifecycle()
-    val step by playAlong.step
     val settings by playAlong.session.settings.collectAsStateWithLifecycle()
     val voice = settings.voice
     val staff = remember(playAlong, voice) { playAlong.session.renderedStaffIndex(voice) }
@@ -32,7 +31,7 @@ internal fun MusicXmlPane(playAlong: PlayAlongView) {
     Box(Modifier.fillMaxSize().background(Color.White /* paper behind the engraving */)) {
         ScoreWebView(
             xml = playAlong.session.linked.xml,
-            selected = step?.let { it.measure to it.onset } ?: playAlong.chosen.value ?: (start to 0.0),
+            selected = playAlong.highlighted(start),
             editing = false, revision = 0,
             targetStaff = staff,
             highlightNotes = playAlong.session.tracksReferenceNotes(voice),

@@ -251,6 +251,7 @@ fun StillwaterRoot(
                                 source = s.source, fileId = s.fileId, onBack = { vm.back() }, onMessage = vm::showMessage,
                                 onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
                                 setlist = s.run?.let { app.stillwater.ui.concerts.ConcertSetlist.of(it, vm::playConcertPiece) { vm.back() } },
+                                onOpenScore = vm::openLocalFile,
                             )
                         }
                         is Screen.Image -> androidx.compose.runtime.key(s.fileId) {

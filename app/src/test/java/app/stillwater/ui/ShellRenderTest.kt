@@ -244,7 +244,7 @@ class ShellRenderTest {
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletMidi() {
         midiFile("m1")
-        render("tablet-midi", WindowWidthSizeClass.Expanded, waitForText = "Channel 1 ") { it.open(Screen.Midi(SourceId.ThisDevice, "m1")) }
+        render("tablet-midi", WindowWidthSizeClass.Expanded, waitForText = "Bar 1 of") { it.open(Screen.Midi(SourceId.ThisDevice, "m1")) }
     }
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
@@ -667,6 +667,100 @@ class ShellRenderTest {
      */
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phoneReaderPlayAlong() {
+        val (vm, linked) = gavotte()
+        compose.setContent {
+            // Music that never moves on, so the picture is of its first moment.
+            val silent = object : app.stillwater.score.PcmStream {
+                override fun start(fill: (ShortArray) -> Boolean) {}
+                override fun stop() {}
+                override fun playedFrames() = 0L
+            }
+            androidx.compose.runtime.CompositionLocalProvider(app.stillwater.ui.score.LocalPcmOutput provides { silent }) {
+                StillwaterTheme(Palettes.default) {
+                    app.stillwater.ui.reader.ReaderContent(vm, "Gavotte", null, onBack = {}, layoutKey = "render-play-along", linkedScore = linked, exportMidi = { _, _ -> })
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        // Choose bar 17 on the strip: it is marked on its line of the page.
+        compose.onNodeWithContentDescription("Measures", substring = true).performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(width * 16.5f / 48, height / 2f))
+        }
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
+        val out = File("build/shell-renders").apply { mkdirs() }
+        File(out, "phone-reader-play-along.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        // Turning ahead of the music (#60): the setting, then the coming turn marked on the page and the strip.
+        compose.onNodeWithContentDescription("Play-along options").performClick()
+        compose.onNodeWithText("Automatic page turns\u2026").performClick()
+        compose.onNodeWithContentDescription("Bars ahead").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(2f) }
+        compose.mainClock.advanceTimeBy(600)
+        File(out, "phone-reader-page-turn-setting.png").outputStream().use {
+            compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        compose.onNodeWithText("Done").performClick()
+        // The cursor asks for every frame while playing, so the clock is moved by hand.
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Play from bar 17").performClick()
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNodeWithText("Turns to page 2 at bar 23").assertExists()
+        File(out, "phone-reader-page-turn.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        compose.onNodeWithContentDescription("Stop").performClick()
+        compose.mainClock.advanceTimeBy(600)
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("Top staff").assertExists()
+        compose.onNodeWithContentDescription("Play-along options").performClick()
+        compose.onNodeWithText("Bottom staff").assertExists()
+        compose.onNodeWithText("Bottom staff").performClick()
+        compose.runOnIdle { vm.enterConcertMode() }
+        compose.onNodeWithContentDescription("Exit Concert Mode").assertExists()
+        File(out, "phone-reader-concert-exit.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        vm.close()
+    }
+
+    /** The MIDI view of the same score (#102), at the bar that was chosen on the page. */
+    @Config(sdk = [35], qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneScoreMidi() {
+        val (vm, linked) = gavotte()
+        runBlocking {
+            val path = "library/unsorted/xml.musicxml"
+            c.storage.resolve(path).apply { parentFile?.mkdirs(); writeText(linked.xml) }
+            c.db.localFiles().insert(
+                LocalFileEntity(
+                    id = "xml", title = "Gavotte (MusicXML)", titleIsExplicit = true, origin = Origin.LOCAL_FILE, storageMode = StorageMode.MANAGED,
+                    input = "", sourceUrl = null, location = path, folderId = null, sizeBytes = 1, mimeType = app.stillwater.score.MusicXml.MIME,
+                    thumbnailPath = null, addedAt = 0, status = IngestStatus.READY, progress = null, error = null, kind = FileKind.OTHER,
+                ),
+            )
+        }
+        c.conversions.start(c.appScope)
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                app.stillwater.ui.reader.ReaderContent(vm, "Gavotte", null, onBack = {}, layoutKey = "render-score-midi", linkedScore = linked, exportMidi = { _, _ -> })
+            }
+        }
+        compose.waitUntil(20_000) { compose.onAllNodesWithContentDescription("Page 1").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Measures", substring = true).performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(width * 16.5f / 48, height / 2f))
+        }
+        compose.onNodeWithText("MIDI").performClick()
+        compose.waitUntil(30_000) { compose.onAllNodesWithText("Bar 17 of 48").fetchSemanticsNodes().isNotEmpty() }
+        val out = File("build/shell-renders").apply { mkdirs() }
+        File(out, "phone-score-midi.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        vm.close()
+    }
+
+    /** A two-page score with a map, and the reader's model of its pages. */
+    private fun gavotte(): Pair<app.stillwater.ui.reader.PdfReaderViewModel<String>, app.stillwater.score.LinkedScore> {
         val pdf = File(c.libraryRoot, "gavotte.pdf").apply { writeBytes("%PDF-1.4".toByteArray()) }
         fun lineY(staff: Int) = 0.12f + staff * 0.15f
         val sheet = object : app.stillwater.ingest.PdfPages {
@@ -713,61 +807,7 @@ class ShellRenderTest {
         val vm = app.stillwater.ui.reader.PdfReaderViewModel<String>(
             app.stillwater.source.OpenTarget.Pdf(android.net.Uri.fromFile(pdf).toString(), "Gavotte", 0, false), sheet, onPage = {},
         )
-        compose.setContent {
-            // Music that never moves on, so the picture is of its first moment.
-            val silent = object : app.stillwater.score.PcmStream {
-                override fun start(fill: (ShortArray) -> Boolean) {}
-                override fun stop() {}
-                override fun playedFrames() = 0L
-            }
-            androidx.compose.runtime.CompositionLocalProvider(app.stillwater.ui.score.LocalPcmOutput provides { silent }) {
-                StillwaterTheme(Palettes.default) {
-                    app.stillwater.ui.reader.ReaderContent(vm, "Gavotte", null, onBack = {}, layoutKey = "render-play-along", linkedScore = linked)
-                }
-            }
-        }
-        compose.mainClock.advanceTimeBy(1_000)
-        compose.waitForIdle()
-        // Choose bar 17 on the strip: it is marked on its line of the page.
-        compose.onNodeWithContentDescription("Measures", substring = true).performTouchInput {
-            click(androidx.compose.ui.geometry.Offset(width * 16.5f / 48, height / 2f))
-        }
-        compose.mainClock.advanceTimeBy(600)
-        compose.waitForIdle()
-        val out = File("build/shell-renders").apply { mkdirs() }
-        File(out, "phone-reader-play-along.png").outputStream().use {
-            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-        // Turning ahead of the music (#60): the setting, then the coming turn marked on the page and the strip.
-        compose.onNodeWithContentDescription("Play-along options").performClick()
-        compose.onNodeWithText("Automatic page turns\u2026").performClick()
-        compose.onNodeWithContentDescription("Bars ahead").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(2f) }
-        compose.mainClock.advanceTimeBy(600)
-        File(out, "phone-reader-page-turn-setting.png").outputStream().use {
-            compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-        compose.onNodeWithText("Done").performClick()
-        // The cursor asks for every frame while playing, so the clock is moved by hand.
-        compose.mainClock.autoAdvance = false
-        compose.onNodeWithContentDescription("Play from bar 17").performClick()
-        compose.mainClock.advanceTimeBy(600)
-        compose.onNodeWithText("Turns to page 2 at bar 23").assertExists()
-        File(out, "phone-reader-page-turn.png").outputStream().use {
-            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-        compose.onNodeWithContentDescription("Stop").performClick()
-        compose.mainClock.advanceTimeBy(600)
-        compose.mainClock.autoAdvance = true
-        compose.onNodeWithText("Top staff").assertExists()
-        compose.onNodeWithContentDescription("Play-along options").performClick()
-        compose.onNodeWithText("Bottom staff").assertExists()
-        compose.onNodeWithText("Bottom staff").performClick()
-        compose.runOnIdle { vm.enterConcertMode() }
-        compose.onNodeWithContentDescription("Exit Concert Mode").assertExists()
-        File(out, "phone-reader-concert-exit.png").outputStream().use {
-            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-        vm.close()
+        return vm to linked
     }
 
     /** Music details for a score whose conversion is out of date (#120). No real change recommends that yet, so one is made up. */

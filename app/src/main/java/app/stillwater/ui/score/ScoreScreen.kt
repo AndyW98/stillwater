@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -73,6 +74,7 @@ import app.stillwater.score.ScoreEditor
 import app.stillwater.source.SourceId
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.openExternally
+import app.stillwater.ui.reader.ScoreView
 import app.stillwater.ui.theme.Sw
 import app.stillwater.versions.VersionRef
 import kotlinx.coroutines.Dispatchers
@@ -132,6 +134,24 @@ fun ScoreScreen(
     val voice = session?.settings?.collectAsStateWithLifecycle()?.value?.voice
     val targetStaff = remember(session, voice) { session?.renderedStaffIndex(voice) ?: 0 }
     fun stopPlayback() { session?.silence() ?: metronome.silence(); playStep = null }
+    // The score's MIDI as a second view with one playhead (#102). It carries on playing behind the score.
+    var midiShown by rememberSaveable { mutableStateOf(false) }
+    var midiOpen by rememberSaveable { mutableStateOf(false) }
+    var midiFrom by remember { mutableStateOf<Pair<Int, Double>?>(null) }
+    val midi = app.stillwater.ui.midi.rememberScoreMidi(fileId, session?.linked?.score, midiOpen, { midiFrom }, onMessage)
+    val follower = midi?.follower
+    val midiState = follower?.playback?.player?.state?.collectAsStateWithLifecycle()?.value
+    fun closeMidi() {
+        follower?.leavingAt()?.let { (m, onset) -> startAt = session?.select(m, onset) ?: startAt }
+        midiOpen = false
+        midiShown = false
+        playStep = null
+    }
+    LaunchedEffect(session, follower, midiState, follower?.playback?.moves) {
+        if (follower == null || session == null) return@LaunchedEffect
+        playStep = follower.position()?.let { (m, into) -> session.stepAt(m, into) }
+        while (follower.playing) { delay(40); playStep = follower.position()?.let { (m, into) -> session.stepAt(m, into) } }
+    }
     DisposableEffect(session) {
         onDispose { session?.stop() }
     }
@@ -209,8 +229,9 @@ fun ScoreScreen(
             title = title, loaded = editor != null, editing = editing,
             onBack = { if (dirty) confirmLeave = true else onBack() },
             onSettings = { showSettings = true },
-            onMidi = { stopPlayback(); showMidi = true },
+            onMidi = { closeMidi(); stopPlayback(); showMidi = true },
             onToggleEdit = { on ->
+                if (midiOpen) closeMidi()
                 editing = on
                 if (on) stopPlayback()
                 if (!on) { editor?.select(null); revision++ }
@@ -223,26 +244,45 @@ fun ScoreScreen(
             },
         )
         setlist?.let { app.stillwater.ui.concerts.SetlistControls(title, it) }
+        if (editor != null && setlist == null && !editing) {
+            app.stillwater.ui.reader.ScoreViewChooser(
+                if (midiShown) ScoreView.MIDI else ScoreView.MUSICXML,
+                onView = { v ->
+                    if (v == ScoreView.MIDI) {
+                        if (!midiOpen) {
+                            midiFrom = session?.position() ?: startAt
+                            stopPlayback()
+                            midiOpen = true
+                        }
+                        midiShown = true
+                    } else if (midi?.playing == true) midiShown = false else closeMidi()
+                },
+                Modifier.align(Alignment.CenterHorizontally), views = listOf(ScoreView.MUSICXML, ScoreView.MIDI),
+            )
+        }
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.White /* paper behind the engraving */)) {
             editor?.let { e ->
                 val sel = e.selectedNote()
-                val shown = playStep?.let { it.measure to it.onset } ?: if (editing) sel?.let { it.measure to it.onset } else startAt
+                val shown = playStep?.let { it.measure to it.onset } ?: if (editing) sel?.let { it.measure to it.onset } else startAt.takeIf { midi == null }
                 ScoreWebView(e.xml, shown, editing, revision,
                     targetStaff = if (editing) 0 else targetStaff,
                     highlightNotes = editing || session?.tracksReferenceNotes(voice) != false,
                     onSelect = { m, onset -> if (e.selectAt(m, onset)) revision++ },
                     onPick = { m, onset ->
-                        session?.select(m, onset)?.let { selected ->
+                        if (follower != null) { if (!follower.playing) follower.goTo(m, onset) }
+                        else session?.select(m, onset)?.let { selected ->
                             startAt = selected
                             playStep = session.step()
                         }
                     }) { error -> status = error }
             }
             status?.let { Text(it, Modifier.align(Alignment.Center), color = Color.DarkGray) }
+            if (midi != null && midiShown) androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = Sw.Content, contentColor = Sw.Text) { app.stillwater.ui.midi.ScoreMidiPane(midi) }
             navigation?.invoke(this)
         }
         editor?.let { e ->
             if (editing) EditPanel(e, revision, saving, onChanged = { revision++ }, onSave = { save() })
+            else if (midi != null) app.stillwater.ui.midi.ScoreMidiBar(midi, onClose = ::closeMidi)
             else if (session != null) PracticeBar(
                 session = session,
                 startBar = startAt?.let { it.first + 1 }, onClearStart = { session.select(0); startAt = null },
