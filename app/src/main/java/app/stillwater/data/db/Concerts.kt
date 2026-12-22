@@ -54,6 +54,7 @@ data class ConcertPieceRow(
     val title: String,
     val kind: app.stillwater.core.model.FileKind,
     val mimeType: String?,
+    val location: String?,
     val status: app.stillwater.core.model.IngestStatus,
 )
 
@@ -87,13 +88,13 @@ interface ConcertDao {
     suspend fun delete(id: Long)
 
     @Query(
-        """SELECT p.concertId, p.fileId, p.position, p.ordered, f.title, f.kind, f.mimeType, f.status FROM concert_pieces p
+        """SELECT p.concertId, p.fileId, p.position, p.ordered, f.title, f.kind, f.mimeType, f.location, f.status FROM concert_pieces p
            JOIN local_files f ON f.id = p.fileId WHERE p.concertId = :concertId ORDER BY p.ordered DESC, p.position""",
     )
     fun observePieces(concertId: Long): Flow<List<ConcertPieceRow>>
 
     @Query(
-        """SELECT p.concertId, p.fileId, p.position, p.ordered, f.title, f.kind, f.mimeType, f.status FROM concert_pieces p
+        """SELECT p.concertId, p.fileId, p.position, p.ordered, f.title, f.kind, f.mimeType, f.location, f.status FROM concert_pieces p
            JOIN local_files f ON f.id = p.fileId WHERE p.concertId = :concertId ORDER BY p.ordered DESC, p.position""",
     )
     suspend fun pieces(concertId: Long): List<ConcertPieceRow>

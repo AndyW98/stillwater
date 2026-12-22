@@ -519,7 +519,7 @@ private fun PieceRow(
         Text(number?.let { "$it." } ?: "", color = Sw.TextDim, modifier = Modifier.padding(end = 8.dp))
         Column(Modifier.weight(1f)) {
             Text(piece.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (piece.isMusicXml) "MusicXML" else "PDF", color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall)
+            Text(if (piece.isMusicXml) "MusicXML" else if (piece.isMidi) "MIDI" else "PDF", color = Sw.TextMuted, style = MaterialTheme.typography.bodySmall)
         }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Piece options", tint = Sw.TextMuted) }
@@ -551,7 +551,7 @@ private fun PiecePicker(candidates: List<app.stillwater.data.local.LocalFile>, o
             Text("Sheet music on this device. They join the end of the performance order.", style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true, label = { Text("Search") })
             if (candidates.isEmpty()) {
-                Text("No more sheet music to add. Add PDFs or MusicXML to your library first.", color = Sw.TextMuted, modifier = Modifier.padding(vertical = 16.dp))
+                Text("No more sheet music to add. Add PDFs, MusicXML or MIDI files to your library first.", color = Sw.TextMuted, modifier = Modifier.padding(vertical = 16.dp))
             }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
                 items(shown, key = { it.id }) { f ->

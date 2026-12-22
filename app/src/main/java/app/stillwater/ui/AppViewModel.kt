@@ -42,8 +42,8 @@ sealed interface Screen {
     ) : Screen
     /** A Markdown note. */
     data class Note(val source: SourceId, val fileId: String) : Screen
-    /** A MIDI file: its tracks, tempo and other facts (#99). */
-    data class Midi(val source: SourceId, val fileId: String) : Screen
+    /** A MIDI file: its tracks, tempo and other facts (#99); with [run], a concert's piece in Concert Mode (#103). */
+    data class Midi(val source: SourceId, val fileId: String, val run: app.stillwater.concerts.ConcertRun? = null) : Screen
     /** A MusicXML score shown in the app, when no notation app can open it (#48). */
     data class Score(val fileId: String, val run: app.stillwater.concerts.ConcertRun? = null) : Screen
     /** A photo or other image on this device, shown in the app (#7), with play-along for sheet music (#75). */
@@ -479,7 +479,7 @@ class AppViewModel(
 
     /**
      * "Add to concert…" for the selection (the selection is cleared). Only scores can go in a concert: PDFs not marked
-     * as something else, and MusicXML; other files are left out, with a message.
+     * as something else, MusicXML and MIDI; other files are left out, with a message.
      */
     fun openAddToConcert() = launchReporting {
         val ids = selectedIds()
@@ -491,7 +491,7 @@ class AppViewModel(
         }
         if (scores.isNotEmpty()) _addToConcert.value = scores
         when {
-            scores.isEmpty() -> "Only sheet music (PDF or MusicXML) can be added to a concert"
+            scores.isEmpty() -> "Only sheet music (PDF, MusicXML or MIDI) can be added to a concert"
             scores.size < ids.size -> "Left out ${files(ids.size - scores.size)}: only sheet music goes in a concert"
             else -> null
         }
@@ -529,12 +529,17 @@ class AppViewModel(
     /** Another piece of the concert being played (next, previous, or the pedal past the last page). */
     fun playConcertPiece(run: app.stillwater.concerts.ConcertRun) {
         val top = _stack.value.last()
-        val playing = (top as? Screen.Reader)?.run ?: (top as? Screen.Score)?.run
+        val playing = (top as? Screen.Reader)?.run ?: (top as? Screen.Score)?.run ?: (top as? Screen.Midi)?.run
         if (playing?.concertId == run.concertId) replaceTop(concertScreen(run))
     }
 
-    private fun concertScreen(run: app.stillwater.concerts.ConcertRun): Screen =
-        if (run.current.musicXml) Screen.Score(run.current.fileId, run) else Screen.Reader(SourceId.ThisDevice, run.current.fileId, run)
+    private fun concertScreen(run: app.stillwater.concerts.ConcertRun): Screen = run.current.let { piece ->
+        when {
+            piece.musicXml -> Screen.Score(piece.fileId, run)
+            piece.midi -> Screen.Midi(SourceId.ThisDevice, piece.fileId, run)
+            else -> Screen.Reader(SourceId.ThisDevice, piece.fileId, run)
+        }
+    }
 
     fun moveSelected(folderId: Long?) = launchReporting {
         val ids = selectedIds()

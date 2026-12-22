@@ -1,5 +1,6 @@
 package app.stillwater.ui.midi
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,10 +63,14 @@ import app.stillwater.source.SourceId
 import app.stillwater.ui.ShareFiles
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.formatDuration
+import app.stillwater.ui.concerts.ConcertSetlist
 import app.stillwater.ui.openExternally
 import app.stillwater.ui.readFrom
+import app.stillwater.ui.reader.ConcertModeWindow
 import app.stillwater.ui.reader.DownloadAction
+import app.stillwater.ui.reader.PageTurn
 import app.stillwater.ui.reader.ReaderFrame
+import app.stillwater.ui.reader.pageTurnKeys
 import app.stillwater.ui.theme.LocalSwPalette
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.CancellationException
@@ -85,6 +91,8 @@ fun MidiScreen(
     onBack: () -> Unit,
     onMessage: (String) -> Unit,
     onDownload: (() -> Unit)? = null,
+    /** Playing a concert (#103): Concert Mode, with the piece controls. Nothing sounds until Play is tapped. */
+    setlist: ConcertSetlist? = null,
 ) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
@@ -120,16 +128,47 @@ fun MidiScreen(
             }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open with another app") }
         }
     }
-    ReaderFrame(title, null, onBack, actions) {
+    val content: @Composable () -> Unit = {
         when (val s = state) {
             MidiState.Loading -> Centered { CircularProgressIndicator() }
             is MidiState.Error -> Centered { Text(s.message, color = Sw.TextDim) }
             is MidiState.Ready -> Column {
                 val playback = if (s.summary.noteCount > 0) rememberMidiPlayback(s.file, onMessage) else null
-                Box(Modifier.weight(1f)) { MidiPane(s.file, s.summary, playback) }
-                if (playback != null) MidiPlayBar(playback, s.summary)
+                Box(Modifier.weight(1f)) {
+                    // On stage only the roll; the facts and tracks are for practising.
+                    if (setlist != null && playback != null) PianoRollView(s.file, s.summary, playback, remember(s.file) { ShownTracks() })
+                    else MidiPane(s.file, s.summary, playback)
+                }
+                if (playback != null) MidiPlayBar(playback, s.summary, staysOn = setlist != null)
             }
         }
+    }
+    if (setlist == null) ReaderFrame(title, null, onBack, actions) { content() }
+    else ConcertMidi(title, setlist, content)
+}
+
+/**
+ * A MIDI piece of a concert (#103) in Concert Mode. It has no pages: a forward turn plays the next piece, also when
+ * the file can't be read, and a backward one stays, as on page one of a PDF. The pedal never starts or pauses the
+ * music, and leaving the piece stops it.
+ */
+@Composable
+private fun ConcertMidi(title: String, setlist: ConcertSetlist, content: @Composable () -> Unit) {
+    val prefs by appContainer().playerPrefs.value.collectAsStateWithLifecycle()
+    var controls by rememberSaveable { mutableStateOf(false) }
+    BackHandler { if (controls) controls = false else setlist.onEnd() }
+    ConcertModeWindow(true)
+    ReaderFrame(
+        title = title, pageLabel = null, onBack = setlist.onEnd, concert = true,
+        concertControlsShown = controls, onShowConcertControls = { controls = true },
+        onHideConcertControls = { controls = false }, onExitConcert = setlist.onEnd, setlist = setlist,
+    ) {
+        // Around the play bar too, so the pedal still works after a button there was used. The roll and its buttons
+        // start below the exit and the piece controls.
+        Box(
+            Modifier.fillMaxSize().pageTurnKeys(prefs.swapPageTurn) { turn -> setlist.onEdgeTurn(turn == PageTurn.NEXT, 0, 1) }
+                .padding(top = 48.dp),
+        ) { content() }
     }
 }
 

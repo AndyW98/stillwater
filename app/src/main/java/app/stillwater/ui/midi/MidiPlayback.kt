@@ -204,7 +204,11 @@ internal fun rememberMidiPlayback(file: MidiFile, onMessage: (String) -> Unit): 
 
 /** Play or pause, the place in the piece, its speed, and the metronome and loop when the file has bars. */
 @Composable
-internal fun MidiPlayBar(playback: MidiPlayback, summary: MidiSummary) {
+internal fun MidiPlayBar(
+    playback: MidiPlayback, summary: MidiSummary,
+    /** The screen around it already stays on (Concert Mode, also in silence), so the bar leaves that alone. */
+    staysOn: Boolean = false,
+) {
     val player = playback.player
     val state by player.state.collectAsStateWithLifecycle()
     val playing = state == PerformancePlayer.State.PLAYING
@@ -221,7 +225,7 @@ internal fun MidiPlayBar(playback: MidiPlayback, summary: MidiSummary) {
         } while (playing)
     }
     val view = LocalView.current
-    DisposableEffect(view, playing) {
+    if (!staysOn) DisposableEffect(view, playing) {
         view.keepScreenOn = playing
         onDispose { view.keepScreenOn = false }
     }
