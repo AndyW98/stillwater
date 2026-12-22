@@ -1,12 +1,13 @@
 # Adding files
 
-Stillwater keeps **files**, and four kinds are treated differently:
+Stillwater keeps **files**, and five kinds are treated differently:
 
 | Kind | Examples | In the library |
 |---|---|---|
 | **Videos** | `.mp4`, `.mkv`, `.webm`, `.mov`, … | Thumbnail, duration and size. Plays in Stillwater's [player](watching.md). |
 | **PDFs** | scores, manuals, papers | First page as the thumbnail, the page count and size. Reads in Stillwater's [PDF reader](reading-pdfs.md). |
 | **Notes** | Markdown files (`.md`, `.markdown`) | An **MD** badge and the size. Opens rendered in Stillwater's [notes viewer](notes.md), where you can edit it into new versions. |
+| **MIDI files** | `.mid`, `.midi` | A **MIDI** badge and the size. Opens in Stillwater's [MIDI view](midi-files.md): length, tempo, meter, key and tracks. |
 | **Other files** | anything else (`.epub`, `.zip`, `.docx`, …) | No thumbnail; a badge with the extension and the size. Select it and tap **Open with** to use another app. |
 
 You can add them all the same ways: by link, by picking files, from watched folders (videos and
@@ -19,9 +20,9 @@ Tap **Add files** while *This device* is selected. One sheet covers both ways of
     link already pasted and the preview loading.
 
 !!! tip "Receive files from other apps"
-    Files can come in from other apps as well. Share a PDF, a MusicXML score, a recording, an image or a note
-    from Files, your mail app, a chat or a notation app and choose **Add to Stillwater**, or open a PDF or
-    MusicXML file and choose **Stillwater**. See [Receiving files from other apps](#receiving-files-from-other-apps).
+    Files can come in from other apps as well. Share a PDF, a MusicXML score, a MIDI file, a recording, an image or a note
+    from Files, your mail app, a chat or a notation app and choose **Add to Stillwater**, or open a PDF,
+    MusicXML or MIDI file and choose **Stillwater**. See [Receiving files from other apps](#receiving-files-from-other-apps).
 
 At the top, **Folder** chooses where the new files go. It defaults to the folder you're
 currently viewing, or *Unsorted*.
@@ -30,9 +31,9 @@ currently viewing, or *Unsorted*.
 
 Other apps can hand files to Stillwater:
 
-- **Share → Add to Stillwater** for one or several files: PDFs, MusicXML (`.musicxml`, `.mxl`), recordings and other
+- **Share → Add to Stillwater** for one or several files: PDFs, MusicXML (`.musicxml`, `.mxl`), MIDI (`.mid`, `.midi`), recordings and other
   audio, videos, images and Markdown notes. Links still work as before (the link is pasted and previewed).
-- **Open with → Stillwater** for a PDF or MusicXML file in a file manager, mail app or chat.
+- **Open with → Stillwater** for a PDF, MusicXML or MIDI file in a file manager, mail app or chat.
 
 Stillwater **adds a copy** to *This device* (Unsorted) and shows **Adding 2 files…** while it does. The other app
 only lets Stillwater read the file for a short time, so it can't be linked in place. A PDF then asks what type

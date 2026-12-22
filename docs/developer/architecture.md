@@ -5,8 +5,9 @@ hand in `AppContainer` (one instance per process, owned by `StillwaterApp`).
 
 ```
 app.stillwater
-├── core/model        Origin (REMOTE_LINK | LOCAL_FILE), FileKind (VIDEO | PDF | MARKDOWN | OTHER), StorageMode, Provenance (LOCAL | PEER), MediaLocation
+├── core/model        Origin (REMOTE_LINK | LOCAL_FILE), FileKind (VIDEO | PDF | MARKDOWN | OTHER | MIDI), StorageMode, Provenance (LOCAL | PEER), MediaLocation
 ├── ingest            the ingestion pipeline (shared by link paste and file pick)
+├── midi              MidiFile model, MidiParser (formats 0/1/2), MidiTimeline (tick ↔ time), MidiSummary; pure Kotlin
 ├── extract           LinkExtractor port + yt-dlp implementation, JSON parsing, quality
 ├── storage           LibraryStorage: on-disk layout under the library root
 ├── data/db           Room entities/DAOs (schema v9)
@@ -102,6 +103,7 @@ Pick files ─┘                                          │
                                                        │
                      VIDEO ─▶ VideoProber ─────────────┤
                      PDF   ─▶ PdfProber (PdfPages) ────┤
+                     MIDI  ─▶ MidiProber (MidiParser) ─┤
                      OTHER ─▶ OtherProber ─────────────┤
                                                        ▼
                                                 READY / FAILED
@@ -118,6 +120,8 @@ Pick files ─┘                                          │
     - `PdfProber`: page count and page 1 as the thumbnail (640 px long edge, on white), through the
       `PdfPages` port (`AndroidPdfPages` wraps `PdfRenderer`). A PDF it can't open throws
       `UnreadableFileException`, so the item ends `FAILED` with *Can't open this PDF*.
+    - `MidiProber`: reads the whole file. One that isn't MIDI, is too large or has nothing readable ends `FAILED`
+      with the parser's reason. The original bytes are stored as they came.
     - `OtherProber`: nothing beyond the size and MIME type the acquirer found; no thumbnail.
 - **The only branches are which `MediaAcquirer` runs (by origin) and which `FileProber` runs (by
   kind).** Downstream code doesn't know whether a file came from a link or a file pick.
@@ -688,12 +692,28 @@ notification settings.
   outside it.
   Cursor smoothness, sync over minutes and page turns need a device.
 
+## MIDI files
+
+`app.stillwater.midi` is the one MIDI model for reading, playing and writing (#98), with no Android types.
+
+- `MidiParser` reads formats 0, 1 and 2 with PPQ or SMPTE timing. Its only failure is `MidiFormatException`, whose
+  message is shown as is. Damage inside a track ends that track there; what came before it and the other tracks are
+  kept, and `MidiFile.warnings` says so. Known meta events with impossible values stay raw `Meta` events.
+- `MidiLimits` bounds a file to 16 MiB, 1,000,000 events and 1,024 tracks. Lengths in the file are checked against
+  the bytes present before anything is copied.
+- `MidiFile.timeline()` turns ticks into microseconds and back, exactly, across tempo changes. Format 2 patterns are
+  independent: they are timed one track at a time and never merged.
+- `MidiTrack.notes()` pairs note-ons with note-offs, and `MidiFile.summary()` holds what `MidiScreen` shows.
+- `FileKind.MIDI` needs no details table: the screen parses the file when it opens. Rows from before that kind
+  existed, stored as audio or other files, are recognised by type or extension in `LocalLibrary`.
+- A peer's MIDI file is read into memory for viewing, and stored only by an explicit download.
+
 ## Interop with other apps (share, receive, save a copy)
 
 All of it is user-initiated and goes through the existing seams; no peer or database changes.
 
 - **Receive** (`ui/IncomingShare.kt`): `MainActivity` has intent filters for `ACTION_SEND` (specific types plus `*/*`),
-  `ACTION_SEND_MULTIPLE` and `ACTION_VIEW` (content URIs of PDF/MusicXML types, or `.musicxml`/`.mxl` by path).
+  `ACTION_SEND_MULTIPLE` and `ACTION_VIEW` (content URIs of PDF/MusicXML types, MIDI types, or `.musicxml`/`.mxl`/`.mid`/`.midi` by path).
   `IncomingShare.parse(intent)` is pure and returns `Text` (the existing link flow; text with an
   `EXTRA_TEXT` always wins over a stream) or `Files(uris)`. `IncomingShare.pick` reads `OpenableColumns`
   names and sizes. `AppViewModel.addSharedFiles` calls `addFiles(keepInPlace = false)`: a copy through the one
