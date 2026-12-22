@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.4.0](https://github.com/AndyW98/stillwater/compare/v3.3.0...v3.4.0) (2026-12-22)
+
+### Features
+
+* convert several PDFs to MusicXML at once ([cf9d417](https://github.com/AndyW98/stillwater/commit/cf9d417e9292fa5d42297185ac30dac12e4286af)), closes [#121](https://github.com/AndyW98/stillwater/issues/121)
+* **scores:** remember how each score was converted ([af2b821](https://github.com/AndyW98/stillwater/commit/af2b821f9f74d3a7ada667c2233b209658a6a305))
+* **scores:** show in Music details when a converted score is out of date ([38f86e2](https://github.com/AndyW98/stillwater/commit/38f86e2d7f336a63ebc15f9617b289b5a5ae5e15))
+
+### Bug fixes
+
+* **backup:** never relink the app's own files on restore ([90a8e43](https://github.com/AndyW98/stillwater/commit/90a8e4388f7e5c68aaad1d2155aaa232926011f5)), closes [#117](https://github.com/AndyW98/stillwater/issues/117)
+* **backup:** only relink content:// references on restore ([d10640c](https://github.com/AndyW98/stillwater/commit/d10640cb47bb9633076969253d91dfda30faae6c)), closes [#117](https://github.com/AndyW98/stillwater/issues/117) [#126](https://github.com/AndyW98/stillwater/issues/126)
+
 ## [3.3.0](https://github.com/AndyW98/stillwater/compare/v3.2.0...v3.3.0) (2026-12-17)
 
 ### Features
