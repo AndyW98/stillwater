@@ -114,7 +114,7 @@ compileSdk 37.2 (`release(37) { minorApiLevel = 2 }`), minSdk 26, JDK 17+.
   into `video_details`. Don't "simplify" it to an auto-migration; `MigrationTest` covers it.
 - Jetpack Ink needs its native library. Use `InkStore<S>` with fake stroke values in JVM tests.
   Check real stylus input and rendering on an Android device.
-- Tests that render reader pages use `androidx.compose.ui.test.junit4.v2.createComposeRule`. The older rule resumes
+- Tests that render reader pages, and the emulator journeys, use the `androidx.compose.ui.test.junit4.v2` rules. The older rule resumes
   effects on background threads, which fails now and then with "performMeasureAndLayout called during measure layout".
 - Robolectric can't run the real `PdfRenderer`: test PDF code through the `PdfPages` port with a
   fake; real rendering needs a device.
