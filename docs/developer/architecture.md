@@ -295,8 +295,26 @@ run their own conversion loops; Downloads › Conversions and the reader observe
   a pickup doesn't shift later bar lines. Anything MIDI can't carry becomes a warning.
 - `MidiWriter` writes the bytes; `MidiParser` (#99) reads them back.
 - The file is linked `midi_of` the MusicXML. `LocalLibrary.generatedIds` hides it from the library while that score
-  is there. The content key is the text, the playback transposition and a converter version; a new export replaces
-  the previous one once it is ready.
+  is there, and folder counts leave it out too. The content key is the text, the playback transposition and a converter
+  version; a new export replaces the previous one once it is ready.
+
+### Score views and the shared playhead
+
+A score has up to three views (#102): its page or photo, its MusicXML and its MIDI (`ScoreView`, `ScoreViewChooser`).
+The PDF reader and the image viewer share `rememberScoreViews`; `ScoreScreen` has its own two-view version.
+
+- **Two players, one in use.** The practice playback (`PlayAlongSession`) and the MIDI (`MidiPlayback`) never sound
+  together. Choosing MIDI silences the session and starts from its place. Leaving the MIDI while it isn't playing, or
+  closing its bar, gives the place back. While it plays, it carries on behind the other views.
+- **One position.** With a `MidiFollower`, `rememberPlayAlong` fills the same `position` and `step` states from the
+  MIDI's clock, so the cursor, the highlight and page turns need no second path. `MidiPlayback.seek` and `moves` tell
+  every view about a move made in another.
+- **Verified or nothing.** `MidiScoreMap.verified` converts the shown score again and compares every tempo, metre and
+  note with the file (pitches relative to each track's first, so another key is no difference). Only then does it map
+  time to a written measure and onset, through the bars `ScoreToMidi` played. Any difference gives no map: the MIDI
+  plays, the other views mark nothing, and the bar says so. Where the score itself is on the page is still up to
+  `ScoreMap` and its tracking levels.
+- The MIDI view isn't remembered, so a score never opens on it and opening a score never makes a file.
 
 ### Processing version
 
@@ -747,7 +765,7 @@ notification settings.
 - **Play bar** (`PlayBar`, `PlayAlongBar`): every measure as an equal slice with page/line breaks from the map;
   a tap or drag chooses a start while stopped or paused. Both score views share the paused cursor.
   Reliable mapped noteheads select the onset, and playback page turns preserve the saved reading page. Preferences (`PlayAlongPrefs`): tracking mode for all
-  scores (cursor by default), view and bar visibility per score.
+  scores (cursor by default), view and bar visibility per score. The MIDI view is never stored.
 - **Images** (`ui/image/ImageViewerScreen`): JPEG/PNG/WebP/GIF/BMP on this device open in-app (`Screen.Image`),
   decoded exactly as `ScoreConversions.decodePhoto` decodes for conversion so the map lines up.
 - **Bench (#50 pages, 8 pieces × clean/framed/photo, 16 bars each, ground truth from Verovio's SVG):** every note

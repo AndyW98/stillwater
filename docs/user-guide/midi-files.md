@@ -4,6 +4,12 @@ A MIDI file (`.mid`, `.midi`) holds the notes of a piece rather than a recording
 other file: [pick it, paste a link to it](adding-videos.md), share it to Stillwater from another app, or open it
 with Stillwater from a file manager.
 
+A MIDI file you add is listed in your library like any other file. One that Stillwater
+[made from a score](convert-sheet-music.md#convert-to-midi) isn't listed separately: it's a view of that score, next to
+its page and its MusicXML ([Play the score's MIDI](practise-with-a-score.md#play-the-scores-midi)). If you open such a
+file from **Downloads**, **Open score** takes you to the score. If you delete the score, its MIDI file appears in the
+library.
+
 Tap the file to see what it holds:
 
 ![A MIDI file with its length, tempo, meter, key and tracks](../assets/screens/tablet-midi.png)

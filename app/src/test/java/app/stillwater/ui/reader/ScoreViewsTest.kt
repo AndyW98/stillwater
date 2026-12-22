@@ -99,7 +99,7 @@ class ScoreViewsTest {
         openMidi()
         assertEquals(1, runBlocking { container.versionDao.linkedFrom(id, MidiExports.RELATION) }.size)
         compose.onNodeWithText("place (4, 0.25)").assertExists()
-        compose.onNodeWithText("Playing the score's MIDI").assertExists()
+        compose.onNodeWithText("The score's MIDI").assertExists()
         assertEquals(10_200_000L, views.midi!!.follower!!.playback.player.positionMicros())
     }
 

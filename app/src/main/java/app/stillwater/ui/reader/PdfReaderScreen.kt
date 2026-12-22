@@ -680,7 +680,7 @@ internal fun <S> ReaderContent(
                     onEditor = vm::editJumps, onPage = vm::showPage, onRemove = vm::removeJump, onDone = { vm.editJumps(null) },
                 )
             }
-            if (showBar && playAlong != null) {
+            if (showBar) {
                 PlayAlongBar(
                     playAlong.session, playAlong.position,
                     tracking = trackingMode, onTracking = playPrefs::setTracking,

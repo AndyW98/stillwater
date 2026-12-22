@@ -180,7 +180,7 @@ internal fun ScoreMidiBar(view: ScoreMidiView, onClose: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Sw.Sidebar)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (ready != null && ready.map == null) MIDI_PLACE_UNKNOWN else "Playing the score's MIDI",
+                if (ready != null && ready.map == null) MIDI_PLACE_UNKNOWN else "The score's MIDI",
                 Modifier.weight(1f), color = Sw.TextDim, style = MaterialTheme.typography.bodySmall,
             )
             IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close the MIDI player") }

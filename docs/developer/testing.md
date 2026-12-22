@@ -34,6 +34,7 @@ Run a single class or test:
 | Lock & sharing | `AppLockTest`, `SharingPrefsTest`, `SharedTextTest` | Lock timing, share-intent link extraction, background-sharing default off. |
 | AI | `AiDaoTest`, `AiKeyStoreTest`, `AiDataWiperTest`, `OpenAiCompatibleProviderTest`, `AiAgentTest`, `ChatSessionTest`, `AiSettingsViewModelTest`, `ChatViewModelTest`, `ChatExportTest` | Encrypted keys and recovery with fake key material, connection edits preserving chats, HTTP and SSE with MockWebServer, approvals, cancellation, partial replies, attachment metadata, audio request formats, context estimates and Markdown export. |
 | MIDI export | `ScoreToMidiTest`, `MidiWriterTest`, `MidiExportsTest`, `MidiExportWorkerTest`, `MidiExportDialogTest` | Exact bytes, and a round trip through the parser. Triplets, ties, repeats, pickup bars, tempo changes, percussion, transposition, runaway repeats. One file per score, replaced only when the new one is ready. Runs with AI off. |
+| Score views | `MidiScoreMapTest`, `ScoreViewsTest`, `MusicXmlActionTest` | MIDI time to written place and back, across repeats and tempo changes. A changed pitch, rhythm, repeat, tempo or length, a damaged file or a file from elsewhere is never matched. Through the real queue: the MIDI starts from the score's place, moves with a tap, plays on behind the page and gives the place back. |
 | UI state | `AppViewModelTest` | Back stack; source switching; fallback when a peer is removed; invalid links; playlists and duplicates; bulk actions; shared links; grouped cross-device search (offline devices skipped). |
 
 `app/src/test/.../testing/TestLibrary.kt` is a shared fixture: an in-memory Room database, a real
@@ -49,6 +50,22 @@ Android's synthesizer and other apps can't be tested on the JVM. After changing 
 4. Open the file in MuseScore or a sequencer: bar lines, tempo and track names are right.
 5. Edit and save the score, then convert again: the new file has the edit.
 6. Start a PDF conversion to MusicXML, then a MIDI export of another score: the export finishes first.
+
+## Check the score views on a device
+
+The JVM tests can't draw the MusicXML page or hear the sound. After changing the views or MIDI playback, use a converted
+PDF of at least two pages with a repeat and a tempo change:
+
+1. Open the score: the page is shown, and no MIDI file is made until **MIDI** is chosen.
+2. Choose bar 5, then **MIDI**, then **Play**: it starts at bar 5.
+3. Switch to **Page** and **MusicXML** while it plays. The sound doesn't stop or skip, and the cursor and highlight are on
+   the note you hear, also in the repeat and after the tempo change. Pages turn.
+4. Pause, tap a note in the MusicXML, then play: it starts there. Close the MIDI: the play bar is at that place.
+5. Open the MusicXML file, change a note and don't save. **MIDI** plays and says its place isn't marked. After saving,
+   choosing **MIDI** again marks it.
+6. Turn the device, take a call and leave the app while the MIDI plays behind the page. It pauses as in the MIDI screen.
+7. With TalkBack, the view chooser reads each view and which is selected, and the MIDI controls read their state.
+8. The library lists the score once, and the folder's count agrees.
 
 ## Coverage
 
