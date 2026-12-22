@@ -30,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,6 +105,9 @@ internal class MidiPlayback(
         private set
     var loop by mutableStateOf<LoopRange?>(null)
         private set
+    /** Goes up whenever the place changes other than by playing, for the views that show it. */
+    var moves by mutableIntStateOf(0)
+        private set
     private var starting: Job? = null
 
     init { layOut() }
@@ -118,6 +122,12 @@ internal class MidiPlayback(
             bars = laidOut.beats.filter { it.index == 0 }.map { it.micros }
             piece = laidOut
         }
+    }
+
+    /** Jumps to [micros], playing on if it was playing. */
+    fun seek(micros: Long) {
+        player.seek(micros)
+        moves++
     }
 
     fun choosePattern(index: Int) {
@@ -160,6 +170,7 @@ internal class MidiPlayback(
         if (range != null && bars.isEmpty()) return
         player.setLoop(range?.let { PlayRange(bars[it.first], bars.getOrNull(it.last + 1) ?: duration) })
         loop = range
+        moves++
     }
 
     fun barAt(micros: Long): Int = bars.indexOfLast { it <= micros }.coerceAtLeast(0)
@@ -202,7 +213,7 @@ internal fun MidiPlayBar(playback: MidiPlayback, summary: MidiSummary) {
     var position by remember { mutableLongStateOf(0L) }
     var waiting by remember { mutableStateOf(false) }
     var dragged by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(playback, piece, state, playback.loop) {
+    LaunchedEffect(playback, piece, state, playback.moves) {
         do {
             position = player.positionMicros()
             waiting = player.waiting()
@@ -230,7 +241,7 @@ internal fun MidiPlayBar(playback: MidiPlayback, summary: MidiSummary) {
                 enabled = piece != null,
                 onValueChange = { dragged = it },
                 onValueChangeFinished = {
-                    dragged?.let { player.seek(it.toLong()); position = player.positionMicros() }
+                    dragged?.let { playback.seek(it.toLong()); position = player.positionMicros() }
                     dragged = null
                 },
                 modifier = Modifier.weight(1f).semantics {
@@ -291,4 +302,4 @@ private fun PatternMenu(playback: MidiPlayback, summary: MidiSummary) {
     }
 }
 
-private fun clock(micros: Long) = formatDuration(micros / 1000) ?: "0:00"
+internal fun clock(micros: Long) = formatDuration(micros / 1000) ?: "0:00"

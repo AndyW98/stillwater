@@ -785,6 +785,15 @@ notification settings.
 - `FileKind.MIDI` needs no details table: the screen parses the file when it opens. Rows from before that kind
   existed, stored as audio or other files, are recognised by type or extension in `LocalLibrary`.
 - A peer's MIDI file is read into memory for viewing, and stored only by an explicit download.
+- **Piano roll (#100)** (`ui/midi/PianoRoll`, `PianoRollView`). `PianoRoll.of` lays out the notes of all tracks (or one
+  independent pattern) in microseconds, off the main thread. `forEachIn` finds the notes in view through blocks that
+  know when their last note ends, so a long file costs what is on screen. `RollView` is the pure mapping between time and
+  pixels, with zoom and scroll limits: at its widest it shows two minutes, or the whole of a shorter piece.
+  The playhead is drawn on its own layer, so playing doesn't redraw the notes until the view moves on.
+- `MidiPane` is the MIDI content without a top or play bar, for other screens to reuse. It takes the place from its
+  `MidiPlayback`; move with `MidiPlayback.seek`, and watch `moves` for changes of place that aren't playing.
+- Track colours come from `trackColor`: the palette's accent turned around the colour wheel, tested for 3:1 contrast in
+  every theme. Tracks with no instrument or name are still told apart by hiding, picking and the description.
 - Sharing, saving a copy and "Open with" (#104, `ui/midi/MidiFiles.kt`) hand out the stored bytes. `MidiParser` and
   `MidiWriter` are never on that path, so an unmodified import leaves as it came in.
 

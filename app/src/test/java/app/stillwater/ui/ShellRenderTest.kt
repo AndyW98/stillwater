@@ -222,9 +222,9 @@ class ShellRenderTest {
         }
     }
 
-    /** A MIDI file's facts and tracks (#99). */
+    /** A MIDI file's facts, tracks (#99) and piano roll (#100). */
     private fun midiFile(id: String) = runBlocking {
-        val data = app.stillwater.testing.MidiBytes.trio()
+        val data = app.stillwater.testing.MidiBytes.waltz()
         val path = "library/unsorted/$id.mid"
         c.storage.resolve(path).apply { parentFile?.mkdirs(); writeBytes(data) }
         c.db.localFiles().insert(
@@ -246,7 +246,7 @@ class ShellRenderTest {
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
     @Test fun phoneMidi() {
         midiFile("m1")
-        render("phone-midi", WindowWidthSizeClass.Compact, waitForText = "Channel 1 ") { it.open(Screen.Midi(SourceId.ThisDevice, "m1")) }
+        render("phone-midi", WindowWidthSizeClass.Compact, waitForText = "Bar 1 of") { it.open(Screen.Midi(SourceId.ThisDevice, "m1")) }
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")

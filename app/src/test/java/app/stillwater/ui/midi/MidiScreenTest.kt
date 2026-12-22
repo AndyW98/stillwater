@@ -5,6 +5,19 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasClickAction
@@ -150,6 +163,111 @@ class MidiScreenTest {
         show(MidiBytes.file(0, track { name("Silence"); tempo(0, 500_000) }))
         await("Silence")
         compose.onNodeWithContentDescription("Play").assertDoesNotExist()
+        compose.onNodeWithTag("pianoRoll").assertDoesNotExist()
+    }
+
+    // ---- piano roll (#100) ----
+
+    private fun awaitRoll() = compose.waitUntil(5_000) { compose.onAllNodesWithTag("pianoRoll").fetchSemanticsNodes().isNotEmpty() }
+    private fun roll() = compose.onNodeWithTag("pianoRoll")
+
+    @Test fun `the piano roll names each note and starts playing from it`() {
+        show(MidiBytes.trio())
+        awaitRoll()
+        compose.onNodeWithContentDescription("Next note").performClick()
+        await("Flute · D5 · bar 1 · 0:00.00, 1.50 s · velocity 80")
+        repeat(3) { compose.onNodeWithContentDescription("Next note").performClick() }
+        await("Flute · F♯5 · bar 2 · 0:01.50, 3.00 s · velocity 80")
+        compose.onNodeWithContentDescription("Next note").assertIsNotEnabled()
+        compose.onNodeWithText("Start here").performClick()
+        await("0:01 / 0:04")
+        await("Bar 2 of 2")
+        compose.onNodeWithContentDescription("Previous note").performClick()
+        await("Kit · Closed Hi-Hat · bar 1 · 0:00.25, 0.25 s · velocity 80")
+    }
+
+    @Test fun `tapping the roll moves there, and tapping a note picks it`() {
+        show(MidiBytes.trio())
+        awaitRoll()
+        // Two seconds in, on the ruler: 4.5 seconds fill the width beside the 44 dp of keys.
+        roll().performTouchInput { click(Offset(44.dp.toPx() + (width - 44.dp.toPx()) * 2.2f / 4.5f, 8.dp.toPx())) }
+        await("0:02 / 0:04")
+        compose.onNodeWithText("Start here").assertDoesNotExist()
+        // The first flute note: D5 is six rows below the top, and 47 keys share the height.
+        roll().performTouchInput {
+            val row = ((height - 24.dp.toPx()) / 47).coerceIn(10.dp.toPx(), 22.dp.toPx())
+            click(Offset(width * 0.2f, 24.dp.toPx() + 6.5f * row))
+        }
+        await("Flute · D5 · bar 1 · 0:00.00, 1.50 s · velocity 80")
+        await("0:02 / 0:04")
+    }
+
+    @Test fun `a track can be hidden from the roll and shown again`() {
+        show(MidiBytes.trio())
+        awaitRoll()
+        compose.onNodeWithContentDescription("Hide Flute in the piano roll").performClick()
+        compose.onNodeWithContentDescription("Next note").performClick()
+        await("Kit · Bass Drum 1 · bar 1 · 0:00.00, 0.25 s · velocity 80")
+        compose.onNodeWithContentDescription("Show Flute in the piano roll").performClick()
+        compose.onNodeWithContentDescription("Previous note").performClick()
+        await("Flute · D5 · bar 1 · 0:00.00, 1.50 s · velocity 80")
+    }
+
+    @Test fun `hiding the track of the selected note clears it`() {
+        show(MidiBytes.trio())
+        awaitRoll()
+        compose.onNodeWithContentDescription("Next note").performClick()
+        await("Flute · D5 · bar 1 · 0:00.00, 1.50 s · velocity 80")
+        compose.onNodeWithContentDescription("Hide Flute in the piano roll").performClick()
+        compose.onAllNodesWithText("Start here").assertCountEquals(0)
+    }
+
+    @Test fun `zooming is offered as buttons and stops at its limits`() {
+        show(MidiBytes.trio())
+        awaitRoll()
+        repeat(12) { if (compose.onAllNodes(hasContentDescription("Zoom in") and isEnabled()).fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithContentDescription("Zoom in").performClick() }
+        compose.onNodeWithContentDescription("Zoom in").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Zoom out").performClick()
+        compose.onNodeWithContentDescription("Zoom in").assertIsEnabled()
+    }
+
+    @Test fun `the roll says where it is for a screen reader`() {
+        show(MidiBytes.trio())
+        awaitRoll()
+        roll().assertContentDescriptionEquals("Piano roll, 4 notes from C2 to F♯5")
+        assertEquals("At 0:00 of 0:04", roll().fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+    }
+
+    @Config(sdk = [35], qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun `a phone switches between the roll and the tracks`() {
+        show(MidiBytes.trio())
+        awaitRoll()
+        compose.onNodeWithText("Flute").assertDoesNotExist()
+        compose.onNodeWithText("Tracks").performClick()
+        await("Flute")
+        compose.onNodeWithText("Piano roll").performClick()
+        awaitRoll()
+    }
+
+    @Test fun `each independent pattern has its own roll`() {
+        show(MidiBytes.file(2, track { name("Verse"); on(0, 60); off(480, 60) }, track { name("Chorus"); on(0, 72); off(4800, 72) }))
+        awaitRoll()
+        compose.onNodeWithContentDescription("Next note").performClick()
+        await("Verse · C4 · bar 1 · 0:00.00, 0.50 s · velocity 80")
+        compose.onNode(hasText("Verse") and hasClickAction()).performClick()
+        compose.onNode(hasText("Chorus") and hasClickAction()).performClick()
+        await("0:00 / 0:05")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Start here").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithContentDescription("Next note").performClick()
+        await("Chorus · C5 · bar 1 · 0:00.00, 5.00 s · velocity 80")
+    }
+
+    @Test fun `a file timed by the clock has a roll without bars`() {
+        // 25 frames a second, 40 ticks a frame: a tick is a millisecond.
+        show(MidiBytes.file(0, track { name("Cue"); on(0, 60); off(1500, 60) }, division = 0xE728))
+        awaitRoll()
+        compose.onNodeWithContentDescription("Next note").performClick()
+        await("Cue · C4 · 0:00.00, 1.50 s · velocity 80")
     }
 
     /** Shortened messages, Latin-1 text and another program's chunk: writing it again would change its bytes. */

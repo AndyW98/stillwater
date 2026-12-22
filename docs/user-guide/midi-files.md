@@ -6,11 +6,29 @@ with Stillwater from a file manager.
 
 Tap the file to see what it holds:
 
-![A MIDI file with its length, tempo, meter, key and tracks](../assets/screens/tablet-midi.png)
+![A MIDI file with its tracks on the left and its notes on a piano roll](../assets/screens/tablet-midi.png)
 
 - **Length**, **Tempo**, **Meter** and **Key**, with how often each changes during the piece. The meter and key
   appear only when the file states them.
 - Every **track**: its name, channel, instrument, number of notes and range (middle C is C4). Channel 10 is drums.
+
+## Look through the notes
+
+The **piano roll** shows every note against time: higher notes are higher up, longer notes are wider, and each track
+has its own colour. The numbers along the top are bars, or minutes and seconds when the file has no bars. On a phone,
+switch between **Piano roll** and **Tracks** at the top.
+
+- **Drag** to look around, and **pinch** or use the zoom buttons to see more or less time at once.
+- **Tap a note** to see its track, pitch, bar, time, length and velocity (how hard it is struck). **Start here** moves
+  playback to it. The buttons with arrows go to the previous and next note.
+- **Tap anywhere else**, or on the numbers along the top, to move playback there.
+- **The eye beside a track** hides its notes, so you can see the others better. A hidden track still plays.
+
+The roll follows the music while it plays. If you look somewhere else meanwhile, it stays there until you tap
+**Follow the music**.
+
+It shows the notes exactly as the file has them. It isn't sheet music: a MIDI file doesn't say how its notes were
+written down.
 
 ## Play it
 

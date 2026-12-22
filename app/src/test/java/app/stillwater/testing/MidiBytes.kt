@@ -54,4 +54,32 @@ object MidiBytes {
         track { name("Flute"); program(0, 73); on(0, 74); off(1440, 74); on(0, 78); off(1440, 78) },
         track { name("Kit"); on(0, 36, channel = 9); off(240, 36, channel = 9); on(0, 42, channel = 9); off(240, 42, channel = 9) },
     )
+
+    /** Sixteen bars in 3/4 for a flute, a clarinet, a cello and drums, for screenshots. */
+    fun waltz(): ByteArray {
+        val melody = listOf(74 to 3, 78 to 1, 81 to 1, 78 to 1, 79 to 2, 76 to 1, 73 to 3, 76 to 1, 79 to 1, 76 to 1, 78 to 2, 74 to 1, 74 to 3, 69 to 3)
+        val roots = listOf(50, 50, 52, 45, 45, 50, 50, 45)
+        fun line(name: String, program: Int, channel: Int, notes: List<Pair<Int, Int>>) = track {
+            name(name); program(0, program, channel)
+            repeat(2) { notes.forEach { (key, beats) -> on(0, key, 80, channel); off(beats * 480, key, channel) } }
+        }
+        return file(
+            1,
+            track { name("Little Waltz"); meter(0, 3, 2); key(0, 2, false); tempo(0, 500_000); raw(48 * 480 - 1, 0xB0, 7, 100) },
+            line("Flute", 73, 0, melody),
+            track {
+                name("Clarinet"); program(0, 71, 1)
+                repeat(2) { roots.forEach { r ->
+                    var rest = 480
+                    repeat(2) { on(rest, r + 12, 60, 1); on(0, r + 16, 60, 1); off(360, r + 12, 1); off(0, r + 16, 1); rest = 120 }
+                    raw(120, 0xB1, 7, 100)
+                } }
+            },
+            line("Cello", 42, 2, roots.map { it - 12 to 3 }),
+            track {
+                name("Kit")
+                repeat(16) { listOf(36, 42, 42).forEach { on(0, it, 70, 9); off(240, it, 9); raw(240, 0xB9, 7, 100) } }
+            },
+        )
+    }
 }
