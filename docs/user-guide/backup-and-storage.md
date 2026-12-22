@@ -11,7 +11,7 @@ your library.
 **Settings → Backup → Back up now**:
 
 1. Choose whether to **Include files** (the size is shown). Without them, the backup is
-   small: folders, titles, links, tags, favourites, watch progress and last-read pages, subscriptions and your device list. Files that came from a link can then be downloaded again on restore.
+   small: folders, titles, links, tags, favourites, watch progress and last-read pages, repeat and D.S. links, subscriptions and your device list. Files that came from a link can then be downloaded again on restore.
 2. **Choose where to save**: the system file picker opens with the name
    `stillwater-backup-<date>.zip`. Save it anywhere you can pick: an SD card, a USB drive, or a
    folder your cloud app syncs. The backup is **one `.zip` file**, so it is easy to copy, move or share.

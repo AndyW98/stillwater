@@ -39,6 +39,25 @@ separate and checks that their bars line up across systems. The draft flags unce
 review. If the transcribed staves disagree on bar boundaries or durations, conversion stops with an
 error.
 
+## See how a score was converted
+
+Stillwater remembers how each score was converted: its own version, the AI model and the version of the
+conversion. To see it, select one score in the library and choose **⋮ → Music details…**. Under
+**MusicXML conversion** you see one of these:
+
+- **Up to date**: nothing to do.
+- **Older, still compatible**: an earlier version made it, and everything still works with it.
+- **Update available**: converting again may add something newer features use. The reason is shown.
+- **Conversion version unknown**: it was converted before Stillwater kept track. It may be fine as it is.
+
+Stillwater never converts a score again by itself. **Convert again…** shows which AI connection it will use and
+warns that your provider may charge, then waits for you to confirm. It needs the original PDF and the AI
+assistant turned on. To convert a photo again, add the photo again.
+
+Your original, its drawings and its place in concerts stay as they are. If the new conversion fails or you stop it,
+the score keeps using the current MusicXML. Note corrections and transposition you made in the current MusicXML
+aren't copied to the new one.
+
 ## Open MusicXML files
 
 Tap a `.musicxml` or compressed `.mxl` file in your library to view the score offline. To open the

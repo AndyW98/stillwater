@@ -28,7 +28,9 @@ internal class ScoreConversionCheckpoint(root: File, jobId: UUID) {
 
     fun requestIds(): List<String> = submission.read<Submission>()?.providerRequestIds.orEmpty()
     fun readDraft(): StoredScoreDraft? = draft.read()
-    fun writeDraft(result: ScoreDraft) = draft.write(StoredScoreDraft(result.musicXml, result.lines, result.measures, result.warnings))
+    fun writeDraft(result: ScoreDraft) = draft.write(
+        StoredScoreDraft(result.musicXml, result.lines, result.measures, result.warnings, result.provenance),
+    )
     fun clearDraft() = synchronized(journalLock) { draft.delete() }
 
     @Serializable
@@ -41,6 +43,8 @@ private val journalLock = Any()
 @Serializable
 internal data class StoredScoreDraft(
     val xml: String, val lines: Int, val measures: Int, val warnings: List<String>,
+    /** Null in drafts saved before this was recorded (#120). */
+    val provenance: ScoreProvenance? = null,
 )
 
 /** If Android stops the job after its first send, a saved draft can still be imported; the provider is never retried. */

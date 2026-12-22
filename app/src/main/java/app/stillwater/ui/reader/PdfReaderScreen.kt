@@ -221,6 +221,7 @@ internal fun readerViewModel(source: SourceId, fileId: String, target: OpenTarge
                 is SourceId.Peer -> container.peerVersions.reader(source.peerId)
             },
             renderer = InkPageRenderer(container.inkStore) { canvas, strokes -> pageInk.draw(canvas, strokes, canvas.width.toFloat()) },
+            jumpStore = container.jumpLinks.takeIf { source == SourceId.ThisDevice },
             onBackgroundSaveFailed = {
                 Toast.makeText(context, "Couldn't save your drawing. Reopen the score to retry.", Toast.LENGTH_LONG).show()
             },
@@ -290,9 +291,7 @@ private fun Reader(
     }
     val conversion by conversionFlow.collectAsStateWithLifecycle(initialValue = null)
     val conversionStatus = conversion?.status
-    val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { }
+    val askForNotifications = rememberNotificationPrompt()
     val playerPrefs by container.playerPrefs.value.collectAsStateWithLifecycle()
     val voiceState by container.modelStore.state(app.stillwater.ai.models.UseCase.READ_ALOUD).collectAsStateWithLifecycle()
     val speech by container.aiSettings.speech.collectAsStateWithLifecycle()
@@ -361,28 +360,12 @@ private fun Reader(
         } else null,
         convertScore = if (canConvert) {
             { page, dismiss ->
-                BackgroundScoreDialog(
-                    vm.pageCount, page, conversion,
-                    findConnection = container.scoreConversions::connection,
-                    enqueue = { start, count, connection ->
-                        val retryOf = (conversionStatus as? app.stillwater.score.ScoreConversionStatus.Failed)?.journalId
-                        container.conversions.convertScore(
-                            app.stillwater.conversions.ConversionItem(fileId, target.title, start, count),
-                            connection.approvedForScores(), retryOf?.toString(),
-                        )
-                    },
-                    saveDraft = { journal ->
-                        val saved = container.conversions.saveDraft(fileId, journal.toString())
-                        check(saved is app.stillwater.conversions.RetryResult.Queued) { "The saved draft is no longer available." }
-                    },
-                    cancel = { id -> scope.launch { container.conversions.cancel(id.toString()) } },
+                PdfConversionDialog(
+                    container, fileId, target.title, vm.pageCount, page, conversion,
                     onDismiss = dismiss,
                     onQueued = {
                         dismiss()
-                        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(
-                                context, android.Manifest.permission.POST_NOTIFICATIONS,
-                            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                        ) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        askForNotifications()
                     },
                     onOpenFile = onOpenFile,
                 )
@@ -476,8 +459,13 @@ internal fun <S> ReaderContent(
     }
     ConcertModeWindow(concert)
     // A version whose base can't be shown can't be drawn on either; Concert Mode never draws.
-    val drawing = inkActive(ink != null, vm.canDraw, toolbar, needs != null, inkLoading, concert)
-    val handles = handleVisible(ink != null, vm.canDraw, needs != null, concert)
+    // Nor while repeat and D.S. links are being placed (#32): a tap is a place then.
+    val jumpEditor by vm.jumpEditor.collectAsStateWithLifecycle()
+    val jumpLinks by vm.jumps.links.collectAsStateWithLifecycle()
+    val editingJumps = jumpEditor != null
+    BackHandler(enabled = handleSystemBack && editingJumps) { vm.editJumps(null) }
+    val drawing = inkActive(ink != null, vm.canDraw, toolbar, needs != null, inkLoading, concert) && !editingJumps
+    val handles = handleVisible(ink != null, vm.canDraw, needs != null, concert) && !editingJumps
     // Playing along with the converted MusicXML (#75): the play bar is out while practising, not in Concert Mode or
     // while drawing; the original page stays the default view.
     val playPrefs = remember(layoutKey) { PlayAlongPrefs(context.applicationContext, layoutKey) }
@@ -485,8 +473,8 @@ internal fun <S> ReaderContent(
     val barShown by playPrefs.barShown.collectAsStateWithLifecycle()
     val scoreView by playPrefs.view.collectAsStateWithLifecycle()
     val trackingMode by playPrefs.tracking.collectAsStateWithLifecycle()
-    val showBar = playAlong != null && barShown && !concert && !drawing
-    val showMusicXml = playAlong != null && scoreView == ScoreView.MUSICXML && !concert && !drawing
+    val showBar = playAlong != null && barShown && !concert && !drawing && !editingJumps
+    val showMusicXml = playAlong != null && scoreView == ScoreView.MUSICXML && !concert && !drawing && !editingJumps
 
     ReaderFrame(
         title = title,
@@ -503,7 +491,7 @@ internal fun <S> ReaderContent(
             if (vm.canDraw || versions.isNotEmpty()) VersionPicker(versions, selected, onSelect = vm::select)
             if (ink != null && vm.canDraw) {
                 IconToggleButton(
-                    checked = toolbarOpen, enabled = needs == null,
+                    checked = toolbarOpen, enabled = needs == null && !editingJumps,
                     onCheckedChange = { on -> toolbarOpen = if (on) toolbar.opened().open else toolbar.closed().open },
                 ) { Icon(if (toolbarOpen) Icons.Rounded.EditOff else Icons.Rounded.Edit, if (toolbarOpen) "Stop drawing" else "Draw") }
             }
@@ -532,6 +520,11 @@ internal fun <S> ReaderContent(
                         text = { Text("Concert Mode") },
                         enabled = ready != null,
                         onClick = { options = false; vm.enterConcertMode() },
+                    )
+                    if (concertAvailable && setlist == null && vm.canPlaceJumps && (ready?.pageCount ?: 0) > 1) DropdownMenuItem(
+                        text = { Text("Repeat and D.S. links") },
+                        enabled = needs == null && !inkLoading && !editingJumps,
+                        onClick = { options = false; toolbarOpen = toolbar.closed().open; vm.editJumps(JumpEditor()) },
                     )
                     if (readAloud != null) {
                         DropdownMenuItem(
@@ -637,7 +630,16 @@ internal fun <S> ReaderContent(
                             Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool, eraserMode = eraserMode, eraserRadius = eraserSize.radius) }, swapPageTurn,
                                 readingMode, dividers, layoutPrefs::setDivider,
                                 playAlong?.overlay(taps = showBar), playAlong?.follow,
-                                onEdge = setlist?.takeIf { concert }?.onEdgeTurn)
+                                onEdge = setlist?.takeIf { concert }?.onEdgeTurn,
+                                concert = concert,
+                                editing = jumpEditor?.let { e ->
+                                    JumpMarks(
+                                        jumpLinks, destinations = jumpLinks.filter { it.id == e.selectedId }, selectedId = e.selectedId,
+                                        pending = e.from?.let { from -> e.kind?.let { it to from } },
+                                        onTap = if (e.kind == null) { link -> vm.editJumps(e.select(link)) } else null,
+                                        onPlace = vm::placeJump,
+                                    )
+                                })
                         }
                     }
                 }
@@ -663,6 +665,12 @@ internal fun <S> ReaderContent(
                     if (handleSide.right) ToolbarHandle(left = false, open = toolbarOpen) { toolbarOpen = toolbar.toggled().open }
                 }
                 if (!concert) navigation?.invoke(this)
+            }
+            jumpEditor?.let { e ->
+                if (ready != null) JumpEditorBar(
+                    e, jumpLinks, ready.currentPage, ready.pageCount,
+                    onEditor = vm::editJumps, onPage = vm::showPage, onRemove = vm::removeJump, onDone = { vm.editJumps(null) },
+                )
             }
             if (showBar && playAlong != null) {
                 PlayAlongBar(
@@ -752,12 +760,15 @@ private fun <S> Pages(
     swapPageTurn: Boolean, chosen: ReadingMode, dividers: HalfDividers, onDivider: (Int, Float) -> Unit,
     overlay: PageOverlay? = null, follow: androidx.compose.runtime.State<FollowRequest?>? = null,
     onEdge: ((forward: Boolean, page: Int, pageCount: Int) -> Unit)? = null,
+    concert: Boolean = false,
+    /** While placing jump links (#32): what to show instead of the links to follow; turns don't jump. */
+    editing: JumpMarks? = null,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Two pages need a landscape (or unfolded) screen; otherwise it scrolls.
         when (val mode = effectiveMode(chosen, constraints.maxWidth, constraints.maxHeight)) {
-            ReadingMode.SCROLL -> ScrollPages(vm, ready, version, draft, ink, swapPageTurn, overlay, follow, onEdge)
-            else -> PagedPages(vm, ready, version, draft, ink, swapPageTurn, mode, dividers, overlay, follow, onEdge, onDivider)
+            ReadingMode.SCROLL -> ScrollPages(vm, ready, version, draft, ink, swapPageTurn, overlay, follow, onEdge, concert, editing)
+            else -> PagedPages(vm, ready, version, draft, ink, swapPageTurn, mode, dividers, overlay, follow, onEdge, concert, editing, onDivider)
         }
     }
 }
@@ -767,20 +778,27 @@ private fun <S> ScrollPages(
     vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
     swapPageTurn: Boolean, overlay: PageOverlay? = null, follow: androidx.compose.runtime.State<FollowRequest?>? = null,
     onEdge: ((forward: Boolean, page: Int, pageCount: Int) -> Unit)? = null,
+    concert: Boolean = false, editing: JumpMarks? = null,
 ) {
+    val scope = rememberCoroutineScope()
+    val seq = remember(ready.pageCount) { PageSequencer(ready.pageCount, ReadingMode.SCROLL) }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = ready.currentPage)
     val current by remember(list) { derivedStateOf { pageInView(list, ready.pageCount) } }
     var following by remember(list) { mutableStateOf(false) }
     LaunchedEffect(list) {
-        snapshotFlow { current }.distinctUntilChanged().collect { vm.onPageVisible(it, rememberPage = !following) }
+        snapshotFlow { current }.distinctUntilChanged().collect {
+            vm.onPageVisible(it, rememberPage = !following)
+            vm.jumps.scrolledTo(it)
+        }
     }
     // Playing along: scroll on to the page the music has reached (forwards only, unless a start was chosen).
     val request = follow?.value
     LaunchedEffect(request) {
         val r = request ?: return@LaunchedEffect
-        PlayAlongFollow.turnFor(PageSequencer(ready.pageCount, ReadingMode.SCROLL), pageInView(list, ready.pageCount), r.page, r.y, HalfDividers.None, r.jump)
+        PlayAlongFollow.turnFor(seq, pageInView(list, ready.pageCount), r.page, r.y, HalfDividers.None, r.jump)
             ?.let {
                 following = true
+                vm.jumps.placedAt(it)
                 try {
                     list.scrollToItem(it)
                     vm.onPageVisible(pageInView(list, ready.pageCount), rememberPage = false)
@@ -795,8 +813,13 @@ private fun <S> ScrollPages(
     BoxWithConstraints(
         Modifier.fillMaxSize().background(Sw.Rail)
             .pageTurnKeys(
-                ready.pageCount, swapPageTurn, current = { pageInView(list, ready.pageCount) }, goTo = list::showPage,
+                ready.pageCount, swapPageTurn, current = { pageInView(list, ready.pageCount) }, goTo = { vm.jumps.placedAt(it); list.showPage(it) },
                 onEdge = onEdge?.let { edge -> { turn, from -> edge(turn == PageTurn.NEXT, from, ready.pageCount) } },
+                onJump = { turn, from ->
+                    val spot = if (editing == null) vm.jumps.turn(seq, from, turn) else null
+                    if (spot != null) scope.launch { list.showSpot(spot.page, spot.y) }
+                    spot != null
+                },
             ),
     ) {
         val widthPx = constraints.maxWidth
@@ -807,6 +830,10 @@ private fun <S> ScrollPages(
             // Vertical drags while zoomed still move through the document.
             if (scale > 1f) list.dispatchRawDelta(-pan.y / scale)
         }
+        val marks = editing ?: readingMarks(vm.jumps, onTap = if (ink?.input == true) null else { link ->
+            val spot = vm.jumps.take(link)
+            scope.launch { list.showSpot(spot.page, spot.y) }
+        })
         LazyColumn(
             state = list,
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -817,9 +844,10 @@ private fun <S> ScrollPages(
                 .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offsetX },
         ) {
             items(ready.pageCount) { index ->
-                Page(vm, index, widthPx, version, draft.strokes[index].orEmpty(), draft.erased[index].orEmpty(), ink, overlay)
+                Page(vm, index, widthPx, version, draft.strokes[index].orEmpty(), draft.erased[index].orEmpty(), ink, overlay, jumps = marks)
             }
         }
+        if (editing == null) JumpBackButton(vm.jumps, concert) { spot -> scope.launch { list.showSpot(spot.page, spot.y) } }
     }
 }
 
@@ -845,6 +873,7 @@ internal fun <S> Page(
     retry: androidx.compose.runtime.MutableIntState = remember { mutableIntStateOf(0) },
     /** What the page is called to accessibility services; a concert's scroll names the piece too (#93). */
     label: String = "Page ${index + 1}",
+    jumps: JumpMarks? = null,
 ) = key(index, widthPx) {
     var shown by remember { mutableStateOf<Shown?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -912,6 +941,7 @@ internal fun <S> Page(
                 onEraseGesture = vm::eraseGesture,
             )
         }
+        if (jumps != null) JumpMarksLayer(jumps, index)
         if (failed) {
             val alignment = retryAlignment ?: if (current == null) Alignment.Center else Alignment.BottomCenter
             Surface(

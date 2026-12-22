@@ -54,10 +54,13 @@ internal fun Modifier.pageTurnKeys(
     pageCount: Int, swapped: Boolean, current: () -> Int, goTo: suspend (Int) -> Unit,
     /** A turn that can't move (forward on the last page, back on the first), with the page it came from. */
     onEdge: ((PageTurn, Int) -> Unit)? = null,
+    /** Asked first: true when the turn from this page followed (or undid) a jump link instead. */
+    onJump: ((PageTurn, Int) -> Boolean)? = null,
 ): Modifier {
     val scope = rememberCoroutineScope()
     return pageTurnKeys(swapped) { turn ->
         val from = current()
+        if (onJump?.invoke(turn, from) == true) return@pageTurnKeys
         val to = PageTurnKeys.target(from, pageCount, turn)
         if (to != from) scope.launch { goTo(to) } else onEdge?.invoke(turn, from)
     }

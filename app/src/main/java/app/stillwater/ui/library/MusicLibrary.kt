@@ -215,12 +215,15 @@ fun MusicDetailsSheet(
     onToggle: (MusicLabel, Boolean) -> Unit,
     onCreate: (MusicLabelKind, String) -> Unit,
     onDismiss: () -> Unit,
+    /** How a single score was converted (#120), above the labels. */
+    conversion: @Composable () -> Unit = {},
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Sw.Sidebar) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
             Text(if (count == 1) "Music details" else "Music details for $count scores", style = MaterialTheme.typography.titleLarge)
             Text("Optional. A score can be in many groups and have several instruments and genres.",
                 style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
+            conversion()
             for (kind in MusicLabelKind.entries) {
                 Text(kind.title() + "s", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
                 labels.filter { it.kind == kind && (!it.hidden || (carried[it.id] ?: 0) > 0) }.forEach { l ->
