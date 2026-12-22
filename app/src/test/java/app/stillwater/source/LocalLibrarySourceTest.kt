@@ -115,7 +115,7 @@ class LocalLibrarySourceTest {
         t.pipeline.process(derivative)
 
         assertEquals(setOf(photo), source.files(FolderFilter.All, "").first().map { it.id }.toSet())
-        assertEquals(setOf(derivative), t.library.pdfDraftIds().first())
+        assertEquals(setOf(derivative), t.library.generatedIds().first())
     }
 
     @Test fun `other files open externally through the content uri for managed files and the original uri for links`() = runTest {

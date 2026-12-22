@@ -33,10 +33,22 @@ Run a single class or test:
 | Backup | `BackupPlanningTest`, `BackupRoundTripTest` | Naming, every restore decision, manifest compatibility, full export → fresh-library restore with real file copies, ids, tags and progress. |
 | Lock & sharing | `AppLockTest`, `SharingPrefsTest`, `SharedTextTest` | Lock timing, share-intent link extraction, background-sharing default off. |
 | AI | `AiDaoTest`, `AiKeyStoreTest`, `AiDataWiperTest`, `OpenAiCompatibleProviderTest`, `AiAgentTest`, `ChatSessionTest`, `AiSettingsViewModelTest`, `ChatViewModelTest`, `ChatExportTest` | Encrypted keys and recovery with fake key material, connection edits preserving chats, HTTP and SSE with MockWebServer, approvals, cancellation, partial replies, attachment metadata, audio request formats, context estimates and Markdown export. |
+| MIDI export | `ScoreToMidiTest`, `MidiWriterTest`, `MidiExportsTest`, `MidiExportWorkerTest`, `MidiExportDialogTest` | Exact bytes, and a round trip through the parser. Triplets, ties, repeats, pickup bars, tempo changes, percussion, transposition, runaway repeats. One file per score, replaced only when the new one is ready. Runs with AI off. |
 | UI state | `AppViewModelTest` | Back stack; source switching; fallback when a peer is removed; invalid links; playlists and duplicates; bulk actions; shared links; grouped cross-device search (offline devices skipped). |
 
 `app/src/test/.../testing/TestLibrary.kt` is a shared fixture: an in-memory Room database, a real
 `LocalLibrary` and pipeline, and a fake acquirer and prober.
+
+## Check MIDI export on a device
+
+Android's synthesizer and other apps can't be tested on the JVM. After changing MIDI export:
+
+1. Turn AI off, open a MusicXML score with repeats and at least two parts, and choose **Convert to MIDI**.
+2. **Play**: the tempo, repeats and parts match the score. Leaving the app or closing the dialog stops it.
+3. **Share…** to Files or Drive: the file is named after the score and ends in `.mid`.
+4. Open the file in MuseScore or a sequencer: bar lines, tempo and track names are right.
+5. Edit and save the score, then convert again: the new file has the edit.
+6. Start a PDF conversion to MusicXML, then a MIDI export of another score: the export finishes first.
 
 ## Coverage
 

@@ -107,6 +107,9 @@ class MusicXmlScore private constructor(private val doc: Document) {
 
     internal fun practiceScore(): PracticeScore = readPracticeScore(doc.documentElement, measures.size)
 
+    /** Written tempos, dynamics and what MIDI can't carry, for MIDI export (#97). */
+    internal fun soundMarks(): SoundMarks = readSoundMarks(doc.documentElement, measures.size)
+
     /**
      * The note in [measure] starting [onset] whole notes into it (how the viewer identifies a tapped note, so the
      * screen and this model can't disagree on numbering); null if none starts there.

@@ -494,7 +494,7 @@ class AppViewModel(
      */
     fun openAddToConcert() = launchReporting {
         val ids = selectedIds()
-        val hiddenDrafts = c.localLibrary.pdfDraftIds().first()
+        val hiddenDrafts = c.localLibrary.generatedIds().first()
         val scores = (ids - hiddenDrafts).filter { id ->
             c.localLibrary.get(id)?.let {
                 it.status == IngestStatus.READY && app.stillwater.concerts.ConcertEligibility.canAdd(it.kind, it.mimeType, it.role)

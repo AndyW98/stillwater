@@ -247,6 +247,7 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
 |---|---|---|
 | `IngestWorker` (one per item) | On demand | Passes through `DownloadGate` (simultaneous limit). Link downloads require a network (unmetered with *Wi-Fi only*); local copies don't. `PAUSED` items are skipped; pausing keeps partial data. |
 | `ScoreConversionWorker` (one per conversion job) | On demand, one at a time | Dispatched by `ConversionCoordinator` (below); foreground `dataSync`; never re-sends pages it already submitted. |
+| `MidiExportWorker` (one per MIDI export) | On demand | Dispatched by `ConversionCoordinator`; on this device only, safe to restart. |
 | `SubscriptionWorker` | Every 6 h | `SubscriptionManager.checkAll()` queues unseen entries. |
 | `WatchFolderWorker` | Every 6 h (+ app start) | `WatchFolders.scanAll()` queues unseen files (link or copy). |
 | `BackupWorker` | On demand | Export to a SAF `.zip` / plan+restore from a `.zip` or an old folder; foreground with progress; deletes a partial zip on failure or cancel. |
@@ -270,8 +271,23 @@ run their own conversion loops; Downloads › Conversions and the reader observe
 - **Recovery:** at start-up the coordinator asks WorkManager about every dispatched, unfinished job, applies the
   result, then keeps following WorkManager's updates and dispatching the next job. Finished jobs are kept as
   recent history (the newest 200); **Clear finished** removes the rows, never the files.
-- **Kinds:** `ConversionKind` names what a job produces. A new kind (MIDI, #97) adds its runner rather than a
-  second queue.
+- **Kinds:** `ConversionKind` names what a job produces and whether it `usesProvider`. MusicXML does: it needs an
+  approved connection and cost. MIDI (#97) doesn't: `ConversionRequest.onDevice` carries a content key instead, and
+  on-device jobs have their own slot, so they never wait behind a provider conversion. `WorkManagerConversionRunner`
+  picks the worker by kind.
+
+### MIDI export
+
+`MidiExports` (#97) exports a MusicXML file's current text (its newest saved version):
+
+- `ScoreToMidi` turns the score into a `MidiFile` (format 1, 480 ticks a quarter): a first track with tempo and
+  metre, then a track per part. It reuses `PracticeScore` and `PlayOrder`, so notes, transposition and repeats match
+  practice playback; `SoundMarks` adds the written tempos and dynamics. Bars get the metre of their actual length, so
+  a pickup doesn't shift later bar lines. Anything MIDI can't carry becomes a warning.
+- `MidiWriter` writes the bytes; `MidiParser` (#99) reads them back.
+- The file is linked `midi_of` the MusicXML. `LocalLibrary.generatedIds` hides it from the library while that score
+  is there. The content key is the text, the playback transposition and a converter version; a new export replaces
+  the previous one once it is ready.
 
 ## Backup format
 
