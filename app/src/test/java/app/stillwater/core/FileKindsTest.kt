@@ -47,6 +47,16 @@ class FileKindsTest {
         assertEquals(FileKind.OTHER, FileKinds.detect("application/x-subrip", "c.srt"))
     }
 
+    @Test fun midiByMimeOrExtension() {
+        // The types Android, browsers and servers use. All of them would otherwise count as playable audio or unknown.
+        for (mime in listOf("audio/midi", "audio/mid", "audio/x-midi", "audio/x-mid", "application/midi", "application/x-midi", "audio/midi; charset=binary")) {
+            assertEquals(mime, FileKind.MIDI, FileKinds.detect(mime, null))
+        }
+        assertEquals(FileKind.MIDI, FileKinds.detect(null, "Waltz.MID"))
+        assertEquals(FileKind.MIDI, FileKinds.detect("application/octet-stream", "waltz.midi"))
+        assertEquals(FileKind.VIDEO, FileKinds.detect("audio/mpeg", null))
+    }
+
     @Test fun markdownByMimeOrExtension() {
         assertEquals(FileKind.MARKDOWN, FileKinds.detect("text/markdown", "notes"))
         assertEquals(FileKind.MARKDOWN, FileKinds.detect("text/x-markdown; charset=utf-8", null))
