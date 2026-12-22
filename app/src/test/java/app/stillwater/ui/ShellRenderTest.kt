@@ -455,7 +455,7 @@ class ShellRenderTest {
     private fun seedBulkConversion() {
         seedConcerts()
         runBlocking {
-            c.localLibrary.setRole(listOf("s4"), null)
+            c.localLibrary.setRole(listOf("s1", "s2", "s3"), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
             c.localLibrary.setRole(listOf("pdf1"), app.stillwater.core.model.ContentRole.OTHER)
             c.db.ai().upsertConnection(app.stillwater.ai.data.AiConnectionEntity(
                 "vision", "OpenRouter", app.stillwater.ai.data.AiProviderType.OPENAI_COMPATIBLE, "https://example.com/v1", "vision-model",
