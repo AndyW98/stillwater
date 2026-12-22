@@ -33,6 +33,7 @@ Run a single class or test:
 | Backup | `BackupPlanningTest`, `BackupRoundTripTest` | Naming, every restore decision, manifest compatibility, full export → fresh-library restore with real file copies, ids, tags and progress. |
 | Lock & sharing | `AppLockTest`, `SharingPrefsTest`, `SharedTextTest` | Lock timing, share-intent link extraction, background-sharing default off. |
 | AI | `AiDaoTest`, `AiKeyStoreTest`, `AiDataWiperTest`, `OpenAiCompatibleProviderTest`, `AiAgentTest`, `ChatSessionTest`, `AiSettingsViewModelTest`, `ChatViewModelTest`, `ChatExportTest` | Encrypted keys and recovery with fake key material, connection edits preserving chats, HTTP and SSE with MockWebServer, approvals, cancellation, partial replies, attachment metadata, audio request formats, context estimates and Markdown export. |
+| Piano roll | `PianoRollTest`, `MidiScreenTest` | Notes placed across tempo changes, one pattern at a time; notes in view against a brute-force search; touch reach and overlaps; exact time and pixel conversion an hour in; zoom, scroll and follow limits; bar and second marks; colour contrast in every theme; picking, seeking, hiding tracks and stepping through notes on tablet and phone, also without bars. |
 | MIDI export | `ScoreToMidiTest`, `MidiWriterTest`, `MidiExportsTest`, `MidiExportWorkerTest`, `MidiExportDialogTest` | Exact bytes, and a round trip through the parser. Triplets, ties, repeats, pickup bars, tempo changes, percussion, transposition, runaway repeats. One file per score, replaced only when the new one is ready. Runs with AI off. |
 | UI state | `AppViewModelTest` | Back stack; source switching; fallback when a peer is removed; invalid links; playlists and duplicates; bulk actions; shared links; grouped cross-device search (offline devices skipped). |
 
@@ -160,6 +161,12 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
   to end. Check the unknown-app permission prompt, Android's separate install confirmation,
   version and data after restarting, and a store-managed or restricted device. JVM tests use
   mocked releases, downloads and package identity checks.
+- MIDI piano roll (#100). The JVM tests cover the layout, taps and buttons, but not real gestures or drawing speed. On a
+  phone and a tablet check:
+    - dragging both ways, flinging and pinching feel right, and a pinch doesn't pick a note;
+    - scrolling and zooming stay smooth in a dense orchestral file, also zoomed out and while it plays;
+    - the playhead matches what you hear, the roll moves on with it, and **Follow the music** works after looking around;
+    - with TalkBack, the roll says what it holds and where it is, and **Next note** reads each note out.
 - MIDI playback (#101). The JVM tests run the real synthesizer, player and mixer
   with generated samples, but not Android's Vorbis decoder or audio output. On a phone and a tablet check:
     - every instrument in a multi-part piece sounds, held notes don't stop early, and the first play of a piece
