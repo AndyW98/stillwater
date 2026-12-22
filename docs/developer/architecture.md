@@ -70,6 +70,15 @@ layout; `FitLayout` scales the layer down to fit the screen. Turns come from `pa
 (per page, `ReaderLayoutPrefs`, SharedPreferences `reader_layout`) are device preferences, not database
 state. Two-up only applies when the screen is wider than tall (`effectiveMode`).
 
+Repeat and D.S. links (#32): `jump_link_sets` holds one row per (file, version) with that version's links as
+JSON, `versionId` "" being the original. `JumpLinks` is the pure version logic: a version without a row uses its
+nearest ancestor's (so an autosaved ink version keeps them), and editing a version first freezes the links of
+children that were inheriting them. `JumpRun` is the pure turn logic over `PageSequencer` steps: which links have
+been taken this time through, which one a forward turn follows, and how a backward turn retraces it.
+`JumpNavigator` (one per reader ViewModel, so one per piece in a concert's scroll) holds the run; `ScrollPages`,
+`PagedPages` and `SetlistScrollPages` ask it before turning and do the moving. Playback following (`PlayAlongFollow`)
+does not use the links. Peers aren't sent them.
+
 The PDF reader opens a fresh document and bitmap cache when the same score is revisited (#89).
 An in-progress render finishes before its document closes. A page's display lease keeps its
 bitmap alive through disposal, and the next visit uses its own cache. **Retry page** repeats a
@@ -268,6 +277,21 @@ run their own conversion loops; Downloads › Conversions and the reader observe
   recent history (the newest 200); **Clear finished** removes the rows, never the files.
 - **Kinds:** `ConversionKind` names what a job produces. A new kind (MIDI, #97) adds its runner rather than a
   second queue.
+
+### Processing version
+
+`ScorePipeline.VERSION` is the version of the sheet music → MusicXML conversion, separate from the app version (#120).
+`ScoreConversions` stamps each draft with a `ScoreProvenance` (conversion version, app version, model, pages) when it
+reads the pages. The checkpoint keeps it, so a draft saved after an app update still names the version that read it, and
+`LocalLibrary.addMusicXml` stores it in `score_provenance` with the file. Backups carry it; earlier scores have no row.
+
+- **Changing the conversion:** add a `ScorePipeline.Change` with the next version. Set `recommended` only when older scores
+  lack something a feature needs, because that marks them **Update available** and converting again can cost money.
+- **Asking:** `LocalLibrary.scoreProcessing()` maps each original's id to its newest result's `ScoreProcessing`.
+  Outdated means `RECOMMENDED`. `UNKNOWN` (no row) and `COMPATIBLE` don't count, and an original that isn't in the map
+  has no MusicXML.
+- **Converting again** adds a new linked MusicXML through the queue and never edits the old one, so a failure or
+  cancellation changes nothing.
 
 ## Backup format
 

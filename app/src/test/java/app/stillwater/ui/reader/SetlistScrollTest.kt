@@ -32,6 +32,9 @@ import app.stillwater.ingest.PdfPages
 import app.stillwater.source.OpenTarget
 import app.stillwater.ui.theme.Palettes
 import app.stillwater.ui.theme.StillwaterTheme
+import app.stillwater.versions.JumpKind
+import app.stillwater.versions.JumpLink
+import app.stillwater.versions.JumpSpot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -167,6 +170,22 @@ class SetlistScrollTest {
         press(Key.PageUp, times = 2)
         waitFor("Allegro, page 1")
         assertTrue(played.isEmpty())
+    }
+
+    @Test fun aPiecesRepeatIsFollowedInsideTheConcertScroll() {
+        val vms = show()
+        val repeat = JumpLink("r", JumpKind.REPEAT, JumpSpot(1, 0.5f, 0.8f), JumpSpot(0, 0.5f, 0.1f))
+        compose.runOnIdle { vms.forEach { it.jumps.show(listOf(repeat)) } }
+        press(Key.PageDown, times = 3) // Allegro 2, back to Allegro 1, Allegro 2
+        waitFor("Allegro, page 2")
+        press(Key.PageDown, times = 2) // on into Bourrée, whose own repeat is still due
+        waitFor("Bourrée, page 2")
+        press(Key.PageDown)
+        waitFor("Bourrée, page 1")
+        press(Key.PageUp) // back over the repeat, not into Allegro
+        waitFor("Bourrée, page 2")
+        press(Key.PageUp, times = 2)
+        waitFor("Allegro, page 2")
     }
 
     @Test fun concertTurnsAreNotSavedAsThePracticePosition() {

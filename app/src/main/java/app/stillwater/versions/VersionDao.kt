@@ -101,6 +101,19 @@ interface VersionDao {
     """)
     fun observeRecordings(scoreId: String): Flow<List<ScoreRecordingEntry>>
 
+    @Query("SELECT * FROM jump_link_sets WHERE fileId = :fileId")
+    fun observeJumpLinks(fileId: String): Flow<List<JumpLinkSetEntity>>
+
+    @Query("SELECT * FROM jump_link_sets")
+    suspend fun allJumpLinks(): List<JumpLinkSetEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putJumpLinks(sets: List<JumpLinkSetEntity>)
+
+    /** Keeps what is already there (restoring a backup twice changes nothing). */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun restoreJumpLinks(sets: List<JumpLinkSetEntity>)
+
     @Query("SELECT * FROM file_links")
     suspend fun allLinks(): List<FileLinkEntity>
 }

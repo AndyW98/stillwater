@@ -153,6 +153,12 @@ class BackupRestorer(
         db.concerts().insertPieces(m.concertPieces.filter { it.fileId in present }.mapNotNull { p ->
             concertMap[p.concertId]?.let { app.stillwater.data.db.ConcertPieceEntity(it, p.fileId, p.position, p.ordered) }
         })
+        db.versions().restoreJumpLinks(m.jumpLinks.filter { it.fileId in present }.map {
+            app.stillwater.versions.JumpLinkSetEntity(it.fileId, it.versionId, it.links)
+        })
+        m.scoreProvenance.filter { it.fileId in present }.forEach {
+            db.scoreProvenance().insert(app.stillwater.score.ScoreProvenanceEntity(it.fileId, it.made))
+        }
         for (link in m.links) {
             if (link.fromId in present && link.toId in present) {
                 db.versions().link(FileLinkEntity(link.fromId, link.toId, link.relation))

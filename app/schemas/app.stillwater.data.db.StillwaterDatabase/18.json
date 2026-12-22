@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 18,
-    "identityHash": "00000000000000000000000000000018",
+    "identityHash": "2889db1a19ef7433bf50ea4efd35a430",
     "entities": [
       {
         "tableName": "folders",
@@ -1724,9 +1724,7 @@
           "columnNames": [
             "id"
           ]
-        },
-        "indices": [],
-        "foreignKeys": []
+        }
       },
       {
         "tableName": "conversion_jobs",
@@ -1914,13 +1912,12 @@
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_conversion_jobs_requestKey` ON `${TABLE_NAME}` (`requestKey`)"
           }
-        ],
-        "foreignKeys": []
+        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '00000000000000000000000000000018')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2889db1a19ef7433bf50ea4efd35a430')"
     ]
   }
 }
