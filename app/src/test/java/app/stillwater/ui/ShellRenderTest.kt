@@ -240,7 +240,7 @@ class ShellRenderTest {
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletMidi() {
         midiFile("m1")
-        render("tablet-midi", WindowWidthSizeClass.Expanded, waitForText = "Channel 1 ") { it.open(Screen.Midi(SourceId.ThisDevice, "m1")) }
+        render("tablet-midi", WindowWidthSizeClass.Expanded, waitForText = "Bar 1 of") { it.open(Screen.Midi(SourceId.ThisDevice, "m1")) }
     }
 
     @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
@@ -708,8 +708,8 @@ class ShellRenderTest {
                     app.stillwater.ui.midi.MidiExportState.Ready(
                         "f", 64, listOf("No instrument sound is set for Oboe. Most apps will play piano.", "2 grace notes were left out."),
                     ),
-                    playing = false, unsavedEdits = false, transposed = false, problem = null,
-                    onPlay = {}, onShare = {}, onOpenWith = {}, onRetry = {}, onDismiss = {},
+                    playing = false, unsavedEdits = false, transposed = false, problem = null, saved = false,
+                    onPlay = {}, onShare = {}, onOpenWith = {}, onSaveCopy = {}, onRetry = {}, onDismiss = {},
                 )
             }
         }

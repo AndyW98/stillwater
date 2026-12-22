@@ -56,10 +56,7 @@ class MainActivity : FragmentActivity() {
         if (dest != null && event != null) saveCopyVm?.saveCopyTo(event, dest.toString(), resolverIo)
     }
 
-    private val resolverIo = object : app.stillwater.ui.ContentIo {
-        override fun openInput(uri: String) = contentResolver.openInputStream(android.net.Uri.parse(uri))
-        override fun openOutput(uri: String) = contentResolver.openOutputStream(android.net.Uri.parse(uri), "wt")
-    }
+    private val resolverIo by lazy { app.stillwater.ui.ResolverIo(contentResolver) }
 
     /** What other apps shared or opened with us, buffered until the UI is ready. */
     private val shareIntents = kotlinx.coroutines.channels.Channel<app.stillwater.ui.IncomingShare>(kotlinx.coroutines.channels.Channel.BUFFERED)
