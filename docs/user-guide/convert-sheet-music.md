@@ -39,6 +39,56 @@ separate and checks that their bars line up across systems. The draft flags unce
 review. If the transcribed staves disagree on bar boundaries or durations, conversion stops with an
 error.
 
+## Convert several scores
+
+With the AI assistant on, you can convert many PDFs in one go:
+
+- **Some of them:** long-press a score in the library, tap the others, then choose **⋮ More actions → Convert to
+  MusicXML…**. **Select all** is in the same menu.
+- **All of them:** choose **⋮ Actions → Convert all PDFs…** at the top of the library.
+
+![Convert all PDFs](../assets/screens/tablet-convert-all.png){ .screen }
+
+Nothing is sent until you confirm. The review lists each score with its pages, and says how many pages go to which
+provider:
+
+- **Not yet converted** is the default list. Scores that already have a complete MusicXML draft aren't in it.
+- **Outdated only** lists scores marked **Update available**
+  (see [See how a score was converted](#see-how-a-score-was-converted)). Scores with an unknown version aren't counted
+  as outdated.
+- **All scores** shows everything. Scores that are already converted start unticked. Converting one again makes a new
+  draft and keeps the old one, but note corrections and transposition aren't copied to the new draft.
+- **Convert all PDFs** leaves files whose type was never set unticked, because they may not be music. Set the type with
+  **More actions → File type…**, or tick them.
+- **Draft ready to save** means an earlier conversion already finished reading. It's only saved, and nothing is sent.
+- **Can't be converted** lists files that aren't sheet music, are missing or are already in the queue.
+
+Stillwater doesn't know what your provider charges. A page usually takes one request per line of music, so if you're
+not sure, convert one score first and check the cost with your provider.
+
+**Convert N scores** starts the batch and opens **Downloads → Conversions**, where you can follow, cancel or retry each
+score (see [Conversions](downloads.md#conversions)). Every converted score works like one converted from the reader:
+the original PDF, its annotations and its concerts don't change.
+
+## See how a score was converted
+
+Stillwater remembers how each score was converted: its own version, the AI model and the version of the
+conversion. To see it, select one score in the library and choose **⋮ → Music details…**. Under
+**MusicXML conversion** you see one of these:
+
+- **Up to date**: nothing to do.
+- **Older, still compatible**: an earlier version made it, and everything still works with it.
+- **Update available**: converting again may add something newer features use. The reason is shown.
+- **Conversion version unknown**: it was converted before Stillwater kept track. It may be fine as it is.
+
+Stillwater never converts a score again by itself. **Convert again…** shows which AI connection it will use and
+warns that your provider may charge, then waits for you to confirm. It needs the original PDF and the AI
+assistant turned on. To convert a photo again, add the photo again.
+
+Your original, its drawings and its place in concerts stay as they are. If the new conversion fails or you stop it,
+the score keeps using the current MusicXML. Note corrections and transposition you made in the current MusicXML
+aren't copied to the new one.
+
 ## Open MusicXML files
 
 Tap a `.musicxml` or compressed `.mxl` file in your library to view the score offline. To open the
@@ -103,5 +153,5 @@ sent at once instead, with a warning to check it closely: that is less accurate 
   by line, and shadows are evened out. A small page in a big photo, with lots of table around it, is harder:
   lines can be missed. Compare the draft with the page.
 
-Requests are billed by your AI provider. A page usually takes one request per line of music. Keep the reader
-open while it runs.
+Requests are billed by your AI provider. A page usually takes one request per line of music. Keep the screen
+open while a **photo** is converted; PDFs are converted in the background.

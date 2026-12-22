@@ -36,6 +36,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -91,6 +92,22 @@ class BackupRoundTripTest {
         suspend fun drain() { enqueued.toList().also { enqueued.clear() }.forEach { pipeline.process(it) } }
     }
 
+    @Test fun `how a score was converted survives a backup and restore`() = runTest {
+        val a = Lib(tmp.newFolder("from"))
+        val pdf = tmp.newFile("score.pdf").apply { writeText("%PDF") }
+        val source = a.library.ingest(IngestRequest.File(Uri.fromFile(pdf).toString(), keepInPlace = false, expectedKind = FileKind.PDF)); a.drain()
+        val made = app.stillwater.score.ScoreProvenance(1, "3.4.0", "vision-1", 0, 12, 7)
+        a.library.addMusicXml(source, "<score-partwise/>", "Score (MusicXML)", null, "result", made); a.drain()
+        val target = FileBackupTarget(tmp.newFolder("provenance-backup"))
+        BackupExporter(a.db, a.storage, "9.0", "Phone").export(target, includeFiles = true)
+
+        val b = Lib(tmp.newFolder("to"))
+        val plan = RestorePlanner.plan(BackupRestorer.readManifest(target), emptySet(), target::exists, canRead = { false }, redownload = false)
+        BackupRestorer(b.db, b.library, b.storage).restore(target, plan)
+        b.drain()
+        assertEquals(made, b.library.scoreProcessing().first().getValue(source).provenance)
+    }
+
     @Test fun `export with files then restore into an empty library`() = runTest {
         val a = Lib(tmp.newFolder("a"))
         val trips = a.library.createFolder("Trips")
@@ -120,9 +137,10 @@ class BackupRoundTripTest {
             canRead = { File(Uri.parse(it).path!!).exists() }, redownload = true,
         )
         assertEquals(2, plan.copies)
-        assertEquals(1, plan.relinks)
+        assertEquals(0, plan.relinks) // a file:// link is never relinked from a backup, even when readable (#117)
+        assertEquals("Linked file is no longer accessible. Add it again.", (plan.skipped.single().action as RestoreAction.Skip).reason)
         val r = BackupRestorer(b.db, b.library, b.storage).restore(target, plan)
-        assertEquals(3, r.queued)
+        assertEquals(2, r.queued)
         assertEquals(1, r.foldersCreated)
         b.drain()
 
@@ -132,7 +150,7 @@ class BackupRoundTripTest {
         assertEquals(addedAt, restored.addedAt)
         assertEquals("Trips", b.library.folderOverview().first().folders.single { it.id == restored.folderId }.name)
         assertArrayEquals(bytes, b.storage.resolve((restored.location as MediaLocation.Managed).relativePath).readBytes())
-        assertEquals(MediaLocation.Reference(Uri.fromFile(userFile).toString()), b.library.get(linked)!!.location)
+        assertNull(b.library.get(linked))
         assertEquals(IngestStatus.READY, b.library.get(fromPeer)!!.status) // its file was in the backup
         assertTrue(b.linkDownloads.isEmpty()) // nothing re-downloaded: files came from the backup
         assertEquals(4_000_000L, b.playback.get(PlaybackKeys.local(linkVideo))!!.positionMs)
@@ -143,7 +161,7 @@ class BackupRoundTripTest {
         // Restoring again changes nothing.
         val again = RestorePlanner.plan(BackupRestorer.readManifest(target), b.db.localFiles().allIds().toSet(), target::exists, { true }, true)
         assertEquals(3, again.skipped.size)
-        assertEquals(3, b.library.videos(FolderFilter.All).first().size)
+        assertEquals(2, b.library.videos(FolderFilter.All).first().size)
     }
 
     @Test fun `zip backup round trip restores the same rows and files`() = runTest {

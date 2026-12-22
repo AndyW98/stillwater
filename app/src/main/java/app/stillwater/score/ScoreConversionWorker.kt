@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -21,6 +22,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.stillwater.MainActivity
 import app.stillwater.StillwaterApp
+import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.provider.AiProviderException
 import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
@@ -59,6 +61,9 @@ class ScoreConversionWorker(context: Context, params: WorkerParameters) : Corout
             try {
                 setForeground(foreground(sourceId))
             } catch (e: IllegalStateException) {
+                // The next score of a batch can start while the app is in the background, where Android may refuse.
+                // Nothing was sent, so the score waits and WorkManager tries again.
+                if (quiet && !checkpoint.submitted()) return@withContext Result.retry()
                 return@withContext failure(checkpoint, "Android could not start background conversion. Open the score and try again.")
             }
             var shownPercent = -1
@@ -66,6 +71,8 @@ class ScoreConversionWorker(context: Context, params: WorkerParameters) : Corout
                 val connection = app.scoreConversions.approvedConnection(
                     checkNotNull(inputData.getString(CONNECTION)), checkNotNull(inputData.getString(FINGERPRINT)),
                 )
+                // Before the submission is recorded, so a later try isn't mistaken for a second charge.
+                if (offline(connection)) throw NotSentException()
                 val (path, uri) = library.mediaFileOrUri(source)
                 val descriptor = path?.let { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
                     ?: uri?.let { applicationContext.contentResolver.openFileDescriptor(it.toUri(), "r") }
@@ -88,7 +95,7 @@ class ScoreConversionWorker(context: Context, params: WorkerParameters) : Corout
                 }
             }
             setProgress(workDataOf(SAVING to true))
-            library.addMusicXml(sourceId, draft.xml, "${source.title} (MusicXML)", source.folderId, resultId)
+            library.addMusicXml(sourceId, draft.xml, "${source.title} (MusicXML)", source.folderId, resultId, draft.provenance)
             if (!app.scoreConversions.awaitReady(resultId)) {
                 return@withContext failure(checkpoint, "The draft was read, but it could not be added to the library yet.")
             }
@@ -96,6 +103,9 @@ class ScoreConversionWorker(context: Context, params: WorkerParameters) : Corout
         } catch (e: CancellationException) {
             currentCoroutineContext().ensureActive()
             failure(checkpoint, "Conversion stopped when AI became unavailable.")
+        } catch (_: NotSentException) {
+            // A score of a batch waits until the device is online again; a single one says so.
+            if (quiet) Result.retry() else failure(checkpoint, "This device is offline. Nothing was sent.")
         } catch (e: InterruptedScoreConversion) {
             failure(checkpoint, checkNotNull(e.message))
         } catch (e: app.stillwater.ai.AiKeyException) {
@@ -105,6 +115,15 @@ class ScoreConversionWorker(context: Context, params: WorkerParameters) : Corout
         } catch (_: Exception) {
             failure(checkpoint, "Stillwater could not finish the conversion.")
         }
+    }
+
+    private class NotSentException : Exception()
+
+    /** No network at all, for a provider that needs one. Wi-Fi without internet still reaches a provider at home. */
+    private fun offline(connection: AiConnectionEntity): Boolean {
+        val host = connection.baseUrl.toUri().host
+        if (host == "localhost" || host == "127.0.0.1" || host == "[::1]") return false
+        return applicationContext.getSystemService(ConnectivityManager::class.java)?.let { it.activeNetwork == null } == true
     }
 
     private fun failure(checkpoint: ScoreConversionCheckpoint, message: String) = Result.failure(workDataOf(

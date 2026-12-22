@@ -312,7 +312,7 @@ class AppContainer(context: Context) {
     }
     /** Sheet music to MusicXML through a vision AI connection (#71). */
     val scoreConversions by lazy {
-        app.stillwater.score.ScoreConversions(aiClient, db.ai(), localLibrary)
+        app.stillwater.score.ScoreConversions(aiClient, db.ai(), localLibrary, appVersion)
     }
     /** The one queue for every conversion (#122): the reader, multi-select and Convert all submit here. */
     val conversions by lazy {
@@ -327,6 +327,10 @@ class AppContainer(context: Context) {
                 }
             },
         )
+    }
+    /** Reviews a multi-select or Convert all and submits it to [conversions] (#121). */
+    val bulkConversions by lazy {
+        app.stillwater.conversions.BulkConversions(localLibrary, versionDao, db.conversions(), conversions)
     }
     /** A PDF's or photo's converted MusicXML and its score map, for playing along on the original (#75). */
     val playAlongSources by lazy {
@@ -426,9 +430,7 @@ class AppContainer(context: Context) {
         val existing = db.localFiles().allIds().toSet()
         return app.stillwater.backup.RestorePlanner.plan(
             manifest, existing, fileExists = target::exists,
-            canRead = { uri ->
-                runCatching { appContext.contentResolver.openFileDescriptor(Uri.parse(uri), "r")?.close() != null }.getOrDefault(false)
-            },
+            canRead = { uri -> app.stillwater.backup.canRelink(appContext, uri) },
             redownload = redownload,
         )
     }

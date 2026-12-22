@@ -250,8 +250,7 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
 
 ## Conversion queue
 
-Every conversion (the reader's **Convert to MusicXML**, and later multi-select, **Convert all PDFs** and
-rescans, #121) is submitted as a `ConversionRequest` to the one `ConversionCoordinator` (#122). Screens never
+Every conversion (the reader's **Convert to MusicXML**, a library multi-select and **Convert all PDFs**, #121) is submitted as a `ConversionRequest` to the one `ConversionCoordinator` (#122). Screens never
 run their own conversion loops; Downloads › Conversions and the reader observe the same Room tables
 (`conversion_batches`, `conversion_jobs`).
 
@@ -266,8 +265,30 @@ run their own conversion loops; Downloads › Conversions and the reader observe
 - **Recovery:** at start-up the coordinator asks WorkManager about every dispatched, unfinished job, applies the
   result, then keeps following WorkManager's updates and dispatching the next job. Finished jobs are kept as
   recent history (the newest 200); **Clear finished** removes the rows, never the files.
+- **Bulk (#121):** `BulkConversions` reviews a selection or every PDF (`plan`: what can be converted, how much of it
+  already is, what is skipped and why) and submits the confirmed scores as one batch (`start`). It has no loop or state
+  of its own. `start` plans again and drops any score that changed since the review, so nothing is sent twice. A
+  finished draft of the whole score goes through `saveDraft`. `retryBatch` retries a batch's failed and cancelled jobs.
+- **Waiting:** before anything is sent, a batch job returns `Result.retry()` when there is no network or Android refuses
+  the foreground service (the app is in the background when the next job starts). The job goes back to `QUEUED`, keeps
+  its slot, and WorkManager runs it again with linear backoff. A single score fails with a message instead.
 - **Kinds:** `ConversionKind` names what a job produces. A new kind (MIDI, #97) adds its runner rather than a
   second queue.
+
+### Processing version
+
+`ScorePipeline.VERSION` is the version of the sheet music → MusicXML conversion, separate from the app version (#120).
+`ScoreConversions` stamps each draft with a `ScoreProvenance` (conversion version, app version, model, pages) when it
+reads the pages. The checkpoint keeps it, so a draft saved after an app update still names the version that read it, and
+`LocalLibrary.addMusicXml` stores it in `score_provenance` with the file. Backups carry it; earlier scores have no row.
+
+- **Changing the conversion:** add a `ScorePipeline.Change` with the next version. Set `recommended` only when older scores
+  lack something a feature needs, because that marks them **Update available** and converting again can cost money.
+- **Asking:** `LocalLibrary.scoreProcessing()` maps each original's id to its newest result's `ScoreProcessing`.
+  Outdated means `RECOMMENDED`. `UNKNOWN` (no row) and `COMPATIBLE` don't count, and an original that isn't in the map
+  has no MusicXML.
+- **Converting again** adds a new linked MusicXML through the queue and never edits the old one, so a failure or
+  cancellation changes nothing.
 
 ## Backup format
 
@@ -275,7 +296,7 @@ run their own conversion loops; Downloads › Conversions and the reader observe
 rejected) (the manifest is the same whatever the container) plus optional `videos/<Folder>/<Title>.<ext>` and `files/<Folder>/<Title>.<ext>` copies. Every item,
 videos included, is one entry in the manifest's `files` list; a `videos` list from an earlier
 backup is still read on restore. `RestorePlanner` decides, per file, copy
-from backup / re-download from link / relink a still-readable reference / skip (with reason). Entries whose id isn't `[A-Za-z0-9_-]{1,128}` (`SafeIds`) are skipped, and `LibraryStorage` refuses such ids in any path it builds.
+from backup / re-download from link / relink a still-readable `content://` reference (any other scheme, e.g. `file://`, and the app's own providers are skipped so a tampered manifest can't register the app's private files, #117) / skip (with reason). Entries whose id isn't `[A-Za-z0-9_-]{1,128}` (`SafeIds`) are skipped, and `LibraryStorage` refuses such ids in any path it builds.
 
 Container: `BackupTarget` has three implementations. `ZipBackupTarget` writes the default
 single `.zip` (the manifest and layers DEFLATED, media STORED with a CRC first pass; streamed to the SAF

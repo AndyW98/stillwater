@@ -62,7 +62,11 @@ object RestorePlanner {
         v.file?.let { if (fileExists(it)) return RestoreAction.CopyFile(it) }
         if (v.storageMode == "REFERENCE") {
             val uri = v.referenceUri ?: return RestoreAction.Skip("Linked file is missing")
-            return if (canRead(uri)) RestoreAction.Relink(uri) else RestoreAction.Skip("Linked file is no longer accessible. Add it again.")
+            // Only relink SAF grants (content://). A file:// (or any other) reference can't come from the
+            // app's own pickers, and opening it would let a tampered backup register the app's private
+            // files as library items that are then served to peers (#117).
+            return if (isContentUri(uri) && canRead(uri)) RestoreAction.Relink(uri)
+            else RestoreAction.Skip("Linked file is no longer accessible. Add it again.")
         }
         val url = v.sourceUrl
         return when {
@@ -73,6 +77,8 @@ object RestorePlanner {
             else -> RestoreAction.Skip("Not in the backup, and there's no link to download it from")
         }
     }
+
+    private fun isContentUri(uri: String) = uri.startsWith("content://", ignoreCase = true)
 }
 
 data class RestoreResult(val queued: Int, val skipped: Int, val foldersCreated: Int)
@@ -153,6 +159,9 @@ class BackupRestorer(
         db.concerts().insertPieces(m.concertPieces.filter { it.fileId in present }.mapNotNull { p ->
             concertMap[p.concertId]?.let { app.stillwater.data.db.ConcertPieceEntity(it, p.fileId, p.position, p.ordered) }
         })
+        m.scoreProvenance.filter { it.fileId in present }.forEach {
+            db.scoreProvenance().insert(app.stillwater.score.ScoreProvenanceEntity(it.fileId, it.made))
+        }
         for (link in m.links) {
             if (link.fromId in present && link.toId in present) {
                 db.versions().link(FileLinkEntity(link.fromId, link.toId, link.relation))

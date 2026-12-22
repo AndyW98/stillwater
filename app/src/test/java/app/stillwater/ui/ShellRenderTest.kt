@@ -451,6 +451,41 @@ class ShellRenderTest {
         it.open(Screen.Downloads)
     }
 
+    /** Bulk conversion (#121): scores in every state the review explains. */
+    private fun seedBulkConversion() {
+        seedConcerts()
+        runBlocking {
+            c.localLibrary.setRole(listOf("s1", "s2", "s3"), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
+            c.localLibrary.setRole(listOf("pdf1"), app.stillwater.core.model.ContentRole.OTHER)
+            listOf("s1" to 6, "s2" to 2, "s3" to 3, "s4" to 8).forEach { (id, pages) -> c.db.details().upsertPdf(PdfDetailsEntity(id, pages)) }
+            c.db.ai().upsertConnection(app.stillwater.ai.data.AiConnectionEntity(
+                "vision", "OpenRouter", app.stillwater.ai.data.AiProviderType.OPENAI_COMPATIBLE, "https://example.com/v1", "vision-model",
+                null, canSeeImages = true, isDefault = true, createdAt = 0,
+            ))
+            c.localLibrary.allReady().forEach { f ->
+                c.localLibrary.mediaFileOrUri(f).first?.apply { parentFile?.mkdirs(); if (!exists()) writeBytes(byteArrayOf(1)) }
+            }
+        }
+        c.aiSettings.setEnabled(true)
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletConvertAll() = render("tablet-convert-all", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Sends ") {
+        seedBulkConversion()
+        it.convertAllPdfs()
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test fun phoneConvertAll() = render("phone-convert-all", WindowWidthSizeClass.Compact, onlinePeer = false, waitForText = "Sends ") {
+        seedBulkConversion()
+        it.convertAllPdfs()
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test fun phoneLibraryActions() = render("phone-library-actions", WindowWidthSizeClass.Compact, onlinePeer = false, waitForDescription = "Actions") {
+        c.aiSettings.setEnabled(true)
+    }
+
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletListSelect() = render("tablet-list-select", WindowWidthSizeClass.Expanded) {
         runBlocking { c.localLibrary.setFavorite("v0", true) }
@@ -580,6 +615,29 @@ class ShellRenderTest {
             compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         vm.close()
+    }
+
+    /** Music details for a score whose conversion is out of date (#120). No real change recommends that yet, so one is made up. */
+    @Config(qualifiers = "w412dp-h900dp-xxhdpi")
+    @Test fun phoneOutdatedScore() {
+        val changes = listOf(app.stillwater.score.ScorePipeline.Change(2, "following every staff on the original page", recommended = true))
+        val made = app.stillwater.score.ScoreProvenance(1, "3.4.0", "claude-opus", 0, 4, 1)
+        val processing = app.stillwater.score.ScoreProcessing("xml", "pdf", made, app.stillwater.score.ScorePipeline.status(made, changes))
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                app.stillwater.ui.library.MusicDetailsSheet(1, emptyList(), emptyMap(), { _, _ -> }, { _, _ -> }, {}) {
+                    app.stillwater.ui.library.ScoreProcessingSection(
+                        processing, app.stillwater.ui.library.Reconversion.AVAILABLE, {}, changes,
+                    )
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithText("Update available").assertExists()
+        val out = File("build/shell-renders").apply { mkdirs() }
+        File(out, "phone-outdated-score.png").outputStream().use {
+            compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
     }
 
     @Config(qualifiers = "w412dp-h900dp-xxhdpi")

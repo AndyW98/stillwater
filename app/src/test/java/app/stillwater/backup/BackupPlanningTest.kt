@@ -89,6 +89,31 @@ class BackupPlanningTest {
         assertEquals(RestoreAction.CopyFile("files/P.pdf"), plan.items[1].action)
     }
 
+    @Test fun `only content references are relinked, even when a file reference is readable`() {
+        val refs = listOf(
+            "file:///data/user/0/app.stillwater/databases/stillwater.db",
+            "FILE:///sdcard/Movies/a.mp4",
+            "/data/user/0/app.stillwater/files/x",
+            "android.resource://app.stillwater/raw/x",
+            "https://h/x.mp4",
+            "content://ok",
+            "CONTENT://ok",
+        )
+        val m = BackupManifest(
+            exportedAt = 0, appVersion = "1", device = "d",
+            videos = refs.mapIndexed { i, r -> v("r$i", mode = "REFERENCE", ref = r) },
+        )
+        val asked = mutableListOf<String>()
+        val plan = RestorePlanner.plan(m, emptySet(), { false }, canRead = { asked += it; true }, redownload = true)
+        val actions = plan.items.map { it.action }
+        for (a in actions.take(5)) {
+            assertEquals(RestoreAction.Skip("Linked file is no longer accessible. Add it again."), a)
+        }
+        assertEquals(RestoreAction.Relink("content://ok"), actions[5])
+        assertEquals(RestoreAction.Relink("CONTENT://ok"), actions[6])
+        assertEquals(listOf("content://ok", "CONTENT://ok"), asked) // other schemes are never opened
+    }
+
     @Test fun `entries with unsafe ids are skipped, even when their file is in the backup`() {
         val bad = listOf("../x", "../../escaped", "a/b", "a\\b", "", "x.y", "a".repeat(129))
         val good = "3f2b8c1e-9d4a-4c55-8a37-0e6b7d1f2a90"
