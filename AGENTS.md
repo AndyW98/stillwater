@@ -52,6 +52,8 @@ app/src/main/java/app/stillwater/
   versions            Local and peer version metadata, content hashes and PDF ink layers
   recording           Reader microphone sessions and the MediaRecorder port
   isolation           "Isolate your part": CheckpointConverter, StemEngine (JNI), PartIsolator + PartIsolationWorker
+  synth               MIDI instrument engine: SoundSet port (SoundFont SF2/SF3 reader, PlainTones), Synth, Performance,
+                      PerformancePlayer (on the metronome's mixer), PlaybackFocus; bundled FluidR3 Mono in assets/soundfont/
   playback downloads subscriptions watch backup lock
   ui                  Compose: theme (Palettes), shell, library, player, reader (PDF), note (Markdown), midi, settings,
                       downloads, storage, isolation, transcription

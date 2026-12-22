@@ -4,7 +4,7 @@ package app.stillwater.ai.models
 data class OpenSourceNotice(val name: String, val licence: String, val url: String, val detail: String)
 
 /**
- * What Settings → About → Open-source licences lists for on-device AI: the native engines built into the app
+ * What Settings → About → Open-source licences lists: the engines and instrument sounds built into the app
  * and the models it can download (only for use cases it offers). Engines of later phases are added with them.
  */
 object OpenSourceNotices {
@@ -18,6 +18,7 @@ object OpenSourceNotices {
         OpenSourceNotice("llama.cpp", "MIT", "https://github.com/ggml-org/llama.cpp/blob/v1.1.0/LICENSE", "On-device chat engine (v1.1.0)"),
         OpenSourceNotice("TTS.cpp", "MIT", "https://github.com/mmwillet/TTS.cpp/blob/c04c77a/LICENSE", "Kokoro speech synthesis engine"),
         OpenSourceNotice("OpenSheetMusicDisplay", "BSD-3-Clause", "https://github.com/opensheetmusicdisplay/opensheetmusicdisplay", "MusicXML viewer (v3.0.0; bundles VexFlow, JSZip and pako, MIT)"),
+        OpenSourceNotice("FluidR3 Mono", "MIT", "https://github.com/musescore/MuseScore/blob/2.1/share/sound/FluidR3Mono_License.md", "Instrument sounds for MIDI (v2.312; Frank Wen, Michael Cowgill, Ethan Winer and Michael Schorsch)"),
     )
 
     /** Downloadable default models, each once, with the use cases it serves. */

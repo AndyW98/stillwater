@@ -691,6 +691,28 @@ notification settings.
     (`PlayAlong.positionAt`, only on measures tracked note by note) or an OSMD note; otherwise the bar's
     downbeat. Pages turned by following call `PdfReaderViewModel.onPageVisible(rememberPage = false)`, so the
     saved reading page stays the last page the person turned to.
+- **MIDI instrument engine (#101)** (`synth/`; no screen uses it yet):
+  - **Sounds.** `Synth` asks a `SoundSet` for the `Region`s of a bank and program. `SoundFont` reads SF2 and SF3
+    files (zones, generators, modulators), and `PlainTones` generates simple tones without a file. `prepare` loads
+    only the samples a piece uses, off the audio thread: the bundled set is over 120 MB decoded. SF3 samples are Ogg
+    Vorbis and go through the `SampleDecoder` port (`VorbisSampleDecoder`: `MediaExtractor` and `MediaCodec`).
+    Decoders disagree about a file's last few hundred frames, so `SoundFont` completes a loop that comes up short.
+  - **To change the set**, replace the asset and its licence text, `BundledSounds.ASSET` and the line in
+    `OpenSourceNotices`. `.sf3` is stored uncompressed in the APK so that it can be memory-mapped; an `.sf2` needs the
+    same `noCompress` entry.
+  - **Synthesis.** 96 voices with stealing, volume and modulation envelopes, two LFOs, a resonant low-pass filter,
+    velocity, sustain and sostenuto, volume, expression, pressure, pitch bend and its range, tuning, and exclusive
+    drum groups. Notes start on their exact frame; envelopes and filters move every 64 frames. The output is mono, so
+    pan, reverb and chorus are ignored.
+  - **Pieces.** `Performance` holds channel messages and beats in microseconds with the tempo changes applied. The
+    adapter from the parsed MIDI file (#99) isn't written yet.
+  - **Transport.** `PerformancePlayer` plays through the screen's `Metronome` and `PracticeMixer`, so MIDI and scores
+    share one clock. `PcmRun.audio` is a `RunAudio`: `PcmAudio` for scores rendered ahead, `PerformanceAudio` for MIDI
+    synthesized as it plays. A run's clicks are the piece's beats. A new speed or loop is handed over on the next beat
+    (`switchAtMs`), and runs share one `Sequencer`, so held notes ring on through it. A seek or a loop's restart
+    fades the old notes, replays earlier programs and controllers, and strikes the notes held at that place.
+  - **Interruptions.** `PlaybackFocus` pauses for a call and resumes after it; losing focus for good stays paused.
+    `silence()` is for the app going to the background.
 - **Page turns** (`PlayAlongFollow`): requested when the music reaches another line, forwards only (a pedal turn
   ahead is never undone); choosing a start on the play bar may jump back. Works for scroll, half-page (bottom
   half → next page's top comes in) and two-up layouts.
