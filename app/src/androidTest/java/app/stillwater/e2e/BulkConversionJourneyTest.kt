@@ -42,6 +42,13 @@ class BulkConversionJourneyTest : E2eBase() {
         container.versionDao.linkedFrom(id, PlayAlongSources.RELATION).size
     }
 
+    /** Confirms the review, once the "Adding 3 files…" message from the import no longer covers the button. */
+    private fun startConversion() {
+        waitFor { !shows("Adding", substring = true) }
+        clickText("Convert 3 scores")
+        waitFor(60_000) { shows("3 scores to MusicXML") }
+    }
+
     /** Select three scores, review, convert; one is refused, and only that one is retried. */
     @Smoke
     @Test fun e2e07a_selectedScoresConvertAndTheFailedOneIsRetried() {
@@ -62,10 +69,9 @@ class BulkConversionJourneyTest : E2eBase() {
 
         waitFor(60_000) { shows("Sends 3 pages to Test provider", substring = true) }
         check(server.requests.isEmpty()) { "The review sent something" }
-        clickText("Convert 3 scores")
+        startConversion()
 
         // One runs while the others wait, and leaving the screen changes nothing.
-        waitFor(60_000) { shows("3 scores to MusicXML") }
         waitFor(60_000) { server.requests.size == 1 }
         check(count(ConversionState.QUEUED) == 2) { "Expected two waiting: ${states()}" }
         recreateActivity()
@@ -96,7 +102,7 @@ class BulkConversionJourneyTest : E2eBase() {
         rule.onNodeWithContentDescription("Actions").performClick()
         rule.onNodeWithText("Convert all PDFs…").performClick()
         waitFor(60_000) { shows("Sends 3 pages to Test provider", substring = true) }
-        clickText("Convert 3 scores")
+        startConversion()
         waitFor(60_000) { server.requests.size == 1 }
 
         rule.onNodeWithContentDescription("Cancel the rest").performClick()

@@ -457,6 +457,7 @@ class ShellRenderTest {
         runBlocking {
             c.localLibrary.setRole(listOf("s1", "s2", "s3"), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
             c.localLibrary.setRole(listOf("pdf1"), app.stillwater.core.model.ContentRole.OTHER)
+            listOf("s1" to 6, "s2" to 2, "s3" to 3, "s4" to 8).forEach { (id, pages) -> c.db.details().upsertPdf(PdfDetailsEntity(id, pages)) }
             c.db.ai().upsertConnection(app.stillwater.ai.data.AiConnectionEntity(
                 "vision", "OpenRouter", app.stillwater.ai.data.AiProviderType.OPENAI_COMPATIBLE, "https://example.com/v1", "vision-model",
                 null, canSeeImages = true, isDefault = true, createdAt = 0,
