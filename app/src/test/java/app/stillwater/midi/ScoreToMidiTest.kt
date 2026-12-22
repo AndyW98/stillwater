@@ -204,4 +204,10 @@ class ScoreToMidiTest {
         val back = "<barline location=\"right\"><repeat direction=\"backward\" times=\"1000000\"/></barline>"
         assertThrows(ScoreToMidiException::class.java) { midi(divisions + note("C4", 48) + back) }
     }
+
+    @Test fun `a written export reads back as the same music`() {
+        val m = midi(time(3, 4) + tempo("96") + note("C4", 4) + note("E4", 4) + note("G4", 4) + dynamic("f") + note("C5", 24), time(6, 8) + note("B4", 36))
+        val read = MidiParser.parse(MidiWriter.write(m.file))
+        assertEquals(m.file, read)
+    }
 }

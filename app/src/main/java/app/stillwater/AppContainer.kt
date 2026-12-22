@@ -329,6 +329,32 @@ class AppContainer(context: Context) {
             },
         )
     }
+    /** A MusicXML score as a MIDI file, made on this device (#97). */
+    val midiExports by lazy {
+        app.stillwater.midi.MidiExports(
+            localLibrary, versionDao, { conversions }, ::currentMusicXml, transpositionStore::load,
+            awaitReady = scoreConversions::awaitReady,
+        )
+    }
+    /** A MusicXML file's newest saved version, or the file itself (`.mxl` included); null when it can't be read. */
+    private suspend fun currentMusicXml(id: String): String? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        try {
+            val latest = app.stillwater.versions.VersionTree.newestLocalSnapshot(localVersions.scores.observe(id).first())
+            if (latest != null) return@withContext localVersions.scores.read(latest)
+            val file = localLibrary.get(id) ?: return@withContext null
+            val (path, uri) = localLibrary.mediaFileOrUri(file)
+            val compressed = file.mimeType == app.stillwater.score.MusicXml.MXL_MIME ||
+                (path?.name ?: uri?.substringBefore('?')).orEmpty().endsWith(".mxl", ignoreCase = true)
+            app.stillwater.score.MusicXml.read(compressed) {
+                path?.inputStream() ?: uri?.let { appContext.contentResolver.openInputStream(android.net.Uri.parse(it)) }
+                    ?: throw java.io.FileNotFoundException()
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
     /** A PDF's or photo's converted MusicXML and its score map, for playing along on the original (#75). */
     val playAlongSources by lazy {
         suspend fun original(id: String): String? = kotlinx.coroutines.withContext(Dispatchers.IO) {
