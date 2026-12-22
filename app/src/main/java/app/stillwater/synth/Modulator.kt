@@ -18,6 +18,7 @@ data class Modulator(val source: Int, val target: Int, val amount: Int, val amou
         private const val NEGATIVE = 0x100
         private const val BIPOLAR = 0x200
         private const val CONCAVE = 0x400
+        private const val SWITCH = 0xC00
 
         /**
          * The standard's own modulators (section 8.4). Pitch bend is built into the [Synth]; pan, reverb and chorus
@@ -25,7 +26,8 @@ data class Modulator(val source: Int, val target: Int, val amount: Int, val amou
          */
         val DEFAULTS = listOf(
             Modulator(VELOCITY or NEGATIVE or CONCAVE, Gen.ATTENUATION, 960),
-            Modulator(VELOCITY or NEGATIVE, Gen.FILTER_CUTOFF, -2400),
+            // Only for soft notes, as in version 2.01: what FluidSynth does, and what common sets are balanced for.
+            Modulator(VELOCITY or NEGATIVE, Gen.FILTER_CUTOFF, -2400, VELOCITY or NEGATIVE or SWITCH),
             Modulator(13, Gen.VIB_LFO_TO_PITCH, 50),
             Modulator(1 or CONTROLLER, Gen.VIB_LFO_TO_PITCH, 50),
             Modulator(7 or CONTROLLER or NEGATIVE or CONCAVE, Gen.ATTENUATION, 960),

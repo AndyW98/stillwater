@@ -83,6 +83,19 @@ class SoundFontTest {
         assertThrows(SoundFontException::class.java) { read(bytes).prepare(setOf(NoteUse(0, 0, 60, 90))) }
     }
 
+    @Test fun `a loop is completed when the decoder stops short of its end`() {
+        val bytes = SoundFontBuilder(compressed = true).sample("a", ByteArray(31), 100, 500)
+            .instrument(Zone(listOf(Gen.SAMPLE_MODES to 1, Gen.SAMPLE_ID to 0))).preset("P", 0, 0, Zone(listOf(Gen.INSTRUMENT to 0))).bytes()
+        val font = read(bytes) { ShortArray(450) { i -> i.toShort() } }
+        font.prepare(setOf(NoteUse(0, 0, 60, 90)))
+        val pcm = font.regions(0, 0).single().sample.pcm!!
+        assertEquals(500, pcm.size)
+        assertEquals(listOf(449, 50, 99), listOf(449, 450, 499).map { pcm[it].toInt() })
+        val synth = Synth(font)
+        synth.noteOn(0, 60, 90); synth.play(RATE)
+        assertEquals("still sounding", 1, synth.activeVoices)
+    }
+
     @Test fun `damaged files fail cleanly`() {
         val good = builder().bytes()
         assertThrows(SoundFontException::class.java) { read(ByteArray(0)) }

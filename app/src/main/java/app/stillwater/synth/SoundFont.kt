@@ -56,12 +56,23 @@ class SoundFont private constructor(
             val from = h.start.coerceIn(0, sampleBytes.toLong()).toInt()
             val ogg = ByteArray((h.end.coerceIn(from.toLong(), sampleBytes.toLong()) - from).toInt())
             slice(sampleStart + from, ogg.size).get(ogg)
-            return decoder.decode(ogg)
+            return closeLoop(decoder.decode(ogg), h.sample)
         }
         val from = h.start.coerceIn(0, sampleBytes / 2L).toInt()
         val pcm = ShortArray((h.end.coerceIn(from.toLong(), sampleBytes / 2L) - from).toInt())
         slice(sampleStart + from * 2, pcm.size * 2).asShortBuffer().get(pcm)
         return pcm
+    }
+
+    /**
+     * Vorbis decoders disagree about a file's last few hundred frames, and one that stops short of the loop's end
+     * would leave a held note with no loop at all. The missing end of the loop is what comes before its start.
+     */
+    private fun closeLoop(pcm: ShortArray, sample: Sample): ShortArray {
+        val length = sample.loopEnd - sample.loopStart
+        val missing = sample.loopEnd - pcm.size
+        if (length < 2 || missing !in 1..MAX_MISSING || pcm.size < length) return pcm
+        return pcm.copyOf(sample.loopEnd).also { for (i in pcm.size until it.size) it[i] = it[i - length] }
     }
 
     private fun slice(at: Int, size: Int): ByteBuffer = data.duplicate().run {
@@ -88,6 +99,8 @@ class SoundFont private constructor(
         (maxOf(a.first, b.first)..minOf(a.last, b.last)).takeUnless { it.isEmpty() }
 
     companion object {
+        /** One long Vorbis block. */
+        private const val MAX_MISSING = 2048
         private const val COMPRESSED = 0x10
         private const val ROM = 0x8000
 

@@ -218,7 +218,7 @@ class Synth(private val sounds: SoundSet, private val rate: Int = ScoreSynth.SAM
         private const val SOSTENUTO = 66
         /** Envelopes, LFOs and filters move once a block: 1.5 ms. Notes start on their exact frame. */
         private const val BLOCK = 64
-        private const val LEVEL = 0.4f
+        private const val LEVEL = 0.8f
         private const val KNEE = 0.7f
     }
 }
