@@ -49,6 +49,13 @@ sealed interface Screen {
     /** Settings; [page] opens a specific page (null: the one last viewed). */
     data class Settings(val page: app.stillwater.ui.settings.SettingsPage? = null) : Screen
     data object Downloads : Screen
+    /** The Downloads screen on its Conversions tab (#122). */
+    data object Conversions : Screen
+    /**
+     * The review before converting several PDFs to MusicXML (#121): [ids], or every PDF on this device when null.
+     * [openedAt] tells one visit from the next, so each starts from a fresh look at the library.
+     */
+    data class BulkConvert(val ids: List<String>?, val openedAt: Long = System.nanoTime()) : Screen
     data object Storage : Screen
     /** This device's concerts, upcoming and past (#28, #64). */
     data object Concerts : Screen
@@ -466,6 +473,20 @@ class AppViewModel(
     fun deleteMusicLabel(id: Long) {
         updateListOptions { it.copy(music = it.music.without(id)) }
         launchReporting { c.localLibrary.deleteMusicLabel(id); null }
+    }
+
+    // ---- bulk conversion (#121) ----
+
+    /** "Convert to MusicXML…" for the selection (which is cleared): opens the review, nothing is sent yet. */
+    fun convertSelected() { selectedIds().takeIf { it.isNotEmpty() }?.let { open(Screen.BulkConvert(it)) } }
+
+    /** "Convert all PDFs…": opens the review of every PDF on this device. */
+    fun convertAllPdfs() { open(Screen.BulkConvert(null)) }
+
+    /** The review was confirmed: on to the queue, where every conversion is followed. */
+    internal fun bulkConversionStarted(message: String) {
+        if (_stack.value.last() is Screen.BulkConvert) replaceTop(Screen.Conversions)
+        showMessage(message)
     }
 
     private fun selectedIds(): List<String> = _selection.value.toList().also { clearSelection() }

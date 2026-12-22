@@ -204,6 +204,16 @@ class ConversionCoordinatorTest {
         assertTrue(jobFor("b").dispatched)
     }
 
+    @Test fun `a started job the runner puts back waits again and keeps its slot`() = runBlocking {
+        queue.submit(request("a", "b"))
+        val a = jobFor("a")
+        queue.applyUpdate(RunnerUpdate.Running(a.id, null, false))
+        queue.applyUpdate(RunnerUpdate.Waiting(a.id))
+        assertEquals(ConversionState.QUEUED, jobFor("a").state)
+        assertTrue(jobFor("a").dispatched)
+        assertEquals("nothing overtakes it", listOf(a.id), runner.started)
+    }
+
     @Test fun `updates after a job finished are ignored`() = runBlocking {
         queue.submit(request("a"))
         val a = jobFor("a")
