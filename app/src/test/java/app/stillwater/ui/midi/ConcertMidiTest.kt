@@ -220,6 +220,7 @@ class ConcertMidiTest {
         summon()
         compose.onNodeWithText("File a").performClick()
         compose.onNodeWithText("Finale").performClick()
+        compose.waitForIdle()
         assertEquals("d", run.current.fileId)
         assertFalse(sounding())
         ready()
