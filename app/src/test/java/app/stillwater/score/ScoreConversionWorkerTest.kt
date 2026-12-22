@@ -2,15 +2,20 @@ package app.stillwater.score
 
 import android.Manifest
 import android.app.NotificationManager
+import android.net.ConnectivityManager
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.ForegroundUpdater
 import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import app.stillwater.StillwaterApp
+import app.stillwater.ai.data.AiConnectionEntity
+import app.stillwater.ai.data.AiProviderType
 import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.versions.FileLinkEntity
+import com.google.common.util.concurrent.Futures
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -67,5 +72,47 @@ class ScoreConversionWorkerTest {
         assertTrue(recovered.toString(), recovered is ListenableWorker.Result.Success)
         assertEquals(job.toString(), recovered.outputData.getString(ScoreConversionWorker.FILE))
         assertTrue(notifications.activeNotifications.isEmpty())
+    }
+
+    /** A ready PDF and an approved connection to a provider that isn't on this device. */
+    private suspend fun approved(quiet: Boolean): androidx.work.Data {
+        val source = app.container.pipeline.submit(IngestRequest.File("content://docs/score.pdf", true, expectedKind = FileKind.PDF))
+        app.container.db.localFiles().setStatus(source, IngestStatus.READY, null)
+        val connection = AiConnectionEntity(
+            "vision", "Vision", AiProviderType.OPENAI_COMPATIBLE, "https://vision.example/v1", "model", null,
+            canSeeImages = true, isDefault = true, createdAt = 0,
+        )
+        app.container.db.ai().upsertConnection(connection)
+        app.container.aiSettings.setEnabled(true)
+        return workDataOf(
+            ScoreConversionWorker.SOURCE to source, ScoreConversionWorker.START to 0, ScoreConversionWorker.COUNT to 1,
+            ScoreConversionWorker.CONNECTION to "vision", ScoreConversionWorker.FINGERPRINT to connection.scoreFingerprint(),
+            ScoreConversionWorker.QUIET to quiet,
+        )
+    }
+
+    private fun run(data: androidx.work.Data, foreground: ForegroundUpdater? = null) = runBlocking {
+        val id = UUID.randomUUID()
+        val worker = TestListenableWorkerBuilder<ScoreConversionWorker>(context).setId(id).setInputData(data)
+            .apply { foreground?.let { setForegroundUpdater(it) } }.build()
+        val result = worker.doWork()
+        assertFalse("nothing was sent", ScoreConversionCheckpoint(ScoreConversionWorker.root(context), id).submitted())
+        result
+    }
+
+    @Test fun `offline, a batch score waits and a single one says nothing was sent`() {
+        shadowOf(app.getSystemService(ConnectivityManager::class.java)).setDefaultNetworkActive(false)
+        shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
+        assertTrue(run(runBlocking { approved(quiet = true) }) is ListenableWorker.Result.Retry)
+        val single = run(runBlocking { approved(quiet = false) })
+        assertTrue(single is ListenableWorker.Result.Failure)
+        assertEquals("This device is offline. Nothing was sent.", single.outputData.getString(ScoreConversionWorker.MESSAGE))
+        assertFalse(single.outputData.getBoolean(ScoreConversionWorker.CHARGE, true))
+    }
+
+    @Test fun `a batch score Android won't start in the background waits instead of failing`() {
+        val refuse = ForegroundUpdater { _, _, _ -> Futures.immediateFailedFuture(IllegalStateException("in background")) }
+        assertTrue(run(runBlocking { approved(quiet = true) }, refuse) is ListenableWorker.Result.Retry)
+        assertTrue(run(runBlocking { approved(quiet = false) }, refuse) is ListenableWorker.Result.Failure)
     }
 }

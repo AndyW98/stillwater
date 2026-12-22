@@ -34,6 +34,11 @@ score or for several scores at once. The badge counts unfinished conversions alo
 - ↻ retries a failed or cancelled conversion. If the draft was already downloaded, it's only saved, with no
   new request. If pages were already sent, Stillwater asks first, because your provider may charge again.
 - Open a finished conversion to see its MusicXML draft.
+- When a batch has ended, **Retry N not finished** starts its failed and cancelled scores again. If some were already
+  sent, you can retry **Only the others**.
+- If the device goes offline, or Android doesn't let the next score of a batch start in the background, that score
+  shows *Waiting to start…* and Stillwater tries again every few minutes. Nothing has been sent for it. If a long batch
+  keeps waiting, open Stillwater, or let it run in the background in Android's battery settings.
 - **Clear finished** empties the list. Your scores and their MusicXML drafts stay in the library.
 
 ## Download settings

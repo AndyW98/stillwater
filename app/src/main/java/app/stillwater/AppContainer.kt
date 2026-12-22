@@ -328,6 +328,10 @@ class AppContainer(context: Context) {
             },
         )
     }
+    /** Reviews a multi-select or Convert all and submits it to [conversions] (#121). */
+    val bulkConversions by lazy {
+        app.stillwater.conversions.BulkConversions(localLibrary, versionDao, db.conversions(), conversions)
+    }
     /** A PDF's or photo's converted MusicXML and its score map, for playing along on the original (#75). */
     val playAlongSources by lazy {
         suspend fun original(id: String): String? = kotlinx.coroutines.withContext(Dispatchers.IO) {
