@@ -61,7 +61,7 @@ private sealed interface MidiState {
     data class Ready(val file: MidiFile, val summary: MidiSummary) : MidiState
 }
 
-/** What a MIDI file holds (#99): length, tempo, meter, key and its tracks. */
+/** What a MIDI file holds (#99): length, tempo, meter, key and its tracks; and the controls to play it (#101). */
 @Composable
 fun MidiScreen(
     source: SourceId,
@@ -103,7 +103,10 @@ fun MidiScreen(
         when (val s = state) {
             MidiState.Loading -> Centered { CircularProgressIndicator() }
             is MidiState.Error -> Centered { Text(s.message, color = Sw.TextDim) }
-            is MidiState.Ready -> MidiOverview(s.file, s.summary)
+            is MidiState.Ready -> Column {
+                Box(Modifier.weight(1f)) { MidiOverview(s.file, s.summary) }
+                if (s.summary.noteCount > 0) MidiPlayBar(rememberMidiPlayback(s.file, onMessage), s.summary)
+            }
         }
     }
 }

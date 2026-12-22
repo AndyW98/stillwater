@@ -9,6 +9,14 @@ import java.nio.channels.FileChannel
  * change it, replace the asset (an .sf2 or .sf3), its licence text and its line in `OpenSourceNotices`.
  */
 object BundledSounds {
+    /** The set, opened when a piece is first played and dropped, with every sample it loaded, by whoever holds it. */
+    fun whenNeeded(open: () -> SoundSet): SoundSet = object : SoundSet {
+        private val set by lazy(open)
+        override val name get() = set.name
+        override fun regions(bank: Int, program: Int) = set.regions(bank, program)
+        override fun prepare(notes: Set<NoteUse>) = set.prepare(notes)
+    }
+
     const val ASSET = "soundfont/FluidR3Mono_GM.sf3"
 
     /** Maps the set straight from the APK, where it is stored uncompressed, instead of copying it to memory. */
