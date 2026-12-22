@@ -773,6 +773,7 @@ private fun LibraryPane(
         )
     }
     val musicDetails by vm.musicDetails.collectAsStateWithLifecycle()
+    var convertAgain by remember { mutableStateOf<app.stillwater.score.ScoreProcessing?>(null) }
     musicDetails?.let { ids ->
         val labels by vm.musicLabels.collectAsStateWithLifecycle()
         val links by vm.musicLabelLinks.collectAsStateWithLifecycle()
@@ -782,7 +783,16 @@ private fun LibraryPane(
             onToggle = { l, on -> vm.setMusicLabelOnDetails(l.id, on) },
             onCreate = vm::createMusicLabel,
             onDismiss = vm::closeMusicDetails,
+            conversion = {
+                val processing by vm.detailsProcessing.collectAsStateWithLifecycle()
+                processing?.let { p ->
+                    app.stillwater.ui.library.ScoreConversionDetails(p) { convertAgain = p; vm.closeMusicDetails() }
+                }
+            },
         )
+    }
+    convertAgain?.let { p ->
+        app.stillwater.ui.reader.ConvertAgainDialog(p, onDismiss = { convertAgain = null }, onOpenFile = vm::openLocalFile)
     }
     val addToConcert by vm.addToConcert.collectAsStateWithLifecycle()
     addToConcert?.let { ids ->

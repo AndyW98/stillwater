@@ -266,6 +266,57 @@ class LocalLibraryTest {
         assertEquals(IngestStatus.READY, library.get(id)?.status)
     }
 
+    private val made = app.stillwater.score.ScoreProvenance(app.stillwater.score.ScorePipeline.VERSION, "3.4.0", "vision-1", 0, 2, 7)
+
+    @Test fun `a conversion records how it was made, and an earlier one stays unknown`() = runTest {
+        val old = ingestReady(IngestRequest.File("content://docs/old.pdf", keepInPlace = false, title = "Old"))
+        val new = ingestReady(IngestRequest.File("content://docs/new.pdf", keepInPlace = false, title = "New"))
+        val plain = ingestReady(IngestRequest.File("content://docs/plain.pdf", keepInPlace = false, title = "Plain"))
+        val xml = "<score-partwise version=\"4.0\"/>"
+        pipeline.process(library.addMusicXml(old, xml, "Old (MusicXML)", null))
+        repeat(2) { library.addMusicXml(new, xml, "New (MusicXML)", null, "result", made) }
+        assertEquals("not listed until it is ready", null, library.scoreProcessing().first()[new])
+        pipeline.process("result")
+
+        val all = library.scoreProcessing().first()
+        assertEquals(app.stillwater.score.ProcessingStatus.UNKNOWN, all.getValue(old).status)
+        assertEquals(null, all.getValue(old).provenance)
+        assertEquals(app.stillwater.score.ProcessingStatus.CURRENT, all.getValue(new).status)
+        assertEquals(made, all.getValue(new).provenance)
+        assertEquals("result", all.getValue(new).musicXmlId)
+        assertEquals(null, all[plain])
+    }
+
+    @Test fun `converting again describes the newest result and keeps the earlier one`() = runTest {
+        val score = ingestReady(IngestRequest.File("content://docs/score.pdf", keepInPlace = false, title = "Score"))
+        val xml = "<score-partwise version=\"4.0\"/>"
+        for ((id, version) in listOf("first" to 0, "second" to app.stillwater.score.ScorePipeline.VERSION)) {
+            library.addMusicXml(score, xml, id, null, id, made.copy(pipelineVersion = version))
+            pipeline.process(id)
+            db.openHelper.writableDatabase.execSQL("UPDATE local_files SET addedAt = ? WHERE id = ?", arrayOf<Any>(if (id == "first") 1 else 2, id))
+        }
+        // A third attempt that never finishes importing changes nothing.
+        library.addMusicXml(score, xml, "third", null, "third", made)
+        db.localFiles().setStatus("third", IngestStatus.FAILED, null)
+
+        val shown = library.scoreProcessing().first().getValue(score)
+        assertEquals("second", shown.musicXmlId)
+        assertEquals(score, shown.sourceId)
+        assertEquals(IngestStatus.READY, library.get("first")?.status)
+    }
+
+    @Test fun `a result whose original was deleted is described on its own`() = runTest {
+        val score = ingestReady(IngestRequest.File("content://docs/score.pdf", keepInPlace = false, title = "Score"))
+        library.addMusicXml(score, "<score-partwise version=\"4.0\"/>", "Score (MusicXML)", null, "result", made)
+        pipeline.process("result")
+        library.deleteVideo(score)
+        val shown = library.scoreProcessing().first()
+        assertEquals(setOf("result"), shown.keys)
+        assertEquals(null, shown.getValue("result").sourceId)
+        library.deleteVideo("result")
+        assertTrue(library.scoreProcessing().first().isEmpty())
+    }
+
     @Test fun `a transcript is a note linked to its recording and listed beneath it`() = runTest {
         val score = ingestReady(IngestRequest.File("content://docs/score.pdf", keepInPlace = false, title = "Score"))
         val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = false, title = "Rec"))

@@ -53,6 +53,8 @@ internal fun BackgroundScoreDialog(
     onDismiss: () -> Unit,
     onQueued: () -> Unit,
     onOpenFile: ((String) -> Unit)?,
+    /** Set when replacing an existing MusicXML (#120): goes straight to the approval and says what happens to it. */
+    again: ConvertAgain? = null,
 ) {
     val status = snapshot?.status
     val failed = status as? ScoreConversionStatus.Failed
@@ -60,10 +62,10 @@ internal fun BackgroundScoreDialog(
     val running = status as? ScoreConversionStatus.Running
     val active = running != null || status is ScoreConversionStatus.Queued
     var confirmStop by remember(status?.id) { mutableStateOf(false) }
-    var startAnother by remember(status?.id) { mutableStateOf(false) }
+    var startAnother by remember(status?.id) { mutableStateOf(again != null && done != null) }
     var connection by remember { mutableStateOf<AiConnectionEntity?>(null) }
     var connectionChecked by remember { mutableStateOf(false) }
-    var allPages by remember { mutableStateOf(false) }
+    var allPages by remember { mutableStateOf(again != null && again.before?.pageCount != 1) }
     var submitting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -111,6 +113,11 @@ internal fun BackgroundScoreDialog(
                             if (failure.savedDraft != null) Text("Finish saving the existing draft without another provider request.")
                             else if (failure.chargePossible) Text("The previous request may still be billed. Starting again may incur another charge.")
                         }
+                        if (choosing && again != null) {
+                            Text("Your original, its drawings and its place in concerts stay as they are. Stillwater keeps the current MusicXML " +
+                                "and switches to the new one when it is ready.")
+                            Text("Note corrections and transposition you made in the current MusicXML aren't copied to the new one.")
+                        }
                         if (choosing) {
                             val approved = connection
                             when {
@@ -119,7 +126,7 @@ internal fun BackgroundScoreDialog(
                                 else -> {
                                     Text("Send images of the selected pages to ${approved.name} (${approved.model}). Your provider may charge for the requests.")
                                     if (pageCount > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        FilterChip(!allPages, { allPages = false }, { Text("This page") }, enabled = !submitting)
+                                        FilterChip(!allPages, { allPages = false }, { Text(if (again != null) "Page ${currentPage + 1}" else "This page") }, enabled = !submitting)
                                         FilterChip(allPages, { allPages = true }, { Text("All $pageCount pages") }, enabled = !submitting)
                                     }
                                 }

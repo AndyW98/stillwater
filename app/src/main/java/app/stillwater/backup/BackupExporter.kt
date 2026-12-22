@@ -92,6 +92,7 @@ class BackupExporter(
                 musicLinks = db.musicLabels().allLinks().map { BackupMusicLink(it.fileId, it.labelId) },
                 concerts = db.concerts().all().map { BackupConcert(it.id, it.name, it.date, it.venue, it.notes, it.createdAt) },
                 concertPieces = db.concerts().allPieces().map { BackupConcertPiece(it.concertId, it.fileId, it.position, it.ordered) },
+                scoreProvenance = db.scoreProvenance().all().map { BackupScoreProvenance(it.fileId, it.made) },
             ),
         )
         // Written last: a backup with a manifest is a complete backup.

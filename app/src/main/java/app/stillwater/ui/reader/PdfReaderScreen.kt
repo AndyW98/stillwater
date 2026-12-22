@@ -290,9 +290,7 @@ private fun Reader(
     }
     val conversion by conversionFlow.collectAsStateWithLifecycle(initialValue = null)
     val conversionStatus = conversion?.status
-    val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { }
+    val askForNotifications = rememberNotificationPrompt()
     val playerPrefs by container.playerPrefs.value.collectAsStateWithLifecycle()
     val voiceState by container.modelStore.state(app.stillwater.ai.models.UseCase.READ_ALOUD).collectAsStateWithLifecycle()
     val speech by container.aiSettings.speech.collectAsStateWithLifecycle()
@@ -358,28 +356,12 @@ private fun Reader(
         conversionStatus = conversionStatus.takeIf { canConvert },
         convertScore = if (canConvert) {
             { page, dismiss ->
-                BackgroundScoreDialog(
-                    vm.pageCount, page, conversion,
-                    findConnection = container.scoreConversions::connection,
-                    enqueue = { start, count, connection ->
-                        val retryOf = (conversionStatus as? app.stillwater.score.ScoreConversionStatus.Failed)?.journalId
-                        container.conversions.convertScore(
-                            app.stillwater.conversions.ConversionItem(fileId, target.title, start, count),
-                            connection.approvedForScores(), retryOf?.toString(),
-                        )
-                    },
-                    saveDraft = { journal ->
-                        val saved = container.conversions.saveDraft(fileId, journal.toString())
-                        check(saved is app.stillwater.conversions.RetryResult.Queued) { "The saved draft is no longer available." }
-                    },
-                    cancel = { id -> scope.launch { container.conversions.cancel(id.toString()) } },
+                PdfConversionDialog(
+                    container, fileId, target.title, vm.pageCount, page, conversion,
                     onDismiss = dismiss,
                     onQueued = {
                         dismiss()
-                        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(
-                                context, android.Manifest.permission.POST_NOTIFICATIONS,
-                            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                        ) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        askForNotifications()
                     },
                     onOpenFile = onOpenFile,
                 )
