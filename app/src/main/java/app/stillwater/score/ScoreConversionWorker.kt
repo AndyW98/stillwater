@@ -88,7 +88,7 @@ class ScoreConversionWorker(context: Context, params: WorkerParameters) : Corout
                 }
             }
             setProgress(workDataOf(SAVING to true))
-            library.addMusicXml(sourceId, draft.xml, "${source.title} (MusicXML)", source.folderId, resultId)
+            library.addMusicXml(sourceId, draft.xml, "${source.title} (MusicXML)", source.folderId, resultId, draft.provenance)
             if (!app.scoreConversions.awaitReady(resultId)) {
                 return@withContext failure(checkpoint, "The draft was read, but it could not be added to the library yet.")
             }
