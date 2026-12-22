@@ -86,7 +86,8 @@ internal fun JumpMarksLayer(marks: JumpMarks, page: Int) {
         )
     }
     for (link in marks.destinations) if (link.to.page == page) {
-        MarkChip("${link.kind.label} lands here", null, link.to, filled = false)
+        // Above the spot: that is the bar to read next.
+        MarkChip("${link.kind.label} lands here", null, link.to, filled = false, above = true)
     }
     for (link in marks.links) if (link.from.page == page) {
         MarkChip(
@@ -101,11 +102,11 @@ internal fun JumpMarksLayer(marks: JumpMarks, page: Int) {
 @Composable
 private fun MarkChip(
     text: String, description: String?, spot: JumpSpot, filled: Boolean, faded: Boolean = false, selected: Boolean = false,
-    onTap: (() -> Unit)? = null,
+    above: Boolean = false, onTap: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(6.dp)
     Box(
-        Modifier.centredAt(spot.x, spot.y)
+        Modifier.placedAt(spot.x, spot.y, above)
             .then(if (onTap == null) Modifier else Modifier.minimumInteractiveComponentSize().clickable(role = Role.Button, onClick = onTap))
             .then(if (description == null) Modifier else Modifier.semantics { contentDescription = description }),
         contentAlignment = Alignment.Center,
@@ -120,13 +121,13 @@ private fun MarkChip(
     }
 }
 
-/** Centres the content on ([x], [y]) (fractions of the page), kept inside the page. */
-private fun Modifier.centredAt(x: Float, y: Float): Modifier = fillMaxSize().layout { measurable, c ->
+/** Centres the content on ([x], [y]) (fractions of the page), or sits it just [above] there; kept inside the page. */
+private fun Modifier.placedAt(x: Float, y: Float, above: Boolean): Modifier = fillMaxSize().layout { measurable, c ->
     val p = measurable.measure(Constraints(maxWidth = c.maxWidth, maxHeight = c.maxHeight))
     layout(c.maxWidth, c.maxHeight) {
         p.place(
             (c.maxWidth * x - p.width / 2f).roundToInt().coerceIn(0, (c.maxWidth - p.width).coerceAtLeast(0)),
-            (c.maxHeight * y - p.height / 2f).roundToInt().coerceIn(0, (c.maxHeight - p.height).coerceAtLeast(0)),
+            (c.maxHeight * y - if (above) p.height * 1.25f else p.height / 2f).roundToInt().coerceIn(0, (c.maxHeight - p.height).coerceAtLeast(0)),
         )
     }
 }

@@ -131,7 +131,9 @@ class JumpLinksUiTest {
 
     private fun tapPage(n: Int, x: Float, y: Float) {
         waitFor("Place on page $n")
-        compose.onNodeWithContentDescription("Place on page $n").performTouchInput { click(Offset(width * x, height * y)) }
+        val page = compose.onNodeWithContentDescription("Place on page $n")
+        val size = page.fetchSemanticsNode().size // the whole page; touch input's own size is only the part on screen
+        page.performTouchInput { click(Offset(size.width * x, size.height * y)) }
         compose.waitForIdle()
     }
 
@@ -228,17 +230,17 @@ class JumpLinksUiTest {
 
     @Test fun drawingANewVersionKeepsTheLinks() {
         val vm = show(Links(mapOf(JumpLinks.ORIGINAL to listOf(repeat))))
-        compose.waitUntil(30_000) { vm.jumps.links.value.isNotEmpty() }
+        compose.waitUntil(30_000) { compose.runOnIdle { vm.jumps.links.value.isNotEmpty() } }
         vm.addStroke(0, "stroke")
         vm.saveVersion("Drawn on")
-        compose.waitUntil(30_000) { vm.selected.value?.id == "saved" }
+        compose.waitUntil(30_000) { compose.runOnIdle { vm.selected.value?.id == "saved" } }
         compose.waitForIdle()
         assertEquals(listOf(repeat), vm.jumps.links.value)
     }
 
     @Test fun concertModeStartsWithEveryLinkDue() {
         val vm = show(Links(mapOf(JumpLinks.ORIGINAL to listOf(repeat))), last = 1)
-        compose.waitUntil(30_000) { vm.jumps.links.value.isNotEmpty() }
+        compose.waitUntil(30_000) { compose.runOnIdle { vm.jumps.links.value.isNotEmpty() } }
         compose.runOnIdle { vm.jumps.take(repeat); vm.enterConcertMode() }
         assertEquals(JumpRun(), vm.jumps.run.value)
         assertEquals(null, vm.jumpEditor.value)

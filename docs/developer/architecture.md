@@ -70,6 +70,15 @@ layout; `FitLayout` scales the layer down to fit the screen. Turns come from `pa
 (per page, `ReaderLayoutPrefs`, SharedPreferences `reader_layout`) are device preferences, not database
 state. Two-up only applies when the screen is wider than tall (`effectiveMode`).
 
+Repeat and D.S. links (#32): `jump_link_sets` holds one row per (file, version) with that version's links as
+JSON, `versionId` "" being the original. `JumpLinks` is the pure version logic: a version without a row uses its
+nearest ancestor's (so an autosaved ink version keeps them), and editing a version first freezes the links of
+children that were inheriting them. `JumpRun` is the pure turn logic over `PageSequencer` steps: which links have
+been taken this time through, which one a forward turn follows, and how a backward turn retraces it.
+`JumpNavigator` (one per reader ViewModel, so one per piece in a concert's scroll) holds the run; `ScrollPages`,
+`PagedPages` and `SetlistScrollPages` ask it before turning and do the moving. Playback following (`PlayAlongFollow`)
+does not use the links. Peers aren't sent them.
+
 The PDF reader opens a fresh document and bitmap cache when the same score is revisited (#89).
 An in-progress render finishes before its document closes. A page's display lease keeps its
 bitmap alive through disposal, and the next visit uses its own cache. **Retry page** repeats a
