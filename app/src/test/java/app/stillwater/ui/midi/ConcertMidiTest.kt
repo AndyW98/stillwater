@@ -214,6 +214,18 @@ class ConcertMidiTest {
         assertEquals(1, ended)
     }
 
+    @Test fun `any piece can be chosen from the list, and it opens silent`() {
+        show()
+        play()
+        summon()
+        compose.onNodeWithText("File a").performClick()
+        compose.onNodeWithText("Finale").performClick()
+        assertEquals("d", run.current.fileId)
+        assertFalse(sounding())
+        ready()
+        assertFalse(showsPause())
+    }
+
     @Test fun `back closes the controls first, then ends the concert`() {
         show()
         summon()
