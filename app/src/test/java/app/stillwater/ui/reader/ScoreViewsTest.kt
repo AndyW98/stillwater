@@ -17,6 +17,10 @@ import app.stillwater.core.model.IngestStatus
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.midi.MidiExports
 import app.stillwater.score.AbcToMusicXml
+import app.stillwater.score.PcmStream
+import app.stillwater.score.ScoreSynth
+import app.stillwater.ui.score.LocalPcmOutput
+import androidx.compose.runtime.CompositionLocalProvider
 import app.stillwater.score.LinkedScore
 import app.stillwater.score.Tracking
 import app.stillwater.score.ScoreMap
@@ -54,6 +58,17 @@ class ScoreViewsTest {
     private val container get() = app.container
     private lateinit var views: ScoreViews
 
+    /** Plays only what the test asks for: Robolectric's own audio track gets through a whole piece in no time. */
+    private class Output : PcmStream {
+        @Volatile private var fill: ((ShortArray) -> Boolean)? = null
+        @Volatile private var played = 0L
+        override fun start(fill: (ShortArray) -> Boolean) { played = 0; this.fill = fill }
+        override fun stop() { fill = null }
+        override fun playedFrames() = played
+        fun play(frames: Int) { fill?.invoke(ShortArray(frames)); played += frames }
+    }
+    private val output = Output()
+
     /** Eight bars of four quarters, 2.4 seconds each at the default 100 to the minute. */
     private val xml = AbcToMusicXml.convert("L:1/4\nM:4/4\nK:C\n" + "C D E F|".repeat(8)).musicXml
 
@@ -78,12 +93,14 @@ class ScoreViewsTest {
         val linked = LinkedScore(id, xml, score, map?.let { PlayAlong(it, score) })
         val prefs = PlayAlongPrefs(app, "views")
         compose.setContent {
-            StillwaterTheme(Palettes.default) {
-                views = rememberScoreViews(linked, prefs) {}
-                Column {
-                    ScoreViewChooser(views.view, views.choose)
-                    Text("place ${views.playAlong?.position?.value}")
-                    views.midi?.let { ScoreMidiBar(it, views.closeMidi); if (views.view == ScoreView.MIDI) ScoreMidiPane(it) }
+            CompositionLocalProvider(LocalPcmOutput provides { output }) {
+                StillwaterTheme(Palettes.default) {
+                    views = rememberScoreViews(linked, prefs) {}
+                    Column {
+                        ScoreViewChooser(views.view, views.choose)
+                        Text("place ${views.playAlong?.position?.value}")
+                        views.midi?.let { ScoreMidiBar(it, views.closeMidi); if (views.view == ScoreView.MIDI) ScoreMidiPane(it) }
+                    }
                 }
             }
         }
@@ -172,6 +189,8 @@ class ScoreViewsTest {
         compose.onNodeWithText("Page").performClick()
         until { views.view == ScoreView.ORIGINAL }
         assertEquals("it plays on behind the page", true, views.midi?.playing)
+        output.play(ScoreSynth.SAMPLE_RATE * 3) // five beats of the 100 a minute
+        until { views.playAlong!!.position.value?.first == 1 }
         compose.onNodeWithContentDescription("Close the MIDI player").performClick()
         until { views.midi == null }
         compose.mainClock.autoAdvance = true
