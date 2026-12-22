@@ -53,6 +53,20 @@ class ConcertLibraryTest {
         assertTrue(concerts.concerts().first().isEmpty())
     }
 
+    @Test fun `a MIDI file is a piece like any other, also one added before MIDI had its own kind`() = runTest {
+        val pdf = score("A")
+        val midi = t.add(IngestRequest.Link("https://h/click.mid", title = "Click"))
+        val old = t.add(IngestRequest.Link("https://h/old.mid", title = "Old"))
+        t.db.openHelper.writableDatabase.execSQL("UPDATE local_files SET kind = 'OTHER' WHERE id = ?", arrayOf<Any>(old))
+        val id = concerts.create("Gala")!!
+        concerts.add(id, listOf(midi, pdf, old), ordered = true)
+        assertEquals(listOf(midi, pdf, old), order(id))
+        assertEquals(listOf(true, false, true), concerts.piecesNow(id).map { it.isMidi })
+        assertEquals(listOf(true, false, true), concerts.pieces(id).first().map { it.isMidi })
+        concerts.arrange(id, ordered = listOf(pdf, old, midi), unordered = emptyList())
+        assertEquals(listOf(pdf, old, midi), order(id))
+    }
+
     @Test fun `pieces keep their order, and adding a score again never duplicates it`() = runTest {
         val a = score("A"); val b = score("B"); val c = score("C")
         val id = concerts.create("Gala")!!

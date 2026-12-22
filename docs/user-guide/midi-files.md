@@ -54,6 +54,11 @@ A phone call pauses the music and it carries on afterwards. Leaving the app paus
 A file timed by the clock instead of by beats has no bars, so it has no metronome or loop. If the file doesn't state
 a meter, the bars are counted in 4/4. Playback is mono.
 
+## Play it in a concert
+
+Long-press a MIDI file in the library and tap **Add to concert**, or use **Add pieces** in the concert. It can sit
+between PDF and MusicXML scores; see [Play the concert](concerts.md#play-the-concert).
+
 ## Share it or save a copy
 
 With the file open, use the buttons at the top:

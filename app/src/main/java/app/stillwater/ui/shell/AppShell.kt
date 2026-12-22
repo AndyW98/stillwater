@@ -162,6 +162,8 @@ fun StillwaterRoot(
     val scoreSurface = when (val current = screen) {
         is Screen.Reader -> current.run != null || ContentRole.isMusic(current.role)
         is Screen.Score -> true
+        // Nothing beside a concert's piece; practising keeps the rail.
+        is Screen.Midi -> current.run != null
         else -> false
     }
     val scoreNavigation: @Composable BoxScope.() -> Unit = {
@@ -248,6 +250,7 @@ fun StillwaterRoot(
                             app.stillwater.ui.midi.MidiScreen(
                                 source = s.source, fileId = s.fileId, onBack = { vm.back() }, onMessage = vm::showMessage,
                                 onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
+                                setlist = s.run?.let { app.stillwater.ui.concerts.ConcertSetlist.of(it, vm::playConcertPiece) { vm.back() } },
                                 onOpenScore = vm::openLocalFile,
                             )
                         }

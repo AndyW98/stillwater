@@ -11,7 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -44,6 +44,8 @@ abstract class E2eBase {
         override fun failed(e: Throwable?, description: Description) = captureScreenshot(description.methodName)
     }
 
+    // The v2 rule keeps effects on the main thread. The older one resumed them on the thread that woke them, and ending
+    // a concert then showed the system bars from Room's thread (CalledFromWrongThreadException).
     @get:Rule(order = 1) val rule = createEmptyComposeRule()
 
     /**

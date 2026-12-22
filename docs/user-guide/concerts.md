@@ -35,8 +35,9 @@ There are two ways in:
 - **From the concert.** Tap **Add pieces**, tick the scores (search narrows the list by title, composer, instrument or tag) and tap **Add**.
   They go to the end of the performance order.
 
-Sheet music PDFs and imported MusicXML scores can be added. For a MusicXML draft generated from a PDF,
-add its original PDF. The draft is still available from the original score.
+Sheet music PDFs, imported MusicXML scores and [MIDI files](midi-files.md) can be added, in any mix. For a MusicXML draft generated from a PDF,
+add its original PDF. The draft is still available from the original score. The same goes for a MIDI file
+Stillwater made from a score: add the score.
 
 ## Put them in order
 
@@ -93,6 +94,14 @@ Tap **Start concert**. The first piece of the performance order opens in Concert
 controls above the score. The scroll stops before one: turning forward on the last page before it opens
 it, and turning forward at its end opens the next piece (and the scroll of PDFs after it) at page one.
 The same happens around a score that can't be opened.
+
+**MIDI pieces** also open on their own, as a [piano roll](midi-files.md#look-through-the-notes) with the play bar
+under it. Nothing sounds until you tap **Play**: not when the piece opens, and not from the pedal. The position,
+speed, metronome and loop work as they do outside a concert, and each piece starts at its beginning at its own
+speed. A MIDI file has no pages, so turning forward goes straight to the next piece and stops the music if it is
+still playing. Turning back stays where you are.
+
+![A MIDI piece in Concert Mode, with the piece controls at the top and the play bar below](../assets/screens/tablet-concert-midi.png){ .screen }
 
 **Half pages and Two pages.** These layouts turn through one score's own pages, so with either of them
 chosen each piece is played on its own: turning forward on its last page opens the next piece at page

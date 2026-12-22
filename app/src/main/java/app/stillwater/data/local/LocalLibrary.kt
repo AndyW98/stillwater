@@ -594,12 +594,12 @@ private fun LocalFileEntity.toDomain(video: VideoInfo?, pdf: PdfInfo?) = LocalFi
     id = id, title = title, origin = origin, storageMode = storageMode, sourceUrl = sourceUrl,
     location = location?.let { if (storageMode == StorageMode.MANAGED) MediaLocation.Managed(it) else MediaLocation.Reference(it) },
     folderId = folderId, sizeBytes = sizeBytes, mimeType = mimeType, thumbnailPath = thumbnailPath, addedAt = addedAt,
-    status = status, progress = progress, error = error, favorite = favorite, kind = currentKind(), video = video, pdf = pdf,
+    status = status, progress = progress, error = error, favorite = favorite, kind = currentKind(kind, status, mimeType, location), video = video, pdf = pdf,
     role = role,
 )
 
 /** MIDI files added before they had a kind of their own (#99) were stored as audio or as other files. */
-private fun LocalFileEntity.currentKind(): FileKind =
+internal fun currentKind(kind: FileKind, status: IngestStatus, mimeType: String?, location: String?): FileKind =
     if (status == IngestStatus.READY && (kind == FileKind.VIDEO || kind == FileKind.OTHER) &&
         app.stillwater.core.model.FileKinds.detect(mimeType, location) == FileKind.MIDI
     ) FileKind.MIDI else kind

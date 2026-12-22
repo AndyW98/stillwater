@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
  * A concert's PDF piece (#93): it and the PDF pieces next to it in the performance order read as one continuous
  * scroll, piece after piece with nothing between them, each from its page one. Falls back to [single] (the piece on
  * its own, as before) when the reading layout is half pages or two pages, or when no neighbour can join: a MusicXML
- * piece, a file that isn't a PDF any more, or one that can't be opened. Those open on their own when the scroll
+ * or MIDI piece, a file that isn't a PDF any more, or one that can't be opened. Those open on their own when the scroll
  * reaches them.
  */
 @Composable
@@ -57,7 +57,7 @@ internal fun ConcertPdfReader(
 ) {
     val context = LocalContext.current
     val chosen by remember { ReaderLayoutPrefs(context, "") }.mode.collectAsStateWithLifecycle()
-    val pdfs = remember(run) { run.stretch { !run.pieces[it].musicXml } }
+    val pdfs = remember(run) { run.stretch { run.pieces[it].paged } }
     if (pdfs.count() < 2) {
         single()
         return

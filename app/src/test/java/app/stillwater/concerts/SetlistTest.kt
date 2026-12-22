@@ -39,6 +39,17 @@ class SetlistTest {
         assertTrue("MusicXML opens in the score viewer", xml.current.musicXml)
     }
 
+    @Test fun `a mixed run keeps the concert's order, and only PDFs share a scroll`() {
+        val midi = ConcertPiece("m", "Click", true, kind = FileKind.MIDI, mimeType = "audio/midi")
+        val run = ConcertRun.start(1, listOf(piece("a"), piece("b"), midi, piece("x", mime = app.stillwater.score.MusicXml.MIME), piece("c")))!!
+        assertEquals(listOf("a", "b", "m", "x", "c"), run.pieces.map { it.fileId })
+        assertEquals(listOf(false, false, true, false, false), run.pieces.map { it.midi })
+        assertEquals(listOf(true, true, false, false, true), run.pieces.map { it.paged })
+        assertEquals("the scroll ends before the MIDI", 0..1, run.stretch { run.pieces[it].paged })
+        assertEquals("x", run.copy(index = 2).afterTurn(forward = true, page = 0, pageCount = 1)!!.current.fileId)
+        assertNull("back stays on the MIDI", run.copy(index = 2).afterTurn(forward = false, page = 0, pageCount = 1))
+    }
+
     @Test fun `next and previous piece stop at the ends`() {
         val run = ConcertRun(1, listOf(SetlistPiece("a", "A"), SetlistPiece("b", "B"), SetlistPiece("c", "C")))
         assertFalse(run.hasPrevious)
@@ -80,11 +91,13 @@ class SetlistTest {
         assertEquals(items, ProgrammeOrder.toSection(items, "missing", ordered = true))
     }
 
-    @Test fun `PDFs that may be sheet music and MusicXML can be added to a concert`() {
+    @Test fun `PDFs that may be sheet music, MusicXML and MIDI can be added to a concert`() {
         assertTrue(ConcertEligibility.canAdd(FileKind.PDF, "application/pdf", null))
         assertTrue(ConcertEligibility.canAdd(FileKind.PDF, "application/pdf", ContentRole.SHEET_MUSIC))
         assertFalse(ConcertEligibility.canAdd(FileKind.PDF, "application/pdf", ContentRole.BOOK))
         assertTrue(ConcertEligibility.canAdd(FileKind.OTHER, app.stillwater.score.MusicXml.MIME, null))
+        assertTrue(ConcertEligibility.canAdd(FileKind.MIDI, "audio/midi", null))
         assertFalse(ConcertEligibility.canAdd(FileKind.VIDEO, "video/mp4", null))
+        assertFalse("sound, not notes", ConcertEligibility.canAdd(FileKind.VIDEO, "audio/mp4", null))
     }
 }

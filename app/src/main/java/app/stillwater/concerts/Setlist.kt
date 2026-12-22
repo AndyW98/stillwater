@@ -155,10 +155,13 @@ data class ConcertRun(val concertId: Long, val pieces: List<SetlistPiece>, val i
         /** A run of [pieces]' performance order, or null when nothing is in it yet. */
         fun start(concertId: Long, pieces: List<ConcertPiece>): ConcertRun? =
             pieces.filter { it.ordered && it.status == app.stillwater.core.model.IngestStatus.READY }
-                .map { SetlistPiece(it.fileId, it.title, it.isMusicXml) }
+                .map { SetlistPiece(it.fileId, it.title, musicXml = it.isMusicXml, midi = it.isMidi) }
                 .takeIf { it.isNotEmpty() }?.let { ConcertRun(concertId, it) }
     }
 }
 
 /** One entry of a [ConcertRun]: what to open and how. */
-data class SetlistPiece(val fileId: String, val title: String, val musicXml: Boolean = false)
+data class SetlistPiece(val fileId: String, val title: String, val musicXml: Boolean = false, val midi: Boolean = false) {
+    /** Has pages of its own, which can join its neighbours' in one scroll (#93). */
+    val paged: Boolean get() = !musicXml && !midi
+}

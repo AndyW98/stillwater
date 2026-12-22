@@ -31,12 +31,13 @@ data class ConcertPiece(
     val status: IngestStatus = IngestStatus.READY,
 ) {
     val isMusicXml: Boolean get() = app.stillwater.score.MusicXml.isMusicXml(mimeType)
+    val isMidi: Boolean get() = kind == FileKind.MIDI
 }
 
-/** Which of this device's files can be in a concert: PDFs not marked as something other than sheet music, and MusicXML. */
+/** Which of this device's files can be in a concert: PDFs not marked as something other than sheet music, MusicXML and MIDI. */
 object ConcertEligibility {
     fun canAdd(kind: FileKind, mimeType: String?, role: ContentRole?): Boolean =
-        (kind == FileKind.PDF && ContentRole.isMusic(role)) || app.stillwater.score.MusicXml.isMusicXml(mimeType)
+        (kind == FileKind.PDF && ContentRole.isMusic(role)) || kind == FileKind.MIDI || app.stillwater.score.MusicXml.isMusicXml(mimeType)
 }
 
 /**
@@ -114,7 +115,9 @@ class ConcertLibrary(private val dao: ConcertDao, private val clock: () -> Long 
         )
     }
 
-    private fun app.stillwater.data.db.ConcertPieceRow.toPiece() = ConcertPiece(fileId, title, ordered, kind, mimeType, status)
+    private fun app.stillwater.data.db.ConcertPieceRow.toPiece() = ConcertPiece(
+        fileId, title, ordered, app.stillwater.data.local.currentKind(kind, status, mimeType, location), mimeType, status,
+    )
 
     companion object {
         fun parseDate(text: String?): LocalDate? = text?.let {

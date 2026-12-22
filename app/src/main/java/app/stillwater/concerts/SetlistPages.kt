@@ -54,7 +54,7 @@ sealed interface SetlistMove {
     /** Scroll the continuous pages to global page [page]. */
     data class Scroll(val page: Int) : SetlistMove
 
-    /** Leave the stretch: open [run]'s current piece on its own (a MusicXML piece, or one that can't join). */
+    /** Leave the stretch: open [run]'s current piece on its own (a MusicXML or MIDI piece, or one that can't join). */
     data class Play(val run: ConcertRun) : SetlistMove
 }
 
