@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditOff
+import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -105,6 +106,7 @@ fun ScoreScreen(
     var saving by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showMidi by remember { mutableStateOf(false) }
     // Bumped after every edit so the screen redraws from the (non-observable) editor.
     var revision by remember { mutableIntStateOf(0) }
     // Practice playback (#49): the audio is a port; the settings below are per visit.
@@ -207,6 +209,7 @@ fun ScoreScreen(
             title = title, loaded = editor != null, editing = editing,
             onBack = { if (dirty) confirmLeave = true else onBack() },
             onSettings = { showSettings = true },
+            onMidi = { stopPlayback(); showMidi = true },
             onToggleEdit = { on ->
                 editing = on
                 if (on) stopPlayback()
@@ -259,6 +262,8 @@ fun ScoreScreen(
             editing = true // so Save version is at hand
         }, onDismiss = { showSettings = false })
     }
+
+    if (showMidi) app.stillwater.ui.midi.MidiExport(fileId, onDismiss = { showMidi = false }, unsavedEdits = dirty)
 
     if (confirmLeave) {
         AlertDialog(
@@ -449,11 +454,13 @@ document.addEventListener("click", function (ev) {
 internal fun ScoreTopBar(
     title: String, loaded: Boolean, editing: Boolean,
     onBack: () -> Unit, onSettings: () -> Unit, onToggleEdit: (Boolean) -> Unit, onOpenExternally: () -> Unit,
+    onMidi: () -> Unit = {},
 ) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
         if (loaded) {
+            IconButton(onClick = onMidi) { Icon(Icons.Rounded.Piano, "Convert to MIDI") }
             IconButton(onClick = onSettings) { Icon(Icons.Rounded.Tune, "Score settings") }
             IconToggleButton(checked = editing, onCheckedChange = onToggleEdit) {
                 Icon(if (editing) Icons.Rounded.EditOff else Icons.Rounded.Edit, if (editing) "Stop editing" else "Edit")

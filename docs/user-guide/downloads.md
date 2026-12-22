@@ -27,13 +27,14 @@ The badge shows how many items are waiting.
 The **Conversions** tab on the same screen lists every score conversion, whether you started it from a
 score or for several scores at once. The badge counts unfinished conversions along with downloads.
 
-- Conversions run **one at a time** in the background. You can leave the screen or the app.
+- Conversions to MusicXML run **one at a time** in the background. You can leave the screen or the app.
+- MIDI files are made on your device, so they don't wait for those and never cost anything.
 - A conversion of several scores shows its overall progress; tap it to see each score. A failure in one
   score doesn't stop or undo the others.
 - ✕ cancels a conversion. One that hasn't started yet is removed from the queue without sending anything.
 - ↻ retries a failed or cancelled conversion. If the draft was already downloaded, it's only saved, with no
   new request. If pages were already sent, Stillwater asks first, because your provider may charge again.
-- Open a finished conversion to see its MusicXML draft.
+- Open a finished conversion to see its MusicXML draft or MIDI file.
 - When a batch has ended, **Retry N not finished** starts its failed and cancelled scores again. If some were already
   sent, you can retry **Only the others**.
 - If the device goes offline, or Android doesn't let the next score of a batch start in the background, that score

@@ -90,6 +90,9 @@ sealed interface OpenTarget {
      */
     data class Markdown(val uri: String, val title: String, val isRemote: Boolean, val shareUri: String?) : OpenTarget
 
+    /** A MIDI file (#99), read into memory from [uri] (file://, content://, or a peer's http://). */
+    data class Midi(val uri: String, val title: String, val isRemote: Boolean) : OpenTarget
+
     /** Handed to another app. */
     data class External(val uri: String, val mimeType: String?, val title: String) : OpenTarget
 

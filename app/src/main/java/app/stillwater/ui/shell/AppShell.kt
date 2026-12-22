@@ -244,6 +244,12 @@ fun StillwaterRoot(
                                 handleSystemBack = !dockChat && !phoneSheet,
                             )
                         }
+                        is Screen.Midi -> androidx.compose.runtime.key(s.source, s.fileId) {
+                            app.stillwater.ui.midi.MidiScreen(
+                                source = s.source, fileId = s.fileId, onBack = { vm.back() }, onMessage = vm::showMessage,
+                                onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
+                            )
+                        }
                         is Screen.Image -> androidx.compose.runtime.key(s.fileId) {
                             app.stillwater.ui.image.ImageViewerScreen(
                                 fileId = s.fileId, onBack = { vm.back() }, onMessage = vm::showMessage,

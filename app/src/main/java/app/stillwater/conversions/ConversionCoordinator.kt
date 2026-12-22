@@ -19,16 +19,27 @@ data class ApprovedConnection(val id: String, val fingerprint: String, val label
  */
 data class ConversionRequest(
     val items: List<ConversionItem>,
-    val connection: ApprovedConnection,
-    /** The person saw that the provider may charge and confirmed. Required for every request that sends pages. */
+    /** The approved provider; null for a kind that runs on this device. */
+    val connection: ApprovedConnection?,
+    /** The person saw that the provider may charge and confirmed. Required for every kind that [ConversionKind.usesProvider]. */
     val costApproved: Boolean,
     val kind: ConversionKind = ConversionKind.MUSICXML,
     val origin: String = ORIGIN_READER,
     val label: String? = null,
     /** Convert again even when a finished result with the same key is still in the library. */
     val rescan: Boolean = false,
+    /** For a kind that runs on this device: what the result is made from, so unchanged content isn't converted twice. */
+    val contentKey: String? = null,
 ) {
     companion object {
+        /** A free conversion of one file on this device. */
+        fun onDevice(kind: ConversionKind, sourceId: String, title: String, contentKey: String): ConversionRequest {
+            require(!kind.usesProvider)
+            return ConversionRequest(
+                listOf(ConversionItem(sourceId, title, 0, 1)), connection = null, costApproved = false, kind = kind, contentKey = contentKey,
+            )
+        }
+
         const val ORIGIN_READER = "reader"
         const val ORIGIN_SELECTION = "selection"
         const val ORIGIN_CONVERT_ALL = "convert-all"
@@ -93,7 +104,7 @@ class ConversionCoordinator(
     private val dao: ConversionJobDao,
     private val runner: ConversionRunner,
     private val facts: ConversionFacts,
-    /** Heavy conversions run one at a time by default (#121: bounded memory on phones). */
+    /** Heavy conversions run one at a time by default (#121: bounded memory on phones); on-device kinds have their own slots. */
     private val maxConcurrent: Int = 1,
     private val keepHistory: Int = 200,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -122,7 +133,9 @@ class ConversionCoordinator(
     }
 
     suspend fun submit(request: ConversionRequest): ConversionSubmission {
-        require(request.costApproved) { "Conversions that send pages to a provider need the person's approval first." }
+        require(!request.kind.usesProvider || (request.costApproved && request.connection != null)) {
+            "Conversions that send pages to a provider need the person's approval first."
+        }
         require(request.items.isNotEmpty())
         val submission = lock.withLock {
             val now = clock()
@@ -137,7 +150,7 @@ class ConversionCoordinator(
                     active += item.sourceId
                     return@forEach
                 }
-                val key = requestKey(request.kind, item, request.connection.fingerprint)
+                val key = requestKey(request.kind, item, request.connection?.fingerprint ?: request.contentKey.orEmpty())
                 val done = if (request.rescan) null else dao.completed(key)
                 if (done?.resultFileId != null && facts.resultReady(done.resultFileId)) {
                     converted += item.sourceId
@@ -145,15 +158,15 @@ class ConversionCoordinator(
                 }
                 queued += ConversionJobEntity(
                     id = newId(), batchId = batchId, kind = request.kind, sourceId = item.sourceId, sourceTitle = item.title,
-                    position = queued.size, requestKey = key, connectionId = request.connection.id,
-                    connectionFingerprint = request.connection.fingerprint, startPage = item.startPage,
+                    position = queued.size, requestKey = key, connectionId = request.connection?.id,
+                    connectionFingerprint = request.connection?.fingerprint, startPage = item.startPage,
                     pageCount = item.pageCount, createdAt = now,
                 )
             }
             if (queued.isNotEmpty()) {
                 dao.insert(ConversionBatchEntity(
                     batchId, request.label ?: defaultLabel(request.kind, queued), request.kind, request.origin,
-                    request.connection.label, request.costApproved, now,
+                    request.connection?.label, request.costApproved, now,
                 ), queued)
             }
             ConversionSubmission(batchId.takeIf { queued.isNotEmpty() }, queued.map { it.sourceId }, active, converted)
@@ -263,19 +276,23 @@ class ConversionCoordinator(
             val update = runner.lookup(job.id) ?: RunnerUpdate.Failed(
                 job.id, "Stillwater stopped before this conversion finished.",
                 // Pages may have been sent before the stop, so a retry asks before possibly paying again.
-                chargePossible = true, draftAvailable = facts.draftSaved(job.journal),
+                chargePossible = job.kind.usesProvider, draftAvailable = facts.draftSaved(job.journal),
             )
             applyUpdate(update)
         }
         dispatch()
     }
 
-    /** Starts waiting jobs, oldest first, while fewer than [maxConcurrent] are with the runner. */
+    /**
+     * Starts waiting jobs, oldest first, while fewer than [maxConcurrent] are with the runner. Work on this device
+     * takes moments and has its own slots, so it never waits behind a long provider conversion.
+     */
     suspend fun dispatch() {
         val starting = lock.withLock {
-            val free = maxConcurrent - dao.dispatchedUnfinished().size
-            if (free <= 0) return
-            dao.waiting().take(free).map { job ->
+            val running = dao.dispatchedUnfinished()
+            dao.waiting().groupBy { it.kind.usesProvider }.flatMap { (provider, jobs) ->
+                jobs.take((maxConcurrent - running.count { it.kind.usesProvider == provider }).coerceAtLeast(0))
+            }.map { job ->
                 job.copy(dispatched = true, updatedAt = clock()).also { dao.update(it) }
             }
         }

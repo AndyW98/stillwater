@@ -10,9 +10,15 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
-/** What a job produces from its source. MIDI export (#97) adds its own kind here and its own runner. */
-enum class ConversionKind(val label: String) {
-    MUSICXML("MusicXML"),
+/** What a job produces from its source. */
+enum class ConversionKind(
+    val label: String,
+    /** Sends pages to an AI provider, which may charge. The others run on this device, need no approval and cost nothing. */
+    val usesProvider: Boolean,
+) {
+    MUSICXML("MusicXML", usesProvider = true),
+    /** A score's MusicXML as a MIDI file (#97). */
+    MIDI("MIDI", usesProvider = false),
 }
 
 /** The one state machine every conversion follows (#122): queued → running → completed / failed / cancelled. */

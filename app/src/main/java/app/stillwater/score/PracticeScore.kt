@@ -17,6 +17,10 @@ internal data class PracticeNote(
     val tieStart: Boolean,
     val tieStop: Boolean,
     val staff: Int,
+    /** Written as `<unpitched>` percussion; [midi] is then null. Practice playback leaves these silent. */
+    val unpitched: Boolean = false,
+    /** The General MIDI percussion key (0-based) the file names for an [unpitched] note, for MIDI export (#97). */
+    val percussionKey: Int? = null,
 )
 
 internal data class PracticeScore(
@@ -79,6 +83,12 @@ internal fun readPracticeScore(root: Element, measureCount: Int): PracticeScore 
     val partNames = root.child("part-list")?.childElements("score-part").orEmpty().associate {
         it.getAttribute("id") to it.childText("part-name").orEmpty()
     }
+    val percussionKeys = root.child("part-list")?.childElements("score-part").orEmpty().associate { part ->
+        part.getAttribute("id") to part.childElements("midi-instrument").mapNotNull { instrument ->
+            // MusicXML counts these from 1.
+            instrument.childText("midi-unpitched")?.toIntOrNull()?.takeIf { it in 1..128 }?.let { instrument.getAttribute("id") to it - 1 }
+        }.toMap()
+    }
     val tracks = linkedMapOf<PracticeVoice, MutableMap<Int, MutableList<PracticeNote>>>()
     val staves = linkedMapOf<PracticeVoice, MutableSet<Int>>()
     val partStaffCounts = IntArray(parts.size) { 1 }
@@ -88,6 +98,7 @@ internal fun readPracticeScore(root: Element, measureCount: Int): PracticeScore 
     for ((partIndex, part) in parts.withIndex()) {
         var divisions = 1.0
         var meter = 4 to 4
+        val partKeys = percussionKeys[part.getAttribute("id")].orEmpty()
         val transposeByStaff = mutableMapOf<String, Int>()
         for ((measureIndex, measure) in part.childElements("measure").take(measureCount).withIndex()) {
             var cursor = 0.0
@@ -129,8 +140,13 @@ internal fun readPracticeScore(root: Element, measureCount: Int): PracticeScore 
                         staves.getOrPut(voice) { linkedSetOf() } += staff
                         val transpose = transposeByStaff[staff.toString()] ?: transposeByStaff[""] ?: 0
                         val ties = entry.childElements("tie").map { it.getAttribute("type") }
+                        val unpitched = entry.child("unpitched") != null
+                        val instrument = entry.child("instrument")?.getAttribute("id")
+                        val key = if (!unpitched) null else if (instrument == null) partKeys.values.singleOrNull() else partKeys[instrument]
                         tracks.getOrPut(voice, ::linkedMapOf).getOrPut(measureIndex, ::mutableListOf).add(
-                            PracticeNote(chordOnset, length, entry.midi(), transpose, chord, "start" in ties, "stop" in ties, staff),
+                            PracticeNote(
+                                chordOnset, length, entry.midi(), transpose, chord, "start" in ties, "stop" in ties, staff, unpitched, key,
+                            ),
                         )
                     }
                 }
@@ -171,7 +187,7 @@ internal fun readPracticeScore(root: Element, measureCount: Int): PracticeScore 
         declaredLayout == StaffLayoutKind.ALTERNATIVES.wire, readPartInstruments(root))
 }
 
-private fun Element.wholes(divisions: Double): Double =
+internal fun Element.wholes(divisions: Double): Double =
     childText("duration")?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }?.div(4 * divisions) ?: 0.0
 
 private fun Element.midi(): Int? {

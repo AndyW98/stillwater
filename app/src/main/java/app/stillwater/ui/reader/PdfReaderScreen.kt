@@ -355,6 +355,9 @@ private fun Reader(
         setlist = setlist,
         navigation = navigation,
         conversionStatus = conversionStatus.takeIf { canConvert },
+        exportMidi = if (local && music) {
+            { musicXmlId, dismiss -> app.stillwater.ui.midi.MidiExport(musicXmlId, dismiss) }
+        } else null,
         convertScore = if (canConvert) {
             { page, dismiss ->
                 PdfConversionDialog(
@@ -393,6 +396,8 @@ internal fun <S> ReaderContent(
     concertAvailable: Boolean = true,
     convertScore: (@Composable (currentPage: Int, dismiss: () -> Unit) -> Unit)? = null,
     conversionStatus: app.stillwater.score.ScoreConversionStatus? = null,
+    /** Converts the linked MusicXML to MIDI (#97); a score without one is offered [convertScore] first. */
+    exportMidi: (@Composable (musicXmlId: String, dismiss: () -> Unit) -> Unit)? = null,
     swapPageTurn: Boolean = false,
     handleSide: HandleSide = HandleSide.RIGHT,
     /** Offers "Read aloud" in the menu when non-null ([pdfReadAloudOffered]); [readAloudVoice] is the Kokoro voice. */
@@ -434,6 +439,7 @@ internal fun <S> ReaderContent(
     var showRecordings by rememberSaveable { mutableStateOf(false) }
     var showRecordOptions by rememberSaveable { mutableStateOf(false) }
     var showConvert by rememberSaveable { mutableStateOf(false) }
+    var showMidi by rememberSaveable { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     val ready = state as? ReaderState.Ready
     val pageVisit by vm.pageVisit.collectAsStateWithLifecycle()
@@ -551,6 +557,13 @@ internal fun <S> ReaderContent(
                             text = { Text(conversionStatus?.label() ?: "Convert to MusicXML…") },
                             enabled = ready != null,
                             onClick = { options = false; showConvert = true },
+                        )
+                    }
+                    if (exportMidi != null && (linkedScore != null || convertScore != null)) {
+                        DropdownMenuItem(
+                            text = { Text("Convert to MIDI…") },
+                            enabled = ready != null && !linkResolving,
+                            onClick = { options = false; playAlong?.session?.silence(); showMidi = true },
                         )
                     }
                 }
@@ -677,6 +690,12 @@ internal fun <S> ReaderContent(
     if (showRecordings) recordings?.invoke { showRecordings = false }
     if (showRecordOptions) recordOptions?.invoke { showRecordOptions = false }
     if (showConvert && ready != null) convertScore?.invoke(ready.currentPage) { showConvert = false }
+    if (showMidi && !linkResolving) {
+        if (linkedScore != null) exportMidi?.invoke(linkedScore.musicXmlId) { showMidi = false }
+        else if (convertScore != null) app.stillwater.ui.midi.MidiNeedsMusicXmlDialog(
+            onConvert = { showMidi = false; showConvert = true }, onDismiss = { showMidi = false },
+        )
+    }
     if (naming) {
         SaveVersionDialog(
             onSave = { name -> naming = false; vm.saveVersion(name); vm.holdAutosave(false) },

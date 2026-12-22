@@ -1,10 +1,15 @@
 package app.stillwater.ui
 
 import android.content.ClipData
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
+import app.stillwater.data.local.LocalLibrary
 import app.stillwater.source.OpenTarget
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -67,6 +72,33 @@ class CreateDocumentOfType : androidx.activity.result.contract.ActivityResultCon
 interface ContentIo {
     fun openInput(uri: String): InputStream?
     fun openOutput(uri: String): OutputStream?
+}
+
+/** [ContentIo] over Android's own resolver. */
+internal class ResolverIo(private val resolver: ContentResolver) : ContentIo {
+    override fun openInput(uri: String) = resolver.openInputStream(uri.toUri())
+    override fun openOutput(uri: String) = resolver.openOutputStream(uri.toUri(), "wt")
+}
+
+/** Copies the library file [fileId] to [destination], byte for byte. Null when it worked, else what went wrong. */
+internal suspend fun saveCopy(library: LocalLibrary, fileId: String, destination: String, io: ContentIo): String? = try {
+    withContext(Dispatchers.IO) {
+        val file = library.get(fileId) ?: error("This file is no longer in your library")
+        val (path, uri) = library.mediaFileOrUri(file)
+        val input = path?.takeIf { it.exists() }?.inputStream() ?: uri?.let(io::openInput) ?: error("The file is missing")
+        val output = try {
+            io.openOutput(destination) ?: error("Couldn't write to that location")
+        } catch (e: Exception) {
+            input.close()
+            throw e
+        }
+        copyTo(input, output)
+    }
+    null
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    "Couldn't save a copy: ${e.message ?: "unknown error"}"
 }
 
 /** Copies a library file's bytes to a place the person picked ("Save a copy…"). Returns the byte count. */

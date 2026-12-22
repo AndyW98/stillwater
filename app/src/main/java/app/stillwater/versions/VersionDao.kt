@@ -83,6 +83,19 @@ interface VersionDao {
     )
     fun observeDraftsWithPdfSource(relation: String): Flow<List<String>>
 
+    /** Files made from another ([relation]) that is still in the library, which is where they are opened from. */
+    @Query(
+        """
+        SELECT DISTINCT link.fromId FROM file_links AS link
+        JOIN local_files AS source ON source.id = link.toId
+        WHERE link.relation = :relation AND source.status = 'READY'
+        """,
+    )
+    fun observeWithSource(relation: String): Flow<List<String>>
+
+    @Query("SELECT toId FROM file_links WHERE fromId = :fromId AND relation = :relation")
+    suspend fun linkTargets(fromId: String, relation: String): List<String>
+
     /** A score's READY recordings (newest first), each followed by its READY isolated parts and transcripts. */
     @Query("""
         SELECT x.id, x.title, x.partOf FROM (

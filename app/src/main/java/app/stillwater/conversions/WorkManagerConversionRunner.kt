@@ -2,12 +2,14 @@ package app.stillwater.conversions
 
 import android.content.Context
 import androidx.work.BackoffPolicy
+import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.await
 import androidx.work.workDataOf
+import app.stillwater.midi.MidiExportWorker
 import app.stillwater.score.ScoreConversionCheckpoint
 import app.stillwater.score.ScoreConversionScheduler
 import app.stillwater.score.ScoreConversionStatus
@@ -23,7 +25,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
- * Runs coordinator jobs as [ScoreConversionWorker]s. The WorkManager request id is the job id, so the worker's
+ * Runs coordinator jobs as [ScoreConversionWorker]s, or [MidiExportWorker]s for MIDI (#97). The WorkManager request id is the job id, so the worker's
  * checkpoint journal and saved result id match the job, and a job is never enqueued twice.
  */
 internal class WorkManagerConversionRunner(
@@ -33,20 +35,12 @@ internal class WorkManagerConversionRunner(
     private val work get() = WorkManager.getInstance(context)
 
     override suspend fun start(job: ConversionJobEntity, quiet: Boolean) {
-        val input = if (job.resumeJournal != null) {
-            workDataOf(
-                ScoreConversionWorker.SOURCE to job.sourceId, ScoreConversionWorker.RESUME to job.resumeJournal,
-                ScoreConversionWorker.QUIET to quiet,
-            )
-        } else {
-            workDataOf(
-                ScoreConversionWorker.SOURCE to job.sourceId, ScoreConversionWorker.START to job.startPage,
-                ScoreConversionWorker.COUNT to job.pageCount, ScoreConversionWorker.CONNECTION to job.connectionId,
-                ScoreConversionWorker.FINGERPRINT to job.connectionFingerprint, ScoreConversionWorker.QUIET to quiet,
-            )
+        val (worker, input) = when (job.kind) {
+            ConversionKind.MUSICXML -> ScoreConversionWorker::class.java to scoreInput(job, quiet)
+            ConversionKind.MIDI -> MidiExportWorker::class.java to MidiExportWorker.input(job, quiet)
         }
         // Vision endpoints can live on a local Wi-Fi network without Android-validated Internet access: no constraints.
-        val request = OneTimeWorkRequestBuilder<ScoreConversionWorker>()
+        val request = OneTimeWorkRequest.Builder(worker)
             .setId(UUID.fromString(job.id))
             .setInputData(input)
             .addTag(TAG)
@@ -58,6 +52,20 @@ internal class WorkManagerConversionRunner(
             .build()
         work.enqueueUniqueWork(name(job.id), ExistingWorkPolicy.KEEP, request).await()
     }
+
+    private fun scoreInput(job: ConversionJobEntity, quiet: Boolean): Data =
+        if (job.resumeJournal != null) {
+            workDataOf(
+                ScoreConversionWorker.SOURCE to job.sourceId, ScoreConversionWorker.RESUME to job.resumeJournal,
+                ScoreConversionWorker.QUIET to quiet,
+            )
+        } else {
+            workDataOf(
+                ScoreConversionWorker.SOURCE to job.sourceId, ScoreConversionWorker.START to job.startPage,
+                ScoreConversionWorker.COUNT to job.pageCount, ScoreConversionWorker.CONNECTION to job.connectionId,
+                ScoreConversionWorker.FINGERPRINT to job.connectionFingerprint, ScoreConversionWorker.QUIET to quiet,
+            )
+        }
 
     override fun cancel(jobId: String) {
         work.cancelWorkById(UUID.fromString(jobId))

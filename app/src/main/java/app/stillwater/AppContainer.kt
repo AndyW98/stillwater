@@ -115,6 +115,7 @@ class AppContainer(context: Context) {
         FileKind.PDF to app.stillwater.ingest.PdfProber(appContext, storage, app.stillwater.ingest.AndroidPdfPages()),
         FileKind.MARKDOWN to app.stillwater.ingest.OtherProber(FileKind.MARKDOWN),
         FileKind.OTHER to app.stillwater.ingest.OtherProber(),
+        FileKind.MIDI to app.stillwater.ingest.MidiProber(appContext.contentResolver, storage),
     )
 
     /** yt-dlp, for pasted links to video sites (MeTube-style). */
@@ -215,6 +216,9 @@ class AppContainer(context: Context) {
             ?: throw app.stillwater.ai.models.ModelNotReadyException(app.stillwater.ai.models.setUpFirstMessage(useCase))
         app.stillwater.ai.speech.WhisperEngine.open(file)
     }
+
+    /** The instrument sounds MIDI files play with (#101). Overridable so tests can swap in sounds that need no decoder. */
+    var openInstrumentSounds: () -> app.stillwater.synth.SoundSet = { app.stillwater.synth.BundledSounds.open(appContext) }
 
     /** Microphone and playback levels shared by chat speech and Kokoro playback (the voice waveform). */
     val speechLevels = app.stillwater.ai.speech.SpeechLevels()
@@ -335,6 +339,32 @@ class AppContainer(context: Context) {
     /** Reviews a multi-select or Convert all and submits it to [conversions] (#121). */
     val bulkConversions by lazy {
         app.stillwater.conversions.BulkConversions(localLibrary, versionDao, db.conversions(), conversions)
+    }
+    /** A MusicXML score as a MIDI file, made on this device (#97). */
+    val midiExports by lazy {
+        app.stillwater.midi.MidiExports(
+            localLibrary, versionDao, { conversions }, ::currentMusicXml, transpositionStore::load,
+            awaitReady = scoreConversions::awaitReady,
+        )
+    }
+    /** A MusicXML file's newest saved version, or the file itself (`.mxl` included); null when it can't be read. */
+    private suspend fun currentMusicXml(id: String): String? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        try {
+            val latest = app.stillwater.versions.VersionTree.newestLocalSnapshot(localVersions.scores.observe(id).first())
+            if (latest != null) return@withContext localVersions.scores.read(latest)
+            val file = localLibrary.get(id) ?: return@withContext null
+            val (path, uri) = localLibrary.mediaFileOrUri(file)
+            val compressed = file.mimeType == app.stillwater.score.MusicXml.MXL_MIME ||
+                (path?.name ?: uri?.substringBefore('?')).orEmpty().endsWith(".mxl", ignoreCase = true)
+            app.stillwater.score.MusicXml.read(compressed) {
+                path?.inputStream() ?: uri?.let { appContext.contentResolver.openInputStream(android.net.Uri.parse(it)) }
+                    ?: throw java.io.FileNotFoundException()
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
     /** A PDF's or photo's converted MusicXML and its score map, for playing along on the original (#75). */
     val playAlongSources by lazy {

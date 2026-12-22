@@ -62,6 +62,7 @@ class LocalServedLibrary(
             FileKind.VIDEO -> "video/*"
             FileKind.PDF -> "application/pdf"
             FileKind.MARKDOWN -> "text/markdown"
+            FileKind.MIDI -> "audio/midi"
             FileKind.OTHER -> null
         }
         val name = f.title.takeIf { it.isNotBlank() }?.let { t -> if (ext == null || t.endsWith(".$ext", ignoreCase = true)) t else "$t.$ext" }

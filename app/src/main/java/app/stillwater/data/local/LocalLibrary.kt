@@ -193,8 +193,39 @@ class LocalLibrary(
     suspend fun addMusicXml(
         sourceId: String?, musicXml: String, title: String, folderId: Long?, resultId: String? = null, made: ScoreProvenance? = null,
     ): String {
-        val existing = resultId?.let { get(it) }
-        if (resultId != null && existing != null) {
+        val link = sourceId?.let { FileLinkTo(it, "musicxml_of") }
+        val role = app.stillwater.core.model.ContentRole.SHEET_MUSIC // MusicXML is always sheet music
+        fun request(staged: File) = IngestRequest.File(
+            staged.toURI().toString(), keepInPlace = false, folderId = folderId, title = title, expectedKind = FileKind.OTHER,
+        )
+        fun stage() = storage.newScoreInput("score").also { it.writeText(musicXml) }
+        if (resultId != null) return addResult(resultId, link, role, made, ::stage, ::request)
+        return ingest(request(stage()), link).also {
+            setRole(listOf(it), role)
+            recordProvenance(it, made)
+        }
+    }
+
+    /**
+     * Adds [midi] made from the MusicXML file [musicXmlId] (#97), linked `midi_of` it and in its folder, as file
+     * [resultId]. Repeating the call after an interruption keeps one file.
+     */
+    suspend fun addMidi(musicXmlId: String, midi: ByteArray, title: String, folderId: Long?, resultId: String): String =
+        addResult(resultId, FileLinkTo(musicXmlId, app.stillwater.midi.MidiExports.RELATION), role = null, made = null, stage = {
+            storage.newMidiInput().also { it.writeBytes(midi) }
+        }) { staged ->
+            IngestRequest.File(
+                staged.toURI().toString(), keepInPlace = false, folderId = folderId, title = title, expectedKind = FileKind.MIDI,
+            )
+        }
+
+    /** Admits a conversion's result under its own id once, however often the conversion is resumed. */
+    private suspend fun addResult(
+        resultId: String, link: FileLinkTo?, role: app.stillwater.core.model.ContentRole?, made: ScoreProvenance?,
+        stage: () -> File, request: (File) -> IngestRequest.File,
+    ): String {
+        val existing = get(resultId)
+        if (existing != null) {
             when (existing.status) {
                 IngestStatus.READY -> Unit
                 IngestStatus.FAILED -> retry(resultId)
@@ -202,34 +233,24 @@ class LocalLibrary(
             }
             return resultId
         }
-        val staged = storage.newScoreInput("score")
-        staged.writeText(musicXml)
-        val request = IngestRequest.File(
-            staged.toURI().toString(), keepInPlace = false, folderId = folderId, title = title, expectedKind = FileKind.OTHER,
-        )
-        if (resultId != null) {
-            val added = try {
-                db.withTransaction {
-                    if (videos.get(resultId) != null) return@withTransaction false
-                    pipeline.submit(request, resultId)
-                    sourceId?.let { db.versions().link(FileLinkEntity(resultId, it, "musicxml_of")) }
-                    setRole(listOf(resultId), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
-                    recordProvenance(resultId, made)
-                    true
-                }
-            } catch (e: Exception) {
-                // A cancellation at the commit boundary can leave the row admitted; it still owns that staged input.
-                if (kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { videos.get(resultId) } == null) staged.delete()
-                throw e
+        val staged = stage()
+        val added = try {
+            db.withTransaction {
+                if (videos.get(resultId) != null) return@withTransaction false
+                pipeline.submit(request(staged), resultId)
+                link?.let { db.versions().link(FileLinkEntity(resultId, it.toId, it.relation)) }
+                if (role != null) setRole(listOf(resultId), role)
+                recordProvenance(resultId, made)
+                true
             }
-            if (!added) staged.delete()
-            schedule(resultId)
-            return resultId
+        } catch (e: Exception) {
+            // A cancellation at the commit boundary can leave the row admitted; it still owns that staged input.
+            if (kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { videos.get(resultId) } == null) staged.delete()
+            throw e
         }
-        return ingest(request, sourceId?.let { FileLinkTo(it, "musicxml_of") }).also {
-            setRole(listOf(it), app.stillwater.core.model.ContentRole.SHEET_MUSIC) // MusicXML is always sheet music
-            recordProvenance(it, made)
-        }
+        if (!added) staged.delete()
+        schedule(resultId)
+        return resultId
     }
 
     private suspend fun recordProvenance(id: String, made: ScoreProvenance?) {
@@ -311,10 +332,13 @@ class LocalLibrary(
 
     /** The library overview and concert picker show the PDF as the entry point to its generated score. */
     internal fun visibleVideos(filter: FolderFilter, query: String = ""): Flow<List<LocalFile>> =
-        combine(videos(filter, query), pdfDraftIds()) { files, hidden -> files.filterNot { it.id in hidden } }
+        combine(videos(filter, query), generatedIds()) { files, hidden -> files.filterNot { it.id in hidden } }
 
-    internal fun pdfDraftIds(): Flow<Set<String>> =
-        db.versions().observeDraftsWithPdfSource(app.stillwater.score.PlayAlongSources.RELATION).map { it.toSet() }
+    /** Files opened from the score they were made from: MusicXML drafts of a PDF or photo, and a score's MIDI (#97). */
+    internal fun generatedIds(): Flow<Set<String>> = combine(
+        db.versions().observeDraftsWithPdfSource(app.stillwater.score.PlayAlongSources.RELATION),
+        db.versions().observeWithSource(app.stillwater.midi.MidiExports.RELATION),
+    ) { drafts, midi -> drafts.toSet() + midi }
 
     // ---- tags ----
 
@@ -558,9 +582,15 @@ private fun LocalFileEntity.toDomain(video: VideoInfo?, pdf: PdfInfo?) = LocalFi
     id = id, title = title, origin = origin, storageMode = storageMode, sourceUrl = sourceUrl,
     location = location?.let { if (storageMode == StorageMode.MANAGED) MediaLocation.Managed(it) else MediaLocation.Reference(it) },
     folderId = folderId, sizeBytes = sizeBytes, mimeType = mimeType, thumbnailPath = thumbnailPath, addedAt = addedAt,
-    status = status, progress = progress, error = error, favorite = favorite, kind = kind, video = video, pdf = pdf,
+    status = status, progress = progress, error = error, favorite = favorite, kind = currentKind(), video = video, pdf = pdf,
     role = role,
 )
+
+/** MIDI files added before they had a kind of their own (#99) were stored as audio or as other files. */
+private fun LocalFileEntity.currentKind(): FileKind =
+    if (status == IngestStatus.READY && (kind == FileKind.VIDEO || kind == FileKind.OTHER) &&
+        app.stillwater.core.model.FileKinds.detect(mimeType, location) == FileKind.MIDI
+    ) FileKind.MIDI else kind
 
 /** A link to create from a newly ingested file to [toId], in the same transaction as the ingest. */
 data class FileLinkTo(val toId: String, val relation: String)
