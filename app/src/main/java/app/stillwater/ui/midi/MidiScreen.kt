@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +46,7 @@ import app.stillwater.midi.MidiTrackSummary
 import app.stillwater.midi.summary
 import app.stillwater.source.OpenTarget
 import app.stillwater.source.SourceId
+import app.stillwater.ui.ShareFiles
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.components.formatDuration
 import app.stillwater.ui.openExternally
@@ -91,11 +94,16 @@ fun MidiScreen(
     val actions: @Composable () -> Unit = {
         if (source is SourceId.Peer && onDownload != null) DownloadAction(source, fileId, onDownload)
         if (source == SourceId.ThisDevice) {
+            fun withFile(use: (OpenTarget.External) -> Unit) {
+                scope.launch { midiTarget(context, container, fileId)?.let(use) ?: onMessage("This file isn't available") }
+            }
+            val save = rememberMidiSaver { error -> onMessage(error ?: "Saved a copy") }
             IconButton(onClick = {
-                scope.launch {
-                    val shared = container.sources.source(source)?.shareTarget(fileId)
-                    if (shared == null || !openExternally(context, shared)) onMessage("No app on this device can open this file")
-                }
+                withFile { if (!ShareFiles.start(context, listOf(it))) onMessage("No app on this device can take this file") }
+            }) { Icon(Icons.Rounded.Share, "Share") }
+            IconButton(onClick = { withFile { save(fileId, it.title) } }) { Icon(Icons.Rounded.SaveAlt, "Save a copy") }
+            IconButton(onClick = {
+                withFile { if (!openExternally(context, it)) onMessage("No app on this device can open this file") }
             }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open with another app") }
         }
     }

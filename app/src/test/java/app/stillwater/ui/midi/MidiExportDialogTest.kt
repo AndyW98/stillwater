@@ -43,14 +43,15 @@ class MidiExportDialogTest {
         assertEquals(MidiExportState.Failed("Unreadable"), midiExportState("Unreadable", null))
     }
 
-    @Test fun `a ready export names its limits and can be played, shared and opened`() {
+    @Test fun `a ready export names its limits and can be played, saved, shared and opened`() {
         val calls = mutableListOf<String>()
         val state = mutableStateOf<MidiExportState>(MidiExportState.Working)
         compose.setContent {
             StillwaterTheme(Palettes.default) {
                 MidiExportDialog(
-                    state.value, playing = false, unsavedEdits = true, transposed = true, problem = null,
+                    state.value, playing = false, unsavedEdits = true, transposed = true, problem = null, saved = true,
                     onPlay = { calls += "play $it" }, onShare = { calls += "share $it" }, onOpenWith = { calls += "open $it" },
+                    onSaveCopy = { calls += "save $it" },
                     onRetry = { calls += "retry" }, onDismiss = { calls += "close" },
                 )
             }
@@ -64,6 +65,8 @@ class MidiExportDialogTest {
         compose.onNodeWithText("unsaved edits", substring = true).assertIsDisplayed()
         compose.onNodeWithText("playback transposition", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Play").performClick()
+        compose.onNodeWithText("Saved a copy.").assertIsDisplayed()
+        compose.onNodeWithText("Save a copy…").performClick()
         compose.onNodeWithText("Share…").performClick()
         compose.onNodeWithText("Open with…").performClick()
 
@@ -71,7 +74,7 @@ class MidiExportDialogTest {
         compose.onNodeWithText("no notes to export", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Try again").performClick()
         compose.onNodeWithText("Close").performClick()
-        assertEquals(listOf("play f", "share f", "open f", "retry", "close"), calls)
+        assertEquals(listOf("play f", "save f", "share f", "open f", "retry", "close"), calls)
     }
 
     @Test fun `a score with no MusicXML explains the cost before leading to the conversion`() {

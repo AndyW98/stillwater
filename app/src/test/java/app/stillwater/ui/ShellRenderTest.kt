@@ -640,8 +640,8 @@ class ShellRenderTest {
                     app.stillwater.ui.midi.MidiExportState.Ready(
                         "f", 64, listOf("No instrument sound is set for Oboe. Most apps will play piano.", "2 grace notes were left out."),
                     ),
-                    playing = false, unsavedEdits = false, transposed = false, problem = null,
-                    onPlay = {}, onShare = {}, onOpenWith = {}, onRetry = {}, onDismiss = {},
+                    playing = false, unsavedEdits = false, transposed = false, problem = null, saved = false,
+                    onPlay = {}, onShare = {}, onOpenWith = {}, onSaveCopy = {}, onRetry = {}, onDismiss = {},
                 )
             }
         }

@@ -103,8 +103,8 @@ Stillwater makes it from the score's MusicXML **on your device**: it's free, nee
 1. Open the score:
     - A PDF: **⋮ → Convert to MIDI…**
     - A MusicXML score, or a photo with a converted score: the piano button in the top bar.
-2. When **MIDI file ready** appears, tap **Play** to hear it, **Share…** to send or save the `.mid` file, or
-   **Open with…** to open it in another app.
+2. When **MIDI file ready** appears, tap **Play** to hear it, **Save a copy…** to put the `.mid` file in a
+   folder you choose, **Share…** to send it, or **Open with…** to open it in another app.
 
 ![MIDI file ready](../assets/screens/phone-midi-export.png){ .screen .phone }
 
