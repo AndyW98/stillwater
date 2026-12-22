@@ -36,6 +36,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -136,9 +137,10 @@ class BackupRoundTripTest {
             canRead = { File(Uri.parse(it).path!!).exists() }, redownload = true,
         )
         assertEquals(2, plan.copies)
-        assertEquals(1, plan.relinks)
+        assertEquals(0, plan.relinks) // a file:// link is never relinked from a backup, even when readable (#117)
+        assertEquals("Linked file is no longer accessible. Add it again.", (plan.skipped.single().action as RestoreAction.Skip).reason)
         val r = BackupRestorer(b.db, b.library, b.storage).restore(target, plan)
-        assertEquals(3, r.queued)
+        assertEquals(2, r.queued)
         assertEquals(1, r.foldersCreated)
         b.drain()
 
@@ -148,7 +150,7 @@ class BackupRoundTripTest {
         assertEquals(addedAt, restored.addedAt)
         assertEquals("Trips", b.library.folderOverview().first().folders.single { it.id == restored.folderId }.name)
         assertArrayEquals(bytes, b.storage.resolve((restored.location as MediaLocation.Managed).relativePath).readBytes())
-        assertEquals(MediaLocation.Reference(Uri.fromFile(userFile).toString()), b.library.get(linked)!!.location)
+        assertNull(b.library.get(linked))
         assertEquals(IngestStatus.READY, b.library.get(fromPeer)!!.status) // its file was in the backup
         assertTrue(b.linkDownloads.isEmpty()) // nothing re-downloaded: files came from the backup
         assertEquals(4_000_000L, b.playback.get(PlaybackKeys.local(linkVideo))!!.positionMs)
@@ -159,7 +161,7 @@ class BackupRoundTripTest {
         // Restoring again changes nothing.
         val again = RestorePlanner.plan(BackupRestorer.readManifest(target), b.db.localFiles().allIds().toSet(), target::exists, { true }, true)
         assertEquals(3, again.skipped.size)
-        assertEquals(3, b.library.videos(FolderFilter.All).first().size)
+        assertEquals(2, b.library.videos(FolderFilter.All).first().size)
     }
 
     @Test fun `zip backup round trip restores the same rows and files`() = runTest {

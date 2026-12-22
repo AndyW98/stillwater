@@ -296,7 +296,7 @@ reads the pages. The checkpoint keeps it, so a draft saved after an app update s
 rejected) (the manifest is the same whatever the container) plus optional `videos/<Folder>/<Title>.<ext>` and `files/<Folder>/<Title>.<ext>` copies. Every item,
 videos included, is one entry in the manifest's `files` list; a `videos` list from an earlier
 backup is still read on restore. `RestorePlanner` decides, per file, copy
-from backup / re-download from link / relink a still-readable reference / skip (with reason). Entries whose id isn't `[A-Za-z0-9_-]{1,128}` (`SafeIds`) are skipped, and `LibraryStorage` refuses such ids in any path it builds.
+from backup / re-download from link / relink a still-readable `content://` reference (any other scheme, e.g. `file://`, is skipped so a tampered manifest can't register the app's private files, #117) / skip (with reason). Entries whose id isn't `[A-Za-z0-9_-]{1,128}` (`SafeIds`) are skipped, and `LibraryStorage` refuses such ids in any path it builds.
 
 Container: `BackupTarget` has three implementations. `ZipBackupTarget` writes the default
 single `.zip` (the manifest and layers DEFLATED, media STORED with a CRC first pass; streamed to the SAF
