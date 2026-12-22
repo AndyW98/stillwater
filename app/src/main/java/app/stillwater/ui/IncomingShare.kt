@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.IntentCompat
+import app.stillwater.core.model.FileKinds
 
 /**
  * What another app handed to Stillwater ("Share → Stillwater" or "Open with Stillwater"), read from the intent.
@@ -20,8 +21,8 @@ sealed interface IncomingShare {
     companion object {
         private val viewable = setOf(
             "application/pdf", "application/vnd.recordare.musicxml+xml", "application/vnd.recordare.musicxml",
-        )
-        private val viewableExtensions = setOf("pdf", "musicxml", "mxl")
+        ) + FileKinds.MIDI_MIMES
+        private val viewableExtensions = setOf("pdf", "musicxml", "mxl") + FileKinds.MIDI_EXTENSIONS
 
         /** Null when the intent is not a share or "open with" we handle. Text with no file stream stays a link. */
         fun parse(intent: Intent?): IncomingShare? {

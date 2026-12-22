@@ -34,7 +34,7 @@ sealed interface MediaLocation {
 }
 
 /** What a library file is, which decides how it is opened. */
-enum class FileKind { VIDEO, PDF, MARKDOWN, OTHER }
+enum class FileKind { VIDEO, PDF, MARKDOWN, OTHER, MIDI }
 
 /**
  * What a file is for (#65), separate from its format ([FileKind]): a PDF can be sheet music, a book, a concert

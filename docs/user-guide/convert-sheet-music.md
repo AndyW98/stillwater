@@ -95,6 +95,36 @@ original draft, stay, and the viewer opens the newest. Leaving with unsaved chan
 Editing covers one staff and one voice. Anything else in the file (other parts, lyrics, slurs) is kept
 but can't be edited here.
 
+## Convert to MIDI
+
+A MIDI file holds the notes, tempo and instruments of a score, for a sequencer, a keyboard or a practice app.
+Stillwater makes it from the score's MusicXML **on your device**: it's free, needs no AI and works offline.
+
+1. Open the score:
+    - A PDF: **⋮ → Convert to MIDI…**
+    - A MusicXML score, or a photo with a converted score: the piano button in the top bar.
+2. When **MIDI file ready** appears, tap **Play** to hear it, **Save a copy…** to put the `.mid` file in a
+   folder you choose, **Share…** to send it, or **Open with…** to open it in another app.
+
+![MIDI file ready](../assets/screens/phone-midi-export.png){ .screen .phone }
+
+If a PDF has no MusicXML yet, Stillwater offers to convert it first. That step uses your AI provider and may cost
+money, so it shows the details and asks before sending anything.
+
+The MIDI file belongs to its score, so the library doesn't list it separately. Converting an unchanged score again
+gives you the same file; after you save an edit or change the transposition, a new file replaces it.
+
+What you hear:
+
+- Every part is on its own track, at concert pitch, with your playback transposition if you set one.
+- Repeats, endings and D.C./D.S. jumps are written out in full.
+- Written tempo changes, time signatures and dynamics are followed.
+- Grace notes are left out, and trills play as plain notes. Gradual changes (ritardando, crescendo), staccato and
+  fermatas aren't played. A part with no instrument sound in the file plays as piano in most apps.
+
+The dialog lists the main things that were left out of your score. A MIDI file is only as accurate as the MusicXML,
+so check a converted draft first.
+
 ## Convert a photo
 
 1. Choose **+** (Add files). With the AI assistant on, **Sheet music to MusicXML** appears at the bottom.

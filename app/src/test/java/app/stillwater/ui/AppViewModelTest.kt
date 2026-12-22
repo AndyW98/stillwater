@@ -328,6 +328,9 @@ class AppViewModelTest {
         vm.openFile(card(app.stillwater.core.model.FileKind.PDF))
         assertEquals(Screen.Reader(SourceId.ThisDevice, "f1"), vm.screen.value)
         vm.back()
+        vm.openFile(card(app.stillwater.core.model.FileKind.MIDI))
+        assertEquals(Screen.Midi(SourceId.ThisDevice, "f1"), vm.screen.value)
+        vm.back()
         vm.openFile(card(app.stillwater.core.model.FileKind.VIDEO), queue = listOf("f1", "f2"))
         assertEquals(Screen.Player(SourceId.ThisDevice, "f1", listOf("f1", "f2")), vm.screen.value)
     }

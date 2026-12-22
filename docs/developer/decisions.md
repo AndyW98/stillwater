@@ -27,6 +27,8 @@ These need explicit sign-off from the owner before they change.
 | Manual DI (`AppContainer`) instead of Hilt | Small graph, less build machinery. |
 | Current toolchain (AGP 9, compileSdk 37) | Current AndroidX releases require it. |
 | yt-dlp (via youtubedl-android) for pasted links | The same engine MeTube uses, covering thousands of sites. The cost is about 50 MB of native runtime per ABI, so APKs are split per ABI. Users can update yt-dlp in Settings. |
+| MIDI instruments: FluidR3 Mono, bundled | Chosen by the owner (#101): the smallest complete General MIDI set with a clear licence (MIT), about 15 MB in the APK. The `SoundSet` port lets another set replace it. |
+| MIDI synthesizer in Kotlin, not a native library | The JVM tests run the real engine, and it adds no native code. |
 | Background sharing is opt-in | Locked decision 3 unchanged (each install serves its own library); this only keeps serving when the app isn't open. Off by default because of battery cost; visible notification. Approved by the owner. |
 | Peer PDFs are viewed from a temporary copy | `PdfRenderer` needs a local file; the copy lives in the cache, is deleted when the reader closes, and is never added to the library. Clarifies locked decision 2. Approved by the owner. |
 | A peer's other files are download-only | Handing a LAN URL to another app, or caching the bytes, would bend locked decision 2. It can be downloaded (explicitly, per item), and the downloaded copy can then be opened with **Open with**. |

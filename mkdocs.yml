@@ -62,6 +62,7 @@ nav:
       - Transcribe recordings: user-guide/transcribe-recordings.md
       - Convert sheet music to MusicXML: user-guide/convert-sheet-music.md
       - Practise with a score: user-guide/practise-with-a-score.md
+      - MIDI files: user-guide/midi-files.md
       - Troubleshooting & FAQ: user-guide/troubleshooting.md
   - Developer guide:
       - Architecture: developer/architecture.md

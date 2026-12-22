@@ -66,6 +66,23 @@ class LocalLibrarySourceTest {
         assertEquals(false, opened.isRemote)
     }
 
+    @Test fun `a local MIDI file opens in the app and can go to another one`() = runTest {
+        val id = t.add(IngestRequest.File("file:///waltz.mid", keepInPlace = false))
+        val opened = source.open(id) as OpenTarget.Midi
+        assertTrue(opened.uri.endsWith("$id.mid"))
+        assertEquals(false, opened.isRemote)
+        assertEquals("audio/midi", source.shareTarget(id)!!.mimeType)
+    }
+
+    @Test fun `MIDI files added before Stillwater read them are recognised`() = runTest {
+        val byName = t.add(IngestRequest.File("file:///waltz.mid", keepInPlace = false))
+        val byType = t.add(IngestRequest.File("content://x/7.mid", keepInPlace = true))
+        t.db.openHelper.writableDatabase.execSQL("UPDATE local_files SET kind = 'VIDEO'")
+        t.db.openHelper.writableDatabase.execSQL("UPDATE local_files SET mimeType = NULL WHERE id = '$byName'")
+        t.db.openHelper.writableDatabase.execSQL("UPDATE local_files SET location = 'content://x/7' WHERE id = '$byType'")
+        for (id in listOf(byName, byType)) assertTrue(source.open(id) is OpenTarget.Midi)
+    }
+
     @Test fun `library and search show the source PDF and standalone MusicXML without deleting its derivative`() = runTest {
         val pdf = t.add(IngestRequest.Link("https://h/score.pdf", title = "Original score"))
         val imported = t.add(IngestRequest.File("file:///standalone.musicxml", keepInPlace = false, title = "Imported score"))
@@ -98,7 +115,7 @@ class LocalLibrarySourceTest {
         t.pipeline.process(derivative)
 
         assertEquals(setOf(photo), source.files(FolderFilter.All, "").first().map { it.id }.toSet())
-        assertEquals(setOf(derivative), t.library.pdfDraftIds().first())
+        assertEquals(setOf(derivative), t.library.generatedIds().first())
     }
 
     @Test fun `other files open externally through the content uri for managed files and the original uri for links`() = runTest {
