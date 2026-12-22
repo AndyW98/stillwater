@@ -186,4 +186,22 @@ class PlayAlongSessionTest {
         val onlyPlain = PlayAlongSources({ listOf("plain" to 1L) }, { xml }, { xml }).forSource("pdf")!!
         assertNull(onlyPlain.playAlong)
     }
+
+    @Test fun `the bars being played are known in order, through a loop and a restart`() {
+        val (session, audio) = session()
+        assertNull(session.bars())
+        session.playPause()
+        audio.pos = 4_500
+        assertEquals(PlayedBars(List(20) { it }, 2), session.bars())
+        session.stop()
+        session.setLoop(LoopRange(3, 5))
+        session.select(4)
+        session.playPause()
+        // Bars 5 and 6 once, then the loop from bar 4.
+        assertEquals(PlayedBars(listOf(4, 5, 3, 4, 5), 0, loopTo = 2), session.bars())
+        audio.pos = 10_500 // past the end: the loop's first bar again
+        assertEquals(2, session.bars()!!.at)
+        assertEquals(session.position()!!.first, session.bars()!!.let { it.bars[it.at] })
+        assertEquals(2, session.bars()!!.next(4))
+    }
 }

@@ -42,6 +42,15 @@ data class Resume(val index: Int, val onset: Double)
 /** Where the music is: the [index] into the played order, the written [measure] and whole notes [into] it. */
 data class PlaySpot(val index: Int, val measure: Int, val into: Double)
 
+/**
+ * The written measures of a run in the order they are played ([bars]), and which of them is playing ([at], an index
+ * into it). A looping run goes from the last one back to index [loopTo] (-1: it ends there).
+ */
+data class PlayedBars(val bars: List<Int>, val at: Int, val loopTo: Int = -1) {
+    /** The index played after [index]; null at the end. */
+    fun next(index: Int): Int? = if (index < bars.lastIndex) index + 1 else loopTo.takeIf { it >= 0 }
+}
+
 /** Everything to sound for one run, timed from the start of the count-in (or of the first note without one). */
 data class PlayPlan(
     val tones: List<ToneEvent>, val clicks: List<ClickEvent>, val steps: List<PlayStep>,
@@ -86,6 +95,21 @@ data class PlayPlan(
         // Past this bar: in the clicks leading the next played bar, or after the end.
         return bars.getOrNull(i + 1)?.let { PlaySpot(indexes.getOrElse(i + 1) { i + 1 }, it.first, 0.0) }
             ?: PlaySpot(indexes.getOrElse(i) { i }, m, length)
+    }
+
+    private val measures: List<Int> by lazy { bars.map { it.first } }
+    private val loopEntry: Int by lazy {
+        if (!loops) -1 else bars.indexOfFirst { countInMs + (it.second * msPerWhole).roundToLong() >= loopStartMs }
+    }
+
+    /** The bars played and which one [locate] finds at [positionMs]; null during the count-in. */
+    fun barsAt(positionMs: Long): PlayedBars? {
+        if (locate(positionMs) == null) return null
+        val t = (fold(positionMs) - countInMs) / msPerWhole
+        val i = bars.indexOfLast { it.second <= t + 1e-9 }.coerceAtLeast(0)
+        // In the clicks leading the next bar, that bar is the place.
+        val at = if (t - bars[i].second > bars[i].third + 1e-9 && i < bars.lastIndex) i + 1 else i
+        return PlayedBars(measures, at, loopEntry)
     }
 
     /** [locate] as (written measure, whole notes into it). */
@@ -531,6 +555,9 @@ class ScorePlayer(
 
     /** Where the music is now (measure, whole notes into it); null when stopped or during the count-in. */
     fun position(): Pair<Int, Double>? = locate()?.let { it.measure to it.into }
+
+    /** The bars this run plays and which is playing (#60); null when stopped or during the count-in. */
+    fun bars(): PlayedBars? = sounding()?.let { (p, t) -> p.barsAt(t) }
 
     /** The note, rest or bar to highlight now; null when stopped or during the count-in. */
     fun current(): PlayStep? = sounding()?.let { (plan, time) -> plan.highlightAt(time) }

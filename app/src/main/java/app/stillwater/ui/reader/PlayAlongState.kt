@@ -26,11 +26,16 @@ import app.stillwater.ui.appContainer
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import app.stillwater.score.PlayStep
+import app.stillwater.score.PlayedBars
 import app.stillwater.score.ScorePlayer
 import app.stillwater.score.Tracking
 
 /** Ask the pages to show line [y] of [page]; [jump] when the person chose where to start. [id] makes each new. */
-internal data class FollowRequest(val page: Int, val y: Float, val jump: Boolean, val id: Int)
+internal data class FollowRequest(
+    val page: Int, val y: Float, val jump: Boolean, val id: Int,
+    /** The music reached a new bar: the bars being played, and the one before. Null when a start was chosen. */
+    val order: PlayedBars? = null, val from: Int? = null,
+)
 
 /** Everything a viewer needs to play along with [session] over its pages (#75). */
 internal class PlayAlongView(
@@ -42,14 +47,28 @@ internal class PlayAlongView(
     val follow: State<FollowRequest?>,
     val chosen: State<Pair<Int, Double>?>,
     private val pageTracking: State<PlayAlong?>,
+    val autoTurn: AutoTurn,
     val choosePosition: (measure: Int, onset: Double) -> Unit,
+    private val goTo: (measure: Int) -> Unit,
 ) {
     val choose: (Int) -> Unit = { choosePosition(it, 0.0) }
 
     /** What pages draw; taps choose measures only when [taps] (the play bar is out and nothing is being drawn). */
     fun overlay(taps: Boolean) = PageOverlay(marker, if (!taps) null else { page, fx, fy ->
         pageTracking.value?.positionAt(page, fx, fy)?.let { (m, onset) -> choosePosition(m, onset); true } ?: false
-    })
+    }, turnMark)
+
+    /** The start of the bar where the page will turn early, where the map knows it (#60). */
+    private val turnMark = derivedStateOf {
+        autoTurn.upcoming?.takeIf { it.early > 0 }
+            ?.let { pageTracking.value?.measureMarker(it.atBar) }?.takeIf { it.kind == PageMarker.Kind.MEASURE }
+    }
+
+    /** Follows the music again after a turn by hand, going to where it is now. */
+    fun resumeTurns() {
+        autoTurn.follow()
+        position.value?.let { (m, _) -> goTo(m) }
+    }
 
     /** What to tell the person about following this score, if anything. */
     fun notice(): String? = playAlongNotice(session.linked)
@@ -109,36 +128,43 @@ internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): Pla
     val chosen = remember(session) { mutableStateOf<Pair<Int, Double>?>(null) }
     val follow = remember(session) { mutableStateOf<FollowRequest?>(null) }
     val requests = remember(session) { mutableIntStateOf(0) }
-    // Every frame while playing, so the cursor glides with the beat.
-    val jumps by session.jumps.collectAsStateWithLifecycle()
-    LaunchedEffect(session, state, jumps) {
-        position.value = session.position()
-        step.value = session.step()
-        while (state == ScorePlayer.State.PLAYING) {
-            position.value = session.position()
-            step.value = session.step()
-            withFrameNanos { }
-        }
-    }
     val settings by session.settings.collectAsStateWithLifecycle()
     val voice = settings.voice
     val pa = remember(linked, voice) {
         val (part, staff) = session.trackingStaff(voice)
         linked.playAlong?.forStaff(part, staff, session.tracksReferenceNotes(voice))
     }
-    val currentTracking = rememberUpdatedState(pa)
+    // Every frame while playing, so the cursor glides with the beat.
+    val jumps by session.jumps.collectAsStateWithLifecycle()
+    val currentTracking = rememberUpdatedState<PlayAlong?>(pa)
+    val autoTurn = remember(session, prefs) {
+        AutoTurn(prefs) { m -> currentTracking.value?.takeIf { it.available }?.let { p -> p.pageOf(m)?.let { BarPlace(it, p.lineY(m)) } } }
+    }
+    // Pressing Play or choosing a start goes back to following, whatever was turned to before.
+    LaunchedEffect(autoTurn, state, jumps) { if (state == ScorePlayer.State.PLAYING) autoTurn.follow() }
+    LaunchedEffect(session, state, jumps) {
+        position.value = session.position()
+        autoTurn.order = if (state == ScorePlayer.State.PLAYING) session.bars() else null
+        step.value = session.step()
+        while (state == ScorePlayer.State.PLAYING) {
+            position.value = session.position()
+            step.value = session.step()
+            autoTurn.order = session.bars()
+            withFrameNanos { }
+        }
+    }
     var previousMeasure by remember(session) { mutableStateOf<Int?>(null) }
-    // Turn pages when the music reaches another line ([PlayAlongFollow] decides whether that needs a turn).
-    LaunchedEffect(session, pa) {
-        snapshotFlow { position.value?.first }.collect { m ->
-            if (m == null || pa == null || !pa.available) { previousMeasure = null; return@collect }
-            val page = pa.pageOf(m) ?: return@collect
-            val y = pa.lineY(m) ?: 0f
-            val last = follow.value
-            // The music going back (a repeat, D.S. or a loop) is a jump back; going on is a forward turn only.
-            val back = previousMeasure != null && m < previousMeasure!!
+    // Each new bar asks the pages whether it needs a turn ([AutoTurn] decides).
+    LaunchedEffect(session, pa, autoTurn) {
+        snapshotFlow { autoTurn.order }.collect { order ->
+            val m = order?.let { it.bars[it.at] }
+            if (order == null || m == null || pa == null || !pa.available) { previousMeasure = null; return@collect }
+            val from = previousMeasure
             previousMeasure = m
-            if (last == null || last.page != page || last.y != y) follow.value = FollowRequest(page, y, jump = back, id = ++requests.intValue)
+            val page = pa.pageOf(m) ?: return@collect
+            // The music going back (a repeat, D.S. or a loop) is a jump back; going on is a forward turn only.
+            val back = from != null && m < from
+            follow.value = FollowRequest(page, pa.lineY(m) ?: 0f, jump = back, id = ++requests.intValue, order = order, from = from)
         }
     }
     val marker = remember(session) {
@@ -148,15 +174,18 @@ internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): Pla
         }
     }
     return remember(session, prefs) {
-        PlayAlongView(session, prefs, position, step, marker, follow, chosen, currentTracking) { m, onset ->
+        fun goTo(measure: Int) {
+            val map = currentTracking.value?.takeIf { it.available } ?: return
+            val page = map.pageOf(measure) ?: return
+            follow.value = FollowRequest(page, map.lineY(measure) ?: 0f, jump = true, id = ++requests.intValue)
+        }
+        PlayAlongView(session, prefs, position, step, marker, follow, chosen, currentTracking, autoTurn, { m, onset ->
             session.select(m, onset)?.let { selected ->
                 chosen.value = selected
                 position.value = session.position()
                 step.value = session.step() ?: PlayStep(0, selected.first, selected.second)
-                val activeMap = currentTracking.value?.takeIf { it.available }
-                val page = activeMap?.pageOf(selected.first)
-                if (page != null) follow.value = FollowRequest(page, activeMap.lineY(selected.first) ?: 0f, jump = true, id = ++requests.intValue)
+                goTo(selected.first)
             }
-        }
+        }, ::goTo)
     }
 }

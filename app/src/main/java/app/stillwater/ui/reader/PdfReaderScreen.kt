@@ -629,7 +629,7 @@ internal fun <S> ReaderContent(
                         else -> key(pageVisit, pageJumps) {
                             Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool, eraserMode = eraserMode, eraserRadius = eraserSize.radius) }, swapPageTurn,
                                 readingMode, dividers, layoutPrefs::setDivider,
-                                playAlong?.overlay(taps = showBar), playAlong?.follow,
+                                playAlong?.overlay(taps = showBar), playAlong?.follow, playAlong?.autoTurn,
                                 onEdge = setlist?.takeIf { concert }?.onEdgeTurn,
                                 concert = concert,
                                 editing = jumpEditor?.let { e ->
@@ -683,6 +683,7 @@ internal fun <S> ReaderContent(
                     },
                     onClose = { playAlong.session.silence(); playPrefs.setBarShown(false) },
                     notice = remember(playAlong) { playAlong.notice() },
+                    turns = playAlong.takeIf { it.session.linked.playAlong?.available == true },
                 )
             }
         }
@@ -758,7 +759,7 @@ internal fun ReaderFrame(
 private fun <S> Pages(
     vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
     swapPageTurn: Boolean, chosen: ReadingMode, dividers: HalfDividers, onDivider: (Int, Float) -> Unit,
-    overlay: PageOverlay? = null, follow: androidx.compose.runtime.State<FollowRequest?>? = null,
+    overlay: PageOverlay? = null, follow: androidx.compose.runtime.State<FollowRequest?>? = null, autoTurn: AutoTurn? = null,
     onEdge: ((forward: Boolean, page: Int, pageCount: Int) -> Unit)? = null,
     concert: Boolean = false,
     /** While placing jump links (#32): what to show instead of the links to follow; turns don't jump. */
@@ -767,16 +768,17 @@ private fun <S> Pages(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Two pages need a landscape (or unfolded) screen; otherwise it scrolls.
         when (val mode = effectiveMode(chosen, constraints.maxWidth, constraints.maxHeight)) {
-            ReadingMode.SCROLL -> ScrollPages(vm, ready, version, draft, ink, swapPageTurn, overlay, follow, onEdge, concert, editing)
-            else -> PagedPages(vm, ready, version, draft, ink, swapPageTurn, mode, dividers, overlay, follow, onEdge, concert, editing, onDivider)
+            ReadingMode.SCROLL -> ScrollPages(vm, ready, version, draft, ink, swapPageTurn, overlay, follow, autoTurn, onEdge, concert, editing)
+            else -> PagedPages(vm, ready, version, draft, ink, swapPageTurn, mode, dividers, overlay, follow, autoTurn, onEdge, concert, editing, onDivider)
         }
     }
 }
 
 @Composable
-private fun <S> ScrollPages(
+internal fun <S> ScrollPages(
     vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
     swapPageTurn: Boolean, overlay: PageOverlay? = null, follow: androidx.compose.runtime.State<FollowRequest?>? = null,
+    autoTurn: AutoTurn? = null,
     onEdge: ((forward: Boolean, page: Int, pageCount: Int) -> Unit)? = null,
     concert: Boolean = false, editing: JumpMarks? = null,
 ) {
@@ -785,8 +787,15 @@ private fun <S> ScrollPages(
     val list = rememberLazyListState(initialFirstVisibleItemIndex = ready.currentPage)
     val current by remember(list) { derivedStateOf { pageInView(list, ready.pageCount) } }
     var following by remember(list) { mutableStateOf(false) }
+    // The page last shown by the app itself; any other one was scrolled or turned to by hand.
+    val placed = remember(list) { intArrayOf(ready.currentPage) }
+    if (autoTurn != null) TurnPreview(autoTurn, seq, HalfDividers.None, concert)
     LaunchedEffect(list) {
         snapshotFlow { current }.distinctUntilChanged().collect {
+            if (!following && it != placed[0]) {
+                placed[0] = -1
+                autoTurn?.turnedByHand(it, seq, HalfDividers.None)
+            }
             vm.onPageVisible(it, rememberPage = !following)
             vm.jumps.scrolledTo(it)
         }
@@ -795,13 +804,17 @@ private fun <S> ScrollPages(
     val request = follow?.value
     LaunchedEffect(request) {
         val r = request ?: return@LaunchedEffect
-        PlayAlongFollow.turnFor(seq, pageInView(list, ready.pageCount), r.page, r.y, HalfDividers.None, r.jump)
-            ?.let {
+        val at = pageInView(list, ready.pageCount)
+        val move = if (autoTurn != null) autoTurn.decide(r, seq, at, HalfDividers.None, concert)
+        else PlayAlongFollow.turnFor(seq, at, r.page, r.y, HalfDividers.None, r.jump)?.let { AutoTurn.Move(it) }
+        move?.step?.let {
                 following = true
+                move.jumped?.let { (from, to) -> vm.jumps.followed(from, to) }
                 vm.jumps.placedAt(it)
                 try {
                     list.scrollToItem(it)
-                    vm.onPageVisible(pageInView(list, ready.pageCount), rememberPage = false)
+                    placed[0] = pageInView(list, ready.pageCount)
+                    vm.onPageVisible(placed[0], rememberPage = false)
                 } finally {
                     following = false
                 }
@@ -817,8 +830,10 @@ private fun <S> ScrollPages(
                 onEdge = onEdge?.let { edge -> { turn, from -> edge(turn == PageTurn.NEXT, from, ready.pageCount) } },
                 onJump = { turn, from ->
                     val spot = if (editing == null) vm.jumps.turn(seq, from, turn) else null
+                    val undone = if (spot == null && turn == PageTurn.PREVIOUS) autoTurn?.undo(from) else null
                     if (spot != null) scope.launch { list.showSpot(spot.page, spot.y) }
-                    spot != null
+                    else if (undone != null) scope.launch { vm.jumps.placedAt(undone); list.showPage(undone) }
+                    spot != null || undone != null
                 },
             ),
     ) {

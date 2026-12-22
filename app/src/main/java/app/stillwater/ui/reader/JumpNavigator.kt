@@ -102,6 +102,16 @@ class JumpNavigator {
         return link.to
     }
 
+    /**
+     * Playback turned from [fromPage] to [toPage] at a repeat or D.S. (#60): the due link between them, if there is
+     * one, counts as taken, so the next turn by hand carries on from there.
+     */
+    fun followed(fromPage: Int, toPage: Int) {
+        val run = _run.value
+        val link = _links.value.firstOrNull { it.from.page == fromPage && it.to.page == toPage && run.due(it) } ?: return
+        _run.value = JumpRun(run.taken + link)
+    }
+
     /** Stops offering to undo the jump just made; turning back still does. */
     fun dismissLanded() { _landed.value = null }
 

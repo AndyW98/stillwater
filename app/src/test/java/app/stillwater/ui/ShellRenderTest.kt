@@ -581,8 +581,16 @@ class ShellRenderTest {
             app.stillwater.source.OpenTarget.Pdf(android.net.Uri.fromFile(pdf).toString(), "Gavotte", 0, false), sheet, onPage = {},
         )
         compose.setContent {
-            StillwaterTheme(Palettes.default) {
-                app.stillwater.ui.reader.ReaderContent(vm, "Gavotte", null, onBack = {}, layoutKey = "render-play-along", linkedScore = linked)
+            // Music that never moves on, so the picture is of its first moment.
+            val silent = object : app.stillwater.score.PcmStream {
+                override fun start(fill: (ShortArray) -> Boolean) {}
+                override fun stop() {}
+                override fun playedFrames() = 0L
+            }
+            androidx.compose.runtime.CompositionLocalProvider(app.stillwater.ui.score.LocalPcmOutput provides { silent }) {
+                StillwaterTheme(Palettes.default) {
+                    app.stillwater.ui.reader.ReaderContent(vm, "Gavotte", null, onBack = {}, layoutKey = "render-play-along", linkedScore = linked)
+                }
             }
         }
         compose.mainClock.advanceTimeBy(1_000)
@@ -597,6 +605,26 @@ class ShellRenderTest {
         File(out, "phone-reader-play-along.png").outputStream().use {
             compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+        // Turning ahead of the music (#60): the setting, then the coming turn marked on the page and the strip.
+        compose.onNodeWithContentDescription("Play-along options").performClick()
+        compose.onNodeWithText("Automatic page turns\u2026").performClick()
+        compose.onNodeWithContentDescription("Bars ahead").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(2f) }
+        compose.mainClock.advanceTimeBy(600)
+        File(out, "phone-reader-page-turn-setting.png").outputStream().use {
+            compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        compose.onNodeWithText("Done").performClick()
+        // The cursor asks for every frame while playing, so the clock is moved by hand.
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Play from bar 17").performClick()
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNodeWithText("Turns to page 2 at bar 23").assertExists()
+        File(out, "phone-reader-page-turn.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        compose.onNodeWithContentDescription("Stop").performClick()
+        compose.mainClock.advanceTimeBy(600)
+        compose.mainClock.autoAdvance = true
         compose.onNodeWithText("Top staff").assertExists()
         compose.onNodeWithContentDescription("Play-along options").performClick()
         compose.onNodeWithText("Bottom staff").assertExists()

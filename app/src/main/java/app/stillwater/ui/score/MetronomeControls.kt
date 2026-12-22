@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -53,18 +54,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stillwater.audio.AudioTrackPcmStream
 import app.stillwater.score.Beat
 import app.stillwater.score.Metronome
+import app.stillwater.score.PcmStream
 import app.stillwater.score.PlayAlongSession
 import app.stillwater.score.ScorePlayer
 import app.stillwater.score.TempoInput
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.delay
 
+/** Makes the audio output that playback and the metronome sound on; tests pass one they drive. */
+internal val LocalPcmOutput = staticCompositionLocalOf<() -> PcmStream> { ::AudioTrackPcmStream }
+
 /** The screen's metronome (#87), released when the screen goes. Its sound needs a device. */
 @Composable
 internal fun rememberMetronome(): Metronome {
+    val output = LocalPcmOutput.current
     val metronome = remember {
         val main = Handler(Looper.getMainLooper())
-        Metronome(AudioTrackPcmStream()) { main.post(it) }
+        Metronome(output()) { main.post(it) }
     }
     DisposableEffect(metronome) { onDispose { metronome.release() } }
     return metronome
