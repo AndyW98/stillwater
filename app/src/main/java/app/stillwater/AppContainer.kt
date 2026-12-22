@@ -283,6 +283,9 @@ class AppContainer(context: Context) {
         versionDao, storage, inkStore, hashes = ::contentHash, deviceName = { deviceName }, clock = System::currentTimeMillis, peers = peerVersions,
     )
 
+    /** Repeat and D.S. links placed on this device's scores (#32). */
+    val jumpLinks = app.stillwater.versions.LocalJumpLinks(versionDao)
+
     val concertPreflight = app.stillwater.concerts.AndroidConcertPreflight(
         appContext, concerts, localLibrary, localVersions, deviceStatus, libraryRoot,
         app.stillwater.ui.reader.PageTurnKeys.supportedKeys(),

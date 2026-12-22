@@ -56,6 +56,9 @@ internal fun <S> PagedPages(
     overlay: PageOverlay? = null, follow: androidx.compose.runtime.State<FollowRequest?>? = null,
     /** A turn that can't move: forward at the end (reported as the last page) or back at the start (page one). */
     onEdge: ((forward: Boolean, page: Int, pageCount: Int) -> Unit)? = null,
+    concert: Boolean = false,
+    /** While placing jump links (#32): what to show instead of the links to follow; turns don't jump. */
+    editing: JumpMarks? = null,
     onDivider: (Int, Float) -> Unit,
 ) {
     val seq = remember(ready.pageCount, mode) { PageSequencer(ready.pageCount, mode) }
@@ -66,15 +69,19 @@ internal fun <S> PagedPages(
         val r = request ?: return@LaunchedEffect
         PlayAlongFollow.turnFor(seq, step, r.page, r.y, dividers, r.jump)?.let {
             step = it
+            vm.jumps.dismissLanded()
             vm.onPageVisible(seq.pageOf(it), rememberPage = false)
         }
     }
+    val show: (Int) -> Unit = { next ->
+        step = next
+        vm.onPageVisible(seq.pageOf(next))
+    }
     val turn: (PageTurn) -> Unit = { t ->
-        val next = seq.turn(step, t)
-        if (next != step) {
-            step = next
-            vm.onPageVisible(seq.pageOf(next))
-        } else onEdge?.invoke(t == PageTurn.NEXT, if (t == PageTurn.NEXT) ready.pageCount - 1 else 0, ready.pageCount)
+        val jump = if (editing == null) vm.jumps.turn(seq, step, t, dividers) else null
+        val next = if (jump != null) seq.stepFor(jump.page) else seq.turn(step, t)
+        if (next != step) show(next)
+        else onEdge?.invoke(t == PageTurn.NEXT, if (t == PageTurn.NEXT) ready.pageCount - 1 else 0, ready.pageCount)
     }
 
     var scale by remember { mutableFloatStateOf(1f) }
@@ -93,6 +100,7 @@ internal fun <S> PagedPages(
             offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
         }
         val tapsTurn = ink?.input != true
+        val marks = editing ?: readingMarks(vm.jumps, onTap = if (tapsTurn) { link -> show(seq.stepFor(vm.jumps.take(link).page)) } else null)
         Box(
             Modifier.fillMaxSize()
                 .transformable(zoom, canPan = { scale > 1f })
@@ -109,23 +117,24 @@ internal fun <S> PagedPages(
             when (val view = seq.view(step)) {
                 is PageView.Single -> Unit // SCROLL is laid out by ScrollPages
                 is PageView.Halves -> HalfStack(
-                    vm, view, widthPx, version, draft, ink, dividers, onDivider, overlay,
+                    vm, view, widthPx, version, draft, ink, dividers, onDivider, overlay, marks,
                 )
                 is PageView.Spread -> FitLayout(vertical = false, geometry = remember { FitGeometry() }) {
-                    SpreadPage(vm, view.left, widthPx / 2, version, draft, ink, overlay)
-                    if (view.right != null) SpreadPage(vm, view.right, widthPx / 2, version, draft, ink, overlay)
+                    SpreadPage(vm, view.left, widthPx / 2, version, draft, ink, overlay, marks)
+                    if (view.right != null) SpreadPage(vm, view.right, widthPx / 2, version, draft, ink, overlay, marks)
                 }
             }
         }
+        if (editing == null) JumpBackButton(vm.jumps, concert) { spot -> show(seq.stepFor(spot.page)) }
     }
 }
 
 @Composable
 private fun <S> SpreadPage(
     vm: PdfReaderViewModel<S>, index: Int, widthPx: Int, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
-    overlay: PageOverlay?,
+    overlay: PageOverlay?, marks: JumpMarks,
 ) = Box(Modifier.fillMaxWidth()) {
-    Page(vm, index, widthPx, version, draft.strokes[index].orEmpty(), draft.erased[index].orEmpty(), ink, overlay)
+    Page(vm, index, widthPx, version, draft.strokes[index].orEmpty(), draft.erased[index].orEmpty(), ink, overlay, jumps = marks)
 }
 
 /**
@@ -135,7 +144,7 @@ private fun <S> SpreadPage(
 @Composable
 private fun <S> HalfStack(
     vm: PdfReaderViewModel<S>, view: PageView.Halves, widthPx: Int, version: VersionNode?, draft: InkLayer<S>,
-    ink: PageInk<S>?, dividers: HalfDividers, onDivider: (Int, Float) -> Unit, overlay: PageOverlay?,
+    ink: PageInk<S>?, dividers: HalfDividers, onDivider: (Int, Float) -> Unit, overlay: PageOverlay?, marks: JumpMarks,
 ) {
     val geometry = remember { FitGeometry() }
     val topDivider = dividers.get(view.top)
@@ -146,12 +155,12 @@ private fun <S> HalfStack(
     FitLayout(vertical = true, geometry = geometry) {
         Box(Modifier.fillMaxWidth().cropped(0f, topDivider)) {
             Page(vm, view.top, widthPx, version, draft.strokes[view.top].orEmpty(), draft.erased[view.top].orEmpty(), ink, overlay,
-                retryAlignment = retryAt(topDivider / 2f), retry = topRetry)
+                retryAlignment = retryAt(topDivider / 2f), retry = topRetry, jumps = marks)
         }
         DividerHandle(view.bottom, bottomDivider, geometry, onDivider)
         Box(Modifier.fillMaxWidth().cropped(bottomDivider, 1f)) {
             Page(vm, view.bottom, widthPx, version, draft.strokes[view.bottom].orEmpty(), draft.erased[view.bottom].orEmpty(), ink, overlay,
-                retryAlignment = retryAt((1f + bottomDivider) / 2f), retry = if (view.bottom == view.top) topRetry else bottomRetry)
+                retryAlignment = retryAt((1f + bottomDivider) / 2f), retry = if (view.bottom == view.top) topRetry else bottomRetry, jumps = marks)
         }
     }
 }

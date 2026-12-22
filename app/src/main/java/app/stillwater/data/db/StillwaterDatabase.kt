@@ -18,13 +18,14 @@ import androidx.room.RoomDatabase
         app.stillwater.ai.data.AiSiteRuleEntity::class,
         app.stillwater.versions.FileVersionEntity::class, app.stillwater.versions.RemoteFileVersionEntity::class,
         app.stillwater.versions.FileHashEntity::class, app.stillwater.versions.FileLinkEntity::class,
+        app.stillwater.versions.JumpLinkSetEntity::class,
         MusicLabelEntity::class, FileMusicLabelEntity::class,
         ConcertEntity::class, ConcertPieceEntity::class,
         app.stillwater.conversions.ConversionBatchEntity::class, app.stillwater.conversions.ConversionJobEntity::class,
     ],
-    version = 18,
+    version = 19,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14), AutoMigration(from = 14, to = 15), AutoMigration(from = 15, to = 16, spec = MusicLabelDefaults.Seed::class), AutoMigration(from = 16, to = 17), AutoMigration(from = 17, to = 18)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14), AutoMigration(from = 14, to = 15), AutoMigration(from = 15, to = 16, spec = MusicLabelDefaults.Seed::class), AutoMigration(from = 16, to = 17), AutoMigration(from = 17, to = 18), AutoMigration(from = 18, to = 19)],
     // 8 → 9 moved columns into new tables, which Room can't auto-migrate: see MIGRATION_8_9.
 )
 abstract class StillwaterDatabase : RoomDatabase() {

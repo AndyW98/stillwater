@@ -29,6 +29,8 @@ data class BackupManifest(
     /** Concerts (#28, #64) and their programmes; pieces refer to [files] by id. */
     val concerts: List<BackupConcert> = emptyList(),
     val concertPieces: List<BackupConcertPiece> = emptyList(),
+    /** Repeat and D.S. links placed on scores (#32). */
+    val jumpLinks: List<BackupJumpLinks> = emptyList(),
 ) {
     companion object {
         const val FORMAT = 1
@@ -130,6 +132,8 @@ data class BackupVersion(
 @Serializable data class BackupPeer(val installId: String, val name: String)
 @Serializable data class BackupTag(val id: Long, val name: String)
 @Serializable data class BackupLink(val fromId: String, val toId: String, val relation: String)
+/** One version's links ([versionId] empty: the original), in [app.stillwater.versions.JumpLinks]' format. */
+@Serializable data class BackupJumpLinks(val fileId: String, val versionId: String, val links: String)
 /** [kind] is a [app.stillwater.data.db.MusicLabelKind] name. */
 @Serializable data class BackupMusicLabel(val id: Long, val kind: String, val name: String, val hidden: Boolean = false)
 @Serializable data class BackupMusicLink(val fileId: String, val labelId: Long)

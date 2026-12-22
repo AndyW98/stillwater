@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -23,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +39,8 @@ import app.stillwater.source.SourceId
 import app.stillwater.ui.appContainer
 import app.stillwater.ui.concerts.ConcertSetlist
 import app.stillwater.ui.theme.Sw
+import app.stillwater.versions.JumpSpot
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -158,10 +162,23 @@ internal fun <S> SetlistScrollPages(
     val scope = rememberCoroutineScope()
     val go: (SetlistMove?) -> Unit = { move ->
         when (move) {
-            is SetlistMove.Scroll -> scope.launch { list.showPage(move.page) }
+            is SetlistMove.Scroll -> {
+                vms[pages.pieceAt(move.page).piece].jumps.reset() // that piece starts from its beginning
+                scope.launch { list.showPage(move.page) }
+            }
             is SetlistMove.Play -> play(move.run)
             null -> Unit
         }
+    }
+    // Each piece keeps its own run through its repeats (#32).
+    LaunchedEffect(list, pages) {
+        snapshotFlow { inView }.distinctUntilChanged().collect { index ->
+            val at = pages.pieceAt(index)
+            vms.forEachIndexed { i, vm -> if (i == at.piece) vm.jumps.scrolledTo(at.page) else vm.jumps.dismissLanded() }
+        }
+    }
+    val showSpot: (piece: Int, JumpSpot) -> Unit = { piece, spot ->
+        scope.launch { list.showSpot(pages.indexOf(piece, spot.page), spot.y) }
     }
     val pieceControls = ConcertSetlist(
         label = here.label,
@@ -182,8 +199,18 @@ internal fun <S> SetlistScrollPages(
         BoxWithConstraints(
             Modifier.fillMaxSize().background(Sw.Rail).pageTurnKeys(swapPageTurn) { turn ->
                 val forward = turn == PageTurn.NEXT
-                val to = pages.turn(pageInView(list, pages.pageCount), forward)
-                if (to != null) scope.launch { list.showPage(to) } else go(stretch.edgeTurn(forward))
+                val index = pageInView(list, pages.pageCount)
+                val at = pages.pieceAt(index)
+                val jump = vms[at.piece].jumps.turn(PageSequencer(pages.pageCounts[at.piece], ReadingMode.SCROLL), at.page, turn)
+                val to = pages.turn(index, forward)
+                when {
+                    jump != null -> showSpot(at.piece, jump)
+                    to != null -> {
+                        pages.pieceAt(to).let { vms[it.piece].jumps.placedAt(it.page) }
+                        scope.launch { list.showPage(to) }
+                    }
+                    else -> go(stretch.edgeTurn(forward))
+                }
             },
         ) {
             val widthPx = constraints.maxWidth
@@ -193,6 +220,7 @@ internal fun <S> SetlistScrollPages(
                 offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
                 if (scale > 1f) list.dispatchRawDelta(-pan.y / scale)
             }
+            val marks = vms.mapIndexed { i, vm -> readingMarks(vm.jumps, onTap = { link -> showSpot(i, vm.jumps.take(link)) }) }
             // The same spacing between every page: a piece boundary looks like any other page break.
             LazyColumn(
                 state = list,
@@ -207,10 +235,12 @@ internal fun <S> SetlistScrollPages(
                     val title = stretch.run.pieces[stretch.range.first + at.piece].title
                     Page(
                         vms[at.piece], at.page, widthPx, versions[at.piece], emptyList(), emptyList(), null,
-                        label = "$title, page ${at.page + 1}",
+                        label = "$title, page ${at.page + 1}", jumps = marks[at.piece],
                     )
                 }
             }
+            val piece = pages.pieceAt(inView).piece
+            JumpBackButton(vms[piece].jumps, concert = true) { spot -> showSpot(piece, spot) }
         }
     }
 }

@@ -312,6 +312,33 @@ class BackupRoundTripTest {
         assertEquals("Black clothes", fresh.notes)
     }
 
+    @Test fun `a score's jump links survive a round trip, and restoring again keeps newer ones`() = runTest {
+        val a = Lib(tmp.newFolder("a"))
+        val pdf = tmp.newFile("Minuet.pdf").apply { writeText("%PDF-minuet") }
+        val score = a.library.ingest(IngestRequest.File(Uri.fromFile(pdf).toString(), keepInPlace = false)); a.drain()
+        fun link(id: String) = app.stillwater.versions.JumpLink(
+            id, app.stillwater.versions.JumpKind.DAL_SEGNO,
+            app.stillwater.versions.JumpSpot(3, 0.5f, 0.9f), app.stillwater.versions.JumpSpot(1, 0.1f, 0.2f),
+        )
+        val sets = mapOf("" to listOf(link("one")), "v1" to emptyList())
+        app.stillwater.versions.LocalJumpLinks(a.db.versions()).save(score, sets)
+        val target = FileBackupTarget(tmp.newFolder("backup"))
+        BackupExporter(a.db, a.storage, "1.0", "Phone").export(target, includeFiles = true)
+        val manifest = BackupRestorer.readManifest(target)
+
+        val b = Lib(tmp.newFolder("b"))
+        suspend fun restore() {
+            val plan = RestorePlanner.plan(manifest, b.db.localFiles().allIds().toSet(), target::exists, { false }, true)
+            BackupRestorer(b.db, b.library, b.storage).restore(target, plan); b.drain()
+        }
+        restore()
+        val restored = app.stillwater.versions.LocalJumpLinks(b.db.versions())
+        assertEquals(sets, restored.observe(score).first())
+        restored.save(score, mapOf("" to listOf(link("two"))))
+        restore()
+        assertEquals(listOf(link("two")), restored.observe(score).first()[""])
+    }
+
     @Test fun `a note's text versions survive a round trip`() = runTest {
         val a = Lib(tmp.newFolder("a"))
         val src = tmp.newFile("Todo.md").apply { writeText("# Todo") }

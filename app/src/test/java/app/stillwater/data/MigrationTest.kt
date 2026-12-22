@@ -256,7 +256,18 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v18 files survive and the jump links start empty`() {
+        helper.createDatabase(DB, 18).apply {
+            execSQL("INSERT INTO folders (id, name, createdAt) VALUES (1, 'Scores', 0)")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT name FROM folders").use { c -> assertTrue(c.moveToFirst()); assertEquals("Scores", c.getString(0)) }
+            db.query("SELECT COUNT(*) FROM jump_link_sets").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 18 }
+        const val LATEST = 19 }
 }
