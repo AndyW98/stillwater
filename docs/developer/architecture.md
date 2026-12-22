@@ -749,6 +749,30 @@ notification settings.
 - `FileKind.MIDI` needs no details table: the screen parses the file when it opens. Rows from before that kind
   existed, stored as audio or other files, are recognised by type or extension in `LocalLibrary`.
 - A peer's MIDI file is read into memory for viewing, and stored only by an explicit download.
+- Sharing, saving a copy and "Open with" (#104, `ui/midi/MidiFiles.kt`) hand out the stored bytes. `MidiParser` and
+  `MidiWriter` are never on that path, so an unmodified import leaves as it came in.
+
+### Rewriting a MIDI file
+
+Nothing edits an imported file today. A feature that does must write a new file and keep the original, because
+reading a file and writing it again keeps the music but not every byte (`MidiRoundTripTest`):
+
+| Kept | Changed or lost |
+| --- | --- |
+| Format, timing division, and every event's tick, order and value | Running status is written out in full; a note-on with velocity 0 becomes a note-off with velocity 0 |
+| Tempo, meter and key changes, so every event's time | Text that isn't UTF-8 is stored as UTF-8, and trailing NULs are dropped |
+| Controllers, bends, pressure, SysEx and unknown meta events | Chunks other than `MThd` and `MTrk`, and extra header bytes, are left out |
+| Each track's end, including silence after the last note | What the parser couldn't read. Don't rewrite a file that has `MidiFile.warnings` |
+
+`MidiWriter` refuses a format 0 file that holds several tracks; it doesn't merge them.
+
+Planned as separate follow-ups, none of them started:
+
+- **Mute and solo:** a playback choice in the synthesizer. It needs no new file.
+- **Transposition:** for playback first. Saving a transposed copy must leave channel 10 alone, report notes pushed
+  outside 0 to 127, and update key signatures.
+- **MIDI to notation:** lossy. MIDI has no spelling, voices, staves, slurs or exact written lengths, so the result
+  has to be offered as a draft to correct, never as the original score.
 
 ## Interop with other apps (share, receive, save a copy)
 

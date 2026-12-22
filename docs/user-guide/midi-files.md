@@ -30,8 +30,19 @@ A phone call pauses the music and it carries on afterwards. Leaving the app paus
 A file timed by the clock instead of by beats has no bars, so it has no metronome or loop. If the file doesn't state
 a meter, the bars are counted in 4/4. Playback is mono.
 
-Your file is kept exactly as it was. On another of your devices you can view its MIDI files without
-copying them; **Download to this device** keeps a copy.
+## Share it or save a copy
+
+With the file open, use the buttons at the top:
+
+- **Share** sends it to another app.
+- **Save a copy** puts it in a folder you choose, on the device or in a cloud app such as Drive.
+- **Open with another app** opens it in a sequencer or notation program.
+
+The file goes out under its title and is exactly the file you added, byte for byte. Stillwater never rewrites it:
+speed, loops and the metronome only change what you hear.
+
+On another of your devices you can view its MIDI files without
+copying them; **Download to this device** keeps a copy, which you can then share or save.
 
 ## If a file is damaged
 

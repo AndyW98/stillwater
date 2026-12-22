@@ -20,7 +20,7 @@ Run a single class or test:
 |---|---|---|
 | Ingestion | `IngestPipelineTest`, `NormalizerAndMediaTypesTest`, `LinkResolverTest`, `HttpLinkAcquirerTest`, `ContentUriAcquirerTest`, `PdfProberTest`, `FileDetailsTest` | Links and files share one pipeline. Copy vs. reference. Title priority. Failures clean up partial files. `og:video` pages. HTTP errors. Streams, player-script URLs, embeds and widgets in pages; manifests never saved as files. The prober is chosen by kind: PDFs get a page count and first-page thumbnail, other files neither; an unreadable PDF fails the item. Direct PDF links download; web pages never do. |
 | Link extraction | `YtDlpJsonTest`, `QualityTest`, `SmartLinkAcquirerTest`, `PageScanningExtractorTest`, `YtDlpUpdatePolicyTest` | Parsing real yt-dlp output (fixtures in `src/test/resources/ytdlp/`). Relative thumbnails. Playlists. Quality caps offered only for real stream heights. Format selectors validated against yt-dlp. Routing between direct, yt-dlp and the fallback parser. Site thumbnails. Progress throttling. Streaming playlists routed to yt-dlp. Page scanning: one video, several, a lone embed, yt-dlp errors kept, stream fallback on download. Daily update policy. |
-| MIDI | `MidiParserTest`, `MidiTimelineTest`, `MidiImportTest`, `MidiScreenTest` | Formats 0, 1 and 2, running status, long times, every channel message, SMPTE, tempo, meter and key, percussion, SysEx, text encodings. Damaged, cut-off, oversized and 20,000 randomly corrupted files never crash the reader. Exact tick and time conversion. Import keeps the bytes; corrupt files fail with a reason. Files are built byte by byte in `testing/MidiBytes.kt`. |
+| MIDI | `MidiParserTest`, `MidiTimelineTest`, `MidiRoundTripTest`, `MidiImportTest`, `MidiScreenTest` | Formats 0, 1 and 2, running status, long times, every channel message, SMPTE, tempo, meter and key, percussion, SysEx, text encodings. Damaged, cut-off, oversized and 20,000 randomly corrupted files never crash the reader. Exact tick and time conversion. Import, sharing and saving a copy keep the bytes; corrupt files fail with a reason. Reading and rewriting keeps every event and its time. Files are built byte by byte in `testing/MidiBytes.kt`. |
 | Themes | `ThemeStoreTest` | Persistence, unknown-id fallback, unique palette ids. |
 | Storage | `LibraryStorageTest` | Folder layout, moves, extension sanitizing, path-escape guard. |
 | Database & library | `LocalLibraryTest`, `MigrationTest` | Folder filters and search (wildcards matched literally). Moving files with rows. Deleting never touches referenced files. Unique folder names. Migration v1 → latest keeps data; v8 → v9 moves every row into `local_files` + `video_details` with tags, positions and peer catalogs intact. |
@@ -45,10 +45,13 @@ Android's synthesizer and other apps can't be tested on the JVM. After changing 
 
 1. Turn AI off, open a MusicXML score with repeats and at least two parts, and choose **Convert to MIDI**.
 2. **Play**: the tempo, repeats and parts match the score. Leaving the app or closing the dialog stops it.
-3. **Share…** to Files or Drive: the file is named after the score and ends in `.mid`.
+3. **Share…** to Drive, and **Save a copy…** to a folder: the file is named after the score and ends in `.mid`.
 4. Open the file in MuseScore or a sequencer: bar lines, tempo and track names are right.
 5. Edit and save the score, then convert again: the new file has the edit.
 6. Start a PDF conversion to MusicXML, then a MIDI export of another score: the export finishes first.
+7. Import a `.mid` made by another program, open it and choose **Save a copy**. The copy and the original have the
+   same checksum. Do it again for a file kept in place, and once with Drive as the destination.
+8. **Share** and **Open with another app** from the MIDI screen: the other app shows the piece's title and plays it.
 
 ## Coverage
 
