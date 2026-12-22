@@ -3,30 +3,42 @@ package app.stillwater.ui.midi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +63,7 @@ import app.stillwater.ui.openExternally
 import app.stillwater.ui.readFrom
 import app.stillwater.ui.reader.DownloadAction
 import app.stillwater.ui.reader.ReaderFrame
+import app.stillwater.ui.theme.LocalSwPalette
 import app.stillwater.ui.theme.Sw
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -62,7 +75,7 @@ private sealed interface MidiState {
     data class Ready(val file: MidiFile, val summary: MidiSummary) : MidiState
 }
 
-/** What a MIDI file holds (#99): length, tempo, meter, key and its tracks; and the controls to play it (#101). */
+/** One MIDI file: its facts and tracks (#99), its piano roll (#100), and the controls to play it (#101). */
 @Composable
 fun MidiScreen(
     source: SourceId,
@@ -119,9 +132,43 @@ fun MidiScreen(
     }
 }
 
+/**
+ * What a MIDI file holds: its piano roll (#100) beside its facts and tracks, or one at a time on a narrow screen.
+ * The roll follows and moves [playback]. A file without notes has no roll, and no [playback].
+ */
+@Composable
+internal fun MidiPane(file: MidiFile, summary: MidiSummary, playback: MidiPlayback?) {
+    if (playback == null) return MidiOverview(file, summary, null)
+    val tracks = remember(file) { ShownTracks() }
+    BoxWithConstraints {
+        if (maxWidth >= 840.dp) Row {
+            Box(Modifier.width(340.dp)) { MidiOverview(file, summary, tracks) }
+            Box(Modifier.weight(1f)) { PianoRollView(file, summary, playback, tracks) }
+        } else Column {
+            var roll by rememberSaveable { mutableStateOf(true) }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                listOf(true to "Piano roll", false to "Tracks").forEachIndexed { i, (choice, label) ->
+                    SegmentedButton(roll == choice, { roll = choice }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
+                }
+            }
+            if (roll) PianoRollView(file, summary, playback, tracks) else MidiOverview(file, summary, tracks)
+        }
+    }
+}
+
+/** Which tracks the roll leaves out. They still play. */
+@Stable
+internal class ShownTracks {
+    var hidden by mutableStateOf(emptySet<Int>())
+        private set
+
+    fun toggle(track: Int) { hidden = if (track in hidden) hidden - track else hidden + track }
+}
+
+/** The facts and tracks. With [shown], each track has its colour in the roll and a button to leave it out. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun MidiPane(file: MidiFile, summary: MidiSummary, @Suppress("UNUSED_PARAMETER") playback: MidiPlayback?) {
+private fun MidiOverview(file: MidiFile, summary: MidiSummary, shown: ShownTracks?) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = 840.dp).fillMaxSize().padding(horizontal = 16.dp),
@@ -144,12 +191,29 @@ internal fun MidiPane(file: MidiFile, summary: MidiSummary, @Suppress("UNUSED_PA
             }
             items(file.warnings) { Notice(it) }
             items(summary.tracks, key = { it.index }) { track ->
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Sw.Card).padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                val name = track.name ?: "Track ${track.index + 1}"
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Sw.Card).padding(start = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(track.name ?: "Track ${track.index + 1}", style = MaterialTheme.typography.titleSmall)
-                    Text(trackLine(track), color = Sw.TextDim, style = MaterialTheme.typography.bodySmall)
+                    val hidden = shown != null && track.index in shown.hidden
+                    if (shown != null && track.noteCount > 0) {
+                        val color = trackColor(LocalSwPalette.current, track.index)
+                        Box(Modifier.padding(end = 12.dp).size(12.dp).clip(CircleShape).background(if (hidden) Sw.Hairline else color))
+                    }
+                    Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(name, style = MaterialTheme.typography.titleSmall)
+                        Text(trackLine(track), color = Sw.TextDim, style = MaterialTheme.typography.bodySmall)
+                    }
+                    // Independent patterns are shown one at a time, chosen on the play bar.
+                    if (shown != null && track.noteCount > 0 && file.format != MidiFormat.INDEPENDENT) {
+                        IconButton(onClick = { shown.toggle(track.index) }) {
+                            Icon(
+                                if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                "${if (hidden) "Show" else "Hide"} $name in the piano roll", tint = Sw.TextDim,
+                            )
+                        }
+                    } else Box(Modifier.size(16.dp))
                 }
             }
             item { Box(Modifier.padding(bottom = 16.dp)) }

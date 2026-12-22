@@ -105,7 +105,7 @@ internal class MidiPlayback(
         private set
     var loop by mutableStateOf<LoopRange?>(null)
         private set
-    /** Goes up whenever the place is moved, so every view of it follows, also while nothing plays. */
+    /** Goes up whenever the place changes other than by playing, for the views that show it. */
     var moves by mutableIntStateOf(0)
         private set
     private var starting: Job? = null
@@ -123,6 +123,12 @@ internal class MidiPlayback(
             bars = laidOut.beats.filter { it.index == 0 }.map { it.micros }
             piece = laidOut
         }
+    }
+
+    /** Jumps to [micros], playing on if it was playing. */
+    fun seek(micros: Long) {
+        player.seek(micros)
+        moves++
     }
 
     fun choosePattern(index: Int) {
@@ -165,12 +171,6 @@ internal class MidiPlayback(
         if (range != null && bars.isEmpty()) return
         player.setLoop(range?.let { PlayRange(bars[it.first], bars.getOrNull(it.last + 1) ?: duration) })
         loop = range
-        moves++
-    }
-
-    /** Moves to [micros] in the piece's own tempo, playing on if it was playing. */
-    fun seek(micros: Long) {
-        player.seek(micros)
         moves++
     }
 
@@ -303,4 +303,4 @@ private fun PatternMenu(playback: MidiPlayback, summary: MidiSummary) {
     }
 }
 
-private fun clock(micros: Long) = formatDuration(micros / 1000) ?: "0:00"
+internal fun clock(micros: Long) = formatDuration(micros / 1000) ?: "0:00"
