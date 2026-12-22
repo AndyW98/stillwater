@@ -49,19 +49,29 @@ class PerformancePlayer(
     private var generation = 0L
     private var pausedByFocus = false
 
-    /** Loads the sounds [piece] needs, off the main thread, then makes it the one to play, stopped at its start. */
-    suspend fun load(piece: Performance) {
-        withContext(loading) { sounds.prepare(piece.notes()) }
+    /** True once the piece's sounds are loaded. */
+    val prepared: Boolean get() = sequencer != null
+
+    /** Makes [piece] the one to play, stopped at its start. It plays after [prepare]. */
+    fun load(piece: Performance) {
         stop()
         loop = null
+        sequencer = null
         performance = piece
-        sequencer = Sequencer(piece, Synth(sounds))
     }
 
-    /** Plays from the current place. False when there is nothing to play or the phone doesn't allow sound now. */
+    /** Loads the sounds the piece needs, off the main thread. Can take seconds the first time. */
+    suspend fun prepare() {
+        val piece = performance ?: return
+        if (prepared) return
+        withContext(loading) { sounds.prepare(piece.notes()) }
+        if (performance === piece) sequencer = Sequencer(piece, Synth(sounds))
+    }
+
+    /** Plays from the current place. False when nothing is [prepared] or the phone doesn't allow sound now. */
     fun play(): Boolean {
         if (_state.value == State.PLAYING) return true
-        if (performance == null || !focus.request(::onFocus)) return false
+        if (!prepared || !focus.request(::onFocus)) return false
         pausedByFocus = false
         resume()
         return true
@@ -196,13 +206,16 @@ class PerformancePlayer(
         previous = null
     }
 
-    /** The click's tempo at [micros], from the distance to the next beat, so the metronome carries on in time. */
-    private fun tempoAt(micros: Long): Int? {
+    /** The click's tempo at [micros], kept to what the metronome can do. */
+    private fun tempoAt(micros: Long): Int? = quartersPerMinute(micros)?.let { TempoInput.clamp(it.roundToInt()) }
+
+    /** How many quarter notes a minute are heard at [micros], at the current speed. Null for a piece without beats. */
+    fun quartersPerMinute(micros: Long): Double? {
         val beats = performance?.beats.orEmpty()
         val i = beatAt(micros).coerceAtMost(beats.size - 2)
         if (i < 0) return null
         val quarter = (beats[i + 1].micros - beats[i].micros) / (beats[i].meter.beatWholes * 4)
-        return if (quarter <= 0) null else TempoInput.clamp((60_000_000 / quarter * speed).roundToInt())
+        return if (quarter <= 0) null else 60_000_000 / quarter * speed
     }
 
     private fun entryAt(micros: Long): BeatEntry? {

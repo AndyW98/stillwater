@@ -216,6 +216,9 @@ class AppContainer(context: Context) {
         app.stillwater.ai.speech.WhisperEngine.open(file)
     }
 
+    /** The instrument sounds MIDI files play with (#101). Overridable so tests can swap in sounds that need no decoder. */
+    var openInstrumentSounds: () -> app.stillwater.synth.SoundSet = { app.stillwater.synth.BundledSounds.open(appContext) }
+
     /** Microphone and playback levels shared by chat speech and Kokoro playback (the voice waveform). */
     val speechLevels = app.stillwater.ai.speech.SpeechLevels()
 

@@ -160,12 +160,13 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
   to end. Check the unknown-app permission prompt, Android's separate install confirmation,
   version and data after restarting, and a store-managed or restricted device. JVM tests use
   mocked releases, downloads and package identity checks.
-- MIDI instrument sounds (#101), once a screen plays them. The JVM tests run the real synthesizer, player and mixer
+- MIDI playback (#101). The JVM tests run the real synthesizer, player and mixer
   with generated samples, but not Android's Vorbis decoder or audio output. On a phone and a tablet check:
     - every instrument in a multi-part piece sounds, held notes don't stop early, and the first play of a piece
       starts within a few seconds (its samples are decoded then);
     - no crackle in a dense orchestral piece, with the screen on and while scrolling;
     - the click stays with the music through tempo changes, a new speed, a loop and a seek;
+    - leaving the app, also while the sounds are loading, stops the sound and keeps the place;
     - a phone call or alarm pauses the music and gives it back, and another music app stops it for good.
 
 ## End-to-end and usability tests

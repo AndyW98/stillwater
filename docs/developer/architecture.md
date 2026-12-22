@@ -691,7 +691,7 @@ notification settings.
     (`PlayAlong.positionAt`, only on measures tracked note by note) or an OSMD note; otherwise the bar's
     downbeat. Pages turned by following call `PdfReaderViewModel.onPageVisible(rememberPage = false)`, so the
     saved reading page stays the last page the person turned to.
-- **MIDI instrument engine (#101)** (`synth/`; no screen uses it yet):
+- **MIDI instrument engine (#101)** (`synth/`, `ui/midi/MidiPlayback`):
   - **Sounds.** `Synth` asks a `SoundSet` for the `Region`s of a bank and program. `SoundFont` reads SF2 and SF3
     files (zones, generators, modulators), and `PlainTones` generates simple tones without a file. `prepare` loads
     only the samples a piece uses, off the audio thread: the bundled set is over 120 MB decoded. SF3 samples are Ogg
@@ -704,8 +704,12 @@ notification settings.
     velocity, sustain and sostenuto, volume, expression, pressure, pitch bend and its range, tuning, and exclusive
     drum groups. Notes start on their exact frame; envelopes and filters move every 64 frames. The output is mono, so
     pan, reverb and chorus are ignored.
-  - **Pieces.** `Performance` holds channel messages and beats in microseconds with the tempo changes applied. The
-    adapter from the parsed MIDI file (#99) isn't written yet.
+  - **Pieces.** `Performance` holds channel messages and beats in microseconds with the tempo changes applied.
+    `MidiFile.performance()` builds one: it merges the tracks, lets instrument choices go before notes at the same
+    tick, and lays out beats from the time signatures. Independent patterns are built one at a time, and SMPTE files
+    have no beats.
+  - **Screen.** `MidiPlayback` lays the file out when it opens and loads its sounds at the first Play, from a set that
+    is opened per screen (`AppContainer.openInstrumentSounds`) so the decoded samples go when it closes.
   - **Transport.** `PerformancePlayer` plays through the screen's `Metronome` and `PracticeMixer`, so MIDI and scores
     share one clock. `PcmRun.audio` is a `RunAudio`: `PcmAudio` for scores rendered ahead, `PerformanceAudio` for MIDI
     synthesized as it plays. A run's clicks are the piece's beats. A new speed or loop is handed over on the next beat

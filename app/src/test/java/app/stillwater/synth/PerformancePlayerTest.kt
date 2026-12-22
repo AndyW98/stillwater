@@ -51,7 +51,7 @@ class PerformancePlayerTest {
         val stream = FakeStream()
         val metronome = Metronome(stream)
         val focus = FakeFocus()
-        val player = PerformancePlayer(metronome, sounds, focus, Dispatchers.Unconfined).also { runBlocking { it.load(piece) } }
+        val player = PerformancePlayer(metronome, sounds, focus, Dispatchers.Unconfined).also { it.load(piece); runBlocking { it.prepare() } }
         val audio get() = stream.out.toFloatArray()
         fun pump(seconds: Double) = stream.pump((seconds * RATE).toInt())
 
@@ -301,6 +301,18 @@ class PerformancePlayerTest {
             setOf(NoteUse(0, 40, 60, 90), NoteUse(0, 40, 61, 90), NoteUse(8, 41, 62, 90), NoteUse(128, 0, 38, 100)),
             rig.sounds.prepared.single(),
         )
+    }
+
+    @Test fun `it can be set up before its sounds are loaded but not played`() {
+        val rig = Rig(steps())
+        rig.player.load(steps(20))
+        rig.player.seek(ms(3000)); rig.player.setSpeed(1.5)
+        assertFalse(rig.player.play())
+        assertEquals(State.STOPPED, rig.player.state.value)
+        assertEquals(180.0, rig.player.quartersPerMinute(0)!!, 0.01)
+        runBlocking { rig.player.prepare() }
+        assertTrue(rig.player.play())
+        assertEquals(3_000_000, rig.player.positionMicros())
     }
 
     @Test fun `an empty piece ends at once and nothing loaded doesn't play`() {
