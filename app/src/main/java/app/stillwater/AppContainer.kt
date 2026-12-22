@@ -430,9 +430,7 @@ class AppContainer(context: Context) {
         val existing = db.localFiles().allIds().toSet()
         return app.stillwater.backup.RestorePlanner.plan(
             manifest, existing, fileExists = target::exists,
-            canRead = { uri ->
-                runCatching { appContext.contentResolver.openFileDescriptor(Uri.parse(uri), "r")?.close() != null }.getOrDefault(false)
-            },
+            canRead = { uri -> app.stillwater.backup.canRelink(appContext, uri) },
             redownload = redownload,
         )
     }
