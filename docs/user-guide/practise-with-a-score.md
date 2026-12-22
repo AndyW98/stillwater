@@ -142,8 +142,8 @@ how the notes *sound*. The notation and the MusicXML file are never changed.
   Anything the file leaves out reads **Not set**. Viewing never changes the score. **Edit instrument settings**
   lets you override the sounding transposition and MIDI program for one part; **Reset to imported** undoes it.
 
-On-device playback uses a simple tone, so the MIDI program is kept and shown but doesn't change the sound yet.
-[MIDI files](midi-files.md) are not played in Stillwater yet, so this applies to MusicXML only.
+Scores play with a simple tone, so the MIDI program is kept and shown but doesn't change the sound yet.
+[MIDI files](midi-files.md) play with instrument sounds. The settings here apply to MusicXML only.
 
 ## Play along on the original page
 
