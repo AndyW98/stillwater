@@ -46,4 +46,43 @@ class BackgroundScoreDialogTest {
         assertEquals(0, cancelled)
         assertEquals(0, submitted)
     }
+
+    private val connection = app.stillwater.ai.data.AiConnectionEntity(
+        id = "c", name = "Cloud", providerType = app.stillwater.ai.data.AiProviderType.OPENAI_COMPATIBLE,
+        baseUrl = "https://example.test", model = "vision-1", encryptedKey = null, canSeeImages = true, canUseTools = false,
+        isDefault = true, createdAt = 0,
+    )
+
+    private fun again(before: app.stillwater.score.ScoreProvenance?, page: Int, sent: MutableList<Pair<Int, Int>>) {
+        val done = ScoreConversionStatus.Complete(UUID.randomUUID(), "old", 4, emptyList())
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                BackgroundScoreDialog(6, page, CurrentScoreConversion(done), findConnection = { connection },
+                    enqueue = { start, count, _ -> sent += start to count }, saveDraft = {}, cancel = {}, onDismiss = {},
+                    onQueued = {}, onOpenFile = {}, again = ConvertAgain(before))
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test fun `converting again explains what is kept and sends nothing until confirmed`() {
+        val sent = mutableListOf<Pair<Int, Int>>()
+        again(null, 0, sent)
+        compose.onNodeWithText("stay as they are", substring = true).assertExists()
+        compose.onNodeWithText("aren't copied to the new one", substring = true).assertExists()
+        compose.onNodeWithText("Your provider may charge", substring = true).assertExists()
+        assertEquals(emptyList<Pair<Int, Int>>(), sent)
+        compose.onNodeWithText("Start new conversion").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(0 to 6), sent)
+    }
+
+    @Test fun `converting again starts from the single page used before`() {
+        val sent = mutableListOf<Pair<Int, Int>>()
+        again(app.stillwater.score.ScoreProvenance(1, "3.4.0", "vision-1", 3, 1, 0), 3, sent)
+        compose.onNodeWithText("Page 4").assertExists()
+        compose.onNodeWithText("Start new conversion").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(3 to 1), sent)
+    }
 }
