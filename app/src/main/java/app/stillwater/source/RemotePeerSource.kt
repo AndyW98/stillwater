@@ -172,6 +172,7 @@ class RemotePeerSource(
                 OpenTarget.Pdf(base + PeerProtocol.fileStreamPath(id), v.title, lastPage = lastPage.coerceAtLeast(0), isRemote = true)
             }
             FileKind.MARKDOWN -> OpenTarget.Markdown(base + PeerProtocol.fileStreamPath(id), v.title, isRemote = true, shareUri = null)
+            FileKind.MIDI -> OpenTarget.Midi(base + PeerProtocol.fileStreamPath(id), v.title, isRemote = true)
             FileKind.OTHER -> OpenTarget.DownloadOnly
         }
     }

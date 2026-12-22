@@ -5,8 +5,9 @@ hand in `AppContainer` (one instance per process, owned by `StillwaterApp`).
 
 ```
 app.stillwater
-├── core/model        Origin (REMOTE_LINK | LOCAL_FILE), FileKind (VIDEO | PDF | MARKDOWN | OTHER), StorageMode, Provenance (LOCAL | PEER), MediaLocation
+├── core/model        Origin (REMOTE_LINK | LOCAL_FILE), FileKind (VIDEO | PDF | MARKDOWN | OTHER | MIDI), StorageMode, Provenance (LOCAL | PEER), MediaLocation
 ├── ingest            the ingestion pipeline (shared by link paste and file pick)
+├── midi              MidiFile model, MidiParser (formats 0/1/2), MidiTimeline (tick ↔ time), MidiSummary; pure Kotlin
 ├── extract           LinkExtractor port + yt-dlp implementation, JSON parsing, quality
 ├── storage           LibraryStorage: on-disk layout under the library root
 ├── data/db           Room entities/DAOs (schema v9)
@@ -111,6 +112,7 @@ Pick files ─┘                                          │
                                                        │
                      VIDEO ─▶ VideoProber ─────────────┤
                      PDF   ─▶ PdfProber (PdfPages) ────┤
+                     MIDI  ─▶ MidiProber (MidiParser) ─┤
                      OTHER ─▶ OtherProber ─────────────┤
                                                        ▼
                                                 READY / FAILED
@@ -127,6 +129,8 @@ Pick files ─┘                                          │
     - `PdfProber`: page count and page 1 as the thumbnail (640 px long edge, on white), through the
       `PdfPages` port (`AndroidPdfPages` wraps `PdfRenderer`). A PDF it can't open throws
       `UnreadableFileException`, so the item ends `FAILED` with *Can't open this PDF*.
+    - `MidiProber`: reads the whole file. One that isn't MIDI, is too large or has nothing readable ends `FAILED`
+      with the parser's reason. The original bytes are stored as they came.
     - `OtherProber`: nothing beyond the size and MIME type the acquirer found; no thumbnail.
 - **The only branches are which `MediaAcquirer` runs (by origin) and which `FileProber` runs (by
   kind).** Downstream code doesn't know whether a file came from a link or a file pick.
@@ -252,6 +256,7 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
 |---|---|---|
 | `IngestWorker` (one per item) | On demand | Passes through `DownloadGate` (simultaneous limit). Link downloads require a network (unmetered with *Wi-Fi only*); local copies don't. `PAUSED` items are skipped; pausing keeps partial data. |
 | `ScoreConversionWorker` (one per conversion job) | On demand, one at a time | Dispatched by `ConversionCoordinator` (below); foreground `dataSync`; never re-sends pages it already submitted. |
+| `MidiExportWorker` (one per MIDI export) | On demand | Dispatched by `ConversionCoordinator`; on this device only, safe to restart. |
 | `SubscriptionWorker` | Every 6 h | `SubscriptionManager.checkAll()` queues unseen entries. |
 | `WatchFolderWorker` | Every 6 h (+ app start) | `WatchFolders.scanAll()` queues unseen files (link or copy). |
 | `BackupWorker` | On demand | Export to a SAF `.zip` / plan+restore from a `.zip` or an old folder; foreground with progress; deletes a partial zip on failure or cancel. |
@@ -275,8 +280,23 @@ run their own conversion loops; Downloads › Conversions and the reader observe
 - **Recovery:** at start-up the coordinator asks WorkManager about every dispatched, unfinished job, applies the
   result, then keeps following WorkManager's updates and dispatching the next job. Finished jobs are kept as
   recent history (the newest 200); **Clear finished** removes the rows, never the files.
-- **Kinds:** `ConversionKind` names what a job produces. A new kind (MIDI, #97) adds its runner rather than a
-  second queue.
+- **Kinds:** `ConversionKind` names what a job produces and whether it `usesProvider`. MusicXML does: it needs an
+  approved connection and cost. MIDI (#97) doesn't: `ConversionRequest.onDevice` carries a content key instead, and
+  on-device jobs have their own slot, so they never wait behind a provider conversion. `WorkManagerConversionRunner`
+  picks the worker by kind.
+
+### MIDI export
+
+`MidiExports` (#97) exports a MusicXML file's current text (its newest saved version):
+
+- `ScoreToMidi` turns the score into a `MidiFile` (format 1, 480 ticks a quarter): a first track with tempo and
+  metre, then a track per part. It reuses `PracticeScore` and `PlayOrder`, so notes, transposition and repeats match
+  practice playback; `SoundMarks` adds the written tempos and dynamics. Bars get the metre of their actual length, so
+  a pickup doesn't shift later bar lines. Anything MIDI can't carry becomes a warning.
+- `MidiWriter` writes the bytes; `MidiParser` (#99) reads them back.
+- The file is linked `midi_of` the MusicXML. `LocalLibrary.generatedIds` hides it from the library while that score
+  is there. The content key is the text, the playback transposition and a converter version; a new export replaces
+  the previous one once it is ready.
 
 ### Processing version
 
@@ -695,6 +715,32 @@ notification settings.
     (`PlayAlong.positionAt`, only on measures tracked note by note) or an OSMD note; otherwise the bar's
     downbeat. Pages turned by following call `PdfReaderViewModel.onPageVisible(rememberPage = false)`, so the
     saved reading page stays the last page the person turned to.
+- **MIDI instrument engine (#101)** (`synth/`, `ui/midi/MidiPlayback`):
+  - **Sounds.** `Synth` asks a `SoundSet` for the `Region`s of a bank and program. `SoundFont` reads SF2 and SF3
+    files (zones, generators, modulators), and `PlainTones` generates simple tones without a file. `prepare` loads
+    only the samples a piece uses, off the audio thread: the bundled set is over 120 MB decoded. SF3 samples are Ogg
+    Vorbis and go through the `SampleDecoder` port (`VorbisSampleDecoder`: `MediaExtractor` and `MediaCodec`).
+    Decoders disagree about a file's last few hundred frames, so `SoundFont` completes a loop that comes up short.
+  - **To change the set**, replace the asset and its licence text, `BundledSounds.ASSET` and the line in
+    `OpenSourceNotices`. `.sf3` is stored uncompressed in the APK so that it can be memory-mapped; an `.sf2` needs the
+    same `noCompress` entry.
+  - **Synthesis.** 96 voices with stealing, volume and modulation envelopes, two LFOs, a resonant low-pass filter,
+    velocity, sustain and sostenuto, volume, expression, pressure, pitch bend and its range, tuning, and exclusive
+    drum groups. Notes start on their exact frame; envelopes and filters move every 64 frames. The output is mono, so
+    pan, reverb and chorus are ignored.
+  - **Pieces.** `Performance` holds channel messages and beats in microseconds with the tempo changes applied.
+    `MidiFile.performance()` builds one: it merges the tracks, lets instrument choices go before notes at the same
+    tick, and lays out beats from the time signatures. Independent patterns are built one at a time, and SMPTE files
+    have no beats.
+  - **Screen.** `MidiPlayback` lays the file out when it opens and loads its sounds at the first Play, from a set that
+    is opened per screen (`AppContainer.openInstrumentSounds`) so the decoded samples go when it closes.
+  - **Transport.** `PerformancePlayer` plays through the screen's `Metronome` and `PracticeMixer`, so MIDI and scores
+    share one clock. `PcmRun.audio` is a `RunAudio`: `PcmAudio` for scores rendered ahead, `PerformanceAudio` for MIDI
+    synthesized as it plays. A run's clicks are the piece's beats. A new speed or loop is handed over on the next beat
+    (`switchAtMs`), and runs share one `Sequencer`, so held notes ring on through it. A seek or a loop's restart
+    fades the old notes, replays earlier programs and controllers, and strikes the notes held at that place.
+  - **Interruptions.** `PlaybackFocus` pauses for a call and resumes after it; losing focus for good stays paused.
+    `silence()` is for the app going to the background.
 - **Page turns** (`PlayAlongFollow`): requested when the music reaches another line, forwards only (a pedal turn
   ahead is never undone); choosing a start on the play bar may jump back. Works for scroll, half-page (bottom
   half → next page's top comes in) and two-up layouts.
@@ -712,12 +758,28 @@ notification settings.
   outside it.
   Cursor smoothness, sync over minutes and page turns need a device.
 
+## MIDI files
+
+`app.stillwater.midi` is the one MIDI model for reading, playing and writing (#98), with no Android types.
+
+- `MidiParser` reads formats 0, 1 and 2 with PPQ or SMPTE timing. Its only failure is `MidiFormatException`, whose
+  message is shown as is. Damage inside a track ends that track there; what came before it and the other tracks are
+  kept, and `MidiFile.warnings` says so. Known meta events with impossible values stay raw `Meta` events.
+- `MidiLimits` bounds a file to 16 MiB, 1,000,000 events and 1,024 tracks. Lengths in the file are checked against
+  the bytes present before anything is copied.
+- `MidiFile.timeline()` turns ticks into microseconds and back, exactly, across tempo changes. Format 2 patterns are
+  independent: they are timed one track at a time and never merged.
+- `MidiTrack.notes()` pairs note-ons with note-offs, and `MidiFile.summary()` holds what `MidiScreen` shows.
+- `FileKind.MIDI` needs no details table: the screen parses the file when it opens. Rows from before that kind
+  existed, stored as audio or other files, are recognised by type or extension in `LocalLibrary`.
+- A peer's MIDI file is read into memory for viewing, and stored only by an explicit download.
+
 ## Interop with other apps (share, receive, save a copy)
 
 All of it is user-initiated and goes through the existing seams; no peer or database changes.
 
 - **Receive** (`ui/IncomingShare.kt`): `MainActivity` has intent filters for `ACTION_SEND` (specific types plus `*/*`),
-  `ACTION_SEND_MULTIPLE` and `ACTION_VIEW` (content URIs of PDF/MusicXML types, or `.musicxml`/`.mxl` by path).
+  `ACTION_SEND_MULTIPLE` and `ACTION_VIEW` (content URIs of PDF/MusicXML types, MIDI types, or `.musicxml`/`.mxl`/`.mid`/`.midi` by path).
   `IncomingShare.parse(intent)` is pure and returns `Text` (the existing link flow; text with an
   `EXTRA_TEXT` always wins over a stream) or `Files(uris)`. `IncomingShare.pick` reads `OpenableColumns`
   names and sizes. `AppViewModel.addSharedFiles` calls `addFiles(keepInPlace = false)`: a copy through the one

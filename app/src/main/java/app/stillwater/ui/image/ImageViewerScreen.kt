@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -99,6 +100,7 @@ fun ImageViewerScreen(fileId: String, onBack: () -> Unit, onMessage: (String) ->
     val barShown by prefs.barShown.collectAsStateWithLifecycle()
     val view by prefs.view.collectAsStateWithLifecycle()
     val tracking by prefs.tracking.collectAsStateWithLifecycle()
+    var showMidi by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(Sw.Content)) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -106,6 +108,9 @@ fun ImageViewerScreen(fileId: String, onBack: () -> Unit, onMessage: (String) ->
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Sw.Text)
             if (playAlong != null && !barShown) {
                 IconButton(onClick = { prefs.setBarShown(true) }) { Icon(Icons.Rounded.MusicNote, "Play along (MusicXML)") }
+            }
+            if (linked != null) {
+                IconButton(onClick = { playAlong?.session?.silence(); showMidi = true }) { Icon(Icons.Rounded.Piano, "Convert to MIDI") }
             }
             IconButton(onClick = {
                 scope.launch {
@@ -137,6 +142,7 @@ fun ImageViewerScreen(fileId: String, onBack: () -> Unit, onMessage: (String) ->
             )
         }
     }
+    if (showMidi) linked?.let { app.stillwater.ui.midi.MidiExport(it.musicXmlId, onDismiss = { showMidi = false }) }
 }
 
 /** [bitmap] fitted to the space, pinch-zoomed (1×–6×) and panned; [over] is drawn over it in the image's own space. */

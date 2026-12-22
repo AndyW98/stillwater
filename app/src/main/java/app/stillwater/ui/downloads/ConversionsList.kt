@@ -102,7 +102,7 @@ fun LazyListScope.conversionsSection(batches: List<ConversionBatchView>, actions
         item {
             EmptyState(
                 Icons.Rounded.LibraryMusic, "No conversions",
-                "Scores you convert to MusicXML show up here while they're worked on, and for a while after.",
+                "Scores you convert to MusicXML or MIDI show up here while they're worked on, and for a while after.",
                 modifier = Modifier.height(360.dp),
             )
         }
@@ -178,7 +178,7 @@ private fun JobRow(job: ConversionJobEntity, actions: ConversionActions, modifie
                     Icon(Icons.Rounded.Close, "Cancel", tint = Sw.TextMuted)
                 }
                 job.state == ConversionState.COMPLETED && job.resultFileId != null ->
-                    IconButton(onClick = { actions.open(job.resultFileId) }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open MusicXML") }
+                    IconButton(onClick = { actions.open(job.resultFileId) }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open ${job.kind.label}") }
                 else -> IconButton(onClick = {
                     // A saved draft is only saved again; otherwise re-sending pages that were sent may be billed again.
                     if (job.chargePossible && !job.draftAvailable) confirmCharge = true else actions.retry(job.id, false)

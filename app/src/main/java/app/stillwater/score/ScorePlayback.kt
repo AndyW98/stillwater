@@ -482,7 +482,7 @@ class ScorePlayer(
         state = State.PLAYING
         skipMs = 0
         loopFromAudioMs = if (plan.loops) plan.loopStartMs else -1
-        val run = PcmRun(pcm, if (plan.loops) ScoreSynth.frameOf(plan.loopStartMs) else -1, clicks, entry, switchAtMs.takeIf { previous != null })
+        val run = PcmRun(PcmAudio(pcm), if (plan.loops) ScoreSynth.frameOf(plan.loopStartMs) else -1, clicks, entry, switchAtMs.takeIf { previous != null })
         sync.startRun(run) { if (generation == playbackGeneration) { stop(); onFinished() } }
     }
 

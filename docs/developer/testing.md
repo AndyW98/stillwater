@@ -20,6 +20,7 @@ Run a single class or test:
 |---|---|---|
 | Ingestion | `IngestPipelineTest`, `NormalizerAndMediaTypesTest`, `LinkResolverTest`, `HttpLinkAcquirerTest`, `ContentUriAcquirerTest`, `PdfProberTest`, `FileDetailsTest` | Links and files share one pipeline. Copy vs. reference. Title priority. Failures clean up partial files. `og:video` pages. HTTP errors. Streams, player-script URLs, embeds and widgets in pages; manifests never saved as files. The prober is chosen by kind: PDFs get a page count and first-page thumbnail, other files neither; an unreadable PDF fails the item. Direct PDF links download; web pages never do. |
 | Link extraction | `YtDlpJsonTest`, `QualityTest`, `SmartLinkAcquirerTest`, `PageScanningExtractorTest`, `YtDlpUpdatePolicyTest` | Parsing real yt-dlp output (fixtures in `src/test/resources/ytdlp/`). Relative thumbnails. Playlists. Quality caps offered only for real stream heights. Format selectors validated against yt-dlp. Routing between direct, yt-dlp and the fallback parser. Site thumbnails. Progress throttling. Streaming playlists routed to yt-dlp. Page scanning: one video, several, a lone embed, yt-dlp errors kept, stream fallback on download. Daily update policy. |
+| MIDI | `MidiParserTest`, `MidiTimelineTest`, `MidiImportTest`, `MidiScreenTest` | Formats 0, 1 and 2, running status, long times, every channel message, SMPTE, tempo, meter and key, percussion, SysEx, text encodings. Damaged, cut-off, oversized and 20,000 randomly corrupted files never crash the reader. Exact tick and time conversion. Import keeps the bytes; corrupt files fail with a reason. Files are built byte by byte in `testing/MidiBytes.kt`. |
 | Themes | `ThemeStoreTest` | Persistence, unknown-id fallback, unique palette ids. |
 | Storage | `LibraryStorageTest` | Folder layout, moves, extension sanitizing, path-escape guard. |
 | Database & library | `LocalLibraryTest`, `MigrationTest` | Folder filters and search (wildcards matched literally). Moving files with rows. Deleting never touches referenced files. Unique folder names. Migration v1 → latest keeps data; v8 → v9 moves every row into `local_files` + `video_details` with tags, positions and peer catalogs intact. |
@@ -32,10 +33,22 @@ Run a single class or test:
 | Backup | `BackupPlanningTest`, `BackupRoundTripTest` | Naming, every restore decision, manifest compatibility, full export → fresh-library restore with real file copies, ids, tags and progress. |
 | Lock & sharing | `AppLockTest`, `SharingPrefsTest`, `SharedTextTest` | Lock timing, share-intent link extraction, background-sharing default off. |
 | AI | `AiDaoTest`, `AiKeyStoreTest`, `AiDataWiperTest`, `OpenAiCompatibleProviderTest`, `AiAgentTest`, `ChatSessionTest`, `AiSettingsViewModelTest`, `ChatViewModelTest`, `ChatExportTest` | Encrypted keys and recovery with fake key material, connection edits preserving chats, HTTP and SSE with MockWebServer, approvals, cancellation, partial replies, attachment metadata, audio request formats, context estimates and Markdown export. |
+| MIDI export | `ScoreToMidiTest`, `MidiWriterTest`, `MidiExportsTest`, `MidiExportWorkerTest`, `MidiExportDialogTest` | Exact bytes, and a round trip through the parser. Triplets, ties, repeats, pickup bars, tempo changes, percussion, transposition, runaway repeats. One file per score, replaced only when the new one is ready. Runs with AI off. |
 | UI state | `AppViewModelTest` | Back stack; source switching; fallback when a peer is removed; invalid links; playlists and duplicates; bulk actions; shared links; grouped cross-device search (offline devices skipped). |
 
 `app/src/test/.../testing/TestLibrary.kt` is a shared fixture: an in-memory Room database, a real
 `LocalLibrary` and pipeline, and a fake acquirer and prober.
+
+## Check MIDI export on a device
+
+Android's synthesizer and other apps can't be tested on the JVM. After changing MIDI export:
+
+1. Turn AI off, open a MusicXML score with repeats and at least two parts, and choose **Convert to MIDI**.
+2. **Play**: the tempo, repeats and parts match the score. Leaving the app or closing the dialog stops it.
+3. **Share…** to Files or Drive: the file is named after the score and ends in `.mid`.
+4. Open the file in MuseScore or a sequencer: bar lines, tempo and track names are right.
+5. Edit and save the score, then convert again: the new file has the edit.
+6. Start a PDF conversion to MusicXML, then a MIDI export of another score: the export finishes first.
 
 ## Coverage
 
@@ -107,6 +120,8 @@ These need real devices on a real network:
 Before a release, check by hand:
 
 - Add a YouTube link at 720p, a small playlist, a direct `.mp4` link, a direct PDF link, a copied file and a linked file.
+- Import a `.mid` file from the picker, from **Share** and from **Open with** in a file manager, and compare the tempo, length
+  and tracks with a notation app. Try one large file and one renamed `.txt`; the second should fail with a reason.
 - Add a second device, stream from it, seek, and download from it.
 - Switch themes, including Daylight.
 - Share a YouTube link into the app; pause/resume a download; subscribe to a small playlist.
@@ -145,6 +160,14 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
   to end. Check the unknown-app permission prompt, Android's separate install confirmation,
   version and data after restarting, and a store-managed or restricted device. JVM tests use
   mocked releases, downloads and package identity checks.
+- MIDI playback (#101). The JVM tests run the real synthesizer, player and mixer
+  with generated samples, but not Android's Vorbis decoder or audio output. On a phone and a tablet check:
+    - every instrument in a multi-part piece sounds, held notes don't stop early, and the first play of a piece
+      starts within a few seconds (its samples are decoded then);
+    - no crackle in a dense orchestral piece, with the screen on and while scrolling;
+    - the click stays with the music through tempo changes, a new speed, a loop and a seek;
+    - leaving the app, also while the sounds are loading, stops the sound and keeps the place;
+    - a phone call or alarm pauses the music and gives it back, and another music app stops it for good.
 
 ## End-to-end and usability tests
 

@@ -222,6 +222,33 @@ class ShellRenderTest {
         }
     }
 
+    /** A MIDI file's facts and tracks (#99). */
+    private fun midiFile(id: String) = runBlocking {
+        val data = app.stillwater.testing.MidiBytes.trio()
+        val path = "library/unsorted/$id.mid"
+        c.storage.resolve(path).apply { parentFile?.mkdirs(); writeBytes(data) }
+        c.db.localFiles().insert(
+            LocalFileEntity(
+                id = id, title = "Little Waltz", titleIsExplicit = true, origin = Origin.LOCAL_FILE, storageMode = StorageMode.MANAGED,
+                input = "", sourceUrl = null, location = path, folderId = null, sizeBytes = data.size.toLong(),
+                mimeType = "audio/midi", thumbnailPath = null, addedAt = 1_764_300_000_000L, status = IngestStatus.READY,
+                progress = null, error = null, kind = FileKind.MIDI,
+            ),
+        )
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletMidi() {
+        midiFile("m1")
+        render("tablet-midi", WindowWidthSizeClass.Expanded, waitForText = "Channel 1 ") { it.open(Screen.Midi(SourceId.ThisDevice, "m1")) }
+    }
+
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneMidi() {
+        midiFile("m1")
+        render("phone-midi", WindowWidthSizeClass.Compact, waitForText = "Channel 1 ") { it.open(Screen.Midi(SourceId.ThisDevice, "m1")) }
+    }
+
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletLibrary() {
         render("tablet-library", WindowWidthSizeClass.Expanded)
@@ -601,6 +628,26 @@ class ShellRenderTest {
         compose.onNodeWithText("Update available").assertExists()
         val out = File("build/shell-renders").apply { mkdirs() }
         File(out, "phone-outdated-score.png").outputStream().use {
+            compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    @Config(qualifiers = "w412dp-h900dp-xxhdpi")
+    @Test fun phoneMidiExport() {
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                app.stillwater.ui.midi.MidiExportDialog(
+                    app.stillwater.ui.midi.MidiExportState.Ready(
+                        "f", 64, listOf("No instrument sound is set for Oboe. Most apps will play piano.", "2 grace notes were left out."),
+                    ),
+                    playing = false, unsavedEdits = false, transposed = false, problem = null,
+                    onPlay = {}, onShare = {}, onOpenWith = {}, onRetry = {}, onDismiss = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Share…").assertExists()
+        val out = File("build/shell-renders").apply { mkdirs() }
+        File(out, "phone-midi-export.png").outputStream().use {
             compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }

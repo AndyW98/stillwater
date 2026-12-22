@@ -237,6 +237,52 @@ class ConversionCoordinatorTest {
         assertEquals(ConversionState.FAILED, jobFor("b").state)
     }
 
+    private fun midi(source: String, content: String = "v1") =
+        ConversionRequest.onDevice(ConversionKind.MIDI, source, "Score $source", content)
+
+    private suspend fun midiJob(source: String) = jobs().last { it.sourceId == source && it.kind == ConversionKind.MIDI }
+
+    @Test fun `an on-device conversion needs no connection or approval`() = runBlocking {
+        assertEquals(listOf("a"), queue.submit(midi("a")).queued)
+        val job = midiJob("a")
+        assertEquals(listOf(job.id), runner.started)
+        assertNull(job.connectionId)
+        assertNull(dao.batch(job.batchId)?.providerLabel)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `approving a cost isn't enough without a connection to send to`() {
+        runBlocking { queue.submit(ConversionRequest(listOf(item("a")), connection = null, costApproved = true)) }
+    }
+
+    @Test fun `an on-device conversion doesn't wait behind provider requests, nor hold them up`() = runBlocking {
+        queue.submit(request("a", "b"))
+        queue.submit(midi("a"))
+        queue.submit(midi("b"))
+        assertEquals("one of each kind of work at a time", listOf(jobs().first { it.sourceId == "a" }.id, midiJob("a").id), runner.started)
+
+        queue.applyUpdate(RunnerUpdate.Completed(midiJob("a").id, "ma", 1, emptyList()))
+        assertEquals(midiJob("b").id, runner.started.last())
+        assertFalse(jobs().first { it.sourceId == "b" && it.kind == ConversionKind.MUSICXML }.dispatched)
+    }
+
+    @Test fun `an unchanged score isn't exported twice, an edited one is`() = runBlocking {
+        queue.submit(midi("a"))
+        queue.applyUpdate(RunnerUpdate.Completed(midiJob("a").id, "ma", 1, emptyList()))
+        facts.ready += "ma"
+        assertEquals(listOf("a"), queue.submit(midi("a")).alreadyConverted)
+        assertEquals(listOf("a"), queue.submit(midi("a", "v2")).queued)
+    }
+
+    @Test fun `an on-device job lost in a restart retries without asking about a charge`() = runBlocking {
+        queue.submit(midi("a"))
+        coordinator().recover()
+        val lost = midiJob("a")
+        assertEquals(ConversionState.FAILED, lost.state)
+        assertFalse(lost.chargePossible)
+        assertTrue(queue.retry(lost.id) is RetryResult.Queued)
+    }
+
     class FakeRunner : ConversionRunner {
         val started = mutableListOf<String>()
         val quiet = mutableListOf<Boolean>()

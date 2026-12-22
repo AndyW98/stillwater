@@ -12,7 +12,7 @@ class SearchLibraryAction(private val library: LocalLibrary) : AiAction {
     override val description = "Search titles in the library on this device."
     override val readOnly = true
     override val parametersJsonSchema = """
-        {"type":"object","properties":{"query":{"type":"string"},"kind":{"type":"string","enum":["VIDEO","PDF","OTHER"]}},"required":["query"]}
+        {"type":"object","properties":{"query":{"type":"string"},"kind":{"type":"string","enum":["VIDEO","PDF","MIDI","OTHER"]}},"required":["query"]}
     """.trimIndent()
 
     @Serializable

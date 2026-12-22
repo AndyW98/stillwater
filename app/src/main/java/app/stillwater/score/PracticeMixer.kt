@@ -53,10 +53,28 @@ class BeatGrid(var tempo: Int, meter: Meter, start: Double = 0.0) {
 /** A click in a run, at run [frame], numbered [index] in a bar of [meter]; [cue] for count-in and lead-in bars. */
 data class RunClick(val frame: Int, val index: Int, val meter: Meter, val cue: Boolean)
 
+/** The notes of a run, mono at [ScoreSynth.SAMPLE_RATE] and without clicks: rendered ahead ([PcmAudio]) or as they play. */
+interface RunAudio {
+    /** How long it is, in frames. */
+    val frames: Int
+
+    /**
+     * Adds frames [from] until [from] + [count] to [mix] at [at]; they are all inside the run. Called on the audio
+     * thread, in order except after a loop, a pause or a seek.
+     */
+    fun mixInto(from: Int, mix: FloatArray, at: Int, count: Int)
+}
+
+class PcmAudio(private val pcm: ShortArray) : RunAudio {
+    override val frames get() = pcm.size
+    override fun mixInto(from: Int, mix: FloatArray, at: Int, count: Int) {
+        for (i in 0 until count) mix[at + i] += pcm[from + i] / 32768f
+    }
+}
+
 /** One run's audio for a [BeatSync] mixer: the notes alone, the clicks kept apart, and how it lines up. */
 class PcmRun(
-    /** Mono [ScoreSynth.SAMPLE_RATE] notes, no clicks. */
-    val pcm: ShortArray,
+    val audio: RunAudio,
     /** Where the audio goes back to at its end, or -1 to play once. */
     val loopFromFrame: Int = -1,
     val clicks: List<RunClick> = emptyList(),
@@ -64,6 +82,8 @@ class PcmRun(
     val entry: BeatEntry? = null,
     /** Take over from the run playing now at this audio time of *that* run (a beat): a live re-plan. */
     val switchAtMs: Long? = null,
+    /** The run [switchAtMs] counts in. If another one has taken over meanwhile, this run starts at once instead. */
+    val switchFrom: PcmRun? = null,
 )
 
 /** A [PcmPlayer] that shares its clock with a metronome (#87): playback is mixed into the metronome's stream. */
@@ -114,7 +134,7 @@ class PracticeMixer(
     private val grid = BeatGrid(100, Meter.COMMON)
 
     private class Layer(val run: PcmRun, val onDone: () -> Unit, var start: Long, var from: Long) {
-        val size = run.pcm.size
+        val size = run.audio.frames
         val loopFrom = run.loopFromFrame.takeIf { it in 0 until size } ?: -1
         val len = if (loopFrom >= 0) size - loopFrom else 0
         val loopClicks = if (loopFrom >= 0) run.clicks.filter { it.frame >= loopFrom } else emptyList()
@@ -194,15 +214,15 @@ class PracticeMixer(
 
     // --- Playback (PcmPlayer and BeatSync) ---
 
-    override fun start(pcm: ShortArray, onDone: () -> Unit) = startRun(PcmRun(pcm), onDone)
-    override fun start(pcm: ShortArray, loopFromFrame: Int, onDone: () -> Unit) = startRun(PcmRun(pcm, loopFromFrame), onDone)
+    override fun start(pcm: ShortArray, onDone: () -> Unit) = startRun(PcmRun(PcmAudio(pcm)), onDone)
+    override fun start(pcm: ShortArray, loopFromFrame: Int, onDone: () -> Unit) = startRun(PcmRun(PcmAudio(pcm), loopFromFrame), onDone)
     override val sync: BeatSync get() = this
 
     override fun startRun(run: PcmRun, onDone: () -> Unit) {
         synchronized(lock) {
             val current = layer
             val switchAt = run.switchAtMs
-            if (switchAt != null && current != null && !current.paused) {
+            if (switchAt != null && current != null && !current.paused && (run.switchFrom ?: current.run) === current.run) {
                 val at = current.start + ScoreSynth.frameOf(switchAt)
                 val next = Layer(run, onDone, at, maxOf(at, rendered)).also { it.seek(it.from - it.start) }
                 if (at <= rendered) { next.last = current.last; layer = next; queued = null } else queued = next
@@ -341,10 +361,14 @@ class PracticeMixer(
     private fun span(a: Long, f0: Long, f1: Long, mix: FloatArray) {
         val l = layer
         if (l != null && !l.paused) {
-            for (f in maxOf(f0, l.from) until f1) {
+            var f = maxOf(f0, l.from)
+            while (f < f1) {
                 val j = f - l.start
                 if (l.ended(j)) break
-                mix[(f - a).toInt()] += l.run.pcm[l.pcmIndex(j)] / 32768f
+                val from = l.pcmIndex(j)
+                val count = minOf(f1 - f, (l.size - from).toLong()).toInt() // up to the end of the run or of this lap
+                l.run.audio.mixInto(from, mix, (f - a).toInt(), count)
+                f += count
             }
             while (true) {
                 val (j, c) = l.click() ?: break
