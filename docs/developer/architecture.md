@@ -278,6 +278,21 @@ run their own conversion loops; Downloads › Conversions and the reader observe
 - **Kinds:** `ConversionKind` names what a job produces. A new kind (MIDI, #97) adds its runner rather than a
   second queue.
 
+### Processing version
+
+`ScorePipeline.VERSION` is the version of the sheet music → MusicXML conversion, separate from the app version (#120).
+`ScoreConversions` stamps each draft with a `ScoreProvenance` (conversion version, app version, model, pages) when it
+reads the pages. The checkpoint keeps it, so a draft saved after an app update still names the version that read it, and
+`LocalLibrary.addMusicXml` stores it in `score_provenance` with the file. Backups carry it; earlier scores have no row.
+
+- **Changing the conversion:** add a `ScorePipeline.Change` with the next version. Set `recommended` only when older scores
+  lack something a feature needs, because that marks them **Update available** and converting again can cost money.
+- **Asking:** `LocalLibrary.scoreProcessing()` maps each original's id to its newest result's `ScoreProcessing`.
+  Outdated means `RECOMMENDED`. `UNKNOWN` (no row) and `COMPATIBLE` don't count, and an original that isn't in the map
+  has no MusicXML.
+- **Converting again** adds a new linked MusicXML through the queue and never edits the old one, so a failure or
+  cancellation changes nothing.
+
 ## Backup format
 
 `stillwater-backup.json` (`BackupManifest`, `format = 1`; unknown fields ignored, newer formats

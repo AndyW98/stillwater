@@ -156,6 +156,9 @@ class BackupRestorer(
         db.versions().restoreJumpLinks(m.jumpLinks.filter { it.fileId in present }.map {
             app.stillwater.versions.JumpLinkSetEntity(it.fileId, it.versionId, it.links)
         })
+        m.scoreProvenance.filter { it.fileId in present }.forEach {
+            db.scoreProvenance().insert(app.stillwater.score.ScoreProvenanceEntity(it.fileId, it.made))
+        }
         for (link in m.links) {
             if (link.fromId in present && link.toId in present) {
                 db.versions().link(FileLinkEntity(link.fromId, link.toId, link.relation))

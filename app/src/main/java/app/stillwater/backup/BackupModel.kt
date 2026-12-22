@@ -31,6 +31,8 @@ data class BackupManifest(
     val concertPieces: List<BackupConcertPiece> = emptyList(),
     /** Repeat and D.S. links placed on scores (#32). */
     val jumpLinks: List<BackupJumpLinks> = emptyList(),
+    /** How converted scores were made (#120). */
+    val scoreProvenance: List<BackupScoreProvenance> = emptyList(),
 ) {
     companion object {
         const val FORMAT = 1
@@ -142,6 +144,7 @@ data class BackupVersion(
     val id: Long, val name: String, val date: String? = null, val venue: String? = null, val notes: String? = null, val createdAt: Long = 0,
 )
 @Serializable data class BackupConcertPiece(val concertId: Long, val fileId: String, val position: Int, val ordered: Boolean = true)
+@Serializable data class BackupScoreProvenance(val fileId: String, val made: app.stillwater.score.ScoreProvenance)
 @Serializable data class BackupSubscription(val url: String, val title: String? = null, val folderId: Long? = null, val quality: String? = null)
 
 /** Readable, unique file names for the backup's videos/ folder. */

@@ -582,6 +582,29 @@ class ShellRenderTest {
         vm.close()
     }
 
+    /** Music details for a score whose conversion is out of date (#120). No real change recommends that yet, so one is made up. */
+    @Config(qualifiers = "w412dp-h900dp-xxhdpi")
+    @Test fun phoneOutdatedScore() {
+        val changes = listOf(app.stillwater.score.ScorePipeline.Change(2, "following every staff on the original page", recommended = true))
+        val made = app.stillwater.score.ScoreProvenance(1, "3.4.0", "claude-opus", 0, 4, 1)
+        val processing = app.stillwater.score.ScoreProcessing("xml", "pdf", made, app.stillwater.score.ScorePipeline.status(made, changes))
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                app.stillwater.ui.library.MusicDetailsSheet(1, emptyList(), emptyMap(), { _, _ -> }, { _, _ -> }, {}) {
+                    app.stillwater.ui.library.ScoreProcessingSection(
+                        processing, app.stillwater.ui.library.Reconversion.AVAILABLE, {}, changes,
+                    )
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithText("Update available").assertExists()
+        val out = File("build/shell-renders").apply { mkdirs() }
+        File(out, "phone-outdated-score.png").outputStream().use {
+            compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
     @Config(qualifiers = "w412dp-h900dp-xxhdpi")
     @Test fun phoneBackgroundScoreConversion() {
         val progress = app.stillwater.score.ScoreConversionStatus.Running(java.util.UUID.randomUUID(), 35, false)

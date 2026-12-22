@@ -91,6 +91,22 @@ class BackupRoundTripTest {
         suspend fun drain() { enqueued.toList().also { enqueued.clear() }.forEach { pipeline.process(it) } }
     }
 
+    @Test fun `how a score was converted survives a backup and restore`() = runTest {
+        val a = Lib(tmp.newFolder("from"))
+        val pdf = tmp.newFile("score.pdf").apply { writeText("%PDF") }
+        val source = a.library.ingest(IngestRequest.File(Uri.fromFile(pdf).toString(), keepInPlace = false, expectedKind = FileKind.PDF)); a.drain()
+        val made = app.stillwater.score.ScoreProvenance(1, "3.4.0", "vision-1", 0, 12, 7)
+        a.library.addMusicXml(source, "<score-partwise/>", "Score (MusicXML)", null, "result", made); a.drain()
+        val target = FileBackupTarget(tmp.newFolder("provenance-backup"))
+        BackupExporter(a.db, a.storage, "9.0", "Phone").export(target, includeFiles = true)
+
+        val b = Lib(tmp.newFolder("to"))
+        val plan = RestorePlanner.plan(BackupRestorer.readManifest(target), emptySet(), target::exists, canRead = { false }, redownload = false)
+        BackupRestorer(b.db, b.library, b.storage).restore(target, plan)
+        b.drain()
+        assertEquals(made, b.library.scoreProcessing().first().getValue(source).provenance)
+    }
+
     @Test fun `export with files then restore into an empty library`() = runTest {
         val a = Lib(tmp.newFolder("a"))
         val trips = a.library.createFolder("Trips")

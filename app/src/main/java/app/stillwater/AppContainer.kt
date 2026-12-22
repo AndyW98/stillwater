@@ -315,7 +315,7 @@ class AppContainer(context: Context) {
     }
     /** Sheet music to MusicXML through a vision AI connection (#71). */
     val scoreConversions by lazy {
-        app.stillwater.score.ScoreConversions(aiClient, db.ai(), localLibrary)
+        app.stillwater.score.ScoreConversions(aiClient, db.ai(), localLibrary, appVersion)
     }
     /** The one queue for every conversion (#122): the reader, multi-select and Convert all submit here. */
     val conversions by lazy {

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 19,
-    "identityHash": "ab32e2eae320479fcad449d6bdb36afa",
+    "identityHash": "3801951a557c402d2f13e5edd7690936",
     "entities": [
       {
         "tableName": "folders",
@@ -1449,50 +1449,6 @@
         ]
       },
       {
-        "tableName": "jump_link_sets",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`fileId` TEXT NOT NULL, `versionId` TEXT NOT NULL, `links` TEXT NOT NULL, PRIMARY KEY(`fileId`, `versionId`), FOREIGN KEY(`fileId`) REFERENCES `local_files`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "fileId",
-            "columnName": "fileId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "versionId",
-            "columnName": "versionId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "links",
-            "columnName": "links",
-            "affinity": "TEXT",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "fileId",
-            "versionId"
-          ]
-        },
-        "foreignKeys": [
-          {
-            "table": "local_files",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "fileId"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          }
-        ]
-      },
-      {
         "tableName": "music_labels",
         "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `name` TEXT NOT NULL, `hidden` INTEGER NOT NULL)",
         "fields": [
@@ -1957,11 +1913,76 @@
             "createSql": "CREATE INDEX IF NOT EXISTS `index_conversion_jobs_requestKey` ON `${TABLE_NAME}` (`requestKey`)"
           }
         ]
+      },
+      {
+        "tableName": "score_provenance",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`fileId` TEXT NOT NULL, `pipelineVersion` INTEGER NOT NULL, `appVersion` TEXT, `model` TEXT, `startPage` INTEGER NOT NULL, `pageCount` INTEGER NOT NULL, `convertedAt` INTEGER NOT NULL, PRIMARY KEY(`fileId`), FOREIGN KEY(`fileId`) REFERENCES `local_files`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "fileId",
+            "columnName": "fileId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "made.pipelineVersion",
+            "columnName": "pipelineVersion",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "made.appVersion",
+            "columnName": "appVersion",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "made.model",
+            "columnName": "model",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "made.startPage",
+            "columnName": "startPage",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "made.pageCount",
+            "columnName": "pageCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "made.convertedAt",
+            "columnName": "convertedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "fileId"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "local_files",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "fileId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ab32e2eae320479fcad449d6bdb36afa')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3801951a557c402d2f13e5edd7690936')"
     ]
   }
 }
