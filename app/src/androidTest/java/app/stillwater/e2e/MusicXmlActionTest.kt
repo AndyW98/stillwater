@@ -1,5 +1,7 @@
 package app.stillwater.e2e
 
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -42,24 +44,27 @@ class MusicXmlActionTest : E2eBase() {
 
         openFromLibrary("Alpha")
         waitForPage("Page 1 of 3")
-        waitFor(30_000) { shows("Switch to MusicXML") }
+        waitFor(30_000) { showsDesc("View") && shows("MIDI") }
 
-        // Switch and come back: the action never disappears.
-        clickText("Switch to MusicXML")
-        waitFor(30_000) { shows("Back to page") }
-        clickText("Back to page")
-        waitFor(30_000) { shows("Switch to MusicXML") }
+        // Switch and come back: the chooser never disappears.
+        clickText("MusicXML")
+        waitFor(30_000) { showsView("MusicXML") }
+        clickText("Page")
+        waitFor(30_000) { showsView("Page") }
 
         // Concert Mode may hide it...
         openReaderOptions()
         rule.onNodeWithText("Concert Mode").performClick()
         waitFor { showsDesc("Exit Concert Mode") }
-        waitFor { !shows("Switch to MusicXML") && !shows("Back to page") }
+        waitFor { !showsDesc("View") }
 
         // ...and leaving it brings it back.
         rule.onNodeWithContentDescription("Exit Concert Mode").performClick()
-        waitFor(30_000) { shows("Switch to MusicXML") || shows("Back to page") }
+        waitFor(30_000) { showsDesc("View") }
     }
+
+    private fun showsView(label: String) =
+        rule.onAllNodes(hasText(label) and isSelected()).fetchSemanticsNodes().isNotEmpty()
 
     @Smoke
     @Test fun e2e04b_convertActionVisibleWhenNotLinked() {

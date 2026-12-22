@@ -248,6 +248,7 @@ fun StillwaterRoot(
                             app.stillwater.ui.midi.MidiScreen(
                                 source = s.source, fileId = s.fileId, onBack = { vm.back() }, onMessage = vm::showMessage,
                                 onDownload = (s.source as? SourceId.Peer)?.let { peer -> { vm.downloadFromPeer(peer, s.fileId) } },
+                                onOpenScore = vm::openLocalFile,
                             )
                         }
                         is Screen.Image -> androidx.compose.runtime.key(s.fileId) {

@@ -340,6 +340,16 @@ class LocalLibrary(
         db.versions().observeWithSource(app.stillwater.midi.MidiExports.RELATION),
     ) { drafts, midi -> drafts.toSet() + midi }
 
+    /**
+     * The score a MIDI file was made from (#97), as the library lists it: the PDF or photo its MusicXML was converted
+     * from, else the MusicXML. Null for an imported file, or once the score is gone.
+     */
+    suspend fun scoreOfMidi(midiId: String): String? {
+        suspend fun ready(ids: List<String>) = ids.firstOrNull { get(it)?.status == IngestStatus.READY }
+        val musicXml = ready(db.versions().linkTargets(midiId, app.stillwater.midi.MidiExports.RELATION)) ?: return null
+        return ready(db.versions().linkTargets(musicXml, app.stillwater.score.PlayAlongSources.RELATION)) ?: musicXml
+    }
+
     // ---- tags ----
 
     fun tags(): Flow<List<TagSummary>> = db.tags().observeWithCounts().map { l -> l.map { TagSummary(it.id, it.name, it.videoCount) } }
@@ -468,10 +478,12 @@ class LocalLibrary(
 
     suspend fun allReady(): List<LocalFile> = videos.allReady().map { it.toDomain() }
 
+    /** The folders and how many files each lists: a file opened from its score ([generatedIds]) isn't counted. */
     fun folderOverview(): Flow<FolderOverview> = combine(
-        folders.observeTotalCount(), folders.observeUnsortedCount(), folders.observeWithCounts(),
-    ) { total, unsorted, list ->
-        FolderOverview(total, unsorted, list.map { FolderSummary(it.id, it.name, it.videoCount) })
+        videos.observePlaces(), folders.observeAll(), generatedIds(),
+    ) { places, list, generated ->
+        val counts = places.filterNot { it.id in generated }.groupingBy { it.folderId }.eachCount()
+        FolderOverview(counts.values.sum(), counts[null] ?: 0, list.map { FolderSummary(it.id, it.name, counts[it.id] ?: 0) })
     }
 
     /** Absolute file or content URI the player / LAN server can open. */

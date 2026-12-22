@@ -22,8 +22,8 @@ internal sealed interface MusicXmlAction {
     /** The link is still being looked for; shown disabled rather than missing. */
     data object Resolving : MusicXmlAction
 
-    /** A converted score exists: switch to its MusicXML view, or back to the page. */
-    data class Switch(val toMusicXml: Boolean) : MusicXmlAction
+    /** A converted score exists: choose between the page, its MusicXML and its MIDI (#102). */
+    data class Choose(val view: ScoreView) : MusicXmlAction
 
     /** No converted score yet, but converting is available. */
     data object Convert : MusicXmlAction
@@ -44,27 +44,29 @@ internal fun musicXmlAction(
     view: ScoreView,
 ): MusicXmlAction = when {
     concert -> MusicXmlAction.Hidden
-    link == ScoreLink.LINKED -> MusicXmlAction.Switch(toMusicXml = view != ScoreView.MUSICXML)
+    link == ScoreLink.LINKED -> MusicXmlAction.Choose(view)
     link == ScoreLink.RESOLVING -> MusicXmlAction.Resolving
     !canConvert -> MusicXmlAction.Hidden
     conversion == null || conversion is ScoreConversionStatus.Complete -> MusicXmlAction.Convert
     else -> MusicXmlAction.Converting(conversion.label())
 }
 
-/** What the action's button says. */
+/** What the action's button says; null when it isn't a button. */
 internal fun MusicXmlAction.text(): String? = when (this) {
-    MusicXmlAction.Hidden -> null
+    MusicXmlAction.Hidden, is MusicXmlAction.Choose -> null
     MusicXmlAction.Resolving -> "Finding MusicXML…"
-    is MusicXmlAction.Switch -> if (toMusicXml) "Switch to MusicXML" else "Back to page"
     MusicXmlAction.Convert -> "Convert to MusicXML"
     is MusicXmlAction.Converting -> label
 }
 
-/** The compact bottom action; nothing when [action] is hidden. [enabled] is false until the pages are ready. */
+/** The view chooser or the one button; nothing when [action] is hidden. [enabled] is false until the pages are ready. */
 @Composable
-internal fun MusicXmlActionRow(action: MusicXmlAction, enabled: Boolean, onClick: () -> Unit) {
-    val text = action.text() ?: return
+internal fun MusicXmlActionRow(
+    action: MusicXmlAction, enabled: Boolean, views: List<ScoreView> = ScoreView.entries, onView: (ScoreView) -> Unit = {}, onClick: () -> Unit,
+) {
+    if (action == MusicXmlAction.Hidden) return
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.Center) {
-        OutlinedButton(onClick = onClick, enabled = enabled && action != MusicXmlAction.Resolving) { Text(text) }
+        if (action is MusicXmlAction.Choose) ScoreViewChooser(action.view, onView, views = views, enabled = enabled)
+        else action.text()?.let { text -> OutlinedButton(onClick = onClick, enabled = enabled && action != MusicXmlAction.Resolving) { Text(text) } }
     }
 }

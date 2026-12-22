@@ -261,6 +261,16 @@ class PlayAlongSession(
     }
 
     /**
+     * What to highlight when something else plays this score (its MIDI, #102) and is [into] whole notes into
+     * [measure]: the last note or rest of the practised voice that has started there, or the bar before any has.
+     */
+    fun stepAt(measure: Int, into: Double): PlayStep {
+        val voice = _settings.value.voice?.takeIf(practice::contains) ?: practice.defaultVoice
+        val onset = practice.track(voice)[measure].orEmpty().lastOrNull { !it.chord && it.onset <= into + 1e-3 }?.onset
+        return PlayStep(0, measure, onset ?: 0.0)
+    }
+
+    /**
      * Plans again from where the music is now and restarts the audio there (a tempo change, say). The position and
      * the cursor carry on from the same bar and place in it, in a repeated bar too; there is a short gap while the
      * new audio is made and started. During a count-in it starts again from the chosen bar. Paused stays paused.

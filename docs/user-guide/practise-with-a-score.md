@@ -143,7 +143,7 @@ how the notes *sound*. The notation and the MusicXML file are never changed.
   lets you override the sounding transposition and MIDI program for one part; **Reset to imported** undoes it.
 
 Scores play with a simple tone, so the MIDI program is kept and shown but doesn't change the sound yet.
-[MIDI files](midi-files.md) play with instrument sounds. The settings here apply to MusicXML only.
+[The score's MIDI](#play-the-scores-midi) and other [MIDI files](midi-files.md) play with instrument sounds.
 
 ## Play along on the original page
 
@@ -172,19 +172,41 @@ a cursor moves across the page in time with it.
 - **Tracking:** **Cursor** (the default) draws a thin line across the staff at the note being played,
   moving smoothly with the beat. **Note highlight** draws a soft box over the note instead. **Tracking off**
   draws nothing. The choice is kept for all your scores.
-- **Page / MusicXML** switches between the original page and the rendered MusicXML, even while playing:
-  the music carries on from where it is. Each score remembers which view you last used. Tap a note in the
+- **Page / MusicXML / MIDI**, under the top bar, chooses the view, even while playing: the music carries on from
+  where it is. A score opens on its page the first time; after that it remembers whether you last used the page or the
+  MusicXML. Tap a note in the
   MusicXML view while paused or stopped to start from that note. To correct notes, open the MusicXML file itself (see
   [Fix a score](convert-sheet-music.md#fix-a-score)).
 - **Pages turn by themselves** when the music reaches a line that isn't on screen, in every layout. In
   **Half pages**, reaching the bottom half of a page brings the top of the next page in above it. To turn
   sooner, or not at all, see [Turn pages ahead of the music](#turn-pages-ahead-of-the-music).
-- **Switch to MusicXML / Back to page**: a button under the top bar, always there outside Concert Mode (even with
-  the play bar hidden or while drawing), does the same switch. Without a converted score it reads **Convert to
+- The view chooser is always there outside Concert Mode, even with the play bar hidden or while drawing. Without a
+  converted score there is a button in its place: **Convert to
   MusicXML** (when the AI assistant is on and the PDF is sheet music) or shows the conversion progress, and while
   Stillwater looks for the score it reads **Finding MusicXML…**. Concert Mode hides it; leaving Concert Mode brings it back.
 - **×** hides the play bar for this score. **⋮ → Play along (MusicXML)** brings it back. It's hidden in
   Concert Mode and while you draw (the music keeps playing).
+
+### Play the score's MIDI
+
+Choose **MIDI** to hear the score with instrument sounds, its written tempo changes and its dynamics. Stillwater makes
+the MIDI on your device the first time, and again after the score or its transposition changes. It's free and works
+offline. A MusicXML file without a PDF has the same choice between **MusicXML** and **MIDI**, and so does a photo.
+
+![The MIDI view of a score, at the bar chosen on its page](../assets/screens/phone-score-midi.png){ .screen .phone }
+
+- The MIDI starts from the place you had chosen in the score.
+- The [MIDI controls](midi-files.md#play-it) replace the play bar while the MIDI is in use.
+- Switch to **Page** or **MusicXML** while it plays and the music carries on. The cursor or highlight follows it there,
+  through repeats, loops and tempo changes, and pages turn as usual, also
+  [ahead of the music](#turn-pages-ahead-of-the-music) if you chose that.
+- While it's paused, tap a note or bar in the page or the MusicXML to move the MIDI there. In a repeated passage it goes
+  to the closest time that bar is played.
+- **×** closes the MIDI and goes back to the play bar, at the place the MIDI had reached. Leaving the MIDI view while
+  it isn't playing does the same.
+
+The place is marked only when the MIDI plays exactly the notes the score shows. If it doesn't, for example because you
+have edits you haven't saved, the MIDI still plays and a line above its controls says that its place isn't marked.
 
 ### Turn pages ahead of the music
 
