@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.Lifecycle
@@ -23,6 +24,9 @@ import app.stillwater.score.PlayAlong
 import app.stillwater.score.PlayAlongSession
 import app.stillwater.score.PracticeSettings
 import app.stillwater.ui.appContainer
+import app.stillwater.ui.midi.MidiFollower
+import app.stillwater.ui.midi.ScoreMidiView
+import app.stillwater.ui.midi.rememberScoreMidi
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import app.stillwater.score.PlayStep
@@ -42,14 +46,23 @@ internal class PlayAlongView(
     val follow: State<FollowRequest?>,
     val chosen: State<Pair<Int, Double>?>,
     private val pageTracking: State<PlayAlong?>,
+    /** Set while the score's MIDI plays in place of the practice playback (#102); it then says where the music is. */
+    private val midi: State<MidiFollower?>,
     val choosePosition: (measure: Int, onset: Double) -> Unit,
 ) {
+    /** What the rendered MusicXML highlights: the music's place, else the chosen start. Null: nothing for certain. */
+    fun highlighted(start: Int): Pair<Int, Double>? =
+        step.value?.let { it.measure to it.onset } ?: if (midi.value != null) null else chosen.value ?: (start to 0.0)
+
     val choose: (Int) -> Unit = { choosePosition(it, 0.0) }
 
     /** What pages draw; taps choose measures only when [taps] (the play bar is out and nothing is being drawn). */
     fun overlay(taps: Boolean) = PageOverlay(marker, if (!taps) null else { page, fx, fy ->
         pageTracking.value?.positionAt(page, fx, fy)?.let { (m, onset) -> choosePosition(m, onset); true } ?: false
     })
+
+    /** Where the practice playback is, or would start. */
+    fun place(): Pair<Int, Double> = session.position() ?: chosen.value ?: (session.start.value to 0.0)
 
     /** What to tell the person about following this score, if anything. */
     fun notice(): String? = playAlongNotice(session.linked)
@@ -80,9 +93,66 @@ internal fun playAlongNotice(linked: LinkedScore): String? {
         (if (line > 0 || measure > 0) " Where a note is uncertain, its bar or line is marked instead." else "")
 }
 
-/** A play-along session for [linked] (none for null), stopped when it's left or the app goes to the background. */
+/** A score's three views and their one playhead (#102): what is shown, and which of the two players is in use. */
+internal class ScoreViews(
+    val view: ScoreView,
+    /** The play-along, following the MIDI while [midi] is set. */
+    val playAlong: PlayAlongView?,
+    /** The MIDI and its transport while in use: as the view, or still playing behind another one. */
+    val midi: ScoreMidiView?,
+    val choose: (ScoreView) -> Unit,
+    /** Goes back to the practice playback, at the place the MIDI had reached. */
+    val closeMidi: () -> Unit,
+)
+
+/**
+ * [linked]'s views. Choosing MIDI hands it the place in the score, and it plays in place of the practice playback;
+ * another view follows it for as long as it plays. Once it isn't playing, leaving it hands the place back.
+ */
 @Composable
-internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): PlayAlongView? {
+internal fun rememberScoreViews(linked: LinkedScore?, prefs: PlayAlongPrefs, onMessage: (String) -> Unit): ScoreViews {
+    val remembered by prefs.view.collectAsStateWithLifecycle()
+    var midiShown by rememberSaveable(linked?.musicXmlId) { mutableStateOf(false) }
+    var midiOpen by rememberSaveable(linked?.musicXmlId) { mutableStateOf(false) }
+    val startAt = remember(linked) { mutableStateOf<Pair<Int, Double>?>(null) }
+    val midi = rememberScoreMidi(linked?.musicXmlId, linked?.score, midiOpen, { startAt.value }, onMessage)
+    val playAlong = rememberPlayAlong(linked, prefs, midi?.follower)
+    var handBack by remember(linked) { mutableStateOf<Pair<Int, Double>?>(null) }
+    // Once the MIDI is closed, so the choice goes to the practice playback.
+    LaunchedEffect(midiOpen, handBack) {
+        val place = handBack ?: return@LaunchedEffect
+        if (!midiOpen) { playAlong?.choosePosition(place.first, place.second); handBack = null }
+    }
+    fun close() {
+        handBack = midi?.follower?.leavingAt()
+        midiOpen = false
+        midiShown = false
+    }
+    return ScoreViews(
+        if (midiShown && linked != null) ScoreView.MIDI else remembered, playAlong, midi,
+        choose = { v ->
+            if (v == ScoreView.MIDI) {
+                if (!midiOpen) {
+                    startAt.value = playAlong?.place()
+                    playAlong?.session?.silence()
+                    midiOpen = true
+                }
+                midiShown = true
+            } else {
+                prefs.setView(v)
+                if (midi?.playing == true) midiShown = false else close()
+            }
+        },
+        closeMidi = ::close,
+    )
+}
+
+/**
+ * A play-along session for [linked] (none for null), stopped when it's left or the app goes to the background. With
+ * [midi] the views follow the score's MIDI instead (#102), and a tap moves that; the session keeps still.
+ */
+@Composable
+internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs, midi: MidiFollower? = null): PlayAlongView? {
     if (linked == null) return null
     val playerPrefs = appContainer().playerPrefs
     // The metronome outlives a session (#87), so it keeps going while the pages and views change.
@@ -111,7 +181,17 @@ internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): Pla
     val requests = remember(session) { mutableIntStateOf(0) }
     // Every frame while playing, so the cursor glides with the beat.
     val jumps by session.jumps.collectAsStateWithLifecycle()
-    LaunchedEffect(session, state, jumps) {
+    val follower = rememberUpdatedState(midi)
+    val midiState = midi?.playback?.player?.state?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(session, state, jumps, midi, midiState, midi?.playback?.moves) {
+        if (midi != null) {
+            do {
+                position.value = midi.position()
+                step.value = position.value?.let { (m, into) -> session.stepAt(m, into) }
+                if (midi.playing) withFrameNanos { }
+            } while (midi.playing)
+            return@LaunchedEffect
+        }
         position.value = session.position()
         step.value = session.step()
         while (state == ScorePlayer.State.PLAYING) {
@@ -144,12 +224,16 @@ internal fun rememberPlayAlong(linked: LinkedScore?, prefs: PlayAlongPrefs): Pla
     val marker = remember(session) {
         derivedStateOf {
             val p = currentTracking.value ?: return@derivedStateOf null
-            (position.value ?: chosen.value.takeIf { state == ScorePlayer.State.STOPPED })?.let { (m, into) -> p.marker(m, into, tracking) }
+            (position.value ?: chosen.value.takeIf { state == ScorePlayer.State.STOPPED && follower.value == null })?.let { (m, into) -> p.marker(m, into, tracking) }
         }
     }
     return remember(session, prefs) {
-        PlayAlongView(session, prefs, position, step, marker, follow, chosen, currentTracking) { m, onset ->
-            session.select(m, onset)?.let { selected ->
+        PlayAlongView(session, prefs, position, step, marker, follow, chosen, currentTracking, follower) { m, onset ->
+            val playing = follower.value
+            if (playing != null) {
+                // As with the practice playback, a tap while the music plays doesn't move it.
+                if (!playing.playing) playing.goTo(m, onset)
+            } else session.select(m, onset)?.let { selected ->
                 chosen.value = selected
                 position.value = session.position()
                 step.value = session.step() ?: PlayStep(0, selected.first, selected.second)

@@ -481,11 +481,16 @@ internal fun <S> ReaderContent(
     // Playing along with the converted MusicXML (#75): the play bar is out while practising, not in Concert Mode or
     // while drawing; the original page stays the default view.
     val playPrefs = remember(layoutKey) { PlayAlongPrefs(context.applicationContext, layoutKey) }
-    val playAlong = rememberPlayAlong(linkedScore, playPrefs)
+    val views = rememberScoreViews(linkedScore, playPrefs) { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    val playAlong = views.playAlong
+    // Concert Mode shows only the page, and nothing of the MIDI's controls.
+    LaunchedEffect(concert) { if (concert && views.midi != null) views.closeMidi() }
     val barShown by playPrefs.barShown.collectAsStateWithLifecycle()
-    val scoreView by playPrefs.view.collectAsStateWithLifecycle()
+    val scoreView = views.view
     val trackingMode by playPrefs.tracking.collectAsStateWithLifecycle()
-    val showBar = playAlong != null && barShown && !concert && !drawing
+    val showMidiBar = views.midi != null && !concert && !drawing
+    val showBar = playAlong != null && barShown && !concert && !drawing && !showMidiBar
+    val showMidiView = views.midi != null && scoreView == ScoreView.MIDI && !concert && !drawing
     val showMusicXml = playAlong != null && scoreView == ScoreView.MUSICXML && !concert && !drawing
 
     ReaderFrame(
@@ -570,7 +575,7 @@ internal fun <S> ReaderContent(
                         DropdownMenuItem(
                             text = { Text("Convert to MIDI…") },
                             enabled = ready != null && !linkResolving,
-                            onClick = { options = false; playAlong?.session?.silence(); showMidi = true },
+                            onClick = { options = false; playAlong?.session?.silence(); views.closeMidi(); showMidi = true },
                         )
                     }
                 }
@@ -595,12 +600,13 @@ internal fun <S> ReaderContent(
                 },
                 canConvert = convertScore != null, conversion = conversionStatus, view = scoreView,
             )
-            MusicXmlActionRow(mxAction, enabled = ready != null) {
+            MusicXmlActionRow(
+                mxAction, enabled = ready != null,
+                views = if (exportMidi != null) ScoreView.entries else ScoreView.entries - ScoreView.MIDI, onView = views.choose,
+            ) {
                 when (mxAction) {
-                    is MusicXmlAction.Switch ->
-                        playPrefs.setView(if (mxAction.toMusicXml) ScoreView.MUSICXML else ScoreView.ORIGINAL)
                     MusicXmlAction.Convert, is MusicXmlAction.Converting -> showConvert = true
-                    MusicXmlAction.Resolving, MusicXmlAction.Hidden -> {}
+                    MusicXmlAction.Resolving, MusicXmlAction.Hidden, is MusicXmlAction.Choose -> {}
                 }
             }
             if (readAloud != null && !concert) ReadAloudBar(readAloud)
@@ -626,7 +632,8 @@ internal fun <S> ReaderContent(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // The sidebar handle sits at the bottom edge. Keep the left drawing handle above it in short windows.
                 val shortLeftEdge = navigation != null && maxHeight < 160.dp && handleSide.left
-                if (showMusicXml && playAlong != null) MusicXmlPane(playAlong) else when (val s = state) {
+                if (showMidiView) app.stillwater.ui.midi.ScoreMidiPane(views.midi!!)
+                else if (showMusicXml && playAlong != null) MusicXmlPane(playAlong) else when (val s = state) {
                     is ReaderState.Loading -> Centered { Spinner(s.progress) }
                     is ReaderState.Error -> ReaderError(s, onRetry = vm::retry)
                     is ReaderState.Ready -> when {
@@ -636,7 +643,7 @@ internal fun <S> ReaderContent(
                         else -> key(pageVisit, pageJumps) {
                             Pages(vm, s, selected, draft, ink?.let { PageInk(it, drawing, fingerDraws = toolbarOpen, tool = tool, eraserMode = eraserMode, eraserRadius = eraserSize.radius) }, swapPageTurn,
                                 readingMode, dividers, layoutPrefs::setDivider,
-                                playAlong?.overlay(taps = showBar), playAlong?.follow,
+                                playAlong?.overlay(taps = showBar || showMidiBar), playAlong?.follow,
                                 onEdge = setlist?.takeIf { concert }?.onEdgeTurn)
                         }
                     }
@@ -664,11 +671,11 @@ internal fun <S> ReaderContent(
                 }
                 if (!concert) navigation?.invoke(this)
             }
+            if (showMidiBar) app.stillwater.ui.midi.ScoreMidiBar(views.midi!!, onClose = views.closeMidi)
             if (showBar && playAlong != null) {
                 PlayAlongBar(
                     playAlong.session, playAlong.position,
                     tracking = trackingMode, onTracking = playPrefs::setTracking,
-                    view = scoreView, onView = playPrefs::setView,
                     onChoose = playAlong.choose,
                     onPlayPause = {
                         if (!playAlong.session.playPause()) Toast.makeText(context, "Nothing to play here", Toast.LENGTH_SHORT).show()

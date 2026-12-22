@@ -30,7 +30,7 @@ Neither runs in the Robolectric unit-test job. They need an emulator (or a devic
 | E2E-01 | Import PDFs, add to a concert, drag an Unordered piece into the performance order, reorder by drag, leave and reopen the editor, recreate the activity, relaunch the app: the order persists | `ConcertJourneysTest.e2e01_dragReorderPersists` | full | #118 fix |
 | E2E-02 | Start Concert Mode, go to the next piece, end the concert | `ConcertJourneysTest.e2e02_concertModeNextAndExit` | smoke | |
 | E2E-03 | Open a PDF in the reader and go back; open a MusicXML score and go back | `ReaderJourneysTest.e2e03_openPdfAndMusicXmlAndGoBack` | smoke | |
-| E2E-04a | A PDF linked to its MusicXML shows *Switch to MusicXML* / *Back to page* outside Concert Mode, hides it inside, and gets it back on exit | `MusicXmlActionTest.e2e04a_switchActionVisibleOutsideConcertMode` | full | #123 fix |
+| E2E-04a | A PDF linked to its MusicXML shows the *Page* / *MusicXML* / *MIDI* chooser outside Concert Mode, hides it inside, and gets it back on exit | `MusicXmlActionTest.e2e04a_switchActionVisibleOutsideConcertMode` | full | #123 fix |
 | E2E-04b | A PDF with no MusicXML shows *Convert to MusicXML* (AI on) outside Concert Mode, hides it inside, and gets it back on exit | `MusicXmlActionTest.e2e04b_convertActionVisibleWhenNotLinked` | full | #123 fix |
 | E2E-05 | Send the app to the background and bring it back, then recreate the activity: the reader stays on the same page | `ReaderJourneysTest.e2e05_backgroundRestoreKeepsPage` | smoke | |
 | E2E-06 | Metronome in the score viewer starts and stops (no audio assertion) | `ReaderJourneysTest.e2e06_metronomeStartStop` | full | |

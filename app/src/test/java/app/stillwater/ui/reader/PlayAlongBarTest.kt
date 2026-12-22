@@ -47,15 +47,14 @@ class PlayAlongBarTest {
         return PlayAlongSession(ScorePlayer(audio), LinkedScore("x", xml, MusicXmlScore.parse(xml), null))
     }
 
-    @Test fun `tapping a bar on the strip chooses it, play starts there, and the view can switch`() {
+    @Test fun `tapping a bar on the strip chooses it, and play starts there`() {
         val audio = SilentAudio()
         val session = session(audio)
         val chosen = mutableListOf<Int>()
-        var view = ScoreView.ORIGINAL
         compose.setContent {
             StillwaterTheme(Palettes.default) {
                 PlayAlongBar(
-                    session, idle, TrackingMode.CURSOR, {}, ScoreView.ORIGINAL, { view = it },
+                    session, idle, TrackingMode.CURSOR, {},
                     onChoose = { chosen += it; session.select(it) }, onPlayPause = { session.playPause() }, onClose = {}, notice = "Followed by the bar.",
                 )
             }
@@ -67,8 +66,6 @@ class PlayAlongBarTest {
         compose.onNodeWithContentDescription("Play from bar 17").performClick()
         assertEquals(1, audio.starts)
         assertEquals(16, session.start.value)
-        compose.onNodeWithText("MusicXML").performClick()
-        assertEquals(ScoreView.MUSICXML, view)
         compose.onNodeWithText("Followed by the bar.").assertExists()
     }
 
@@ -77,7 +74,7 @@ class PlayAlongBarTest {
         val chosen = mutableListOf<Int>()
         compose.setContent {
             StillwaterTheme(Palettes.default) {
-                PlayAlongBar(session, idle, TrackingMode.CURSOR, {}, ScoreView.ORIGINAL, {}, onChoose = { chosen += it }, onPlayPause = {}, onClose = {}, notice = null)
+                PlayAlongBar(session, idle, TrackingMode.CURSOR, {}, onChoose = { chosen += it }, onPlayPause = {}, onClose = {}, notice = null)
             }
         }
         compose.onNodeWithContentDescription("Measures", substring = true).performTouchInput { swipeRight(startX = width * 0.1f, endX = width * 0.6f) }
@@ -102,13 +99,18 @@ class PlayAlongBarTest {
         // The view is per score; tracking is for all.
         assertEquals(ScoreView.ORIGINAL, PlayAlongPrefs(context, "b").view.value)
         assertEquals(TrackingMode.HIGHLIGHT, PlayAlongPrefs(context, "b").tracking.value)
+        // A score never opens on its MIDI: that view isn't remembered, even if it was once stored.
+        prefs.setView(ScoreView.MIDI)
+        assertEquals(ScoreView.MUSICXML, PlayAlongPrefs(context, "a").view.value)
+        context.getSharedPreferences("play_along", 0).edit().putString("view:c", "MIDI").commit()
+        assertEquals(ScoreView.ORIGINAL, PlayAlongPrefs(context, "c").view.value)
     }
 
     @Test fun `the Loop chip loops from the start bar, the steppers move its ends, and a drag sets the range`() {
         val session = session(SilentAudio())
         compose.setContent {
             StillwaterTheme(Palettes.default) {
-                PlayAlongBar(session, idle, TrackingMode.CURSOR, {}, ScoreView.ORIGINAL, {}, onChoose = { session.select(it) }, onPlayPause = {}, onClose = {}, notice = null)
+                PlayAlongBar(session, idle, TrackingMode.CURSOR, {}, onChoose = { session.select(it) }, onPlayPause = {}, onClose = {}, notice = null)
             }
         }
         session.select(4)
@@ -131,7 +133,7 @@ class PlayAlongBarTest {
         val session = session(audio)
         compose.setContent {
             StillwaterTheme(Palettes.default) {
-                PlayAlongBar(session, idle, TrackingMode.CURSOR, {}, ScoreView.ORIGINAL, {}, onChoose = {}, onPlayPause = { session.playPause() }, onClose = {}, notice = null)
+                PlayAlongBar(session, idle, TrackingMode.CURSOR, {}, onChoose = {}, onPlayPause = { session.playPause() }, onClose = {}, notice = null)
             }
         }
         compose.onNodeWithContentDescription("Play from bar 1").performClick()

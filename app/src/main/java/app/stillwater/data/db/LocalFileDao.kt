@@ -100,6 +100,10 @@ interface LocalFileDao {
     @Query("SELECT * FROM local_files WHERE status IN ('PENDING','ACQUIRING','PROBING')")
     suspend fun unfinished(): List<LocalFileWithDetails>
 
+    /** Every file and the folder it is in. */
+    @Query("SELECT id, folderId FROM local_files")
+    fun observePlaces(): Flow<List<FilePlace>>
+
     @Query("SELECT COUNT(*) FROM local_files WHERE location = :location")
     suspend fun countWithLocation(location: String): Int
 
@@ -158,20 +162,8 @@ interface FolderDao {
     @Query("SELECT * FROM folders WHERE name = :name COLLATE NOCASE LIMIT 1")
     suspend fun byName(name: String): FolderEntity?
 
-    @Query(
-        """
-        SELECT f.id, f.name, COUNT(v.id) AS videoCount
-        FROM folders f LEFT JOIN local_files v ON v.folderId = f.id
-        GROUP BY f.id ORDER BY f.name COLLATE NOCASE
-        """,
-    )
-    fun observeWithCounts(): Flow<List<FolderWithCount>>
-
-    @Query("SELECT COUNT(*) FROM local_files WHERE folderId IS NULL")
-    fun observeUnsortedCount(): Flow<Int>
-
-    @Query("SELECT COUNT(*) FROM local_files")
-    fun observeTotalCount(): Flow<Int>
+    @Query("SELECT * FROM folders ORDER BY name COLLATE NOCASE")
+    fun observeAll(): Flow<List<FolderEntity>>
 
     @Query("SELECT COUNT(*) FROM folders WHERE name = :name COLLATE NOCASE AND id != :exceptId")
     suspend fun countNamed(name: String, exceptId: Long = -1): Int

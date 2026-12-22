@@ -101,11 +101,8 @@ data class LocalFileWithDetails(
     @Relation(parentColumn = "id", entityColumn = "fileId") val pdf: PdfDetailsEntity?,
 )
 
-data class FolderWithCount(
-    val id: Long,
-    val name: String,
-    val videoCount: Int,
-)
+/** Which folder a file is in; null for Unsorted. */
+data class FilePlace(val id: String, val folderId: Long?)
 
 /**
  * The peer allowlist. Only devices listed here ever appear as sources; discovery results for

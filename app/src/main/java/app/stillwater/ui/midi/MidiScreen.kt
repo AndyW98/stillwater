@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +70,8 @@ fun MidiScreen(
     onBack: () -> Unit,
     onMessage: (String) -> Unit,
     onDownload: (() -> Unit)? = null,
+    /** Opens the score a MIDI file was made from (#102), where the MIDI is one of its views. */
+    onOpenScore: ((String) -> Unit)? = null,
 ) {
     val container = appContainer()
     val context = LocalContext.current.applicationContext
@@ -88,7 +91,11 @@ fun MidiScreen(
             MidiState.Error("Couldn't read this MIDI file")
         }
     }
+    val scoreId by produceState<String?>(null, source, fileId) {
+        value = if (source == SourceId.ThisDevice) container.localLibrary.scoreOfMidi(fileId) else null
+    }
     val actions: @Composable () -> Unit = {
+        scoreId?.let { id -> if (onOpenScore != null) TextButton(onClick = { onOpenScore(id) }) { Text("Open score") } }
         if (source is SourceId.Peer && onDownload != null) DownloadAction(source, fileId, onDownload)
         if (source == SourceId.ThisDevice) {
             IconButton(onClick = {
@@ -104,8 +111,9 @@ fun MidiScreen(
             MidiState.Loading -> Centered { CircularProgressIndicator() }
             is MidiState.Error -> Centered { Text(s.message, color = Sw.TextDim) }
             is MidiState.Ready -> Column {
-                Box(Modifier.weight(1f)) { MidiOverview(s.file, s.summary) }
-                if (s.summary.noteCount > 0) MidiPlayBar(rememberMidiPlayback(s.file, onMessage), s.summary)
+                val playback = if (s.summary.noteCount > 0) rememberMidiPlayback(s.file, onMessage) else null
+                Box(Modifier.weight(1f)) { MidiPane(s.file, s.summary, playback) }
+                if (playback != null) MidiPlayBar(playback, s.summary)
             }
         }
     }
@@ -113,7 +121,7 @@ fun MidiScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MidiOverview(file: MidiFile, summary: MidiSummary) {
+internal fun MidiPane(file: MidiFile, summary: MidiSummary, @Suppress("UNUSED_PARAMETER") playback: MidiPlayback?) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = 840.dp).fillMaxSize().padding(horizontal = 16.dp),

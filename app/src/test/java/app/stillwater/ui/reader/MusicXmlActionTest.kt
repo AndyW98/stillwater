@@ -3,6 +3,7 @@ package app.stillwater.ui.reader
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -32,11 +33,10 @@ class MusicXmlActionTest {
         conversion: ScoreConversionStatus? = null, view: ScoreView = ScoreView.ORIGINAL,
     ) = musicXmlAction(concert, link, canConvert, conversion, view)
 
-    @Test fun `a converted score offers the switch in both views`() {
-        assertEquals(MusicXmlAction.Switch(true), action(link = ScoreLink.LINKED))
-        assertEquals(MusicXmlAction.Switch(false), action(link = ScoreLink.LINKED, view = ScoreView.MUSICXML))
+    @Test fun `a converted score offers every view, whichever is shown`() {
+        for (view in ScoreView.entries) assertEquals(MusicXmlAction.Choose(view), action(link = ScoreLink.LINKED, view = view))
         // Whether conversion is available or running does not matter once a score exists.
-        assertEquals(MusicXmlAction.Switch(true), action(link = ScoreLink.LINKED, canConvert = true, conversion = running))
+        assertEquals(MusicXmlAction.Choose(ScoreView.ORIGINAL), action(link = ScoreLink.LINKED, canConvert = true, conversion = running))
     }
 
     @Test fun `without a converted score it offers converting when available`() {
@@ -67,24 +67,26 @@ class MusicXmlActionTest {
     @Test fun `the action shows outside Concert Mode, hides in it and returns after`() {
         val concert = mutableStateOf(false)
         val view = mutableStateOf(ScoreView.ORIGINAL)
-        val clicks = mutableListOf<MusicXmlAction>()
+        val chosen = mutableListOf<ScoreView>()
         compose.setContent {
             StillwaterTheme(Palettes.default) {
                 val a = musicXmlAction(concert.value, ScoreLink.LINKED, canConvert = true, conversion = null, view = view.value)
-                MusicXmlActionRow(a, enabled = true) { clicks += a }
+                MusicXmlActionRow(a, enabled = true, onView = { chosen += it }) {}
             }
         }
-        compose.onNodeWithText("Switch to MusicXML").assertIsEnabled().performClick()
+        compose.onNodeWithText("Page").assertIsSelected()
+        compose.onNodeWithText("MusicXML").assertIsEnabled().performClick()
+        compose.onNodeWithText("MIDI").performClick()
         concert.value = true
         compose.waitForIdle()
-        compose.onNodeWithText("Switch to MusicXML").assertDoesNotExist()
+        compose.onNodeWithText("MusicXML").assertDoesNotExist()
         concert.value = false
         compose.waitForIdle()
-        compose.onNodeWithText("Switch to MusicXML").assertExists()
+        compose.onNodeWithText("MusicXML").assertExists()
         view.value = ScoreView.MUSICXML
         compose.waitForIdle()
-        compose.onNodeWithText("Back to page").assertExists()
-        assertEquals(listOf<MusicXmlAction>(MusicXmlAction.Switch(true)), clicks)
+        compose.onNodeWithText("MusicXML").assertIsSelected()
+        assertEquals(listOf(ScoreView.MUSICXML, ScoreView.MIDI), chosen)
     }
 
     @Test fun `the label follows the link and conversion state`() {
@@ -104,6 +106,6 @@ class MusicXmlActionTest {
         compose.onNodeWithText("Reading sheet music… 40%").assertExists()
         link.value = ScoreLink.LINKED
         compose.waitForIdle()
-        compose.onNodeWithText("Switch to MusicXML").assertExists()
+        compose.onNodeWithText("MusicXML").assertExists()
     }
 }
