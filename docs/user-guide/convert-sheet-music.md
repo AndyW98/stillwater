@@ -15,6 +15,8 @@ an AI model that can see images (see [Connect a provider](ai-assistant.md#connec
 3. Choose **This page** or **All pages**, then **Convert**. Keep reading, switch to another file, or
    leave the app. When you return, tap the conversion status in the reader to see how much of the
    score Stillwater has read. The percentage measures the printed music read so far.
+   The conversion is also listed under **Downloads → Conversions**
+   (see [Conversions](downloads.md#conversions)).
 4. When the draft is ready, **"‹title› (MusicXML)"** appears next to the original. If Android
    notifications are enabled for Stillwater, the completion notification opens the original score.
    **MusicXML draft ready** in the reader options shows the conversion warnings and can open the draft.

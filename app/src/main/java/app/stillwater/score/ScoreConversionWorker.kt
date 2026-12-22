@@ -40,6 +40,8 @@ class ScoreConversionWorker(context: Context, params: WorkerParameters) : Corout
         val sourceId = inputData.getString(SOURCE) ?: return@withContext Result.failure()
         val resumeId = inputData.getString(RESUME)?.let(UUID::fromString)
         val resultId = (resumeId ?: id).toString()
+        // Items of a batch finish quietly: Downloads › Conversions shows them without a notification each (#122).
+        val quiet = inputData.getBoolean(QUIET, false)
         val checkpoint = ScoreConversionCheckpoint(root(applicationContext), resumeId ?: id)
         val app = (applicationContext as StillwaterApp).container
         val library = app.localLibrary
@@ -49,7 +51,7 @@ class ScoreConversionWorker(context: Context, params: WorkerParameters) : Corout
         try {
             val saved = checkpoint.readDraft()
             if (library.get(resultId)?.status == IngestStatus.READY) {
-                return@withContext complete(sourceId, resultId, saved, checkpoint, notify = app.aiClient.enabled)
+                return@withContext complete(sourceId, resultId, saved, checkpoint, notify = app.aiClient.enabled && !quiet)
             }
             if (!app.aiClient.enabled) return@withContext failure(checkpoint, "Turn on AI before continuing.")
 
@@ -90,7 +92,7 @@ class ScoreConversionWorker(context: Context, params: WorkerParameters) : Corout
             if (!app.scoreConversions.awaitReady(resultId)) {
                 return@withContext failure(checkpoint, "The draft was read, but it could not be added to the library yet.")
             }
-            complete(sourceId, resultId, draft, checkpoint, notify = app.aiClient.enabled)
+            complete(sourceId, resultId, draft, checkpoint, notify = app.aiClient.enabled && !quiet)
         } catch (e: CancellationException) {
             currentCoroutineContext().ensureActive()
             failure(checkpoint, "Conversion stopped when AI became unavailable.")
@@ -167,6 +169,7 @@ class ScoreConversionWorker(context: Context, params: WorkerParameters) : Corout
         internal const val START = "startPage"
         internal const val COUNT = "pageCount"
         internal const val RESUME = "savedDraftId"
+        internal const val QUIET = "quiet"
         internal const val PROGRESS = "progress"
         internal const val SAVING = "saving"
         internal const val CHARGE = "chargePossible"

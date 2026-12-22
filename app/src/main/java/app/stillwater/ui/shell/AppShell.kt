@@ -286,7 +286,7 @@ fun StillwaterRoot(
                         is Screen.Concert -> androidx.compose.runtime.key(s.id) {
                             app.stillwater.ui.concerts.ConcertScreen(s.id, onBack = { vm.back() }, onStart = vm::startConcert)
                         }
-                        Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() }) {
+                        Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() }, onOpenFile = vm::openLocalFile) {
                             app.stillwater.ui.downloads.SubscriptionsList()
                         }
                     }

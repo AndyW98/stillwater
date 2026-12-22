@@ -22,6 +22,20 @@ The badge shows how many items are waiting.
 - ✕ cancels and removes the item.
 - How many run at once: **Settings → Downloads → Simultaneous downloads** (1–4, default 2).
 
+## Conversions
+
+The **Conversions** tab on the same screen lists every score conversion, whether you started it from a
+score or for several scores at once. The badge counts unfinished conversions along with downloads.
+
+- Conversions run **one at a time** in the background. You can leave the screen or the app.
+- A conversion of several scores shows its overall progress; tap it to see each score. A failure in one
+  score doesn't stop or undo the others.
+- ✕ cancels a conversion. One that hasn't started yet is removed from the queue without sending anything.
+- ↻ retries a failed or cancelled conversion. If the draft was already downloaded, it's only saved, with no
+  new request. If pages were already sent, Stillwater asks first, because your provider may charge again.
+- Open a finished conversion to see its MusicXML draft.
+- **Clear finished** empties the list. Your scores and their MusicXML drafts stay in the library.
+
 ## Download settings
 
 In **Settings → Downloads**:

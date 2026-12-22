@@ -248,7 +248,15 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v17 gains an empty conversion queue`() {
+        helper.createDatabase(DB, 17).close()
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT COUNT(*) FROM conversion_jobs").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM conversion_batches").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 17 }
+        const val LATEST = 18 }
 }

@@ -589,8 +589,10 @@ class AppViewModel(
         .map { list -> list.filter { it.resumable }.sortedByDescending { it.lastPlayedAt ?: 0 }.take(12) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Items still on their way (queued, downloading, paused or failed), for the badge. */
-    val queueCount: StateFlow<Int> = c.localLibrary.downloads().map { it.size }
+    /** Items still on their way (downloads queued, downloading, paused or failed, and unfinished conversions), for the badge. */
+    val queueCount: StateFlow<Int> = combine(c.localLibrary.downloads(), c.conversions.jobs()) { downloads, jobs ->
+        downloads.size + jobs.count { !it.state.finished }
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     private val _messages = Channel<String>(Channel.BUFFERED)
