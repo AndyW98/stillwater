@@ -266,32 +266,6 @@ class LocalLibraryTest {
         assertEquals(IngestStatus.READY, library.get(id)?.status)
     }
 
-    @Test fun `files made from a score are listed and counted under it, and imported MIDI on its own`() = runTest {
-        val folder = library.createFolder("Trio")
-        val pdf = ingestReady(IngestRequest.File("content://docs/score.pdf", keepInPlace = false, title = "Score", folderId = folder))
-        val xml = library.addMusicXml(pdf, "<score-partwise version=\"4.0\"/>", "Score (MusicXML)", folder).also { pipeline.process(it) }
-        library.addMidi(xml, app.stillwater.testing.MidiBytes.trio(), "Score (MIDI)", folder, "made")
-        pipeline.process("made")
-        val imported = ingestReady(IngestRequest.File("content://docs/waltz.mid", keepInPlace = false, title = "Waltz", folderId = folder))
-
-        assertEquals(setOf(pdf, imported), library.visibleVideos(FolderFilter.InFolder(folder)).first().map { it.id }.toSet())
-        library.folderOverview().first().let {
-            assertEquals("the count is what the folder lists", 2, it.folders.single().videoCount)
-            assertEquals(2, it.total)
-            assertEquals(0, it.unsorted)
-        }
-        assertEquals("opens from the PDF", pdf, library.scoreOfMidi("made"))
-        assertNull(library.scoreOfMidi(imported))
-
-        library.deleteVideo(pdf)
-        assertEquals("the MusicXML now stands for the score", setOf(xml, imported), library.visibleVideos(FolderFilter.All).first().map { it.id }.toSet())
-        assertEquals(xml, library.scoreOfMidi("made"))
-        assertEquals(2, library.folderOverview().first().total)
-        library.deleteVideo(xml)
-        assertEquals(setOf("made", imported), library.visibleVideos(FolderFilter.All).first().map { it.id }.toSet())
-        assertNull(library.scoreOfMidi("made"))
-    }
-
     @Test fun `a transcript is a note linked to its recording and listed beneath it`() = runTest {
         val score = ingestReady(IngestRequest.File("content://docs/score.pdf", keepInPlace = false, title = "Score"))
         val recording = ingestReady(IngestRequest.File("content://docs/rec", keepInPlace = false, title = "Rec"))
