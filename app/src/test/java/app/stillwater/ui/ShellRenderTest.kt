@@ -583,6 +583,26 @@ class ShellRenderTest {
     }
 
     @Config(qualifiers = "w412dp-h900dp-xxhdpi")
+    @Test fun phoneMidiExport() {
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                app.stillwater.ui.midi.MidiExportDialog(
+                    app.stillwater.ui.midi.MidiExportState.Ready(
+                        "f", 64, listOf("No instrument sound is set for Oboe. Most apps will play piano.", "2 grace notes were left out."),
+                    ),
+                    playing = false, unsavedEdits = false, transposed = false, problem = null,
+                    onPlay = {}, onShare = {}, onOpenWith = {}, onRetry = {}, onDismiss = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Share…").assertExists()
+        val out = File("build/shell-renders").apply { mkdirs() }
+        File(out, "phone-midi-export.png").outputStream().use {
+            compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    @Config(qualifiers = "w412dp-h900dp-xxhdpi")
     @Test fun phoneBackgroundScoreConversion() {
         val progress = app.stillwater.score.ScoreConversionStatus.Running(java.util.UUID.randomUUID(), 35, false)
         compose.setContent {
