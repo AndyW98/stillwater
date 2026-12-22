@@ -1,8 +1,8 @@
 package app.stillwater.ui.library
 
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
@@ -83,9 +84,23 @@ fun ListControls(options: ListOptions, showFavorites: Boolean, onChange: ((ListO
     }
 }
 
+/** The library's Actions menu (#121). Shown only for this device's library with AI on: everything in it converts scores. */
+@Composable
+fun LibraryActions(onConvertAll: () -> Unit, onConversions: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "Actions") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Convert all PDFs…") }, leadingIcon = { Icon(Icons.Rounded.MusicNote, null) }, onClick = { open = false; onConvertAll() })
+            DropdownMenuItem(text = { Text("Conversions") }, leadingIcon = { Icon(Icons.Rounded.Download, null) }, onClick = { open = false; onConversions() })
+        }
+    }
+}
+
 /** All / Videos / PDFs / Notes / MIDI / Other chips; call only when [showKindChips] says so. */
 @Composable
 fun KindChips(active: FileKind?, onSelect: (FileKind?) -> Unit, modifier: Modifier = Modifier) {
+    // Scrolls sideways: on a narrow phone the last chip would otherwise be squeezed into a tall, one-letter column.
     Row(
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -146,6 +161,8 @@ fun SelectionBar(
     onShare: (() -> Unit)? = null,
     /** "Save a copy…" of exactly one of this device's files to Files, Drive, etc.; null hides it. */
     onSaveCopy: (() -> Unit)? = null,
+    /** "Convert to MusicXML…" for the selected PDFs (#121); null hides it. */
+    onConvert: (() -> Unit)? = null,
 ) {
     var choosingRole by remember { mutableStateOf(false) }
     var tagging by remember { mutableStateOf(false) }
@@ -194,6 +211,9 @@ fun SelectionBar(
                             }
                             if (onMusicDetails != null) {
                                 DropdownMenuItem(text = { Text("Music details…") }, leadingIcon = { Icon(Icons.Rounded.LibraryMusic, null) }, onClick = { more = false; onMusicDetails() })
+                            }
+                            if (onConvert != null) {
+                                DropdownMenuItem(text = { Text("Convert to MusicXML…") }, leadingIcon = { Icon(Icons.Rounded.MusicNote, null) }, onClick = { more = false; onConvert() })
                             }
                         }
                     }

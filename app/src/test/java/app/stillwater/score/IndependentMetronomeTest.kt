@@ -39,7 +39,8 @@ class IndependentMetronomeTest {
         val metronome = Metronome(stream)
         val xml = AbcToMusicXml.convert(header + abc).musicXml
         val session = PlayAlongSession(
-            ScorePlayer(metronome.output), LinkedScore("x", xml, MusicXmlScore.parse(xml), null), metronome = metronome,
+            // A still clock: the beat a tempo change lands on depends on how long rendering took, so not the real one.
+            ScorePlayer(metronome.output, now = { 0L }), LinkedScore("x", xml, MusicXmlScore.parse(xml), null), metronome = metronome,
         ).also { it.updateSettings { s -> s.copy(tempo = 120) } }
         val frame get() = metronome.mixer.rendered
 

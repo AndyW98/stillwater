@@ -86,6 +86,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -111,6 +113,7 @@ import app.stillwater.ui.components.EmptyState
 import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.components.SourceAvatar
 import app.stillwater.ui.components.StatusDot
+import app.stillwater.ui.convert.message
 import app.stillwater.ui.library.AddVideoSheet
 import app.stillwater.ui.library.VideoGrid
 import app.stillwater.ui.player.PlayerScreen
@@ -295,6 +298,13 @@ fun StillwaterRoot(
                         Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() }, onOpenFile = vm::openLocalFile) {
                             app.stillwater.ui.downloads.SubscriptionsList()
                         }
+                        Screen.Conversions -> app.stillwater.ui.downloads.DownloadsScreen(
+                            onBack = { vm.back() }, onOpenFile = vm::openLocalFile,
+                            initialTab = app.stillwater.ui.downloads.ActivityTab.CONVERSIONS,
+                        ) { app.stillwater.ui.downloads.SubscriptionsList() }
+                        is Screen.BulkConvert -> app.stillwater.ui.convert.BulkConvertScreen(
+                            s, onBack = { vm.back() }, onStarted = { vm.bulkConversionStarted(it.message()) },
+                        )
                     }
                 }
                 if (dockChat && !chatFocused) {
@@ -365,8 +375,9 @@ private fun SourceRail(vm: AppViewModel) {
         }
         val queued by vm.queueCount.collectAsStateWithLifecycle()
         BadgedBox(badge = { if (queued > 0) Badge(containerColor = Sw.Accent, contentColor = Sw.OnAccent) { Text("$queued") } }) {
-            RailButton(Icons.Rounded.Download, "Downloads", active = screen == Screen.Downloads) {
-                if (screen != Screen.Downloads) vm.open(Screen.Downloads)
+            val showing = screen == Screen.Downloads || screen == Screen.Conversions
+            RailButton(Icons.Rounded.Download, "Downloads", active = showing) {
+                if (!showing) vm.open(Screen.Downloads)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -601,6 +612,7 @@ private fun LibraryPane(
     val videos by vm.videos.collectAsStateWithLifecycle()
     val options by vm.listOptions.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
+    val aiOn by vm.aiEnabled.collectAsStateWithLifecycle()
     BackHandler(enabled = selection.isNotEmpty()) { vm.clearSelection() }
     var adding by rememberSaveable { mutableStateOf(false) }
     val linkPreview by vm.linkPreview.collectAsStateWithLifecycle()
@@ -649,8 +661,9 @@ private fun LibraryPane(
                             style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                         )
                     }
-                    SearchField(query, vm::setQuery, Modifier.widthIn(max = 260.dp).weight(1f))
+                    SearchField(query, vm::setQuery, readOnly, Modifier.widthIn(max = 260.dp).weight(1f))
                     onChat?.let { ChatAction(it) }
+                    if (!readOnly && aiOn) app.stillwater.ui.library.LibraryActions(vm::convertAllPdfs) { vm.open(Screen.Conversions) }
                 }
             }
             if (showFolderChips) FolderChips(folders, tags, filter, readOnly, vm::selectFolder, onNewFolder,
@@ -672,6 +685,9 @@ private fun LibraryPane(
                     onAddToConcert = if (!readOnly && hasScores) vm::openAddToConcert else null,
                     onShare = if (!readOnly) vm::shareSelected else null,
                     onSaveCopy = if (!readOnly && selection.size == 1) vm::saveCopySelected else null,
+                    onConvert = if (!readOnly && aiOn && selectedFiles.any {
+                            it.kind == app.stillwater.core.model.FileKind.PDF && ContentRole.isMusic(it.role)
+                        }) vm::convertSelected else null,
                 )
             } else {
                 val searchAll by vm.searchAll.collectAsStateWithLifecycle()
@@ -706,7 +722,8 @@ private fun LibraryPane(
             val searchAllOn by vm.searchAll.collectAsStateWithLifecycle()
             val groups by vm.searchGroups.collectAsStateWithLifecycle()
             if (searchAllOn && query.isNotBlank()) {
-                SearchAcrossDevices(groups, query, onOpen = { v -> vm.openFile(v) })
+                val sources by vm.sources.collectAsStateWithLifecycle()
+                SearchAcrossDevices(groups, query, offline = sources.filter { it.online == false }.map { it.name }, onOpen = { v -> vm.openFile(v) })
                 return@Column
             }
 
@@ -717,7 +734,13 @@ private fun LibraryPane(
                     Icons.Rounded.CloudOff, "${entry.name} is offline",
                     "This peer isn't reachable on your network right now. It will reappear automatically when it is.",
                 )
-                list.isEmpty() && query.isNotBlank() -> EmptyState(Icons.Rounded.Search, "No matches", "Nothing titled \"$query\" here.")
+                list.isEmpty() && query.isNotBlank() -> {
+                    val narrowed = filter != FolderFilter.All || options.filter != app.stillwater.ui.library.QuickFilter.ALL || options.kind != null
+                    EmptyState(
+                        Icons.Rounded.Search, "No matches",
+                        if (narrowed) "Nothing matches \"$query\" in this view." else "Nothing in this library matches \"$query\".",
+                    ) { if (narrowed) TextButton(onClick = vm::searchEverywhere) { Text("Search the whole library") } }
+                }
                 list.isEmpty() && options.filter != app.stillwater.ui.library.QuickFilter.ALL -> EmptyState(
                     Icons.Rounded.Search, "Nothing matches \"${options.filter.label}\"", "Try another filter.",
                 ) { TextButton(onClick = { vm.updateListOptions { it.copy(filter = app.stillwater.ui.library.QuickFilter.ALL) } }) { Text("Show all") } }
@@ -731,8 +754,12 @@ private fun LibraryPane(
                 ) { TextButton(onClick = { adding = true }) { Text("Add your first file") } }
                 else -> {
                     val continueList by vm.continueWatching.collectAsStateWithLifecycle()
-                    val showContinue = filter == FolderFilter.All && query.isBlank() && continueList.isNotEmpty() &&
-                        selection.isEmpty() && options.filter == app.stillwater.ui.library.QuickFilter.ALL
+                    val recentScores by vm.recentScores.collectAsStateWithLifecycle()
+                    val top = filter == FolderFilter.All && query.isBlank() && selection.isEmpty()
+                    val showContinue = top && continueList.isNotEmpty() && options.filter == app.stillwater.ui.library.QuickFilter.ALL
+                    val showRecent = top && recentScores.isNotEmpty() && options.kind == null &&
+                        (options.filter == app.stillwater.ui.library.QuickFilter.ALL ||
+                            options.filter == app.stillwater.ui.library.QuickFilter.SHEET_MUSIC && !options.music.active)
                     VideoGrid(
                         list,
                         onOpen = { v ->
@@ -743,11 +770,14 @@ private fun LibraryPane(
                         selection = selection,
                         onLongPress = { v -> vm.toggleSelect(v.id) },
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                        header = if (showContinue) ({
-                            app.stillwater.ui.library.ContinueWatchingRow(
-                                continueList, onOpen = { v -> vm.openFile(v) },
-                                modifier = Modifier.padding(bottom = 4.dp),
-                            )
+                        header = if (showRecent || showContinue) ({
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (showRecent) app.stillwater.ui.library.RecentScoresRow(recentScores, onOpen = { v -> vm.openFile(v) })
+                                if (showContinue) app.stillwater.ui.library.ContinueWatchingRow(
+                                    continueList, onOpen = { v -> vm.openFile(v) },
+                                    modifier = Modifier.padding(bottom = 4.dp),
+                                )
+                            }
                         }) else null,
                     )
                 }
@@ -818,7 +848,6 @@ private fun LibraryPane(
         )
     }
     val downloadPrefs by appContainer().downloadSettings.value.collectAsStateWithLifecycle()
-    val aiOn by appContainer().aiSettings.enabled.collectAsStateWithLifecycle()
     if (adding) {
         AddVideoSheet(
             initialUrl = addInitialUrl,
@@ -837,11 +866,24 @@ private fun LibraryPane(
     }
 }
 
+/** Says which devices a search left out because they're offline (#83); null when it covered them all. */
+internal fun offlineSearchNote(offline: List<String>): String? = when (offline.size) {
+    0 -> null
+    1 -> "${offline.single()} is offline and wasn't searched."
+    else -> "${offline.dropLast(1).joinToString(", ")} and ${offline.last()} are offline and weren't searched."
+}
+
 /** Results grouped by device, each under its own header. */
 @Composable
-private fun SearchAcrossDevices(groups: List<AppViewModel.SearchGroup>, query: String, onOpen: (FileCard) -> Unit) {
+private fun SearchAcrossDevices(
+    groups: List<AppViewModel.SearchGroup>, query: String, offline: List<String>, onOpen: (FileCard) -> Unit,
+) {
+    val note = offlineSearchNote(offline)
     if (groups.isEmpty()) {
-        EmptyState(Icons.Rounded.Search, "No matches on any device", "Nothing titled \"$query\" on this device or your online devices.")
+        EmptyState(
+            Icons.Rounded.Search, "No matches",
+            listOfNotNull("Nothing matches \"$query\" on this device or your online devices.", note).joinToString(" "),
+        )
         return
     }
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
@@ -850,6 +892,11 @@ private fun SearchAcrossDevices(groups: List<AppViewModel.SearchGroup>, query: S
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        note?.let {
+            item(key = "offline", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted)
+            }
+        }
         groups.forEach { g ->
             item(key = "h-" + g.source.id, span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
@@ -871,13 +918,13 @@ private fun SearchAcrossDevices(groups: List<AppViewModel.SearchGroup>, query: S
 }
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun SearchField(query: String, onChange: (String) -> Unit, titlesOnly: Boolean, modifier: Modifier = Modifier) {
     TextField(
         value = query,
         onValueChange = onChange,
-        modifier = modifier.height(48.dp),
+        modifier = modifier.height(56.dp),
         singleLine = true,
-        placeholder = { Text("Search", color = Sw.TextMuted) },
+        placeholder = { Text(if (titlesOnly) "Search titles" else "Title, composer…", maxLines = 1, overflow = TextOverflow.Ellipsis, color = Sw.TextMuted) },
         leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Sw.TextMuted) },
         trailingIcon = if (query.isNotEmpty()) ({
             IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Close, "Clear", tint = Sw.TextMuted) }
@@ -954,9 +1001,14 @@ private fun CompactLibrary(vm: AppViewModel, onChat: (() -> Unit)?) {
     val query by vm.query.collectAsStateWithLifecycle()
     val entry = sources.firstOrNull { it.id == selected }
     val readOnly = selected != SourceId.ThisDevice
-    var searching by rememberSaveable { mutableStateOf(false) }
+    // Coming back from a file that was found keeps the search, so its box has to be there too (#83).
+    var searching by rememberSaveable { mutableStateOf(query.isNotEmpty()) }
+    val searchFocus = remember { FocusRequester() }
+    var focusSearch by remember { mutableStateOf(false) }
+    fun closeSearch() { vm.setQuery(""); searching = false }
     var dialog by remember { mutableStateOf<FolderDialog?>(null) }
 
+    BackHandler(enabled = searching) { closeSearch() }
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = {
@@ -1005,7 +1057,9 @@ private fun CompactLibrary(vm: AppViewModel, onChat: (() -> Unit)?) {
                 },
                 title = {
                     if (searching) {
-                        SearchField(query, vm::setQuery, Modifier.fillMaxWidth())
+                        SearchField(query, vm::setQuery, readOnly, Modifier.fillMaxWidth().focusRequester(searchFocus))
+                        // Tapping the magnifier is enough to start typing.
+                        LaunchedEffect(focusSearch) { if (focusSearch) { searchFocus.requestFocus(); focusSearch = false } }
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             entry?.let { SourceAvatar(it, selected = true, size = 30.dp) }
@@ -1029,8 +1083,11 @@ private fun CompactLibrary(vm: AppViewModel, onChat: (() -> Unit)?) {
                             }
                         }
                     }
-                    IconButton(onClick = { if (searching) vm.setQuery(""); searching = !searching }) {
+                    IconButton(onClick = { if (searching) closeSearch() else { searching = true; focusSearch = true } }) {
                         Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, "Search")
+                    }
+                    if (!searching && !readOnly && onChat != null) {
+                        app.stillwater.ui.library.LibraryActions(vm::convertAllPdfs) { vm.open(Screen.Conversions) }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Sw.Sidebar),

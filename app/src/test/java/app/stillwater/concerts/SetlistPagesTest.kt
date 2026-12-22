@@ -78,6 +78,16 @@ class SetlistPagesTest {
         assertEquals(SetlistMove.Play(ConcertRun(1, pieces, 5)), s.next(5))
     }
 
+    @Test fun `any piece can be gone to, scrolling within the stretch and opening the others`() {
+        val s = stretch(3)
+        assertEquals(SetlistMove.Scroll(0), s.to(2))
+        assertEquals(SetlistMove.Scroll(5), s.to(4))
+        assertEquals(SetlistMove.Play(ConcertRun(1, pieces, 0)), s.to(0))
+        assertEquals(SetlistMove.Play(ConcertRun(1, pieces, 5)), s.to(5))
+        assertNull(s.to(-1))
+        assertNull(s.to(6))
+    }
+
     @Test fun `forward past the end plays the next piece, back at the start stays`() {
         val s = stretch(2)
         assertEquals(SetlistMove.Play(ConcertRun(1, pieces, 5)), s.edgeTurn(forward = true))

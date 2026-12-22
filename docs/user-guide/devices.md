@@ -48,7 +48,8 @@ The dot next to a device in the rail and in Settings shows its status:
 ## Search all your devices
 
 While searching, tap **All devices** to see matches from this device and every online device,
-each under its own name. Tap a result to play it (from another device it streams).
+each under its own name. Tap a result to play it (from another device it streams). Devices that are
+offline can't be searched; the results name them.
 
 ## Keep a copy: Download to this device
 

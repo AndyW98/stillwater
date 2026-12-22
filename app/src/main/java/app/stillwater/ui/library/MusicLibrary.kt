@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -49,13 +50,14 @@ import app.stillwater.ui.theme.Sw
 /** What each kind is called on screen: singular, then the "New …" action. */
 internal fun MusicLabelKind.title() = when (this) {
     MusicLabelKind.GROUP -> "Group"
+    MusicLabelKind.COMPOSER -> "Composer"
     MusicLabelKind.INSTRUMENT -> "Instrument"
     MusicLabelKind.GENRE -> "Genre"
 }
 
 /**
  * Shown above the list with the Sheet music filter (#68): your groups (tap to browse one, long-press to rename, hide or
- * delete), New group, then Instrument and Genre filters that combine. Labels hidden from the library aren't shown.
+ * delete), Favourites, New group, then Composer, Instrument and Genre filters that combine. Labels hidden from the library aren't shown.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -77,7 +79,9 @@ fun MusicBar(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilterChip(filter.group == null, { onFilter(filter.copy(group = null)) }, { Text("All music") })
+            FilterChip(filter.group == null && !filter.favorites, { onFilter(filter.copy(group = null, favorites = false)) }, { Text("All music") })
+            FilterChip(filter.favorites, { onFilter(filter.copy(favorites = !filter.favorites)) }, { Text("Favourites") },
+                leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(16.dp)) })
             shown.filter { it.kind == MusicLabelKind.GROUP }.forEach { g ->
                 var menu by remember { mutableStateOf(false) }
                 Box {
@@ -107,10 +111,9 @@ fun MusicBar(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            for (kind in listOf(MusicLabelKind.INSTRUMENT, MusicLabelKind.GENRE)) {
+            for (kind in listOf(MusicLabelKind.COMPOSER, MusicLabelKind.INSTRUMENT, MusicLabelKind.GENRE)) {
                 val options = shown.filter { it.kind == kind }
-                val chosen = if (kind == MusicLabelKind.INSTRUMENT) filter.instruments else filter.genres
-                fun with(ids: Set<Long>) = if (kind == MusicLabelKind.INSTRUMENT) filter.copy(instruments = ids) else filter.copy(genres = ids)
+                val chosen = filter.chosen(kind)
                 var open by remember { mutableStateOf(false) }
                 Box {
                     val names = options.filter { it.id in chosen }.joinToString(", ") { it.name }
@@ -127,14 +130,14 @@ fun MusicBar(
                             DropdownMenuItem(
                                 text = { Text("${o.name} · ${o.fileCount}") },
                                 trailingIcon = { if (o.id in chosen) Icon(Icons.Rounded.Check, null, tint = Sw.Accent) },
-                                onClick = { onFilter(with(if (o.id in chosen) chosen - o.id else chosen + o.id)) },
+                                onClick = { onFilter(filter.choosing(kind, if (o.id in chosen) chosen - o.id else chosen + o.id)) },
                             )
                         }
-                        if (chosen.isNotEmpty()) DropdownMenuItem({ Text("Clear") }, { open = false; onFilter(with(emptySet())) })
+                        if (chosen.isNotEmpty()) DropdownMenuItem({ Text("Clear") }, { open = false; onFilter(filter.choosing(kind, emptySet())) })
                     }
                 }
             }
-            IconButton(onClick = { managing = true }) { Icon(Icons.Rounded.Tune, "Manage groups, instruments and genres", tint = Sw.TextDim) }
+            IconButton(onClick = { managing = true }) { Icon(Icons.Rounded.Tune, "Manage groups, composers, instruments and genres", tint = Sw.TextDim) }
         }
     }
     naming?.let { (kind, label) ->
@@ -151,7 +154,7 @@ fun MusicBar(
     }
 }
 
-/** Every group, instrument and genre, with rename, hide/show and delete: the advanced options, kept out of the way. */
+/** Every group, composer, instrument and genre, with rename, hide/show and delete: the advanced options, kept out of the way. */
 @Composable
 private fun ManageMusicLabelsDialog(
     labels: List<MusicLabel>,
@@ -163,7 +166,7 @@ private fun ManageMusicLabelsDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Sw.Sidebar,
-        title = { Text("Groups, instruments and genres") },
+        title = { Text("Groups, composers, instruments and genres") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("Deleting one never deletes scores. Hidden ones stay on their scores but aren't offered in the library.",
@@ -201,7 +204,7 @@ private fun NameDialog(title: String, initial: String, onDone: (String) -> Unit,
 }
 
 /**
- * Groups, instruments and genres for the selected scores (#68). A box is ticked when every selected score has that
+ * Groups, composers, instruments and genres for the selected scores (#68). A box is ticked when every selected score has that
  * label and half-filled when some do; tapping adds it to all or removes it from all. Each section can make a new one,
  * which is added to the selected scores straight away. Nothing here is required.
  */
@@ -221,7 +224,7 @@ fun MusicDetailsSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Sw.Sidebar) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
             Text(if (count == 1) "Music details" else "Music details for $count scores", style = MaterialTheme.typography.titleLarge)
-            Text("Optional. A score can be in many groups and have several instruments and genres.",
+            Text("Optional. A score can be in many groups and have several composers, instruments and genres. Search finds it by any of them.",
                 style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
             conversion()
             for (kind in MusicLabelKind.entries) {
