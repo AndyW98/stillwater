@@ -554,8 +554,16 @@ class ShellRenderTest {
             app.stillwater.source.OpenTarget.Pdf(android.net.Uri.fromFile(pdf).toString(), "Gavotte", 0, false), sheet, onPage = {},
         )
         compose.setContent {
-            StillwaterTheme(Palettes.default) {
-                app.stillwater.ui.reader.ReaderContent(vm, "Gavotte", null, onBack = {}, layoutKey = "render-play-along", linkedScore = linked)
+            // Music that never moves on, so the picture is of its first moment.
+            val silent = object : app.stillwater.score.PcmStream {
+                override fun start(fill: (ShortArray) -> Boolean) {}
+                override fun stop() {}
+                override fun playedFrames() = 0L
+            }
+            androidx.compose.runtime.CompositionLocalProvider(app.stillwater.ui.score.LocalPcmOutput provides { silent }) {
+                StillwaterTheme(Palettes.default) {
+                    app.stillwater.ui.reader.ReaderContent(vm, "Gavotte", null, onBack = {}, layoutKey = "render-play-along", linkedScore = linked)
+                }
             }
         }
         compose.mainClock.advanceTimeBy(1_000)
@@ -579,6 +587,8 @@ class ShellRenderTest {
             compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         compose.onNodeWithText("Done").performClick()
+        // The cursor asks for every frame while playing, so the clock is moved by hand.
+        compose.mainClock.autoAdvance = false
         compose.onNodeWithContentDescription("Play from bar 17").performClick()
         compose.mainClock.advanceTimeBy(600)
         compose.onNodeWithText("Turns to page 2 at bar 23").assertExists()
@@ -586,6 +596,8 @@ class ShellRenderTest {
             compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         compose.onNodeWithContentDescription("Stop").performClick()
+        compose.mainClock.advanceTimeBy(600)
+        compose.mainClock.autoAdvance = true
         compose.onNodeWithText("Top staff").assertExists()
         compose.onNodeWithContentDescription("Play-along options").performClick()
         compose.onNodeWithText("Bottom staff").assertExists()
