@@ -981,12 +981,14 @@ private fun BoxScope.ConcertEdge(
     title: String, shown: Boolean, onShow: () -> Unit, onHide: () -> Unit, onExit: () -> Unit,
     setlist: ConcertSetlist? = null,
 ) {
-    LaunchedEffect(shown) {
-        if (shown) { delay(CONCERT_CONTROLS_MS); onHide() }
+    // The list of pieces stays open while one is being chosen (#83).
+    var choosing by remember(shown) { mutableStateOf(false) }
+    LaunchedEffect(shown, choosing) {
+        if (shown && !choosing) { delay(CONCERT_CONTROLS_MS); onHide() }
     }
     val controls = Modifier.align(Alignment.TopCenter).padding(start = 48.dp)
     if (shown && setlist != null) {
-        app.stillwater.ui.concerts.SetlistControls(title, setlist, controls, showEnd = false)
+        app.stillwater.ui.concerts.SetlistControls(title, setlist, controls, showEnd = false, onChoosing = { choosing = it })
     } else if (shown) {
         Row(
             controls.fillMaxWidth().height(48.dp).background(Sw.Card).padding(horizontal = 16.dp),

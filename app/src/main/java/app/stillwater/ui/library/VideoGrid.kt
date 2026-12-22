@@ -140,7 +140,7 @@ fun VideoCardView(video: FileCard, onClick: () -> Unit, selected: Boolean = fals
                 }
                 if (sub != null) {
                     Text(
-                        sub, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                        sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = if (video.status == IngestStatus.FAILED) Sw.Danger else Sw.TextMuted,
                         modifier = Modifier.padding(top = 2.dp),
                     )
@@ -197,7 +197,7 @@ fun VideoRowView(video: FileCard, selected: Boolean, onClick: () -> Unit, onLong
                 )
                 Text(
                     if (video.status == IngestStatus.READY) meta.joinToString(" · ") else "Adding…",
-                    style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted, maxLines = 1,
+                    style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -231,6 +231,31 @@ fun ContinueWatchingRow(videos: List<FileCard>, onOpen: (FileCard) -> Unit, modi
         ) {
             items(videos.size, key = { "cw-" + videos[it].id }) { i ->
                 Box(Modifier.width(220.dp)) { VideoCardView(videos[i], onClick = { onOpen(videos[i]) }) }
+            }
+        }
+    }
+}
+
+/** The scores last opened (#83), as small tiles without pictures so the library stays in view on a phone. */
+@Composable
+fun RecentScoresRow(scores: List<FileCard>, onOpen: (FileCard) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(
+            "Recent scores", style = MaterialTheme.typography.titleSmall, color = Sw.TextDim,
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 8.dp),
+        )
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(scores.size, key = { "rs-" + scores[it].id }) { i ->
+                val s = scores[i]
+                Surface(onClick = { onOpen(s) }, color = Sw.Card, shape = MaterialTheme.shapes.medium, modifier = Modifier.width(184.dp)) {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Sw.Text)
+                        Text(
+                            s.composer ?: cornerBadge(s).orEmpty(), style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, color = Sw.TextMuted,
+                        )
+                    }
+                }
             }
         }
     }
@@ -292,9 +317,9 @@ internal fun cornerBadge(file: FileCard): String? = when (file.kind) {
     FileKind.OTHER -> file.extension?.uppercase()
 }
 
-/** The line under a card's title: "12 pages · 3 versions · 1.2 MB" for PDFs, the size (and versions) for everything else. */
+/** The line under a card's title: "Mozart · 12 pages · 3 versions · 1.2 MB" for PDFs, the size (and versions) for everything else. */
 internal fun cardSubtitle(file: FileCard): String? {
     val pages = file.pageCount?.takeIf { it > 0 && file.kind == FileKind.PDF }?.let { if (it == 1) "1 page" else "$it pages" }
     val versions = file.versionCount.takeIf { it > 0 }?.let { if (it == 1) "1 version" else "$it versions" }
-    return listOfNotNull(pages, versions, formatBytes(file.sizeBytes)).joinToString(" · ").ifEmpty { null }
+    return listOfNotNull(file.composer, pages, versions, formatBytes(file.sizeBytes)).joinToString(" · ").ifEmpty { null }
 }

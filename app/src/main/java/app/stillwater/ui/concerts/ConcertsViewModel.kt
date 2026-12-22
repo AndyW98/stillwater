@@ -70,6 +70,10 @@ class ConcertsViewModel(
         }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** What each score can be found by besides its title, for the search in Add pieces (#83). */
+    val searchNames: StateFlow<Map<String, List<String>>> = library.searchNames()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     /** Creates a concert; [then] gets its id (not called for a blank name). */
     fun create(name: String, date: LocalDate?, venue: String?, notes: String?, then: (Long) -> Unit = {}) = viewModelScope.launch {
         concerts.create(name, date, venue, notes)?.let(then) ?: _messages.send("Give the concert a name")

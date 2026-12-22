@@ -113,7 +113,7 @@ class RemotePeerSource(
     }
 
     override fun folders(): Flow<FolderOverview> = combine(
-        dao.observeFolders(installId), dao.observeFiles(installId, true, null, ""), onlineBase,
+        dao.observeFolders(installId), dao.observeFiles(installId, true, null), onlineBase,
     ) { folders, videos, base ->
         if (base == null) return@combine FolderOverview(0, 0, emptyList())
         val counts = videos.groupingBy { it.file.folderId }.eachCount()
@@ -132,10 +132,11 @@ class RemotePeerSource(
             // Favourites and tags belong to this device's library only.
             FolderFilter.Favorites, is FolderFilter.Tagged -> return kotlinx.coroutines.flow.flowOf(emptyList())
         }
-        val q = query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        return combine(dao.observeFiles(installId, all, folderId, q), onlineBase, states) { rows, base, st ->
+        // Peers don't share composers or other labels, so this looks at titles only.
+        val search = app.stillwater.data.local.LibrarySearch(query)
+        return combine(dao.observeFiles(installId, all, folderId), onlineBase, states) { rows, base, st ->
             // Offline peers show nothing: their content can't be streamed, and is never copied here.
-            if (base == null) emptyList() else rows.map { it.toCard(base, st) }
+            if (base == null) emptyList() else rows.filter { search.matches(it.file.title) }.map { it.toCard(base, st) }
         }.keepingSynced()
     }
 

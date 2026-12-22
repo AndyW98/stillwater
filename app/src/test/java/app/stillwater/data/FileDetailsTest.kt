@@ -107,8 +107,8 @@ class FileDetailsTest {
         assertEquals(FileKind.VIDEO, row.file.kind)
         assertEquals(RemoteVideoDetailsEntity("p1", "r1", 2000, 640, 480, "en,de"), row.video)
         assertNull(row.pdf)
-        assertEquals(1, dao.observeFiles("p1", true, null, "").first().size)
-        assertEquals(0, dao.observeFiles("p2", true, null, "").first().size)
+        assertEquals(1, dao.observeFiles("p1", true, null).first().size)
+        assertEquals(0, dao.observeFiles("p2", true, null).first().size)
 
         dao.forget("p1")
         assertNull(dao.file("p1", "r1"))

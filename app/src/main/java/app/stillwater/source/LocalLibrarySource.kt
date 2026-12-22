@@ -29,8 +29,8 @@ class LocalLibrarySource(
     override fun folders(): Flow<FolderOverview> = library.folderOverview()
 
     override fun files(filter: FolderFilter, query: String): Flow<List<FileCard>> =
-        combine(library.visibleVideos(filter, query), states, versionCounts, library.musicLabelLinks()) { list, st, counts, labels ->
-            list.map { it.toCard(st, counts).copy(musicLabels = labels[it.id].orEmpty()) }
+        combine(library.visibleVideos(filter, query), states, versionCounts, library.musicLabelLinks(), library.composers()) { list, st, counts, labels, composers ->
+            list.map { it.toCard(st, counts).copy(musicLabels = labels[it.id].orEmpty(), composer = composers[it.id]) }
         }
 
     override fun file(id: String): Flow<FileDetail?> =

@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 
 class SearchLibraryAction(private val library: LocalLibrary) : AiAction {
     override val id = "search_library"
-    override val description = "Search titles in the library on this device."
+    override val description = "Search the library on this device by title, composer, instrument, genre, group or tag."
     override val readOnly = true
     override val parametersJsonSchema = """
         {"type":"object","properties":{"query":{"type":"string"},"kind":{"type":"string","enum":["VIDEO","PDF","OTHER"]}},"required":["query"]}

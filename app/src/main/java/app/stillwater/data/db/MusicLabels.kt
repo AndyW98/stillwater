@@ -13,13 +13,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 /**
- * What a music label describes (#68). Groups are collections the musician makes; instruments and genres are
- * metadata that can be filtered on. They're kept apart from content type (sheet music, book…), file format and
+ * What a music label describes (#68). Groups are collections the musician makes; composers (#83), instruments and genres
+ * are metadata that can be filtered on. They're kept apart from content type (sheet music, book…), file format and
  * concerts: a score can carry any number of each.
  */
-enum class MusicLabelKind { GROUP, INSTRUMENT, GENRE }
+enum class MusicLabelKind { GROUP, COMPOSER, INSTRUMENT, GENRE }
 
-/** A group, instrument or genre. Hidden labels stay on their scores but aren't offered in the library. */
+/** A group, composer, instrument or genre. Hidden labels stay on their scores but aren't offered in the library. */
 @Entity(tableName = "music_labels", indices = [Index(value = ["kind", "name"], unique = true)])
 data class MusicLabelEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
