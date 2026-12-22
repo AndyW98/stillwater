@@ -111,6 +111,7 @@ import app.stillwater.ui.components.EmptyState
 import app.stillwater.ui.components.SectionLabel
 import app.stillwater.ui.components.SourceAvatar
 import app.stillwater.ui.components.StatusDot
+import app.stillwater.ui.convert.message
 import app.stillwater.ui.library.AddVideoSheet
 import app.stillwater.ui.library.VideoGrid
 import app.stillwater.ui.player.PlayerScreen
@@ -289,6 +290,13 @@ fun StillwaterRoot(
                         Screen.Downloads -> app.stillwater.ui.downloads.DownloadsScreen(onBack = { vm.back() }, onOpenFile = vm::openLocalFile) {
                             app.stillwater.ui.downloads.SubscriptionsList()
                         }
+                        Screen.Conversions -> app.stillwater.ui.downloads.DownloadsScreen(
+                            onBack = { vm.back() }, onOpenFile = vm::openLocalFile,
+                            initialTab = app.stillwater.ui.downloads.ActivityTab.CONVERSIONS,
+                        ) { app.stillwater.ui.downloads.SubscriptionsList() }
+                        is Screen.BulkConvert -> app.stillwater.ui.convert.BulkConvertScreen(
+                            s, onBack = { vm.back() }, onStarted = { vm.bulkConversionStarted(it.message()) },
+                        )
                     }
                 }
                 if (dockChat && !chatFocused) {
@@ -359,8 +367,9 @@ private fun SourceRail(vm: AppViewModel) {
         }
         val queued by vm.queueCount.collectAsStateWithLifecycle()
         BadgedBox(badge = { if (queued > 0) Badge(containerColor = Sw.Accent, contentColor = Sw.OnAccent) { Text("$queued") } }) {
-            RailButton(Icons.Rounded.Download, "Downloads", active = screen == Screen.Downloads) {
-                if (screen != Screen.Downloads) vm.open(Screen.Downloads)
+            val showing = screen == Screen.Downloads || screen == Screen.Conversions
+            RailButton(Icons.Rounded.Download, "Downloads", active = showing) {
+                if (!showing) vm.open(Screen.Downloads)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -595,6 +604,7 @@ private fun LibraryPane(
     val videos by vm.videos.collectAsStateWithLifecycle()
     val options by vm.listOptions.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
+    val aiOn by vm.aiEnabled.collectAsStateWithLifecycle()
     BackHandler(enabled = selection.isNotEmpty()) { vm.clearSelection() }
     var adding by rememberSaveable { mutableStateOf(false) }
     val linkPreview by vm.linkPreview.collectAsStateWithLifecycle()
@@ -645,6 +655,7 @@ private fun LibraryPane(
                     }
                     SearchField(query, vm::setQuery, Modifier.widthIn(max = 260.dp).weight(1f))
                     onChat?.let { ChatAction(it) }
+                    if (!readOnly && aiOn) app.stillwater.ui.library.LibraryActions(vm::convertAllPdfs) { vm.open(Screen.Conversions) }
                 }
             }
             if (showFolderChips) FolderChips(folders, tags, filter, readOnly, vm::selectFolder, onNewFolder,
@@ -666,6 +677,9 @@ private fun LibraryPane(
                     onAddToConcert = if (!readOnly && hasScores) vm::openAddToConcert else null,
                     onShare = if (!readOnly) vm::shareSelected else null,
                     onSaveCopy = if (!readOnly && selection.size == 1) vm::saveCopySelected else null,
+                    onConvert = if (!readOnly && aiOn && selectedFiles.any {
+                            it.kind == app.stillwater.core.model.FileKind.PDF && ContentRole.isMusic(it.role)
+                        }) vm::convertSelected else null,
                 )
             } else {
                 val searchAll by vm.searchAll.collectAsStateWithLifecycle()
@@ -812,7 +826,6 @@ private fun LibraryPane(
         )
     }
     val downloadPrefs by appContainer().downloadSettings.value.collectAsStateWithLifecycle()
-    val aiOn by appContainer().aiSettings.enabled.collectAsStateWithLifecycle()
     if (adding) {
         AddVideoSheet(
             initialUrl = addInitialUrl,
@@ -1025,6 +1038,9 @@ private fun CompactLibrary(vm: AppViewModel, onChat: (() -> Unit)?) {
                     }
                     IconButton(onClick = { if (searching) vm.setQuery(""); searching = !searching }) {
                         Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, "Search")
+                    }
+                    if (!searching && !readOnly && onChat != null) {
+                        app.stillwater.ui.library.LibraryActions(vm::convertAllPdfs) { vm.open(Screen.Conversions) }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Sw.Sidebar),
