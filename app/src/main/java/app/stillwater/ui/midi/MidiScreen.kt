@@ -167,7 +167,7 @@ private fun ConcertMidi(title: String, setlist: ConcertSetlist, content: @Compos
         // start below the exit and the piece controls.
         Box(
             Modifier.fillMaxSize().pageTurnKeys(prefs.swapPageTurn) { turn -> setlist.onEdgeTurn(turn == PageTurn.NEXT, 0, 1) }
-                .padding(top = 48.dp),
+                .padding(top = 52.dp),
         ) { content() }
     }
 }
