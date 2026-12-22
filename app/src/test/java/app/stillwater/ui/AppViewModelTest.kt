@@ -247,6 +247,49 @@ class AppViewModelTest {
         assertEquals("a deleted label leaves the filter", app.stillwater.ui.library.MusicFilter(), vm.listOptions.value.music)
     }
 
+    private fun addPdf(title: String, role: app.stillwater.core.model.ContentRole?): String = runBlocking {
+        val id = c.localLibrary.ingest(IngestRequest.Link("https://h/$title.pdf", title = title))
+        c.db.localFiles().markReady(id, title, "library/unsorted/$id.pdf", null, 1, "application/pdf", null, null, app.stillwater.core.model.FileKind.PDF)
+        c.localLibrary.setRole(listOf(id), role)
+        id
+    }
+
+    @Test fun `recent scores are this device's scores as they were opened, not books or concert pieces`() {
+        val music = app.stillwater.core.model.ContentRole.SHEET_MUSIC
+        val a = addPdf("Aria", music)
+        val b = addPdf("Bourree", music)
+        val played = addPdf("Coda", music)
+        val book = addPdf("Theory", app.stillwater.core.model.ContentRole.BOOK)
+        for (id in listOf(a, b, book)) {
+            vm.openLocalFile(id)
+            await { vm.screen.first { (it as? Screen.Reader)?.fileId == id } }
+            vm.back()
+        }
+        vm.open(Screen.Reader(SourceId.ThisDevice, played, app.stillwater.concerts.ConcertRun(1, listOf(app.stillwater.concerts.SetlistPiece(played, "Coda")))))
+        vm.open(Screen.Reader(SourceId.Peer("p"), "remote", role = music))
+        assertEquals(listOf(b, a), await { vm.recentScores.first { it.size == 2 } }.map { it.id })
+
+        runBlocking { c.localLibrary.setRole(listOf(b), app.stillwater.core.model.ContentRole.OTHER) }
+        assertEquals("a file that's no longer a score leaves", listOf(a), await { vm.recentScores.first { it.size == 1 } }.map { it.id })
+    }
+
+    @Test fun `searching everywhere drops the folder and filters but keeps the words`() {
+        vm.selectFolder(FolderFilter.Unsorted)
+        vm.setQuery("mozart")
+        vm.updateListOptions { it.copy(filter = app.stillwater.ui.library.QuickFilter.SHEET_MUSIC, music = app.stillwater.ui.library.MusicFilter(favorites = true)) }
+        vm.searchEverywhere()
+        assertEquals("mozart", vm.query.value)
+        assertEquals(FolderFilter.All, vm.filter.value)
+        assertEquals(app.stillwater.ui.library.QuickFilter.ALL, vm.listOptions.value.filter)
+        assertEquals(app.stillwater.ui.library.MusicFilter(), vm.listOptions.value.music)
+    }
+
+    @Test fun `a search says which devices it couldn't look in`() {
+        assertEquals(null, app.stillwater.ui.shell.offlineSearchNote(emptyList()))
+        assertEquals("Tablet is offline and wasn't searched.", app.stillwater.ui.shell.offlineSearchNote(listOf("Tablet")))
+        assertEquals("A, B and C are offline and weren't searched.", app.stillwater.ui.shell.offlineSearchNote(listOf("A", "B", "C")))
+    }
+
     @Test fun `deleting selected items says files and pluralises`() {
         val ids = runBlocking { listOf("a", "b", "c").map { c.localLibrary.ingest(IngestRequest.Link("https://h/$it.mp4")) } }
         await { vm.videos.first { it?.size == 3 } }

@@ -41,23 +41,32 @@ The type decides what the reader offers:
 The **Sheet music** filter lists only files marked as sheet music. File types are kept in backups.
 Peers don't see your file types yet.
 
-## Music library: groups, instruments and genres
+## Music library: groups, composers, instruments and genres
 
 Choose **Filter → Sheet music** to see your scores with the music tools above them:
 
 - **Groups** are collections you make, such as a recital or an ensemble's folder. Tap a group to see its scores,
   or **New group** to make one. Long-press a group to rename, hide or delete it. A score can be in many groups,
   and deleting a group never deletes its scores.
-- **Instrument** and **Genre** narrow the list and combine: Clarinet with Video Game Music shows clarinet scores
-  of video game music. Choosing two instruments shows scores for either.
-- **⚙ (Manage)** lists every group, instrument and genre to rename, hide, show again or delete.
+- **Favourites**, beside the groups, keeps only your favourite scores.
+- **Composer**, **Instrument** and **Genre** narrow the list and combine: Clarinet with Video Game Music shows
+  clarinet scores of video game music. Choosing two instruments shows scores for either.
+- **⚙ (Manage)** lists every group, composer, instrument and genre to rename, hide, show again or delete.
 
-To label scores, select them and choose **⋮ → Music details…**. Tick groups, instruments and genres (a half-filled
+To label scores, select them and choose **⋮ → Music details…**. Tick groups, composers, instruments and genres (a half-filled
 box means only some of the selected scores have it), or type a new one and tap **Add**. Instrument suggestions
-such as Flute and Clarinet are one tap away. Nothing is required, and labels can be changed any time.
+such as Flute and Clarinet are one tap away. A score's composer is shown on its card. Nothing is required, and labels can be changed any time.
 
 The genres start as Video Game Music, Classical, Jazz, Film/TV, Pop and Other; rename, hide or delete any of them.
 Labels are kept in backups. Your other devices don't see them yet.
+
+![The music library on a tablet: recent scores, groups, and composer, instrument and genre filters](../assets/screens/tablet-music-library.png){ .screen }
+
+### Recent scores
+
+The scores you opened last are in a row at the top of **All files** and of the **Sheet music** list, newest first.
+Tap one to carry on at the page you were practising. Scores played in a concert aren't added, and the row isn't part
+of backups.
 
 To put scores in a programme, select them and choose **⋮ → Add to concert…**; see [Concerts](concerts.md).
 
@@ -73,9 +82,18 @@ Above the files:
 
 ## Search
 
-Type in **Search** (tablet) or tap **🔍** (phone). Results match titles in the current source and
-folder. To search **all your devices at once**, tap the **All devices** chip that appears while
-searching: results are shown under each device's name.
+Type in the search box (tablet) or tap **🔍** and type (phone). Search looks at titles, and at the composer,
+instrument, genre, group and tags you gave a file. Every word has to match, in any order, so *clarinet mozart* finds
+a *Concerto in A* labelled Mozart and Clarinet. Accents don't matter: *faure* finds Fauré. It works offline.
+
+![Searching for "cello faure" on a phone](../assets/screens/phone-score-search.png){ .screen }
+
+Results come from the folder and filter you're in. When nothing matches there, **Search the whole library** looks
+everywhere on that device. On a phone, **Back** or **✕** ends the search.
+
+To search **all your devices at once**, tap the **All devices** chip that appears while searching: results are shown
+under each device's name. Other devices share titles only, so their composers and labels can't be searched. A device
+that is offline can't be searched, and the results say which ones were left out.
 
 ## Select several files
 

@@ -211,7 +211,7 @@ The Room database is the source of truth; files follow it.
 |---|---|
 | `folders` | This device's folders. |
 | `local_files` | This device's library (provenance `LOCAL`), one row per file with its `kind`, including downloads from peers. Also `favorite`, `downloadQuality`, `pageUrl` (canonical URL for duplicate detection), and `role` (`ContentRole`: sheet music, book, concert programme, other; null = unclassified, which keeps every feature; #65). |
-| `music_labels`, `file_music_labels` | Music groups, instruments and genres (`MusicLabelKind`) and which local files carry them (#68). Unique per kind and name; deleting a label or a file removes only the link. Starter genres are seeded once (`MusicLabelDefaults`: on create and in the 15→16 migration spec). Not shared with peers yet. |
+| `music_labels`, `file_music_labels` | Music groups, composers, instruments and genres (`MusicLabelKind`, stored by name, so a new kind needs no migration) and which local files carry them (#68). Unique per kind and name; deleting a label or a file removes only the link. Starter genres are seeded once (`MusicLabelDefaults`: on create and in the 15→16 migration spec). Not shared with peers yet. |
 | `concerts`, `concert_pieces` | Concerts (#28, #64): name, optional ISO `date`, venue, notes; and their pieces, which link local files (`(concertId, fileId)` primary key, so a score is in a concert at most once, never copied). `ordered` pieces form the performance order by `position`; the rest wait in Unordered. Cascade on both sides: deleting a concert or a file removes only the link. Added in database 17. Not shared with peers. |
 | `video_details`, `pdf_details` | Per-kind details of a local file, keyed by `fileId` (cascade on delete): duration and dimensions for videos, page count and last page for PDFs. |
 | `tags`, `file_tags` | Tags and their files (cascade on delete). Local only. |
@@ -264,8 +264,7 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
 
 ## Conversion queue
 
-Every conversion (the reader's **Convert to MusicXML**, and later multi-select, **Convert all PDFs** and
-rescans, #121) is submitted as a `ConversionRequest` to the one `ConversionCoordinator` (#122). Screens never
+Every conversion (the reader's **Convert to MusicXML**, a library multi-select and **Convert all PDFs**, #121) is submitted as a `ConversionRequest` to the one `ConversionCoordinator` (#122). Screens never
 run their own conversion loops; Downloads › Conversions and the reader observe the same Room tables
 (`conversion_batches`, `conversion_jobs`).
 
@@ -280,6 +279,13 @@ run their own conversion loops; Downloads › Conversions and the reader observe
 - **Recovery:** at start-up the coordinator asks WorkManager about every dispatched, unfinished job, applies the
   result, then keeps following WorkManager's updates and dispatching the next job. Finished jobs are kept as
   recent history (the newest 200); **Clear finished** removes the rows, never the files.
+- **Bulk (#121):** `BulkConversions` reviews a selection or every PDF (`plan`: what can be converted, how much of it
+  already is, what is skipped and why) and submits the confirmed scores as one batch (`start`). It has no loop or state
+  of its own. `start` plans again and drops any score that changed since the review, so nothing is sent twice. A
+  finished draft of the whole score goes through `saveDraft`. `retryBatch` retries a batch's failed and cancelled jobs.
+- **Waiting:** before anything is sent, a batch job returns `Result.retry()` when there is no network or Android refuses
+  the foreground service (the app is in the background when the next job starts). The job goes back to `QUEUED`, keeps
+  its slot, and WorkManager runs it again with linear backoff. A single score fails with a message instead.
 - **Kinds:** `ConversionKind` names what a job produces and whether it `usesProvider`. MusicXML does: it needs an
   approved connection and cost. MIDI (#97) doesn't: `ConversionRequest.onDevice` carries a content key instead, and
   on-device jobs have their own slot, so they never wait behind a provider conversion. `WorkManagerConversionRunner`
@@ -337,7 +343,7 @@ reads the pages. The checkpoint keeps it, so a draft saved after an app update s
 rejected) (the manifest is the same whatever the container) plus optional `videos/<Folder>/<Title>.<ext>` and `files/<Folder>/<Title>.<ext>` copies. Every item,
 videos included, is one entry in the manifest's `files` list; a `videos` list from an earlier
 backup is still read on restore. `RestorePlanner` decides, per file, copy
-from backup / re-download from link / relink a still-readable reference / skip (with reason). Entries whose id isn't `[A-Za-z0-9_-]{1,128}` (`SafeIds`) are skipped, and `LibraryStorage` refuses such ids in any path it builds.
+from backup / re-download from link / relink a still-readable `content://` reference (any other scheme, e.g. `file://`, is skipped so a tampered manifest can't register the app's private files, #117) / skip (with reason). Entries whose id isn't `[A-Za-z0-9_-]{1,128}` (`SafeIds`) are skipped, and `LibraryStorage` refuses such ids in any path it builds.
 
 Container: `BackupTarget` has three implementations. `ZipBackupTarget` writes the default
 single `.zip` (the manifest and layers DEFLATED, media STORED with a CRC first pass; streamed to the SAF
@@ -913,6 +919,12 @@ bytes. External apps and exports still receive the original archive.
   state and bulk actions live in `AppViewModel`.
 - Cross-device search combines each source's own `videos(All, query)` flow into
   `SearchGroup`s, one per device, never merged.
+- What a search matches (#83) is `LibrarySearch`: every word, in the title or in the file's music labels and tags
+  (`LocalLibrary.searchNames`), ignoring case and accents. Peers share titles only, so `RemotePeerSource` matches those.
+  `RecentScores` keeps the ids of the scores last opened from the library in preferences (no table, not in backups);
+  `AppViewModel.recentScores` joins them with the visible files, so deleted or reclassified ones drop out.
+- The list of pieces in Concert Mode is part of `SetlistControls`, not a popup: a focused popup window would take the
+  pedal's keys and could bring the system bars back. `SetlistStretch.to` decides whether a piece is scrolled to or opened.
 - Picture-in-picture: `PipController` (CompositionLocal) connects the player screen and `MainActivity`.
 - App lock: `AppLock` (pure timing policy) + `LockScreen` overlay using `BiometricPrompt` with
   `BIOMETRIC_WEAK | DEVICE_CREDENTIAL`; `MainActivity` is a `FragmentActivity` for the prompt.

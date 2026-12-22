@@ -47,6 +47,10 @@ data class ConversionBatchView(val batch: ConversionBatchEntity, val jobs: List<
     val completed get() = jobs.count { it.state == ConversionState.COMPLETED }
     val failed get() = jobs.count { it.state == ConversionState.FAILED || it.state == ConversionState.CANCELLED }
     val active get() = jobs.count { !it.state.finished }
+    /** Unfinished scores whose pages were already sent: retrying them may be billed again. */
+    val chargedAgain get() = jobs.count {
+        (it.state == ConversionState.FAILED || it.state == ConversionState.CANCELLED) && it.chargePossible && !it.draftAvailable
+    }
     val finished get() = active == 0
 
     /** Overall progress: finished items count whole, the running one by its percent. */
@@ -74,7 +78,7 @@ data class ConversionBatchView(val batch: ConversionBatchEntity, val jobs: List<
 
 /** Human-readable state of one conversion. */
 fun conversionStatusText(job: ConversionJobEntity): String = when (job.state) {
-    ConversionState.QUEUED -> if (job.dispatched) "Starting…" else "Queued"
+    ConversionState.QUEUED -> if (job.dispatched) "Waiting to start…" else "Queued"
     ConversionState.RUNNING -> when {
         job.saving -> "Saving the draft…"
         job.progress != null -> "Converting ${job.progress}%"
@@ -93,6 +97,8 @@ class ConversionActions(
     val retry: (jobId: String, approveNewCharge: Boolean) -> Unit,
     val open: (fileId: String) -> Unit,
     val clearFinished: () -> Unit,
+    /** Retry a batch's failed and cancelled scores; without [approveNewCharge] those already sent are left alone. */
+    val retryBatch: (batchId: String, approveNewCharge: Boolean) -> Unit = { _, _ -> },
 )
 
 /** The Conversions section of Downloads (#122): every conversion, however it was started. */
@@ -129,6 +135,34 @@ private fun BatchCard(view: ConversionBatchView, actions: ConversionActions) {
         return
     }
     var expanded by rememberSaveable(view.batch.id) { mutableStateOf(!view.finished) }
+    var confirmCharge by rememberSaveable(view.batch.id) { mutableStateOf(false) }
+    if (confirmCharge) {
+        val again = view.chargedAgain
+        AlertDialog(
+            onDismissRequest = { confirmCharge = false },
+            containerColor = Sw.Sidebar,
+            title = { Text("Convert again?") },
+            text = {
+                Text("Pages of ${if (again == 1) "1 score" else "$again scores"} were already sent, so your provider may have " +
+                    "charged for them. Converting again sends them again and may charge again.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmCharge = false
+                    actions.retryBatch(view.batch.id, true)
+                }) { Text("Convert again") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { confirmCharge = false }) { Text("Not now") }
+                    if (view.failed > again) TextButton(onClick = {
+                        confirmCharge = false
+                        actions.retryBatch(view.batch.id, false)
+                    }) { Text("Only the others") }
+                }
+            },
+        )
+    }
     Surface(
         color = Sw.Card, shape = MaterialTheme.shapes.medium,
         modifier = Modifier.widthIn(max = 860.dp).fillMaxWidth().padding(vertical = 4.dp),
@@ -149,6 +183,12 @@ private fun BatchCard(view: ConversionBatchView, actions: ConversionActions) {
                     if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     if (expanded) "Hide items" else "Show items", tint = Sw.TextMuted,
                 )
+            }
+            if (view.finished && view.failed > 0) {
+                TextButton(
+                    onClick = { if (view.chargedAgain > 0) confirmCharge = true else actions.retryBatch(view.batch.id, false) },
+                    modifier = Modifier.align(Alignment.End),
+                ) { Text("Retry ${view.failed} not finished") }
             }
             if (expanded) view.jobs.forEach { JobRow(it, actions, Modifier.fillMaxWidth()) }
         }

@@ -9,6 +9,9 @@ import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import kotlinx.coroutines.flow.Flow
 
+/** A name attached to a file: a tag or a music label. */
+data class FileName(val fileId: String, val name: String)
+
 @Dao
 interface LocalFileDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -38,11 +41,10 @@ interface LocalFileDao {
         """
         SELECT * FROM local_files
         WHERE (:allFolders OR folderId IS :folderId)
-          AND (:query = '' OR title LIKE '%' || :query || '%' ESCAPE '\')
         ORDER BY addedAt DESC
         """,
     )
-    fun observeList(allFolders: Boolean, folderId: Long?, query: String): Flow<List<LocalFileWithDetails>>
+    fun observeList(allFolders: Boolean, folderId: Long?): Flow<List<LocalFileWithDetails>>
 
     /** Local copy previously downloaded from a peer item (matched by its provenance URL). */
     @Transaction
@@ -50,18 +52,29 @@ interface LocalFileDao {
     fun observeBySourceUrl(sourceUrl: String): Flow<LocalFileWithDetails?>
 
     @Transaction
-    @Query(
-        """SELECT * FROM local_files WHERE favorite = 1
-           AND (:query = '' OR title LIKE '%' || :query || '%' ESCAPE '\') ORDER BY addedAt DESC""",
-    )
-    fun observeFavorites(query: String): Flow<List<LocalFileWithDetails>>
+    @Query("SELECT * FROM local_files WHERE favorite = 1 ORDER BY addedAt DESC")
+    fun observeFavorites(): Flow<List<LocalFileWithDetails>>
 
     @Transaction
     @Query(
         """SELECT f.* FROM local_files f JOIN file_tags ft ON ft.fileId = f.id WHERE ft.tagId = :tagId
-           AND (:query = '' OR f.title LIKE '%' || :query || '%' ESCAPE '\') ORDER BY f.addedAt DESC""",
+           ORDER BY f.addedAt DESC""",
     )
-    fun observeTagged(tagId: Long, query: String): Flow<List<LocalFileWithDetails>>
+    fun observeTagged(tagId: Long): Flow<List<LocalFileWithDetails>>
+
+    /** Every name a file can be found by besides its title: its tags and its music labels, hidden ones included (#83). */
+    @Query(
+        """SELECT ft.fileId AS fileId, t.name AS name FROM file_tags ft JOIN tags t ON t.id = ft.tagId
+           UNION ALL
+           SELECT fl.fileId AS fileId, l.name AS name FROM file_music_labels fl JOIN music_labels l ON l.id = fl.labelId""",
+    )
+    fun observeNames(): Flow<List<FileName>>
+
+    @Query(
+        """SELECT fl.fileId AS fileId, l.name AS name FROM file_music_labels fl JOIN music_labels l ON l.id = fl.labelId
+           WHERE l.kind = 'COMPOSER' ORDER BY l.name COLLATE NOCASE""",
+    )
+    fun observeComposers(): Flow<List<FileName>>
 
     @Transaction
     @Query("SELECT * FROM local_files WHERE sourceUrl IN (:urls) OR pageUrl IN (:urls) LIMIT 1")

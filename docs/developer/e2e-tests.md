@@ -34,9 +34,13 @@ Neither runs in the Robolectric unit-test job. They need an emulator (or a devic
 | E2E-04b | A PDF with no MusicXML shows *Convert to MusicXML* (AI on) outside Concert Mode, hides it inside, and gets it back on exit | `MusicXmlActionTest.e2e04b_convertActionVisibleWhenNotLinked` | full | #123 fix |
 | E2E-05 | Send the app to the background and bring it back, then recreate the activity: the reader stays on the same page | `ReaderJourneysTest.e2e05_backgroundRestoreKeepsPage` | smoke | |
 | E2E-06 | Metronome in the score viewer starts and stops (no audio assertion) | `ReaderJourneysTest.e2e06_metronomeStartStop` | full | |
+| E2E-07a | Select three PDFs, review, convert; recreate and relaunch while they run; one is refused and only that one is retried, with one draft per score | `BulkConversionJourneyTest.e2e07a_selectedScoresConvertAndTheFailedOneIsRetried` | smoke | |
+| E2E-07b | Convert all PDFs, then cancel the batch while the first score runs: nothing else is sent | `BulkConversionJourneyTest.e2e07b_convertAllCanBeCancelled` | full | |
 
-### Two honest limits
+### Three honest limits
 
+- **E2E-07 uses a stand-in provider.** `FakeVisionServer` answers on the emulator's own loopback address with fixed
+  music, so nothing leaves the device or costs money. It says nothing about how well a real model reads a score.
 - **E2E-04a writes the link itself.** A PDF gets its MusicXML link (`musicxml_of`) only when the AI conversion
   finishes, and that needs a provider and a key. There is no AI-free way to create the link in the UI, so the test
   imports a MusicXML through the share path and then writes the same `FileLinkEntity` the converter writes, through

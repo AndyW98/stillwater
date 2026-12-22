@@ -96,6 +96,7 @@ fun DownloadsScreen(
             retry = { id, approve -> scope.launch { c.conversions.retry(id, approve) } },
             open = onOpenFile,
             clearFinished = { scope.launch { c.conversions.clearFinished() } },
+            retryBatch = { id, approve -> scope.launch { c.conversions.retryBatch(id, approve) } },
         )
     }
 

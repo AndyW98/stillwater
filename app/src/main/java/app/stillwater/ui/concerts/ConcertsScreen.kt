@@ -280,6 +280,7 @@ fun ConcertScreen(concertId: Long, onBack: () -> Unit, onStart: (Long) -> Unit) 
     val concert by vm.concert.collectAsStateWithLifecycle()
     val programme by vm.programme.collectAsStateWithLifecycle()
     val candidates by vm.candidates.collectAsStateWithLifecycle()
+    val searchNames by vm.searchNames.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -369,7 +370,7 @@ fun ConcertScreen(concertId: Long, onBack: () -> Unit, onStart: (Long) -> Unit) 
         onRefresh = { pedalResponded = false; refreshCheck++ },
         onDismiss = { checking = false },
     )
-    if (adding) PiecePicker(candidates, onDismiss = { adding = false }) { ids -> adding = false; vm.addPieces(ids) }
+    if (adding) PiecePicker(candidates, searchNames, onDismiss = { adding = false }) { ids -> adding = false; vm.addPieces(ids) }
     if (editing && c != null) ConcertDetailsDialog(c, onDismiss = { editing = false }) { name, date, venue, notes ->
         editing = false
         vm.update(c.id, name, date, venue, notes)
@@ -536,10 +537,16 @@ private fun PieceRow(
 /** Sheet music on this device not yet in the concert; tick several, then Add. Files are linked, never copied. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PiecePicker(candidates: List<app.stillwater.data.local.LocalFile>, onDismiss: () -> Unit, onAdd: (List<String>) -> Unit) {
+private fun PiecePicker(
+    candidates: List<app.stillwater.data.local.LocalFile>, names: Map<String, List<String>>,
+    onDismiss: () -> Unit, onAdd: (List<String>) -> Unit,
+) {
     var picked by remember { mutableStateOf(emptyList<String>()) }
     var query by rememberSaveable { mutableStateOf("") }
-    val shown = candidates.filter { query.isBlank() || it.title.contains(query.trim(), ignoreCase = true) }
+    val shown = remember(candidates, names, query) {
+        val search = app.stillwater.data.local.LibrarySearch(query)
+        candidates.filter { search.matches(it.title, names[it.id].orEmpty()) }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Sw.Sidebar) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -549,7 +556,7 @@ private fun PiecePicker(candidates: List<app.stillwater.data.local.LocalFile>, o
                 }
             }
             Text("Sheet music on this device. They join the end of the performance order.", style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true, label = { Text("Search") })
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true, label = { Text("Search by title, composer, instrument…") })
             if (candidates.isEmpty()) {
                 Text("No more sheet music to add. Add PDFs or MusicXML to your library first.", color = Sw.TextMuted, modifier = Modifier.padding(vertical = 16.dp))
             }

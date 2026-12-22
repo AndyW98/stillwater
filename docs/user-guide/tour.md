@@ -28,7 +28,7 @@ On medium-width screens the sidebar is replaced by a row of folder chips above t
 - **☰** (top left) opens the drawer: a mini rail of sources on the left, with folders and
   **Settings** (gear) next to it.
 - The title shows which source and folder you're looking at.
-- **🔍** (top right) opens search.
+- **🔍** (top right) opens [search](organizing.md#search), ready to type.
 - Folder chips under the top bar switch folders quickly; the last chip is **New folder**.
 - **Add files** is at the bottom right.
 
