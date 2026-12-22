@@ -113,6 +113,13 @@ internal class PerformanceAudio(
         return micros.toLong().coerceAtMost(end)
     }
 
+    /** Where playing on without the loop continues from audio time [ms]: a lap ending just then doesn't start again. */
+    fun microsLeavingAt(ms: Long): Long {
+        val f = ms * ScoreSynth.SAMPLE_RATE / 1000
+        val lapEnds = loop != null && f >= frames && (f - lapAt) % (frames - lapAt) < ScoreSynth.SAMPLE_RATE / 500
+        return if (lapEnds) end else microsAt(ms)
+    }
+
     /** The piece's beats as this run's clicks, so the metronome follows its tempo and metre changes. */
     fun clicks(): List<RunClick> {
         fun section(from: Long, at: Int) = piece.beats.filter { it.micros in from until end }

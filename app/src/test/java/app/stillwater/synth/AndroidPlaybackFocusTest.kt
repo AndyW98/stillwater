@@ -22,7 +22,7 @@ class AndroidPlaybackFocusTest {
         val focus = AndroidPlaybackFocus(context)
         val seen = ArrayList<PlaybackFocus.Change>()
         assertTrue(focus.request { seen += it })
-        val listener = audio.lastAudioFocusRequest.audioFocusRequest.onAudioFocusChangeListener
+        val listener = audio.lastAudioFocusRequest.listener
         for (c in listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_GAIN, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, AudioManager.AUDIOFOCUS_LOSS)) {
             listener.onAudioFocusChange(c)
         }

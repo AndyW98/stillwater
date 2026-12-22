@@ -162,7 +162,8 @@ class PerformancePlayer(
     }
 
     private fun handOver(from: Run, atMs: Long) {
-        val next = plan(from.audio.microsAt(atMs), atMs, from) ?: return
+        val at = if (loop == null) from.audio.microsLeavingAt(atMs) else from.audio.microsAt(atMs)
+        val next = plan(at, atMs, from) ?: return
         previous = from to atMs
         begin(next)
     }
