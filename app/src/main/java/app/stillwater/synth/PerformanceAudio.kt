@@ -1,5 +1,6 @@
 package app.stillwater.synth
 
+import app.stillwater.score.BeatEntry
 import app.stillwater.score.PcmRun
 import app.stillwater.score.RunAudio
 import app.stillwater.score.RunClick
@@ -73,7 +74,7 @@ internal class Sequencer(val performance: Performance, private val synth: Synth)
  * the loop again and again; a start outside the loop's end begins at the loop.
  */
 internal class PerformanceAudio(
-    private val sequencer: Sequencer, from: Long, val speed: Double, private val loop: PlayRange? = null,
+    private val sequencer: Sequencer, from: Long, speed: Double, private val loop: PlayRange? = null,
 ) : RunAudio {
     private val piece get() = sequencer.performance
     private val framesPerMicro = ScoreSynth.SAMPLE_RATE / 1_000_000.0 / speed
@@ -119,7 +120,7 @@ internal class PerformanceAudio(
         return (if (lapAt > 0) section(start, 0) else emptyList()) + section(lapBase, lapAt)
     }
 
-    fun run(entry: app.stillwater.score.BeatEntry?, switchAtMs: Long? = null, switchFrom: PcmRun? = null) =
+    fun run(entry: BeatEntry?, switchAtMs: Long? = null, switchFrom: PcmRun? = null) =
         PcmRun(this, loopFromFrame, clicks(), entry, switchAtMs, switchFrom)
 
     private companion object {

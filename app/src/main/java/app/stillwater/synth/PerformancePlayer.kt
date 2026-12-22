@@ -25,7 +25,7 @@ class PerformancePlayer(
 ) {
     enum class State { STOPPED, PLAYING, PAUSED }
 
-    private class Run(val audio: PerformanceAudio, val pcm: PcmRun, val speed: Double, val loop: PlayRange?)
+    private class Run(val audio: PerformanceAudio, val pcm: PcmRun)
 
     private val mixer = metronome.mixer
     private val _state = MutableStateFlow(State.STOPPED)
@@ -184,7 +184,7 @@ class PerformancePlayer(
         val audio = PerformanceAudio(sequencer ?: return null, micros, speed, loop)
         val at = audio.microsAt(0)
         tempoAt(at)?.let(metronome::setTempo)
-        return Run(audio, audio.run(entryAt(at), switchAtMs, from?.pcm), speed, loop)
+        return Run(audio, audio.run(entryAt(at), switchAtMs, from?.pcm))
     }
 
     /** Ends the run without touching the state. */
