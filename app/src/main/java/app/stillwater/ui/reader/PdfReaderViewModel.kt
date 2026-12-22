@@ -11,6 +11,10 @@ import app.stillwater.source.OpenTarget
 import android.util.Log
 import app.stillwater.versions.InkLayer
 import app.stillwater.versions.InkPageRenderer
+import app.stillwater.versions.JumpLink
+import app.stillwater.versions.JumpLinkStore
+import app.stillwater.versions.JumpLinks
+import app.stillwater.versions.JumpSpot
 import app.stillwater.versions.LayerFile
 import app.stillwater.versions.StrokeRef
 import app.stillwater.versions.VersionNode
@@ -96,6 +100,8 @@ class PdfReaderViewModel<S>(
     /** Draws saved ink on the pages; null renders the bare PDF. */
     private val renderer: InkPageRenderer<S>? = null,
     private val onBackgroundSaveFailed: () -> Unit = {},
+    /** This file's repeat and D.S. links (#32); null when it can't have any (another device's file). */
+    private val jumpStore: JumpLinkStore? = null,
 ) : ViewModel() {
 
     var target: OpenTarget.Pdf = target
@@ -150,6 +156,8 @@ class PdfReaderViewModel<S>(
         _concertControls.value = false
         if (_concert.value) return
         _concert.value = true
+        _jumpEditor.value = null
+        jumps.reset()
         val ready = _state.value as? ReaderState.Ready ?: return
         practicePage = ready.currentPage
         if (ready.currentPage != 0) {
@@ -163,6 +171,7 @@ class PdfReaderViewModel<S>(
         _concertControls.value = false
         if (!_concert.value) return
         _concert.value = false
+        jumps.reset()
         val back = practicePage ?: return
         practicePage = null
         val ready = _state.value as? ReaderState.Ready ?: return
@@ -271,6 +280,67 @@ class PdfReaderViewModel<S>(
 
     /** Whether this reader can draw and keep versions. */
     val canDraw: Boolean get() = versions?.writable == true && fileId != null
+
+    // ---- repeat and D.S. links (#32) ----
+
+    /** The links of the version on screen, and which have been followed. */
+    val jumps = JumpNavigator()
+
+    private val _jumpEditor = MutableStateFlow<JumpEditor?>(null)
+    /** Set while links are being placed or removed. */
+    val jumpEditor: StateFlow<JumpEditor?> = _jumpEditor.asStateFlow()
+
+    private val jumpSaveLock = Mutex()
+
+    val canPlaceJumps: Boolean get() = jumpStore != null && canDraw
+
+    init {
+        if (jumpStore != null && fileId != null) viewModelScope.launch {
+            combine(jumpStore.observe(fileId), versionList, selected) { sets, list, node -> JumpLinks.of(node, list, sets) }
+                .distinctUntilChanged().collect(jumps::show)
+        }
+    }
+
+    fun editJumps(editor: JumpEditor?) { if (canPlaceJumps && !_concert.value) _jumpEditor.value = editor }
+
+    /** A tap on a page while placing a link; the second one saves it. */
+    fun placeJump(spot: JumpSpot) {
+        val (next, link) = (_jumpEditor.value ?: return).tap(spot) { UUID.randomUUID().toString() }
+        _jumpEditor.value = next
+        if (link != null) changeJumps { it + link }
+    }
+
+    fun removeJump(link: JumpLink) {
+        _jumpEditor.value = _jumpEditor.value?.cancel()
+        changeJumps { links -> links.filterNot { it.id == link.id } }
+    }
+
+    /** Changes the links of the version on screen. The latest stored ones are read first, so quick edits all count. */
+    private fun changeJumps(change: (List<JumpLink>) -> List<JumpLink>) {
+        val store = jumpStore ?: return
+        val file = fileId ?: return
+        val node = selected.value
+        val all = versionList.value
+        saveScope.launch {
+            jumpSaveLock.withLock {
+                try {
+                    val sets = store.observe(file).first()
+                    store.save(file, JumpLinks.edited(node, all, sets, change(JumpLinks.of(node, all, sets))))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Couldn't save a jump link", e)
+                }
+            }
+        }
+    }
+
+    /** Lays the pages out again at [page] (while placing links, when a tap doesn't turn). */
+    fun showPage(page: Int) {
+        val before = (_state.value as? ReaderState.Ready)?.currentPage ?: return
+        onPageVisible(page)
+        if ((_state.value as? ReaderState.Ready)?.currentPage != before) _pageJumps.value++
+    }
 
     init { load() }
 
@@ -583,6 +653,7 @@ class PdfReaderViewModel<S>(
         cache = PageCache()
         if (_draft.value.isEmpty()) choice.value = Choice.Newest
         readerOpen.value = ++visit
+        jumps.reset()
         this.target = target
         aspect = SQRT_2
         readingPage = null
@@ -764,6 +835,7 @@ class PdfReaderViewModel<S>(
         if (closed) return
         closed = true
         readerOpen.value = null
+        _jumpEditor.value = null
         exitConcertMode() // "this reader session only": reopening the file must not start hidden and full screen
         saveJob?.cancel()
         idleSave?.cancel()

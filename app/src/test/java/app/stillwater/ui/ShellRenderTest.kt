@@ -609,6 +609,29 @@ class ShellRenderTest {
         vm.close()
     }
 
+    /** Music details for a score whose conversion is out of date (#120). No real change recommends that yet, so one is made up. */
+    @Config(qualifiers = "w412dp-h900dp-xxhdpi")
+    @Test fun phoneOutdatedScore() {
+        val changes = listOf(app.stillwater.score.ScorePipeline.Change(2, "following every staff on the original page", recommended = true))
+        val made = app.stillwater.score.ScoreProvenance(1, "3.4.0", "claude-opus", 0, 4, 1)
+        val processing = app.stillwater.score.ScoreProcessing("xml", "pdf", made, app.stillwater.score.ScorePipeline.status(made, changes))
+        compose.setContent {
+            StillwaterTheme(Palettes.default) {
+                app.stillwater.ui.library.MusicDetailsSheet(1, emptyList(), emptyMap(), { _, _ -> }, { _, _ -> }, {}) {
+                    app.stillwater.ui.library.ScoreProcessingSection(
+                        processing, app.stillwater.ui.library.Reconversion.AVAILABLE, {}, changes,
+                    )
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithText("Update available").assertExists()
+        val out = File("build/shell-renders").apply { mkdirs() }
+        File(out, "phone-outdated-score.png").outputStream().use {
+            compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
     @Config(qualifiers = "w412dp-h900dp-xxhdpi")
     @Test fun phoneMidiExport() {
         compose.setContent {
@@ -646,6 +669,64 @@ class ShellRenderTest {
         File(out, "phone-score-conversion.png").outputStream().use {
             compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+    }
+
+    /** Repeat and D.S. links (#32) on a fake page of staves: while reading, and while adding one. */
+    @Config(qualifiers = "w412dp-h900dp-port-xhdpi")
+    @Test fun phoneReaderJumpLinks() {
+        val pdf = File(c.libraryRoot, "minuet.pdf").apply { writeBytes("%PDF-1.4".toByteArray()) }
+        val sheet = object : app.stillwater.ingest.PdfPages {
+            override fun open(fd: android.os.ParcelFileDescriptor) = object : app.stillwater.ingest.PdfDoc {
+                override val pageCount = 5
+                override fun renderPage(index: Int, maxEdge: Int): Bitmap {
+                    val w = (maxEdge / 1.4142f).toInt(); val bmp = Bitmap.createBitmap(w, maxEdge, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(bmp).apply { drawColor(android.graphics.Color.WHITE) }
+                    val line = Paint().apply { color = android.graphics.Color.BLACK; strokeWidth = maxOf(1f, w / 800f) }
+                    for (staff in 0 until 8) for (l in 0 until 5) {
+                        val y = w * (0.12f + staff * 0.15f + l * 0.012f)
+                        canvas.drawLine(w * 0.08f, y, w * 0.92f, y, line)
+                    }
+                    return bmp
+                }
+                override fun close() = fd.close()
+            }
+        }
+        fun link(kind: app.stillwater.versions.JumpKind, from: Int, y: Float, to: Int) = app.stillwater.versions.JumpLink(
+            kind.name, kind, app.stillwater.versions.JumpSpot(from, 0.84f, y), app.stillwater.versions.JumpSpot(to, 0.15f, 0.2f),
+        )
+        val stored = kotlinx.coroutines.flow.MutableStateFlow(mapOf("" to listOf(
+            link(app.stillwater.versions.JumpKind.TO_CODA, 2, 0.29f, 4), link(app.stillwater.versions.JumpKind.DAL_SEGNO, 2, 0.82f, 1),
+        )))
+        val links = object : app.stillwater.versions.JumpLinkStore {
+            override fun observe(fileId: String) = stored
+            override suspend fun save(fileId: String, sets: Map<String, List<app.stillwater.versions.JumpLink>>) = Unit
+        }
+        val versions = object : app.stillwater.versions.Versions<String> {
+            override fun observe(fileId: String) = kotlinx.coroutines.flow.flowOf(emptyList<app.stillwater.versions.VersionNode>())
+            override suspend fun save(fileId: String, parent: app.stillwater.versions.VersionRef?, layer: app.stillwater.versions.InkLayer<String>, name: String?) = "v1"
+            override fun layerFile(node: app.stillwater.versions.VersionNode) = null
+        }
+        val vm = app.stillwater.ui.reader.PdfReaderViewModel(
+            app.stillwater.source.OpenTarget.Pdf(android.net.Uri.fromFile(pdf).toString(), "Minuet", 2, false),
+            sheet, onPage = {}, fileId = "score", versions = versions, jumpStore = links,
+        )
+        compose.setContent {
+            StillwaterTheme(Palettes.default) { app.stillwater.ui.reader.ReaderContent(vm, "Minuet", null, onBack = {}) }
+        }
+        fun capture(name: String) {
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+            val out = File("build/shell-renders").apply { mkdirs() }
+            File(out, name).outputStream().use {
+                compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        capture("phone-reader-jump-links.png")
+        compose.runOnIdle { vm.editJumps(app.stillwater.ui.reader.JumpEditor()) }
+        capture("phone-reader-jump-links-edit.png")
+        compose.runOnIdle { vm.editJumps(null); vm.jumps.take(stored.value.getValue("").last()); vm.showPage(1) }
+        capture("phone-reader-jump-landed.png")
+        vm.close()
     }
 
     /**

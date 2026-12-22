@@ -210,6 +210,21 @@ class AppViewModelTest {
         runBlocking { assertEquals(null, c.localLibrary.get(ids[0])!!.role) }
     }
 
+    @Test fun `music details describe the conversion of one score, not of several`() {
+        val ids = runBlocking { listOf("a", "b").map { c.localLibrary.ingest(IngestRequest.Link("https://h/$it.mp4")) } }
+        val made = app.stillwater.score.ScoreProvenance(app.stillwater.score.ScorePipeline.VERSION, "3.4.0", "vision-1", 0, 1, 1)
+        runBlocking {
+            c.db.scoreProvenance().insert(app.stillwater.score.ScoreProvenanceEntity(ids[0], made))
+            c.db.localFiles().setStatus(ids[0], app.stillwater.core.model.IngestStatus.READY, null)
+        }
+        await { vm.videos.first { it?.size == 2 } }
+        vm.toggleSelect(ids[0]); vm.openMusicDetails()
+        assertEquals(made, await { vm.detailsProcessing.first { it != null } }!!.provenance)
+        vm.closeMusicDetails()
+        vm.toggleSelect(ids[0]); vm.toggleSelect(ids[1]); vm.openMusicDetails()
+        await { vm.detailsProcessing.first { it == null } }
+    }
+
     @Test fun `music details tag the selected scores, and new labels join them straight away`() {
         val ids = runBlocking { listOf("a", "b").map { c.localLibrary.ingest(IngestRequest.Link("https://h/$it.mp4")) } }
         await { vm.videos.first { it?.size == 2 } }

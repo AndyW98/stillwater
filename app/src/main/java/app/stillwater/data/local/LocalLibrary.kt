@@ -15,6 +15,10 @@ import app.stillwater.data.db.StillwaterDatabase
 import app.stillwater.ingest.IngestPipeline
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.ingest.FileProber
+import app.stillwater.score.PlayAlongSources
+import app.stillwater.score.ScoreProcessing
+import app.stillwater.score.ScoreProvenance
+import app.stillwater.score.ScoreProvenanceEntity
 import app.stillwater.storage.LibraryStorage
 import app.stillwater.versions.FileLinkEntity
 import kotlinx.coroutines.flow.Flow
@@ -182,17 +186,22 @@ class LocalLibrary(
 
     /**
      * Adds a MusicXML draft converted from sheet music (#71) to [folderId], titled [title] and linked `musicxml_of`
-     * the source score when there is one. Returns the new file id.
+     * the source score when there is one. [made] records how it was converted (#120). Returns the new file id.
      */
-    suspend fun addMusicXml(sourceId: String?, musicXml: String, title: String, folderId: Long?, resultId: String? = null): String {
+    suspend fun addMusicXml(
+        sourceId: String?, musicXml: String, title: String, folderId: Long?, resultId: String? = null, made: ScoreProvenance? = null,
+    ): String {
         val link = sourceId?.let { FileLinkTo(it, "musicxml_of") }
         val role = app.stillwater.core.model.ContentRole.SHEET_MUSIC // MusicXML is always sheet music
         fun request(staged: File) = IngestRequest.File(
             staged.toURI().toString(), keepInPlace = false, folderId = folderId, title = title, expectedKind = FileKind.OTHER,
         )
         fun stage() = storage.newScoreInput("score").also { it.writeText(musicXml) }
-        if (resultId != null) return addResult(resultId, link, role, ::stage, ::request)
-        return ingest(request(stage()), link).also { setRole(listOf(it), role) }
+        if (resultId != null) return addResult(resultId, link, role, made, ::stage, ::request)
+        return ingest(request(stage()), link).also {
+            setRole(listOf(it), role)
+            recordProvenance(it, made)
+        }
     }
 
     /**
@@ -200,7 +209,7 @@ class LocalLibrary(
      * [resultId]. Repeating the call after an interruption keeps one file.
      */
     suspend fun addMidi(musicXmlId: String, midi: ByteArray, title: String, folderId: Long?, resultId: String): String =
-        addResult(resultId, FileLinkTo(musicXmlId, app.stillwater.midi.MidiExports.RELATION), role = null, stage = {
+        addResult(resultId, FileLinkTo(musicXmlId, app.stillwater.midi.MidiExports.RELATION), role = null, made = null, stage = {
             storage.newMidiInput().also { it.writeBytes(midi) }
         }) { staged ->
             IngestRequest.File(
@@ -210,7 +219,7 @@ class LocalLibrary(
 
     /** Admits a conversion's result under its own id once, however often the conversion is resumed. */
     private suspend fun addResult(
-        resultId: String, link: FileLinkTo?, role: app.stillwater.core.model.ContentRole?,
+        resultId: String, link: FileLinkTo?, role: app.stillwater.core.model.ContentRole?, made: ScoreProvenance?,
         stage: () -> File, request: (File) -> IngestRequest.File,
     ): String {
         val existing = get(resultId)
@@ -229,6 +238,7 @@ class LocalLibrary(
                 pipeline.submit(request(staged), resultId)
                 link?.let { db.versions().link(FileLinkEntity(resultId, it.toId, it.relation)) }
                 if (role != null) setRole(listOf(resultId), role)
+                recordProvenance(resultId, made)
                 true
             }
         } catch (e: Exception) {
@@ -240,6 +250,21 @@ class LocalLibrary(
         schedule(resultId)
         return resultId
     }
+
+    private suspend fun recordProvenance(id: String, made: ScoreProvenance?) {
+        if (made != null) db.scoreProvenance().insert(ScoreProvenanceEntity(id, made))
+    }
+
+    /**
+     * How each converted score was made and whether it is out of date (#120), keyed by its original's file id. When an
+     * original was converted more than once this is the newest result. A result whose original is gone is under its own id.
+     */
+    fun scoreProcessing(): Flow<Map<String, ScoreProcessing>> =
+        db.scoreProvenance().observeConverted(PlayAlongSources.RELATION).map { rows ->
+            rows.groupBy { it.sourceId ?: it.fileId }.mapValues { (_, newestFirst) ->
+                newestFirst.first().let { ScoreProcessing(it.fileId, it.sourceId, it.made) }
+            }
+        }
 
     private suspend fun schedule(id: String) {
         val v = videos.get(id)?.file ?: return

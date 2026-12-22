@@ -49,6 +49,42 @@ or keys. Pinch to zoom as usual. Drawing works in every layout and lands on the 
 **Concert Mode** uses the layout you chose. Outside Concert Mode, your place is saved as the page you are on (the left page in
 two-page mode, the page you are finishing in half-page mode).
 
+## Repeats, D.S. and D.C.
+
+When a repeat, D.S. or D.C. sends you back to an earlier page (or a coda sends you on), place a link on
+the score and the pedal follows it for you.
+
+![A score page with a To Coda link and a D.S. link](../assets/screens/phone-reader-jump-links.png){ .screen }
+
+To add one, open the reader's **⋮ menu** and choose **Repeat and D.S. links**:
+
+1. Choose **Repeat**, **D.S.**, **D.C.** or **To Coda**.
+2. Tap the place on the page where it is written.
+3. Go to the page it jumps to, with the arrows in the bar or by scrolling, and tap the spot. It has to be on
+   another page.
+
+![The bar for adding a link, with Repeat, D.S., D.C. and To Coda](../assets/screens/phone-reader-jump-links-edit.png){ .screen }
+
+Tap a link while the bar is open to remove it. **Done** closes the bar.
+
+While you play, a link shows as a small label such as **D.S. → 2**:
+
+- **Turn forward** (pedal, key, or tap in the half-page and two-page layouts) on a page with a link, and you
+  go where it points instead of to the next page. Each link is followed **once**, then fades, so the second time
+  round the music carries on. **To Coda** waits until you have taken a D.S. or D.C. If a page has several,
+  they are followed from top to bottom. In **Half pages**, a link in the bottom half waits until you have
+  finished that half.
+- **Tap a link** to jump at any time, whether or not it is due.
+- **Back to page 4** appears after a jump and undoes it. Turning back with the pedal does the same, so you
+  retrace exactly what you played. In Concert Mode the button hides after a few seconds.
+- Scrolling back to page one by hand starts again, with every link due. So does entering Concert Mode, or
+  opening the score again. Swiping past a link never jumps.
+
+Links belong to the [version](sheet-music.md) you are looking at, like ink. A new version starts with the links
+of the one it was made from, and changing links in one version doesn't change them in another. They are kept in
+backups. Links can be placed on scores on this device; they aren't shown when you read the score from another
+device, and they aren't printed. In a [concert](concerts.md), each piece follows its own links.
+
 ## Concert Mode
 
 For a performance, open the reader's **⋮ menu** and choose **Concert Mode**. The score goes to

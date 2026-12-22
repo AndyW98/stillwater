@@ -77,6 +77,7 @@ Tap **Start concert**. The first piece of the performance order opens in Concert
   gap in between. Scroll, or turn with your pedal or keys, straight across; turning or scrolling back
   from page one of a piece goes to the last page of the piece before it. Each piece keeps its own
   annotations on its own pages.
+- [Repeat and D.S. links](reading-pdfs.md#repeats-ds-and-dc) work here too, each piece following its own.
 - Turning back on the very first page stays where you are, so a stray press can't lose your place.
 - Tap the handle at the top edge to bring the controls back for a few seconds: the piece you're in and
   where it is in the concert (**2 / 7 · Next: …**), **Previous piece**, and **Next piece**. Previous

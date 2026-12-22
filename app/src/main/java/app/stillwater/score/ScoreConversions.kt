@@ -23,7 +23,13 @@ class ScoreConversions(
     private val client: AiClient,
     private val dao: AiDao,
     private val library: LocalLibrary,
+    private val appVersion: String? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    private fun made(connection: AiConnectionEntity, pages: List<Int>) = ScoreProvenance(
+        ScorePipeline.VERSION, appVersion, connection.model, pages.firstOrNull() ?: 0, pages.size, clock(),
+    )
+
     /** Waits (up to [timeoutMs]) for a saved draft to finish joining the library. False if it isn't ready in time. */
     suspend fun awaitReady(fileId: String, timeoutMs: Long = 60_000): Boolean {
         val ready = withContext(Dispatchers.IO) {
@@ -68,7 +74,7 @@ class ScoreConversions(
         converter.convert(sourcePages.size, title, { index ->
             val bitmap = render(sourcePages[index])
             try { withContext(Dispatchers.Default) { bitmap.toGray() } } finally { bitmap.recycle() }
-        }, sourcePages::get, onProgress)
+        }, sourcePages::get, onProgress).copy(provenance = made(connection, sourcePages))
     } ?: throw AiProviderException(OFF)
 
     /**
@@ -90,7 +96,7 @@ class ScoreConversions(
                 ))
                 library.setRole(listOf(photoId), app.stillwater.core.model.ContentRole.SHEET_MUSIC)
                 kept = true
-                library.addMusicXml(photoId, draft.musicXml, "$title (MusicXML)", folderId)
+                library.addMusicXml(photoId, draft.musicXml, "$title (MusicXML)", folderId, made = draft.provenance)
             }
         } finally {
             if (!kept) photo.delete()
@@ -110,6 +116,7 @@ class ScoreConversions(
         val provider = client.provider(connection) ?: throw AiProviderException(OFF)
         val converter = ScoreConverter(ScoreConverter.reader(provider, connection.model)) { image, width -> jpeg(image, width) }
         val draft = converter.convert(pageCount, title, loadPage, { sourcePages.getOrElse(it) { i -> i } }, onProgress)
+            .copy(provenance = made(connection, sourcePages))
         SavedScore(save(draft), draft)
     } ?: throw AiProviderException(OFF)
 

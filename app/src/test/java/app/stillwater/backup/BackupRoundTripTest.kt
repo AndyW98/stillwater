@@ -91,6 +91,22 @@ class BackupRoundTripTest {
         suspend fun drain() { enqueued.toList().also { enqueued.clear() }.forEach { pipeline.process(it) } }
     }
 
+    @Test fun `how a score was converted survives a backup and restore`() = runTest {
+        val a = Lib(tmp.newFolder("from"))
+        val pdf = tmp.newFile("score.pdf").apply { writeText("%PDF") }
+        val source = a.library.ingest(IngestRequest.File(Uri.fromFile(pdf).toString(), keepInPlace = false, expectedKind = FileKind.PDF)); a.drain()
+        val made = app.stillwater.score.ScoreProvenance(1, "3.4.0", "vision-1", 0, 12, 7)
+        a.library.addMusicXml(source, "<score-partwise/>", "Score (MusicXML)", null, "result", made); a.drain()
+        val target = FileBackupTarget(tmp.newFolder("provenance-backup"))
+        BackupExporter(a.db, a.storage, "9.0", "Phone").export(target, includeFiles = true)
+
+        val b = Lib(tmp.newFolder("to"))
+        val plan = RestorePlanner.plan(BackupRestorer.readManifest(target), emptySet(), target::exists, canRead = { false }, redownload = false)
+        BackupRestorer(b.db, b.library, b.storage).restore(target, plan)
+        b.drain()
+        assertEquals(made, b.library.scoreProcessing().first().getValue(source).provenance)
+    }
+
     @Test fun `export with files then restore into an empty library`() = runTest {
         val a = Lib(tmp.newFolder("a"))
         val trips = a.library.createFolder("Trips")
@@ -310,6 +326,33 @@ class BackupRoundTripTest {
         assertEquals(java.time.LocalDate.of(2026, 12, 20), fresh.date)
         assertEquals("Town hall", fresh.venue)
         assertEquals("Black clothes", fresh.notes)
+    }
+
+    @Test fun `a score's jump links survive a round trip, and restoring again keeps newer ones`() = runTest {
+        val a = Lib(tmp.newFolder("a"))
+        val pdf = tmp.newFile("Minuet.pdf").apply { writeText("%PDF-minuet") }
+        val score = a.library.ingest(IngestRequest.File(Uri.fromFile(pdf).toString(), keepInPlace = false)); a.drain()
+        fun link(id: String) = app.stillwater.versions.JumpLink(
+            id, app.stillwater.versions.JumpKind.DAL_SEGNO,
+            app.stillwater.versions.JumpSpot(3, 0.5f, 0.9f), app.stillwater.versions.JumpSpot(1, 0.1f, 0.2f),
+        )
+        val sets = mapOf("" to listOf(link("one")), "v1" to emptyList())
+        app.stillwater.versions.LocalJumpLinks(a.db.versions()).save(score, sets)
+        val target = FileBackupTarget(tmp.newFolder("backup"))
+        BackupExporter(a.db, a.storage, "1.0", "Phone").export(target, includeFiles = true)
+        val manifest = BackupRestorer.readManifest(target)
+
+        val b = Lib(tmp.newFolder("b"))
+        suspend fun restore() {
+            val plan = RestorePlanner.plan(manifest, b.db.localFiles().allIds().toSet(), target::exists, { false }, true)
+            BackupRestorer(b.db, b.library, b.storage).restore(target, plan); b.drain()
+        }
+        restore()
+        val restored = app.stillwater.versions.LocalJumpLinks(b.db.versions())
+        assertEquals(sets, restored.observe(score).first())
+        restored.save(score, mapOf("" to listOf(link("two"))))
+        restore()
+        assertEquals(listOf(link("two")), restored.observe(score).first()[""])
     }
 
     @Test fun `a note's text versions survive a round trip`() = runTest {

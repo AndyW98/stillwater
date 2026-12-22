@@ -26,6 +26,8 @@ data class ScoreDraft(
     val musicXml: String, val lines: Int, val measures: Int, val notes: Int, val warnings: List<String>,
     /** Where the music is on the pages (#75), also stored inside [musicXml]; null if it couldn't be made. */
     val map: ScoreMap? = null,
+    /** How it was made (#120), set by [ScoreConversions]. */
+    val provenance: ScoreProvenance? = null,
 )
 
 /**
