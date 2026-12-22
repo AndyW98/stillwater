@@ -17,8 +17,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Which of the reviewed scores are listed. An "outdated" filter joins these with #120's marker. */
-enum class BulkFilter(val label: String) { NOT_CONVERTED("Not yet converted"), ALL("All scores") }
+/** Which of the reviewed scores are listed. */
+enum class BulkFilter(val label: String) {
+    NOT_CONVERTED("Not yet converted"),
+    /** Only scores #120 recommends converting again; one whose conversion was never recorded isn't called outdated. */
+    OUTDATED("Outdated only"),
+    ALL("All scores");
+
+    fun lists(score: BulkScore): Boolean = when (this) {
+        NOT_CONVERTED -> score.converted != ConvertedState.ALL_PAGES
+        OUTDATED -> score.outdated
+        ALL -> true
+    }
+}
 
 /** The review before a bulk conversion (#121). Nothing is sent until [BulkConvertViewModel.start]. */
 data class BulkReview(
@@ -31,10 +42,10 @@ data class BulkReview(
     val starting: Boolean = false,
     val error: String? = null,
 ) {
-    val listed: List<BulkScore> = plan?.scores.orEmpty()
-        .filter { filter == BulkFilter.ALL || it.converted != ConvertedState.ALL_PAGES }
-    /** Converted scores the current filter leaves out. */
-    val alreadyConverted: Int = plan?.scores.orEmpty().size - listed.size
+    val listed: List<BulkScore> = plan?.scores.orEmpty().filter(filter::lists)
+    /** Converted scores the default filter leaves out. */
+    val alreadyConverted: Int =
+        if (filter == BulkFilter.NOT_CONVERTED) plan?.scores.orEmpty().size - listed.size else 0
     /** What starting would convert: only scores that are both listed and ticked. */
     val chosen: List<BulkScore> = listed.filter { it.id in ticked }
     /** Pages that would be sent. A saved draft sends none. */

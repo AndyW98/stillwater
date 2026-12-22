@@ -5,6 +5,9 @@ import app.stillwater.core.model.FileKind
 import app.stillwater.core.model.IngestStatus
 import app.stillwater.ingest.IngestRequest
 import app.stillwater.score.PlayAlongSources
+import app.stillwater.score.ProcessingStatus
+import app.stillwater.score.ScoreProcessing
+import app.stillwater.score.ScoreProvenance
 import app.stillwater.testing.TestLibrary
 import app.stillwater.versions.FileLinkEntity
 import kotlinx.coroutines.flow.first
@@ -119,6 +122,29 @@ class BulkConversionsTest {
             listOf(ConvertedState.ALL_PAGES, ConvertedState.SOME_PAGES, ConvertedState.ALL_PAGES),
             bulk.plan(listOf(whole, partial, imported)).scores.map { it.converted },
         )
+    }
+
+    @Test fun `only scores recommended for converting again are outdated`() = runBlocking {
+        val statuses = listOf(ProcessingStatus.RECOMMENDED, ProcessingStatus.COMPATIBLE, ProcessingStatus.CURRENT, ProcessingStatus.UNKNOWN)
+        val ids = statuses.map { pdf(it.name) }
+        val drafts = ids.map { musicXmlFor(it) }
+        val unconverted = pdf("New")
+        val marked = BulkConversions(lib.library, lib.db.versions(), lib.db.conversions(), queue) {
+            ids.indices.associate { i -> ids[i] to ScoreProcessing(drafts[i], ids[i], null, statuses[i]) }
+        }
+        val scores = marked.plan(ids + unconverted).scores
+        assertEquals(listOf(ids[0]), scores.filter { it.outdated }.map { it.id })
+        assertEquals(BulkStarted(1, 0, 0), marked.start(scores.filter { it.outdated }, connection, convertAll = true))
+        assertEquals(ConversionRequest.ORIGIN_RESCAN, lib.db.conversions().observeBatches().first().single().origin)
+    }
+
+    @Test fun `the pages recorded with a draft count after its job was cleared`() = runBlocking {
+        val a = pdf("A")
+        val draft = musicXmlFor(a)
+        val recorded = BulkConversions(lib.library, lib.db.versions(), lib.db.conversions(), queue) {
+            mapOf(a to ScoreProcessing(draft, a, ScoreProvenance(1, null, null, startPage = 0, pageCount = 1, convertedAt = 1)))
+        }
+        assertEquals(ConvertedState.SOME_PAGES, recorded.plan(listOf(a)).scores.single().converted)
     }
 
     @Test fun `a batch survives a failure, a restart and a cancel, and retries only what didn't finish`() = runBlocking {

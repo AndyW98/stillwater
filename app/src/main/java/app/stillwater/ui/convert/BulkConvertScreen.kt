@@ -3,6 +3,7 @@ package app.stillwater.ui.convert
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +61,7 @@ fun BulkConvertScreen(screen: Screen.BulkConvert, onBack: () -> Unit, onStarted:
 internal fun bulkNote(score: BulkScore): String? = when {
     score.savedDraft != null -> "Draft ready to save, nothing is sent"
     score.sentBefore -> "Sent before, may be charged again"
+    score.outdated -> "Update available, makes a new draft"
     score.converted == ConvertedState.ALL_PAGES -> "Already converted, makes a new draft"
     score.converted == ConvertedState.SOME_PAGES -> "Only some pages converted so far"
     !score.markedAsMusic -> "File type not set"
@@ -97,7 +99,7 @@ internal fun BulkConvertContent(
                 return@LazyColumn
             }
             item {
-                Row(rowWidth.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(rowWidth.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BulkFilter.entries.forEach { f ->
                         FilterChip(review.filter == f, { onFilter(f) }, { Text(f.label) }, enabled = !review.starting)
                     }
@@ -106,8 +108,11 @@ internal fun BulkConvertContent(
             if (review.listed.isEmpty()) {
                 item {
                     Text(
-                        if (review.alreadyConverted > 0) "Every score here is already converted. Choose All scores to convert one again."
-                        else "There are no scores to convert here.",
+                        when {
+                            review.filter == BulkFilter.OUTDATED -> "None of these scores are outdated."
+                            review.alreadyConverted > 0 -> "Every score here is already converted. Choose All scores to convert one again."
+                            else -> "There are no scores to convert here."
+                        },
                         rowWidth.padding(12.dp), color = Sw.TextDim,
                     )
                 }
@@ -177,6 +182,9 @@ private fun StartPanel(review: BulkReview, onStart: () -> Unit) {
                     }
                     review.chosen.isNotEmpty() -> Text("These drafts are already on this device. Nothing is sent.")
                 }
+                val again = review.chosen.count { it.converted == ConvertedState.ALL_PAGES && it.savedDraft == null }
+                if (again > 0) Text("${scores(again)} will be converted again. Note corrections in the current MusicXML aren't copied to the new draft.",
+                    style = MaterialTheme.typography.bodySmall, color = Sw.TextDim)
                 review.error?.let { Text(it, color = Sw.Danger) }
                 ProgressButton(
                     label = if (review.chosen.isEmpty()) "Convert" else "Convert ${scores(review.chosen.size)}",

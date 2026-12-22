@@ -445,6 +445,11 @@ class AppViewModel(
     val musicDetails: StateFlow<List<String>?> = _musicDetails.asStateFlow()
 
     /** Opens Music details for the selected files (the selection is cleared). */
+    /** How the one score in Music details was converted (#120); null for several scores or one never converted. */
+    val detailsProcessing: StateFlow<app.stillwater.score.ScoreProcessing?> =
+        combine(_musicDetails, c.localLibrary.scoreProcessing()) { ids, all -> ids?.singleOrNull()?.let(all::get) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     fun openMusicDetails() { _musicDetails.value = selectedIds().takeIf { it.isNotEmpty() } }
     fun closeMusicDetails() { _musicDetails.value = null }
 

@@ -6,6 +6,8 @@ import app.stillwater.core.model.IngestStatus
 import app.stillwater.data.local.LocalFile
 import app.stillwater.data.local.LocalLibrary
 import app.stillwater.score.PlayAlongSources
+import app.stillwater.score.ProcessingStatus
+import app.stillwater.score.ScoreProcessing
 import app.stillwater.versions.VersionDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -20,6 +22,8 @@ data class BulkScore(
     val title: String,
     val pages: Int,
     val converted: ConvertedState = ConvertedState.NONE,
+    /** Its newest draft is out of date (#120). Never set just because nothing was recorded about how it was made. */
+    val outdated: Boolean = false,
     /** The person marked it as sheet music. False when its file type was never set. */
     val markedAsMusic: Boolean = true,
     /** An earlier attempt sent pages and didn't finish, so they may already have been billed once. */
@@ -62,6 +66,8 @@ class BulkConversions(
     private val versions: VersionDao,
     private val jobs: ConversionJobDao,
     private val coordinator: ConversionCoordinator,
+    /** How each original's newest draft was made; tests replace it. */
+    private val processing: suspend () -> Map<String, ScoreProcessing> = { library.scoreProcessing().first() },
 ) {
     /** Reviews [ids] in the order given, or every PDF on this device by title when null. */
     suspend fun plan(ids: List<String>?): BulkPlan = withContext(Dispatchers.IO) {
@@ -75,6 +81,8 @@ class BulkConversions(
         val byResult = history.filter { it.resultFileId != null }.associateBy { it.resultFileId }
         val bySource = history.groupBy { it.sourceId }
 
+        val made = processing()
+
         val scores = mutableListOf<BulkScore>()
         val skipped = mutableListOf<BulkSkip>()
         files.forEach { file ->
@@ -86,16 +94,22 @@ class BulkConversions(
             }
             val pages = checkNotNull(file.pdf?.pageCount)
             fun ConversionJobEntity.wholeScore() = startPage == 0 && pageCount >= pages
+            val newest = made[file.id]
+            /** Whether [draft] covers every page, or null when neither the draft nor its job says. */
+            fun covers(draft: String): Boolean? =
+                newest?.takeIf { it.musicXmlId == draft }?.provenance?.let { it.startPage == 0 && it.pageCount >= pages }
+                    ?: byResult[draft]?.wholeScore()
             val drafts = results[file.id].orEmpty()
             val latest = attempts.maxByOrNull { it.createdAt }?.takeIf { it.state != ConversionState.COMPLETED }
             scores += BulkScore(
                 id = file.id, title = file.title, pages = pages,
                 converted = when {
                     drafts.isEmpty() -> ConvertedState.NONE
-                    // Without its job (cleared from the list) a result counts as the whole score: never re-send on a guess.
-                    drafts.any { byResult[it]?.wholeScore() ?: true } -> ConvertedState.ALL_PAGES
+                    // An older draft that doesn't say counts as the whole score: never re-send on a guess.
+                    drafts.any { covers(it) ?: true } -> ConvertedState.ALL_PAGES
                     else -> ConvertedState.SOME_PAGES
                 },
+                outdated = drafts.isNotEmpty() && newest?.status == ProcessingStatus.RECOMMENDED,
                 markedAsMusic = file.role == ContentRole.SHEET_MUSIC,
                 sentBefore = latest?.chargePossible == true,
                 savedDraft = latest?.takeIf { it.draftAvailable && it.wholeScore() }?.journal,
@@ -116,7 +130,11 @@ class BulkConversions(
         val saving = drafts.count { coordinator.saveDraft(it.id, checkNotNull(it.savedDraft)) is RetryResult.Queued }
         val queued = if (fresh.isEmpty()) 0 else coordinator.submit(ConversionRequest(
             fresh.map { ConversionItem(it.id, it.title, 0, it.pages) }, connection, costApproved = true,
-            origin = if (convertAll) ConversionRequest.ORIGIN_CONVERT_ALL else ConversionRequest.ORIGIN_SELECTION,
+            origin = when {
+                fresh.all { it.outdated } -> ConversionRequest.ORIGIN_RESCAN
+                convertAll -> ConversionRequest.ORIGIN_CONVERT_ALL
+                else -> ConversionRequest.ORIGIN_SELECTION
+            },
             // Converted scores are only here because the person ticked them to be converted again.
             rescan = fresh.any { it.converted == ConvertedState.ALL_PAGES },
         )).queued.size

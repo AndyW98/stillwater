@@ -19,7 +19,10 @@ import androidx.test.core.app.ApplicationProvider
 import app.stillwater.StillwaterApp
 import app.stillwater.ai.data.AiConnectionEntity
 import app.stillwater.ai.data.AiProviderType
+import app.stillwater.conversions.BulkPlan
+import app.stillwater.conversions.BulkScore
 import app.stillwater.conversions.BulkStarted
+import app.stillwater.conversions.ConvertedState
 import app.stillwater.conversions.ConversionRequest
 import app.stillwater.core.model.ContentRole
 import app.stillwater.core.model.FileKind
@@ -175,6 +178,22 @@ class BulkConvertTest {
         compose.onNodeWithText("Convert").assertIsNotEnabled()
         compose.onNodeWithText("Select all").performClick()
         compose.onNodeWithText("Convert 2 scores").assertIsEnabled()
+    }
+
+    @Test fun `each filter lists its own scores and only listed ones are converted`() {
+        val plan = BulkPlan(listOf(
+            BulkScore("new", "New", 2),
+            BulkScore("old", "Old", 3, ConvertedState.ALL_PAGES, outdated = true),
+            BulkScore("done", "Done", 4, ConvertedState.ALL_PAGES),
+        ), emptyList())
+        val first = BulkReview(convertAll = true, plan = plan, ticked = BulkReview.firstTicks(plan, convertAll = true))
+        assertEquals(listOf("new"), first.chosen.map { it.id })
+        assertEquals(2, first.alreadyConverted)
+        val outdated = first.copy(filter = BulkFilter.OUTDATED)
+        assertEquals(listOf("old"), outdated.listed.map { it.id })
+        assertTrue("nothing paid is ticked for the person", outdated.chosen.isEmpty())
+        assertEquals(3, outdated.copy(ticked = outdated.ticked + "old").pagesToSend)
+        assertEquals(3, first.copy(filter = BulkFilter.ALL).listed.size)
     }
 
     @Test fun `the message says what was queued, saved and left out`() {
