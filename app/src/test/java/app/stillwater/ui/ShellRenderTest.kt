@@ -451,6 +451,40 @@ class ShellRenderTest {
         it.open(Screen.Downloads)
     }
 
+    /** Bulk conversion (#121): scores in every state the review explains. */
+    private fun seedBulkConversion() {
+        seedConcerts()
+        runBlocking {
+            c.localLibrary.setRole(listOf("s4"), null)
+            c.localLibrary.setRole(listOf("pdf1"), app.stillwater.core.model.ContentRole.OTHER)
+            c.db.ai().upsertConnection(app.stillwater.ai.data.AiConnectionEntity(
+                "vision", "OpenRouter", app.stillwater.ai.data.AiProviderType.OPENAI_COMPATIBLE, "https://example.com/v1", "vision-model",
+                null, canSeeImages = true, isDefault = true, createdAt = 0,
+            ))
+            c.localLibrary.allReady().forEach { f ->
+                c.localLibrary.mediaFileOrUri(f).first?.apply { parentFile?.mkdirs(); if (!exists()) writeBytes(byteArrayOf(1)) }
+            }
+        }
+        c.aiSettings.setEnabled(true)
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletConvertAll() = render("tablet-convert-all", WindowWidthSizeClass.Expanded, onlinePeer = false, waitForText = "Sends ") {
+        seedBulkConversion()
+        it.convertAllPdfs()
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test fun phoneConvertAll() = render("phone-convert-all", WindowWidthSizeClass.Compact, onlinePeer = false, waitForText = "Sends ") {
+        seedBulkConversion()
+        it.convertAllPdfs()
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-port-xhdpi")
+    @Test fun phoneLibraryActions() = render("phone-library-actions", WindowWidthSizeClass.Compact, onlinePeer = false, waitForDescription = "Actions") {
+        c.aiSettings.setEnabled(true)
+    }
+
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletListSelect() = render("tablet-list-select", WindowWidthSizeClass.Expanded) {
         runBlocking { c.localLibrary.setFavorite("v0", true) }

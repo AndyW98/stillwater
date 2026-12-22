@@ -1,5 +1,6 @@
 package app.stillwater.ui.convert
 
+import android.os.Looper
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -42,6 +43,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** The whole way from the library to the queue (#121), in the real app shell with the real library and queue. */
@@ -75,8 +77,16 @@ class BulkConvertTest {
         return vm
     }
 
+    /** Library and queue updates come back through the main looper, which the Compose clock doesn't run by itself. */
+    private fun waitFor(condition: () -> Boolean) = compose.waitUntil(10_000) {
+        shadowOf(Looper.getMainLooper()).idle()
+        condition()
+    }
+
     private fun waitForText(text: String) =
-        compose.waitUntil(10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        waitFor { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun waitForQueue(vm: AppViewModel) = waitFor { vm.screen.value == Screen.Conversions }
 
     private fun row(title: String) = compose.onNode(isToggleable() and hasText(title))
     private fun jobs() = runBlocking { c.db.conversions().observeJobs().first() }
@@ -86,7 +96,7 @@ class BulkConvertTest {
         connect()
         listOf("a" to "Allemande", "b" to "Bourree", "g" to "Gigue").forEach { (id, title) -> file(id, title) }
         val vm = shell()
-        compose.waitUntil(10_000) { vm.videos.value.orEmpty().size == 3 }
+        waitFor { vm.videos.value.orEmpty().size == 3 }
         compose.runOnIdle { listOf("a", "b", "g").forEach(vm::toggleSelect) }
         compose.onNodeWithContentDescription("More actions").performClick()
         compose.onNodeWithText("Convert to MusicXML…").performClick()
@@ -98,7 +108,7 @@ class BulkConvertTest {
         row("Bourree").performClick()
         compose.onNodeWithText("Convert 3 scores").performClick()
 
-        compose.waitUntil(10_000) { vm.screen.value == Screen.Conversions }
+        waitForQueue(vm)
         waitForText("3 scores to MusicXML")
         assertEquals(listOf("a", "b", "g"), jobs().map { it.sourceId })
         assertEquals(ConversionRequest.ORIGIN_SELECTION, batches().single().origin)
@@ -130,7 +140,7 @@ class BulkConvertTest {
         compose.onNodeWithText("All scores").performClick()
         row("Done").assertIsOff()
         compose.onNodeWithText("Convert 1 score").performClick()
-        compose.waitUntil(10_000) { vm.screen.value == Screen.Conversions }
+        waitForQueue(vm)
         assertEquals(listOf("a"), jobs().map { it.sourceId })
         assertEquals(ConversionRequest.ORIGIN_CONVERT_ALL, batches().single().origin)
     }
@@ -146,7 +156,7 @@ class BulkConvertTest {
     @Test fun `with AI off the library offers no conversions`() {
         file("a", "Allemande")
         val vm = shell(ai = false)
-        compose.waitUntil(10_000) { vm.videos.value.orEmpty().size == 1 }
+        waitFor { vm.videos.value.orEmpty().size == 1 }
         compose.onNodeWithContentDescription("Actions").assertDoesNotExist()
         compose.runOnIdle { vm.toggleSelect("a") }
         compose.onNodeWithContentDescription("More actions").performClick()

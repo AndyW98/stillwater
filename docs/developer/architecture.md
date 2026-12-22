@@ -250,8 +250,7 @@ columns into the details tables); schemas are exported to `app/schemas/` and che
 
 ## Conversion queue
 
-Every conversion (the reader's **Convert to MusicXML**, and later multi-select, **Convert all PDFs** and
-rescans, #121) is submitted as a `ConversionRequest` to the one `ConversionCoordinator` (#122). Screens never
+Every conversion (the reader's **Convert to MusicXML**, a library multi-select and **Convert all PDFs**, #121) is submitted as a `ConversionRequest` to the one `ConversionCoordinator` (#122). Screens never
 run their own conversion loops; Downloads › Conversions and the reader observe the same Room tables
 (`conversion_batches`, `conversion_jobs`).
 
@@ -266,6 +265,13 @@ run their own conversion loops; Downloads › Conversions and the reader observe
 - **Recovery:** at start-up the coordinator asks WorkManager about every dispatched, unfinished job, applies the
   result, then keeps following WorkManager's updates and dispatching the next job. Finished jobs are kept as
   recent history (the newest 200); **Clear finished** removes the rows, never the files.
+- **Bulk (#121):** `BulkConversions` reviews a selection or every PDF (`plan`: what can be converted, how much of it
+  already is, what is skipped and why) and submits the confirmed scores as one batch (`start`). It has no loop or state
+  of its own. `start` plans again and drops any score that changed since the review, so nothing is sent twice. A
+  finished draft of the whole score goes through `saveDraft`. `retryBatch` retries a batch's failed and cancelled jobs.
+- **Waiting:** before anything is sent, a batch job returns `Result.retry()` when there is no network or Android refuses
+  the foreground service (the app is in the background when the next job starts). The job goes back to `QUEUED`, keeps
+  its slot, and WorkManager runs it again with linear backoff. A single score fails with a message instead.
 - **Kinds:** `ConversionKind` names what a job produces. A new kind (MIDI, #97) adds its runner rather than a
   second queue.
 
