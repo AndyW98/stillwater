@@ -38,6 +38,7 @@ import app.stillwater.midi.MidiSummary
 import app.stillwater.midi.ScoreToMidiException
 import app.stillwater.midi.summary
 import app.stillwater.score.MusicXmlScore
+import app.stillwater.score.PlayedBars
 import app.stillwater.source.OpenTarget
 import app.stillwater.source.SourceId
 import app.stillwater.synth.PerformancePlayer
@@ -72,6 +73,15 @@ internal class MidiFollower(val playback: MidiPlayback, val map: MidiScoreMap?) 
 
     /** The place in the written music, or null when it isn't known. */
     fun position(): Pair<Int, Double>? = map?.positionAt(player.positionMicros())
+
+    /** The bars in played order and the one playing, for turning pages (#60); null when the place isn't known. */
+    fun bars(): PlayedBars? {
+        val loop = playback.loop?.let { l ->
+            val end = playback.bars.getOrNull(l.last + 1) ?: playback.piece?.durationMicros ?: return@let null
+            playback.bars[l.first] until end
+        }
+        return map?.barsAt(player.positionMicros(), loop)
+    }
 
     /** Begins where the score was. */
     fun enter(measure: Int, onset: Double) {

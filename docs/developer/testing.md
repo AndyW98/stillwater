@@ -193,6 +193,12 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
     - leaving the app, also while the sounds are loading, stops the sound and keeps the place;
     - a phone call or alarm pauses the music and gives it back, and another music app stops it for good.
 
+- **Automatic page turns** (#60): the JVM tests count late, too early and false turns against the player's own position,
+  not against what is heard. On a phone and a tablet, with the metronome on, check that a turn lands on the marked bar by
+  ear in each layout and at slow and fast tempos, through a repeat and a loop. Check that a real Bluetooth pedal takes an
+  early turn back at once, also after the pedal has disconnected and reconnected during playback. Ask the musician
+  which lead they prefer; the default is 0.
+
 ## End-to-end and usability tests
 
 On-device journeys and the AI usability harness are described in [End-to-end tests](e2e-tests.md).

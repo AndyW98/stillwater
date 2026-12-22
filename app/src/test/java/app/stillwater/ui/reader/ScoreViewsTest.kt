@@ -18,6 +18,13 @@ import app.stillwater.ingest.IngestRequest
 import app.stillwater.midi.MidiExports
 import app.stillwater.score.AbcToMusicXml
 import app.stillwater.score.LinkedScore
+import app.stillwater.score.Tracking
+import app.stillwater.score.ScoreMap
+import app.stillwater.score.PlayAlong
+import app.stillwater.score.MapPage
+import app.stillwater.score.MapMeasure
+import app.stillwater.score.MapLine
+import app.stillwater.score.LoopRange
 import app.stillwater.score.MusicXml
 import app.stillwater.score.MusicXmlScore
 import app.stillwater.synth.PlainTones
@@ -65,9 +72,10 @@ class ScoreViewsTest {
         return id
     }
 
-    private fun show(stored: String = xml): String {
+    private fun show(stored: String = xml, map: ScoreMap? = null): String {
         val id = runBlocking { store(stored) }
-        val linked = LinkedScore(id, xml, MusicXmlScore.parse(xml), null)
+        val score = MusicXmlScore.parse(xml)
+        val linked = LinkedScore(id, xml, score, map?.let { PlayAlong(it, score) })
         val prefs = PlayAlongPrefs(app, "views")
         compose.setContent {
             StillwaterTheme(Palettes.default) {
@@ -117,6 +125,36 @@ class ScoreViewsTest {
         compose.waitForIdle()
         assertNull("it wasn't playing, so it closed", views.midi)
         compose.runOnIdle { assertEquals("practising goes on from there", 6 to 0.5, views.playAlong!!.place()) }
+    }
+
+    @Test fun `pages turn with the MIDI, in the order and loop it plays`() {
+        val line = MapLine(0, 1000, 200.0, 0.0, 0.0, 10.0)
+        show(map = ScoreMap(
+            pages = List(2) { MapPage(it, 1000, 1400, listOf(line)) },
+            measures = List(8) { MapMeasure(it / 4, 0, Tracking.MEASURE, (it % 4) * 250.0, (it % 4 + 1) * 250.0, shape = "") },
+        ))
+        openMidi()
+        val view = { views.playAlong!! }
+        compose.runOnIdle { assertNull("opening the MIDI turns nothing", view().follow.value) }
+        compose.runOnIdle { views.midi!!.follower!!.playback.seek(12_000_000) }
+        compose.runOnIdle {
+            assertEquals("moved while paused: its page is shown", 1 to true, view().follow.value!!.let { it.page to it.jump })
+            assertNull(view().autoTurn.order)
+            views.midi!!.follower!!.playback.changeLoop(LoopRange(4, 5))
+        }
+        compose.mainClock.autoAdvance = false
+        fun until(condition: () -> Boolean) = compose.waitUntil(20_000) {
+            compose.mainClock.advanceTimeByFrame()
+            shadowOf(Looper.getMainLooper()).idle()
+            condition()
+        }
+        compose.onNodeWithContentDescription("Play").performClick()
+        until { view().autoTurn.order != null }
+        val order = view().autoTurn.order!!
+        assertEquals(listOf(0, 1, 2, 3, 4, 5) to 4, order.bars to order.loopTo)
+        compose.onNodeWithContentDescription("Pause").performClick()
+        until { view().autoTurn.order == null }
+        compose.mainClock.autoAdvance = true
     }
 
     @Test fun `while it plays the other views follow it, until it is closed`() {

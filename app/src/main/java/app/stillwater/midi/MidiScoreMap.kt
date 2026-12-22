@@ -1,6 +1,7 @@
 package app.stillwater.midi
 
 import app.stillwater.score.MusicXmlScore
+import app.stillwater.score.PlayedBars
 import app.stillwater.score.ScoreTransposition
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -10,15 +11,38 @@ import kotlin.math.roundToLong
  * play the score note for note ([verified]); otherwise nothing is highlighted, rather than something wrong.
  */
 class MidiScoreMap private constructor(private val bars: List<PlayedBar>, private val timeline: MidiTimeline) {
+    private val measures = bars.map { it.measure }
+    /** The bars of the last loop asked for, so a run keeps one list. */
+    private var looped: Pair<LongRange, PlayedBars>? = null
     private val ticksPerWhole = 4L * ScoreToMidi.TICKS_PER_QUARTER
 
     /** The written measure sounding at [micros] and how many whole notes into it. Null once the music is over. */
     fun positionAt(micros: Long): Pair<Int, Double>? {
+        val bar = bars.getOrNull(indexAt(micros)) ?: return null
+        return bar.measure to (timeline.tickAt(micros) - bar.startTick) / ticksPerWhole.toDouble()
+    }
+
+    /** The index in [bars] of the one sounding at [micros]; -1 once the music is over. */
+    private fun indexAt(micros: Long): Int {
         val tick = timeline.tickAt(micros)
-        if (micros < 0 || tick >= timeline.endTick) return null
+        if (micros < 0 || tick >= timeline.endTick) return -1
         val found = bars.binarySearchBy(tick) { it.startTick }
-        val bar = bars.getOrNull(if (found >= 0) found else -found - 2) ?: return null
-        return bar.measure to (tick - bar.startTick) / ticksPerWhole.toDouble()
+        return if (found >= 0) found else -found - 2
+    }
+
+    /**
+     * The written measures in the order they are played and which is sounding at [micros], for turning pages (#60).
+     * With [loop] they end with the bar it ends in, and go back to the one it starts in. Null once the music is over.
+     */
+    fun barsAt(micros: Long, loop: LongRange? = null): PlayedBars? {
+        val at = indexAt(micros).takeIf { it >= 0 } ?: return null
+        if (loop == null) return PlayedBars(measures, at)
+        if (looped?.first != loop) {
+            val to = indexAt(loop.last).takeIf { it >= 0 } ?: bars.lastIndex
+            looped = loop to PlayedBars(measures.subList(0, to + 1), 0, indexAt(loop.first))
+        }
+        val run = looped!!.second
+        return if (at <= run.bars.lastIndex) run.copy(at = at) else PlayedBars(measures, at)
     }
 
     /**

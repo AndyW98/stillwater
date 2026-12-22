@@ -1,6 +1,7 @@
 package app.stillwater.midi
 
 import app.stillwater.score.MusicXmlScore
+import app.stillwater.score.PlayedBars
 import app.stillwater.score.ScoreTransposition
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -48,6 +49,19 @@ class MidiScoreMapTest {
         assertEquals(7_000_000L, map.microsAt(0, 0.25, near = 8_000_000))
         assertEquals(12_000_000L, map.microsAt(2, 0.0))
         assertNull("no such bar", map.microsAt(9, 0.0))
+    }
+
+    @Test fun `the bars come in played order, and a loop goes back to where it starts`() {
+        val map = map(piece)
+        val all = listOf(0, 1, 0, 1, 2)
+        assertEquals(PlayedBars(all, 0), map.barsAt(0))
+        assertEquals("the second time through", PlayedBars(all, 3), map.barsAt(10_000_000))
+        assertNull("after the last bar", map.barsAt(14_000_000))
+        val loop = 4_000_000L until 10_000_000L // bar 2, then bar 1 again
+        assertEquals(PlayedBars(listOf(0, 1, 0), 1, loopTo = 1), map.barsAt(4_000_000, loop))
+        assertEquals("the last moment of the loop", PlayedBars(listOf(0, 1, 0), 2, loopTo = 1), map.barsAt(9_999_000, loop))
+        assertEquals("a loop to the end", PlayedBars(all, 4, loopTo = 2), map.barsAt(12_000_000, 6_000_000L until 14_000_000L))
+        assertEquals("past the loop, on to the end", PlayedBars(all, 4), map.barsAt(12_000_000, loop))
     }
 
     @Test fun `every note is found again at its own time, triplets included`() {

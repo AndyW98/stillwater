@@ -298,4 +298,59 @@ class PagedPagesUiTest {
         follow.value = FollowRequest(0, 0.2f, jump = true, id = 4) // a start chosen on the play bar: back to it
         waitForPages("1", "1")
     }
+
+    /** Turning ahead of the music (#60): the pedal takes an early turn back at once, and it waits for the music then. */
+    @Test fun anEarlyTurnIsTakenBackWithOnePedalPress() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = PlayAlongPrefs(context, "early").apply { setTurnLead(2) }
+        // Two pages of four bars, repeated: the early turn goes from page 2 back to page 1.
+        val bars = (0..7) + (0..7)
+        val auto = AutoTurn(prefs) { BarPlace(it / 4, 0.2f) }
+        val follow = androidx.compose.runtime.mutableStateOf<FollowRequest?>(null)
+        val f = tmp.newFile("doc.pdf").apply { writeBytes("%PDF-1.4 fake".toByteArray()) }
+        val target = OpenTarget.Pdf(Uri.fromFile(f).toString(), "Doc", 0, false)
+        val vm = PdfReaderViewModel<String>(target, Pages(4), onPage = {})
+        compose.setContent {
+            val ready = vm.state.collectAsStateWithLifecycle().value as? ReaderState.Ready
+            DisposableEffect(vm) { vm.reopen(target); onDispose { vm.close() } }
+            Box(Modifier.size(400.dp, 700.dp)) {
+                if (ready != null) ScrollPages(vm, ready, null, InkLayer<String>(), null, false, follow = follow, autoTurn = auto)
+            }
+        }
+        fun page() = (vm.state.value as? ReaderState.Ready)?.currentPage
+        fun play(i: Int) {
+            val order = app.stillwater.score.PlayedBars(bars, i)
+            val from = bars.getOrNull(i - 1)
+            compose.runOnIdle {
+                auto.order = order
+                follow.value = FollowRequest(bars[i] / 4, 0.2f, from != null && bars[i] < from, i + 1, order, from)
+            }
+            compose.waitForIdle()
+        }
+        fun waitFor(p: Int) = compose.waitUntil("page ${p + 1}", 30_000) { page() == p }
+        waitFor(0)
+        play(0); play(1)
+        waitFor(0)
+        play(2)
+        waitFor(1)
+        assertEquals("an automatic turn isn't one by hand", false, auto.paused)
+        for (i in 3..5) play(i)
+        waitFor(1)
+        play(6) // two bars before the repeat
+        waitFor(0)
+        press(Key.PageUp)
+        waitFor(1)
+        assertEquals(false, auto.paused)
+        play(7)
+        waitFor(1)
+        play(8)
+        waitFor(0)
+        // Turning on to where the music isn't pauses, until it gets there.
+        press(Key.PageDown)
+        press(Key.PageDown)
+        waitFor(2)
+        assertEquals(true, auto.paused)
+        play(10)
+        waitFor(2)
+    }
 }

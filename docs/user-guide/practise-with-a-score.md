@@ -161,7 +161,7 @@ a cursor moves across the page in time with it.
   A tap directly on a reliably mapped notehead selects that note. If the map only identifies the line,
   use the play bar to choose a measure.
 - **Play / Pause**, **Stop**, **− / +** and the typed tempo (also while playing), **Metronome** and **Loop**
-  sit on the bar; the metronome works here just as under a MusicXML score. The options button (sliders) has
+  sit on the bar (on a narrow screen, swipe them sideways for the rest); the metronome works here just as under a MusicXML score. The options button (sliders) has
   **Count-in bar**, **Accent beat 1**, **Play the notes**, **Count-in each loop**, **Follow repeats** and
   **Skip rests** (when the score has them) and the tracking choice. Hiding the play bar stops the music and
   the metronome.
@@ -178,8 +178,8 @@ a cursor moves across the page in time with it.
   MusicXML view while paused or stopped to start from that note. To correct notes, open the MusicXML file itself (see
   [Fix a score](convert-sheet-music.md#fix-a-score)).
 - **Pages turn by themselves** when the music reaches a line that isn't on screen, in every layout. In
-  **Half pages**, reaching the bottom half of a page brings the top of the next page in above it. Your own
-  turns always win: turn early with the pedal and Stillwater never turns you back.
+  **Half pages**, reaching the bottom half of a page brings the top of the next page in above it. To turn
+  sooner, or not at all, see [Turn pages ahead of the music](#turn-pages-ahead-of-the-music).
 - The view chooser is always there outside Concert Mode, even with the play bar hidden or while drawing. Without a
   converted score there is a button in its place: **Convert to
   MusicXML** (when the AI assistant is on and the PDF is sheet music) or shows the conversion progress, and while
@@ -198,7 +198,8 @@ offline. A MusicXML file without a PDF has the same choice between **MusicXML** 
 - The MIDI starts from the place you had chosen in the score.
 - The [MIDI controls](midi-files.md#play-it) replace the play bar while the MIDI is in use.
 - Switch to **Page** or **MusicXML** while it plays and the music carries on. The cursor or highlight follows it there,
-  through repeats and tempo changes, and pages turn as usual.
+  through repeats, loops and tempo changes, and pages turn as usual, also
+  [ahead of the music](#turn-pages-ahead-of-the-music) if you chose that.
 - While it's paused, tap a note or bar in the page or the MusicXML to move the MIDI there. In a repeated passage it goes
   to the closest time that bar is played.
 - **×** closes the MIDI and goes back to the play bar, at the place the MIDI had reached. Leaving the MIDI view while
@@ -206,6 +207,32 @@ offline. A MusicXML file without a PDF has the same choice between **MusicXML** 
 
 The place is marked only when the MIDI plays exactly the notes the score shows. If it doesn't, for example because you
 have edits you haven't saved, the MIDI still plays and a line above its controls says that its place isn't marked.
+
+### Turn pages ahead of the music
+
+Open the play bar's options (sliders) and choose **Automatic page turns…**. The choices apply to all your scores.
+
+- **Turn pages with the music** switches automatic turns on or off.
+- The slider sets how many **bars before the next page** the turn comes, from 0 (when the music gets there, the
+  default) to 8. Bars are counted as they are played, so repeats, D.S. jumps, loops and skipped rests are included,
+  and the tempo doesn't matter.
+
+![The coming turn marked with a flag on the page and on the play bar](../assets/screens/phone-reader-page-turn.png)
+
+With a lead set, a **flag** on the page and on the measures shows the bar where the page will turn, and the play bar
+says so ("Turns to page 2 at bar 23"). Tap **Auto-turn** beside it to switch automatic turns off at once.
+
+**Your own turns always win**, by pedal, key, tap or scroll:
+
+- Turn back after an early turn and you return to where you were, even across a repeat. That turn then waits until
+  the music gets there.
+- Turn to a page the music isn't on and automatic turns pause. They start again when the music reaches your page or
+  goes back to a repeat or the start of a loop, when you press Play again, or when you tap **Follow the music**.
+
+A page with only a few bars stays for at least half of them, however long the lead. In **Half pages** the early turn
+shows the rest of the page being played, and the next page's top comes in when the music reaches the bottom half.
+Where Stillwater isn't sure which page or line a bar is on, the page turns only when the music gets there. In Concert
+Mode there are no early turns.
 
 ### When Stillwater isn't sure
 

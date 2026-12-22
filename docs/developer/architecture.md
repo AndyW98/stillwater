@@ -77,8 +77,8 @@ nearest ancestor's (so an autosaved ink version keeps them), and editing a versi
 children that were inheriting them. `JumpRun` is the pure turn logic over `PageSequencer` steps: which links have
 been taken this time through, which one a forward turn follows, and how a backward turn retraces it.
 `JumpNavigator` (one per reader ViewModel, so one per piece in a concert's scroll) holds the run; `ScrollPages`,
-`PagedPages` and `SetlistScrollPages` ask it before turning and do the moving. Playback following (`PlayAlongFollow`)
-does not use the links. Peers aren't sent them.
+`PagedPages` and `SetlistScrollPages` ask it before turning and do the moving. Playback following turns by
+the MusicXML's own repeats, not the links; when it turns along one, `JumpNavigator.followed` marks that link as taken. Peers aren't sent them.
 
 The PDF reader opens a fresh document and bitmap cache when the same score is revisited (#89).
 An in-progress render finishes before its document closes. A page's display lease keeps its
@@ -759,9 +759,22 @@ notification settings.
     fades the old notes, replays earlier programs and controllers, and strikes the notes held at that place.
   - **Interruptions.** `PlaybackFocus` pauses for a call and resumes after it; losing focus for good stays paused.
     `silence()` is for the app going to the background.
-- **Page turns** (`PlayAlongFollow`): requested when the music reaches another line, forwards only (a pedal turn
-  ahead is never undone); choosing a start on the play bar may jump back. Works for scroll, half-page (bottom
-  half → next page's top comes in) and two-up layouts.
+- **Page turns** (#60): `PlayAlongSession.bars()` gives the run's written measures in played order and the current one
+  (`PlayedBars`), so repeats, loops and skipped rests are already in it; while the MIDI plays, `MidiScoreMap.barsAt`
+  does. Each new bar becomes a `FollowRequest`; the
+  layouts pass it to `AutoTurn.decide`, which answers with a move or null, and report every turn by hand with
+  `turnedByHand`.
+  - `TurnAhead.plan` (pure) finds the next bar the layout shows elsewhere and how early to turn: the chosen lead
+    (`PlayAlongPrefs.turnLead`, 0 by default), at most half the bars played on what is on screen, and 0 where a bar's
+    page (or its line, in half pages) isn't known. Concert Mode always uses 0.
+  - `PlayAlongFollow` decides whether a place is on screen and which step shows it; turns go forwards only unless the
+    music itself goes back or a start is chosen.
+  - A hand turn that leaves the current bar on screen drops the lead until that boundary has passed; any other one
+    pauses following until the music reaches the page, goes back, or the person resumes. `undo` returns from an
+    automatic turn to where it came from.
+  - `TurnPreview` keeps `AutoTurn.upcoming` right for the layout: the flag on the page and the strip, and the status.
+  - `AutoTurnTest` counts late, too early and false turns over whole pieces; `AutoTurnReaderTest` plays through the real
+    reader over a fake output (`LocalPcmOutput`).
 - **Play bar** (`PlayBar`, `PlayAlongBar`): every measure as an equal slice with page/line breaks from the map;
   a tap or drag chooses a start while stopped or paused. Both score views share the paused cursor.
   Reliable mapped noteheads select the onset, and playback page turns preserve the saved reading page. Preferences (`PlayAlongPrefs`): tracking mode for all

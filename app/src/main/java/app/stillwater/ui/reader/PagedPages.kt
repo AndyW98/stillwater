@@ -53,7 +53,7 @@ private const val TAP_BACK_ZONE = 0.3f
 internal fun <S> PagedPages(
     vm: PdfReaderViewModel<S>, ready: ReaderState.Ready, version: VersionNode?, draft: InkLayer<S>, ink: PageInk<S>?,
     swapPageTurn: Boolean, mode: ReadingMode, dividers: HalfDividers,
-    overlay: PageOverlay? = null, follow: androidx.compose.runtime.State<FollowRequest?>? = null,
+    overlay: PageOverlay? = null, follow: androidx.compose.runtime.State<FollowRequest?>? = null, autoTurn: AutoTurn? = null,
     /** A turn that can't move: forward at the end (reported as the last page) or back at the start (page one). */
     onEdge: ((forward: Boolean, page: Int, pageCount: Int) -> Unit)? = null,
     concert: Boolean = false,
@@ -67,19 +67,26 @@ internal fun <S> PagedPages(
     val request = follow?.value
     LaunchedEffect(request, seq) {
         val r = request ?: return@LaunchedEffect
-        PlayAlongFollow.turnFor(seq, step, r.page, r.y, dividers, r.jump)?.let {
+        val move = if (autoTurn != null) autoTurn.decide(r, seq, step, dividers, concert)
+        else PlayAlongFollow.turnFor(seq, step, r.page, r.y, dividers, r.jump)?.let { AutoTurn.Move(it) }
+        move?.step?.let {
+            move.jumped?.let { (from, to) -> vm.jumps.followed(from, to) }
             step = it
             vm.jumps.dismissLanded()
             vm.onPageVisible(seq.pageOf(it), rememberPage = false)
         }
     }
+    if (autoTurn != null) TurnPreview(autoTurn, seq, dividers, concert)
+    // Every turn made by hand comes through here.
     val show: (Int) -> Unit = { next ->
         step = next
+        autoTurn?.turnedByHand(next, seq, dividers)
         vm.onPageVisible(seq.pageOf(next))
     }
     val turn: (PageTurn) -> Unit = { t ->
         val jump = if (editing == null) vm.jumps.turn(seq, step, t, dividers) else null
-        val next = if (jump != null) seq.stepFor(jump.page) else seq.turn(step, t)
+        val undone = if (jump == null && t == PageTurn.PREVIOUS) autoTurn?.undo(step) else null
+        val next = if (jump != null) seq.stepFor(jump.page) else undone ?: seq.turn(step, t)
         if (next != step) show(next)
         else onEdge?.invoke(t == PageTurn.NEXT, if (t == PageTurn.NEXT) ready.pageCount - 1 else 0, ready.pageCount)
     }
