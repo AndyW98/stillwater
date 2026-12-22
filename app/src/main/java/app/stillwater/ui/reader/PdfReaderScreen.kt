@@ -96,6 +96,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stillwater.ingest.AndroidPdfPages
 import app.stillwater.core.model.IngestStatus
+import app.stillwater.score.approvedForScores
+import app.stillwater.score.toScoreStatus
 import app.stillwater.playback.HandleSide
 import app.stillwater.playback.PlaybackKeys
 import app.stillwater.source.FileCard
@@ -116,6 +118,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileNotFoundException
@@ -281,13 +284,13 @@ private fun Reader(
     val music = app.stillwater.core.model.ContentRole.isMusic(score?.role)
     val canConvert = local && music && aiOn
     val conversionFlow = remember(fileId, canConvert) {
-        if (canConvert) container.scoreConversionJobs.status(fileId) else flowOf(null)
+        if (canConvert) {
+            container.conversions.latest(fileId).map { job -> app.stillwater.score.CurrentScoreConversion(job?.toScoreStatus()) }
+        } else flowOf(null)
     }
     val conversion by conversionFlow.collectAsStateWithLifecycle(initialValue = null)
     val conversionStatus = conversion?.status
-    val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { }
+    val askForNotifications = rememberNotificationPrompt()
     val playerPrefs by container.playerPrefs.value.collectAsStateWithLifecycle()
     val voiceState by container.modelStore.state(app.stillwater.ai.models.UseCase.READ_ALOUD).collectAsStateWithLifecycle()
     val speech by container.aiSettings.speech.collectAsStateWithLifecycle()
@@ -353,22 +356,12 @@ private fun Reader(
         conversionStatus = conversionStatus.takeIf { canConvert },
         convertScore = if (canConvert) {
             { page, dismiss ->
-                BackgroundScoreDialog(
-                    vm.pageCount, page, conversion,
-                    findConnection = container.scoreConversions::connection,
-                    enqueue = { start, count, connection ->
-                        val retryOf = (conversionStatus as? app.stillwater.score.ScoreConversionStatus.Failed)?.journalId
-                        container.scoreConversionJobs.enqueue(fileId, start, count, connection, retryOf)
-                    },
-                    saveDraft = { container.scoreConversionJobs.saveDraft(fileId, it) },
-                    cancel = container.scoreConversionJobs::cancel,
+                PdfConversionDialog(
+                    container, fileId, target.title, vm.pageCount, page, conversion,
                     onDismiss = dismiss,
                     onQueued = {
                         dismiss()
-                        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(
-                                context, android.Manifest.permission.POST_NOTIFICATIONS,
-                            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                        ) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        askForNotifications()
                     },
                     onOpenFile = onOpenFile,
                 )

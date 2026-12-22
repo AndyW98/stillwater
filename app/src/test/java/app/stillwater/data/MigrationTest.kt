@@ -248,7 +248,30 @@ class MigrationTest {
         }
     }
 
+    @Test fun `v17 gains an empty conversion queue`() {
+        helper.createDatabase(DB, 17).close()
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT COUNT(*) FROM conversion_jobs").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM conversion_batches").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
+    @Test fun `v18 converted scores survive with no recorded processing version`() {
+        helper.createDatabase(DB, 18).apply {
+            for (id in listOf("pdf", "xml")) execSQL(
+                """INSERT INTO local_files (id, title, titleIsExplicit, origin, storageMode, input, addedAt, status)
+                   VALUES ('$id', '$id', 0, 'LOCAL_FILE', 'MANAGED', 'content://$id', 1, 'READY')""",
+            )
+            execSQL("INSERT INTO file_links (fromId, toId, relation) VALUES ('xml', 'pdf', 'musicxml_of')")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, LATEST, true, MIGRATION_8_9).use { db ->
+            db.query("SELECT COUNT(*) FROM file_links").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM score_provenance").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
     private companion object { const val DB = "migration-test"
         /** Bump with each schema version. */
-        const val LATEST = 17 }
+        const val LATEST = 19 }
 }

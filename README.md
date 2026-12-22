@@ -12,8 +12,8 @@ The optional [AI assistant](docs/user-guide/ai-assistant.md) chats with an OpenA
 ## Documentation
 
 Full documentation, including a user guide with screenshots and the developer guide, lives in
-[`docs/`](docs/) and is published to **GitLab Pages** by the CI pipeline (see
-[CI and GitLab Pages](docs/developer/ci-and-pages.md)). The latest test and coverage reports are
+[`docs/`](docs/) and is published to **GitHub Pages** by the `pages.yml` workflow (see
+[CI and Pages](docs/developer/ci-and-pages.md)). The latest test and coverage reports are
 published alongside it.
 
 - **Using the app:** [Install](docs/user-guide/install.md) · [Tour](docs/user-guide/tour.md) ·

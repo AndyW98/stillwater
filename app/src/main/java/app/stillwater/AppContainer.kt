@@ -312,12 +312,21 @@ class AppContainer(context: Context) {
     }
     /** Sheet music to MusicXML through a vision AI connection (#71). */
     val scoreConversions by lazy {
-        app.stillwater.score.ScoreConversions(aiClient, db.ai(), localLibrary)
+        app.stillwater.score.ScoreConversions(aiClient, db.ai(), localLibrary, appVersion)
     }
-    internal val scoreConversionJobs by lazy {
-        app.stillwater.score.ScoreConversionScheduler(appContext) { id ->
-            localLibrary.get(id.toString())?.status == app.stillwater.core.model.IngestStatus.READY
-        }
+    /** The one queue for every conversion (#122): the reader, multi-select and Convert all submit here. */
+    val conversions by lazy {
+        app.stillwater.conversions.ConversionCoordinator(
+            db.conversions(), app.stillwater.conversions.WorkManagerConversionRunner(appContext),
+            object : app.stillwater.conversions.ConversionFacts {
+                override suspend fun resultReady(fileId: String) =
+                    localLibrary.get(fileId)?.status == app.stillwater.core.model.IngestStatus.READY
+                override suspend fun draftSaved(journal: String) = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    val id = runCatching { java.util.UUID.fromString(journal) }.getOrNull() ?: return@withContext false
+                    app.stillwater.score.ScoreConversionCheckpoint(app.stillwater.score.ScoreConversionWorker.root(appContext), id).hasDraft()
+                }
+            },
+        )
     }
     /** A PDF's or photo's converted MusicXML and its score map, for playing along on the original (#75). */
     val playAlongSources by lazy {

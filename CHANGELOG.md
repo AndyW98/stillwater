@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.3.0](https://github.com/AndyW98/stillwater/compare/v3.2.0...v3.3.0) (2026-12-17)
+
+### Features
+
+* add a shared conversions queue to Downloads ([9132389](https://github.com/AndyW98/stillwater/commit/91323898aabd18dac672fa685f1fbd5923299a9d)), closes [#122](https://github.com/AndyW98/stillwater/issues/122)
+
+### Bug fixes
+
+* read one WorkManager record through its flow ([db5e1a1](https://github.com/AndyW98/stillwater/commit/db5e1a188946f11032523f0d648074224e6f20e5))
+
 ## [3.2.0](https://github.com/AndyW98/stillwater/compare/v3.1.0...v3.2.0) (2026-12-17)
 
 ### Features

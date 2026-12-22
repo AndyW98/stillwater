@@ -28,16 +28,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,14 +68,36 @@ fun queueStatusText(v: LocalFile, wifiOnly: Boolean = false): String = when (v.s
     IngestStatus.READY -> "Done"
 }
 
+/** The two areas of the background-activity screen (#122). */
+enum class ActivityTab(val title: String) { DOWNLOADS("Downloads"), CONVERSIONS("Conversions") }
+
 @Composable
-fun DownloadsScreen(onBack: () -> Unit, extraContent: @Composable () -> Unit = {}) {
+fun DownloadsScreen(
+    onBack: () -> Unit,
+    onOpenFile: (String) -> Unit = {},
+    initialTab: ActivityTab = ActivityTab.DOWNLOADS,
+    extraContent: @Composable () -> Unit = {},
+) {
     val c = appContainer()
     val items by remember { c.localLibrary.downloads() }.collectAsStateWithLifecycle(emptyList())
     val prefs by c.downloadSettings.value.collectAsStateWithLifecycle()
+    val jobs by remember { c.conversions.jobs() }.collectAsStateWithLifecycle(emptyList())
+    val batches by remember { c.conversions.batches() }.collectAsStateWithLifecycle(emptyList())
+    val conversions = remember(jobs, batches) { ConversionBatchView.group(batches, jobs) }
+    var tab by rememberSaveable { mutableStateOf(initialTab) }
     val scope = rememberCoroutineScope()
     val failed = items.count { it.status == IngestStatus.FAILED }
     val (active, rest) = items.partition { it.status == IngestStatus.ACQUIRING || it.status == IngestStatus.PROBING }
+    val converting = jobs.count { !it.state.finished }
+    val actions = remember(c) {
+        ConversionActions(
+            cancel = { id -> scope.launch { c.conversions.cancel(id) } },
+            cancelBatch = { id -> scope.launch { c.conversions.cancelBatch(id) } },
+            retry = { id, approve -> scope.launch { c.conversions.retry(id, approve) } },
+            open = onOpenFile,
+            clearFinished = { scope.launch { c.conversions.clearFinished() } },
+        )
+    }
 
     Column(Modifier.fillMaxSize().background(Sw.Content)) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -77,13 +105,27 @@ fun DownloadsScreen(onBack: () -> Unit, extraContent: @Composable () -> Unit = {
             Column(Modifier.weight(1f)) {
                 Text("Downloads", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "${active.size} active · up to ${prefs.maxConcurrent} at a time" + if (prefs.wifiOnly) " · Wi-Fi only" else "",
+                    if (tab == ActivityTab.DOWNLOADS) {
+                        "${active.size} active · up to ${prefs.maxConcurrent} at a time" + if (prefs.wifiOnly) " · Wi-Fi only" else ""
+                    } else {
+                        "$converting unfinished · one at a time"
+                    },
                     style = MaterialTheme.typography.bodySmall, color = Sw.TextMuted,
                 )
             }
-            if (failed > 0) {
+            if (tab == ActivityTab.DOWNLOADS && failed > 0) {
                 TextButton(onClick = { scope.launch { c.localLibrary.retryAllFailed() } }) { Text("Retry failed") }
                 TextButton(onClick = { scope.launch { c.localLibrary.clearFailed() } }) { Text("Clear failed", color = Sw.Danger) }
+            }
+        }
+        PrimaryTabRow(selectedTabIndex = tab.ordinal, containerColor = Color.Transparent, contentColor = Sw.Accent) {
+            ActivityTab.entries.forEach { t ->
+                val count = if (t == ActivityTab.DOWNLOADS) items.size else converting
+                Tab(
+                    selected = t == tab, onClick = { tab = t },
+                    text = { Text(if (count > 0) "${t.title} ($count)" else t.title, maxLines = 1) },
+                    selectedContentColor = Sw.Accent, unselectedContentColor = Sw.TextDim,
+                )
             }
         }
         LazyColumn(
@@ -91,6 +133,10 @@ fun DownloadsScreen(onBack: () -> Unit, extraContent: @Composable () -> Unit = {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (tab == ActivityTab.CONVERSIONS) {
+                conversionsSection(conversions, actions)
+                return@LazyColumn
+            }
             item { extraContent() }
             if (items.isEmpty()) {
                 item {

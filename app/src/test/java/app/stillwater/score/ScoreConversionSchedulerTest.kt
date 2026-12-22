@@ -1,18 +1,8 @@
 package app.stillwater.score
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
-import androidx.work.WorkManager
-import androidx.work.await
 import androidx.work.workDataOf
-import app.stillwater.ai.data.AiConnectionEntity
-import app.stillwater.ai.data.AiProviderType
 import java.util.UUID
-import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -25,25 +15,6 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class ScoreConversionSchedulerTest {
     @get:Rule val temp = TemporaryFolder()
-
-    @Test fun `two submission attempts keep the already queued score job`() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val manager = WorkManager.getInstance(context)
-        val source = "waiting-score"
-        val name = ScoreConversionScheduler.name(source)
-        val existing = OneTimeWorkRequestBuilder<ScoreConversionWorker>().setInitialDelay(1, TimeUnit.DAYS).build()
-        val connection = AiConnectionEntity("vision", "Vision", AiProviderType.OPENAI_COMPATIBLE,
-            "https://example.test/v1", "model", null, canSeeImages = true, isDefault = true, createdAt = 1L)
-        manager.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, existing).await()
-        try {
-            val scheduler = ScoreConversionScheduler(context)
-            scheduler.enqueue(source, 0, 1, connection)
-            scheduler.enqueue(source, 0, 2, connection)
-            assertEquals(listOf(existing.id), manager.getWorkInfosForUniqueWork(name).get().map { it.id })
-        } finally {
-            manager.cancelUniqueWork(name).await()
-        }
-    }
 
     @Test fun `running jobs reattach with honest progress and cancellation preserves a saved draft`() {
         val id = UUID.randomUUID()
@@ -61,5 +32,27 @@ class ScoreConversionSchedulerTest {
         val cancelled = snapshot(WorkInfo(id, WorkInfo.State.CANCELLED, emptySet())) as ScoreConversionStatus.Failed
         assertTrue(cancelled.chargePossible)
         assertEquals(id, cancelled.savedDraft)
+    }
+
+    @Test fun `worker records become queue updates for the same job`() {
+        val id = UUID.randomUUID()
+        fun update(info: WorkInfo) = app.stillwater.conversions.WorkManagerConversionRunner.updateOf(info) {
+            ScoreConversionCheckpoint(temp.root, it)
+        }
+        assertEquals(app.stillwater.conversions.RunnerUpdate.Waiting(id.toString()), update(WorkInfo(id, WorkInfo.State.ENQUEUED, emptySet())))
+        val done = update(WorkInfo(id, WorkInfo.State.SUCCEEDED, emptySet(), outputData = workDataOf(
+            ScoreConversionWorker.FILE to "result", ScoreConversionWorker.MEASURES to 8,
+            ScoreConversionWorker.WARNINGS to arrayOf("Check bar 2"),
+        )))
+        assertEquals(app.stillwater.conversions.RunnerUpdate.Completed(id.toString(), "result", 8, listOf("Check bar 2")), done)
+        val failed = update(WorkInfo(id, WorkInfo.State.FAILED, emptySet(), outputData = workDataOf(
+            ScoreConversionWorker.MESSAGE to "Provider error", ScoreConversionWorker.CHARGE to true,
+            ScoreConversionWorker.DRAFT to false,
+        ))) as app.stillwater.conversions.RunnerUpdate.Failed
+        assertEquals("Provider error", failed.message)
+        assertTrue(failed.chargePossible)
+        assertTrue(!failed.cancelled)
+        val cancelled = update(WorkInfo(id, WorkInfo.State.CANCELLED, emptySet())) as app.stillwater.conversions.RunnerUpdate.Failed
+        assertTrue(cancelled.cancelled)
     }
 }

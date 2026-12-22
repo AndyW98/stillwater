@@ -15,6 +15,8 @@ an AI model that can see images (see [Connect a provider](ai-assistant.md#connec
 3. Choose **This page** or **All pages**, then **Convert**. Keep reading, switch to another file, or
    leave the app. When you return, tap the conversion status in the reader to see how much of the
    score Stillwater has read. The percentage measures the printed music read so far.
+   The conversion is also listed under **Downloads → Conversions**
+   (see [Conversions](downloads.md#conversions)).
 4. When the draft is ready, **"‹title› (MusicXML)"** appears next to the original. If Android
    notifications are enabled for Stillwater, the completion notification opens the original score.
    **MusicXML draft ready** in the reader options shows the conversion warnings and can open the draft.
@@ -36,6 +38,25 @@ per system, the draft keeps the staves
 separate and checks that their bars line up across systems. The draft flags uncertain grouping for
 review. If the transcribed staves disagree on bar boundaries or durations, conversion stops with an
 error.
+
+## See how a score was converted
+
+Stillwater remembers how each score was converted: its own version, the AI model and the version of the
+conversion. To see it, select one score in the library and choose **⋮ → Music details…**. Under
+**MusicXML conversion** you see one of these:
+
+- **Up to date**: nothing to do.
+- **Older, still compatible**: an earlier version made it, and everything still works with it.
+- **Update available**: converting again may add something newer features use. The reason is shown.
+- **Conversion version unknown**: it was converted before Stillwater kept track. It may be fine as it is.
+
+Stillwater never converts a score again by itself. **Convert again…** shows which AI connection it will use and
+warns that your provider may charge, then waits for you to confirm. It needs the original PDF and the AI
+assistant turned on. To convert a photo again, add the photo again.
+
+Your original, its drawings and its place in concerts stay as they are. If the new conversion fails or you stop it,
+the score keeps using the current MusicXML. Note corrections and transposition you made in the current MusicXML
+aren't copied to the new one.
 
 ## Open MusicXML files
 

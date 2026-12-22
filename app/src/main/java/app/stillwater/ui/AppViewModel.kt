@@ -438,6 +438,11 @@ class AppViewModel(
     val musicDetails: StateFlow<List<String>?> = _musicDetails.asStateFlow()
 
     /** Opens Music details for the selected files (the selection is cleared). */
+    /** How the one score in Music details was converted (#120); null for several scores or one never converted. */
+    val detailsProcessing: StateFlow<app.stillwater.score.ScoreProcessing?> =
+        combine(_musicDetails, c.localLibrary.scoreProcessing()) { ids, all -> ids?.singleOrNull()?.let(all::get) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     fun openMusicDetails() { _musicDetails.value = selectedIds().takeIf { it.isNotEmpty() } }
     fun closeMusicDetails() { _musicDetails.value = null }
 
@@ -589,8 +594,10 @@ class AppViewModel(
         .map { list -> list.filter { it.resumable }.sortedByDescending { it.lastPlayedAt ?: 0 }.take(12) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Items still on their way (queued, downloading, paused or failed), for the badge. */
-    val queueCount: StateFlow<Int> = c.localLibrary.downloads().map { it.size }
+    /** Items still on their way (downloads queued, downloading, paused or failed, and unfinished conversions), for the badge. */
+    val queueCount: StateFlow<Int> = combine(c.localLibrary.downloads(), c.conversions.jobs()) { downloads, jobs ->
+        downloads.size + jobs.count { !it.state.finished }
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     private val _messages = Channel<String>(Channel.BUFFERED)
