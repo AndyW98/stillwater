@@ -36,7 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,8 +67,10 @@ fun VideoGrid(
     val state = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     // The header's content loads after the files. The grid would keep the first file in place and put the header out of
     // sight above it, so at the top of the list stay at the top.
-    LaunchedEffect(header != null) {
-        if (header != null && state.firstVisibleItemIndex <= 1 && state.firstVisibleItemScrollOffset == 0) state.scrollToItem(0)
+    // Asked for before the layout that adds the header; afterwards the grid has already moved.
+    DisposableEffect(header != null) {
+        if (header != null && state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0)
+        onDispose {}
     }
     LazyVerticalGrid(
         state = state,
