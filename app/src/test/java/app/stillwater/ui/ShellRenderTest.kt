@@ -570,6 +570,22 @@ class ShellRenderTest {
         File(out, "phone-reader-play-along.png").outputStream().use {
             compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+        // Turning ahead of the music (#60): the setting, then the coming turn marked on the page and the strip.
+        compose.onNodeWithContentDescription("Play-along options").performClick()
+        compose.onNodeWithText("Automatic page turns\u2026").performClick()
+        compose.onNodeWithContentDescription("Bars ahead").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(2f) }
+        compose.mainClock.advanceTimeBy(600)
+        File(out, "phone-reader-page-turn-setting.png").outputStream().use {
+            compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithContentDescription("Play from bar 17").performClick()
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNodeWithText("Turns to page 2 at bar 23").assertExists()
+        File(out, "phone-reader-page-turn.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        compose.onNodeWithContentDescription("Stop").performClick()
         compose.onNodeWithText("Top staff").assertExists()
         compose.onNodeWithContentDescription("Play-along options").performClick()
         compose.onNodeWithText("Bottom staff").assertExists()

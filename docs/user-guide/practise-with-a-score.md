@@ -177,14 +177,40 @@ a cursor moves across the page in time with it.
   MusicXML view while paused or stopped to start from that note. To correct notes, open the MusicXML file itself (see
   [Fix a score](convert-sheet-music.md#fix-a-score)).
 - **Pages turn by themselves** when the music reaches a line that isn't on screen, in every layout. In
-  **Half pages**, reaching the bottom half of a page brings the top of the next page in above it. Your own
-  turns always win: turn early with the pedal and Stillwater never turns you back.
+  **Half pages**, reaching the bottom half of a page brings the top of the next page in above it. To turn
+  sooner, or not at all, see [Turn pages ahead of the music](#turn-pages-ahead-of-the-music).
 - **Switch to MusicXML / Back to page**: a button under the top bar, always there outside Concert Mode (even with
   the play bar hidden or while drawing), does the same switch. Without a converted score it reads **Convert to
   MusicXML** (when the AI assistant is on and the PDF is sheet music) or shows the conversion progress, and while
   Stillwater looks for the score it reads **Finding MusicXML…**. Concert Mode hides it; leaving Concert Mode brings it back.
 - **×** hides the play bar for this score. **⋮ → Play along (MusicXML)** brings it back. It's hidden in
   Concert Mode and while you draw (the music keeps playing).
+
+### Turn pages ahead of the music
+
+Open the play bar's options (sliders) and choose **Automatic page turns…**. The choices apply to all your scores.
+
+- **Turn pages with the music** switches automatic turns on or off.
+- The slider sets how many **bars before the next page** the turn comes, from 0 (when the music gets there, the
+  default) to 8. Bars are counted as they are played, so repeats, D.S. jumps, loops and skipped rests are included,
+  and the tempo doesn't matter.
+
+![The coming turn marked with a flag on the page and on the play bar](../assets/screens/phone-reader-page-turn.png)
+
+With a lead set, a **flag** on the page and on the measures shows the bar where the page will turn, and the play bar
+says so ("Turns to page 2 at bar 23"). Tap **Auto-turn** beside it to switch automatic turns off at once.
+
+**Your own turns always win**, by pedal, key, tap or scroll:
+
+- Turn back after an early turn and you return to where you were, even across a repeat. That turn then waits until
+  the music gets there.
+- Turn to a page the music isn't on and automatic turns pause. They start again when the music reaches your page or
+  goes back to a repeat or the start of a loop, when you press Play again, or when you tap **Follow the music**.
+
+A page with only a few bars stays for at least half of them, however long the lead. In **Half pages** the early turn
+shows the rest of the page being played, and the next page's top comes in when the music reaches the bottom half.
+Where Stillwater isn't sure which page or line a bar is on, the page turns only when the music gets there. In Concert
+Mode there are no early turns.
 
 ### When Stillwater isn't sure
 

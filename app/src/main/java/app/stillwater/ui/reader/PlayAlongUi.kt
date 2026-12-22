@@ -59,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -97,6 +98,19 @@ class PlayAlongPrefs(context: Context, private val fileKey: String) {
     val view: StateFlow<ScoreView> = _view.asStateFlow()
     val barShown: StateFlow<Boolean> = _barShown.asStateFlow()
 
+    private val _turnPages = MutableStateFlow(prefs.getBoolean("turnPages", true))
+    private val _turnLead = MutableStateFlow(prefs.getInt("turnLead", 0).coerceIn(TurnAhead.LEADS))
+    /** Whether pages turn with the music, and how many bars before it gets there (#60), for all scores. */
+    val turnPages: StateFlow<Boolean> = _turnPages.asStateFlow()
+    val turnLead: StateFlow<Int> = _turnLead.asStateFlow()
+
+    fun setTurnPages(on: Boolean) { prefs.edit().putBoolean("turnPages", on).apply(); _turnPages.value = on }
+    fun setTurnLead(bars: Int) {
+        val lead = bars.coerceIn(TurnAhead.LEADS)
+        prefs.edit().putInt("turnLead", lead).apply()
+        _turnLead.value = lead
+    }
+
     fun setTracking(mode: TrackingMode) { prefs.edit().putString("tracking", mode.name).apply(); _tracking.value = mode }
     fun setView(view: ScoreView) { prefs.edit().putString("view:$fileKey", view.name).apply(); _view.value = view }
     fun setBarShown(shown: Boolean) { prefs.edit().putBoolean("bar:$fileKey", shown).apply(); _barShown.value = shown }
@@ -107,6 +121,8 @@ internal class PageOverlay(
     val marker: State<PageMarker?>,
     /** A tap at ([fx], [fy]) of page [page]; true when it chose a measure (then it doesn't turn the page). */
     val onTap: ((page: Int, fx: Float, fy: Float) -> Boolean)?,
+    /** The bar at whose start the page will turn early (#60). */
+    val turn: State<PageMarker?>? = null,
 )
 
 /** The marker for [page], drawn over it in page fractions (the same space ink uses), and measure taps. */
@@ -127,6 +143,12 @@ internal fun PageOverlayLayer(overlay: PageOverlay, page: Int) {
             },
         ),
     ) {
+        overlay.turn?.value?.takeIf { it.page == page }?.let { t ->
+            val top = Offset(t.points[0].x * size.width, t.points[0].y * size.height)
+            val bottom = Offset(t.points[3].x * size.width, t.points[3].y * size.height)
+            drawLine(accent, top, bottom, 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+            drawPath(turnFlag(top, 10.dp.toPx()), accent)
+        }
         val m = overlay.marker.value?.takeIf { it.page == page } ?: return@Canvas
         val pts = m.points.map { Offset(it.x * size.width, it.y * size.height) }
         when (m.kind) {
@@ -156,6 +178,8 @@ internal fun PlayAlongBar(
     onPlayPause: () -> Unit,
     onClose: () -> Unit,
     notice: String?,
+    /** The pages being turned with the music (#60); null where there are none to turn. */
+    turns: PlayAlongView? = null,
 ) {
     val state by session.state.collectAsStateWithLifecycle()
     val start by session.start.collectAsStateWithLifecycle()
@@ -163,6 +187,7 @@ internal fun PlayAlongBar(
     val loop by session.loop.collectAsStateWithLifecycle()
     val idle = state == ScorePlayer.State.STOPPED
     var options by remember { mutableStateOf(false) }
+    var turnsOpen by remember { mutableStateOf(false) }
     var transposeOpen by remember { mutableStateOf(false) }
     var tempoNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(tempoNote) { if (tempoNote != null) { delay(5000); tempoNote = null } }
@@ -227,6 +252,10 @@ internal fun PlayAlongBar(
                         PracticeVoiceOptions(session, settings, idle, onSelected = { options = false })
                     }
                     HorizontalDivider()
+                    if (turns != null) DropdownMenuItem(
+                        text = { Text("Automatic page turns\u2026") },
+                        onClick = { options = false; turnsOpen = true },
+                    )
                     listOf(TrackingMode.OFF to "Tracking off", TrackingMode.CURSOR to "Cursor", TrackingMode.HIGHLIGHT to "Note highlight").forEach { (mode, label) ->
                         DropdownMenuItem(
                             text = { Text(label) },
@@ -250,10 +279,12 @@ internal fun PlayAlongBar(
             }
             MeasureStrip(
                 cells.size, cells.map { it.newPage }, cells.map { it.newLine }, start, loop, position, lengths, Modifier.weight(1f),
-                onChoose, onLoop = { session.setLoop(it) },
+                onChoose, onLoop = { session.setLoop(it) }, turnAt = turns?.autoTurn?.upcoming?.takeIf { it.early > 0 }?.atBar,
             )
         }
         loop?.let { LoopControls(it, session.measureCount, session::setLoop, Modifier.horizontalScroll(rememberScrollState())) }
+        if (turns != null && view == ScoreView.ORIGINAL) PageTurnRow(turns)
+        if (turns != null && turnsOpen) PageTurnDialog(turns.prefs) { turnsOpen = false }
         if (transposeOpen) TranspositionDialog(session) { transposeOpen = false }
         session.soundingOffset(settings).takeIf { it != 0 }?.let { Text(app.stillwater.score.soundingLabel(it), color = Sw.Accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 8.dp)) }
         tempoNote?.let { Text(it, color = Sw.Warning, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) }
@@ -271,6 +302,7 @@ internal fun PlayAlongBar(
 private fun MeasureStrip(
     count: Int, newPage: List<Boolean>, newLine: List<Boolean>, start: Int, loop: LoopRange?, position: State<Pair<Int, Double>?>,
     lengths: List<Double>, modifier: Modifier, onChoose: (Int) -> Unit, onLoop: (LoopRange) -> Unit,
+    turnAt: Int? = null,
 ) {
     val looping by rememberUpdatedState(loop != null)
     val measurer = rememberTextMeasurer()
@@ -326,6 +358,11 @@ private fun MeasureStrip(
             for (i in 0 until count step every) {
                 val label = measurer.measure("${i + 1}", style)
                 drawText(label, topLeft = Offset((i + 0.5f) * slice - label.size.width / 2f, 0f))
+            }
+            turnAt?.let {
+                val top = Offset(it * slice, mid - 12.dp.toPx())
+                drawLine(accent, top, Offset(it * slice, mid + 8.dp.toPx()), strokeWidth = 2.dp.toPx())
+                drawPath(turnFlag(top, 8.dp.toPx()), accent)
             }
             position.value?.let { (m, into) ->
                 val x = PlayBar.fractionOf(m, into, lengths.getOrElse(m) { 1.0 }, count) * w

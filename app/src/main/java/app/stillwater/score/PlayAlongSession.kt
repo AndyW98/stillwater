@@ -248,6 +248,12 @@ class PlayAlongSession(
         return player.position()
     }
 
+    /** The bars being played, in order, and which the music is on (#60). Null when stopped or counting in. */
+    fun bars(): PlayedBars? {
+        pending?.let { return it.barsAt(it.countInMs) }
+        return player.bars()
+    }
+
     /** The note, rest or bar sounding now, for the rendered view's highlight. */
     fun step(): PlayStep? {
         pending?.let { return it.highlightAt(it.countInMs) }
