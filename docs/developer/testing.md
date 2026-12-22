@@ -34,6 +34,7 @@ Run a single class or test:
 | Lock & sharing | `AppLockTest`, `SharingPrefsTest`, `SharedTextTest` | Lock timing, share-intent link extraction, background-sharing default off. |
 | AI | `AiDaoTest`, `AiKeyStoreTest`, `AiDataWiperTest`, `OpenAiCompatibleProviderTest`, `AiAgentTest`, `ChatSessionTest`, `AiSettingsViewModelTest`, `ChatViewModelTest`, `ChatExportTest` | Encrypted keys and recovery with fake key material, connection edits preserving chats, HTTP and SSE with MockWebServer, approvals, cancellation, partial replies, attachment metadata, audio request formats, context estimates and Markdown export. |
 | Piano roll | `PianoRollTest`, `MidiScreenTest` | Notes placed across tempo changes, one pattern at a time; notes in view against a brute-force search; touch reach and overlaps; exact time and pixel conversion an hour in; zoom, scroll and follow limits; bar and second marks; colour contrast in every theme; picking, seeking, hiding tracks and stepping through notes on tablet and phone, also without bars. |
+| MIDI in concerts | `ConcertMidiTest`, `SetlistTest`, `ConcertLibraryTest`, `AppViewModelTest` | Mixed PDF, MIDI and MusicXML programmes keep their order and open the right screen. Pieces open silent; the pedal moves on, stops the music and never starts it, also while sounds are loading or when a file can't be read. The screen stays on while paused. |
 | MIDI export | `ScoreToMidiTest`, `MidiWriterTest`, `MidiExportsTest`, `MidiExportWorkerTest`, `MidiExportDialogTest` | Exact bytes, and a round trip through the parser. Triplets, ties, repeats, pickup bars, tempo changes, percussion, transposition, runaway repeats. One file per score, replaced only when the new one is ready. Runs with AI off. |
 | UI state | `AppViewModelTest` | Back stack; source switching; fallback when a peer is removed; invalid links; playlists and duplicates; bulk actions; shared links; grouped cross-device search (offline devices skipped). |
 
@@ -178,6 +179,14 @@ Robolectric has no Keystore, so tests exercise the same class through an in-memo
     - the click stays with the music through tempo changes, a new speed, a loop and a seek;
     - leaving the app, also while the sounds are loading, stops the sound and keeps the place;
     - a phone call or alarm pauses the music and gives it back, and another music app stops it for good.
+
+- MIDI in concerts (#103). The JVM tests play a mixed concert with key presses over a silent output. On a phone and a
+  tablet, with a real Bluetooth pedal and a concert of PDF, MIDI, MusicXML and MIDI pieces, check:
+    - nothing sounds when a piece opens or when the pedal is pressed, and the music stops at once when you move on;
+    - the pedal works right after opening a piece, and after tapping Play, the slider and the roll;
+    - the system bars stay hidden from a PDF into a MIDI piece and back, and come back after the concert;
+    - the screen stays on for longer than its timeout with the music paused;
+    - a phone call during a MIDI piece pauses it, and ending the call after moving on starts nothing.
 
 - **Automatic page turns** (#60): the JVM tests count late, too early and false turns against the player's own position,
   not against what is heard. On a phone and a tablet, with the metronome on, check that a turn lands on the marked bar by

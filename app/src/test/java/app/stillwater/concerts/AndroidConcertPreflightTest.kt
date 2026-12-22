@@ -37,12 +37,13 @@ class AndroidConcertPreflightTest {
             val local = t.add(IngestRequest.Link("https://example.org/local.pdf", title = "Local"))
             val missing = t.add(IngestRequest.Link("https://example.org/missing.pdf", title = "Missing"))
             val linked = t.add(IngestRequest.File("content://fake.provider/linked.pdf", keepInPlace = true, title = "Linked"))
+            val midi = t.add(IngestRequest.Link("https://example.org/click.mid", title = "Click"))
             val unordered = t.add(IngestRequest.Link("https://example.org/unordered.pdf", title = "Unordered"))
             val missingFile = t.library.mediaFileOrUri(t.library.get(missing)!!).first!!
             assertTrue(missingFile.delete())
             val concerts = ConcertLibrary(t.db.concerts())
             val id = concerts.create("Recital")!!
-            concerts.add(id, listOf(linked, missing, local), ordered = true)
+            concerts.add(id, listOf(linked, midi, missing, local), ordered = true)
             concerts.add(id, listOf(unordered), ordered = false)
             val ink = object : InkStore<String> {
                 override fun save(path: File, layer: InkLayer<String>) { path.writeText("ink") }
@@ -59,6 +60,7 @@ class AndroidConcertPreflightTest {
             assertEquals(
                 listOf(
                     PreflightScore("Linked", ScoreAvailability.LINKED),
+                    PreflightScore("Click", ScoreAvailability.LOCAL),
                     PreflightScore("Missing", ScoreAvailability.UNAVAILABLE),
                     PreflightScore("Local", ScoreAvailability.LOCAL),
                 ),

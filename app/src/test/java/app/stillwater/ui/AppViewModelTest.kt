@@ -396,7 +396,7 @@ class AppViewModelTest {
 
         vm.toggleSelect("v1")
         vm.openAddToConcert()
-        assertEquals("Only sheet music (PDF or MusicXML) can be added to a concert", await { vm.messages.first() })
+        assertEquals("Only sheet music (PDF, MusicXML or MIDI) can be added to a concert", await { vm.messages.first() })
         assertEquals(null, vm.addToConcert.value)
     }
 
@@ -435,6 +435,35 @@ class AppViewModelTest {
         assertEquals("MusicXML opens in the score viewer", "x2", (vm.screen.value as Screen.Score).fileId)
         vm.back()
         assertEquals("leaving returns to the concert", Screen.Concert(gala), vm.screen.value)
+    }
+
+    @Test fun `a concert of mixed formats opens each piece in its own screen and keeps the order`() {
+        insertScore("m1", "Click", app.stillwater.core.model.FileKind.MIDI, "audio/midi")
+        insertScore("p2", "Overture", app.stillwater.core.model.FileKind.PDF, "application/pdf")
+        insertScore("x3", "Finale", app.stillwater.core.model.FileKind.OTHER, app.stillwater.score.MusicXml.MIME)
+        insertScore("m4", "Encore", app.stillwater.core.model.FileKind.MIDI, "audio/midi")
+        await { vm.videos.first { it?.size == 4 } }
+        vm.toggleSelect("m1")
+        vm.openAddToConcert()
+        assertEquals("a MIDI file can be added", listOf("m1"), await { vm.addToConcert.first { it != null } })
+        vm.closeAddToConcert()
+
+        val gala = runBlocking { c.concerts.create("Gala")!!.also { c.concerts.add(it, listOf("m1", "p2", "x3", "m4"), ordered = true) } }
+        vm.open(Screen.Concert(gala))
+        vm.startConcert(gala)
+        val first = await { vm.screen.first { it is Screen.Midi } } as Screen.Midi
+        assertEquals("m1", first.fileId)
+        val run = first.run!!
+        vm.playConcertPiece(run.next()!!)
+        assertEquals("p2", (vm.screen.value as Screen.Reader).fileId)
+        vm.playConcertPiece(run.copy(index = 2))
+        assertEquals("x3", (vm.screen.value as Screen.Score).fileId)
+        vm.playConcertPiece(run.copy(index = 3))
+        assertEquals(Screen.Midi(SourceId.ThisDevice, "m4", run.copy(index = 3)), vm.screen.value)
+        vm.back()
+        assertEquals("leaving returns to the concert", Screen.Concert(gala), vm.screen.value)
+        vm.playConcertPiece(run)
+        assertEquals("a late turn can't reopen it", Screen.Concert(gala), vm.screen.value)
     }
 
     @Test fun `concerts for the checkboxes list upcoming first, then past, by the injected day`() {

@@ -249,6 +249,27 @@ class ShellRenderTest {
         render("phone-midi", WindowWidthSizeClass.Compact, waitForText = "Bar 1 of") { it.open(Screen.Midi(SourceId.ThisDevice, "m1")) }
     }
 
+    /** A MIDI piece of a concert (#103): the roll and its play bar in Concert Mode, with the piece controls summoned. */
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun tabletConcertMidi() {
+        midiFile("m1")
+        val pieces = listOf(
+            app.stillwater.concerts.SetlistPiece("s1", "Elgar – Salut d'amour"),
+            app.stillwater.concerts.SetlistPiece("m1", "Little Waltz", midi = true),
+            app.stillwater.concerts.SetlistPiece("s3", "Fauré – Après un rêve"),
+        )
+        render("tablet-concert-midi", WindowWidthSizeClass.Expanded, waitForText = "2 / 3 ") { vm ->
+            vm.open(Screen.Midi(SourceId.ThisDevice, "m1", app.stillwater.concerts.ConcertRun(1, pieces, 1)))
+            compose.waitUntil(10_000) {
+                compose.mainClock.advanceTimeBy(100)
+                compose.onAllNodesWithText("Bar 1 of", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNode(androidx.compose.ui.test.SemanticsMatcher("shows the controls") {
+                it.config.getOrElseNullable(SemanticsActions.OnClick) { null }?.label == "Show controls"
+            }).performSemanticsAction(SemanticsActions.OnClick)
+        }
+    }
+
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     @Test fun tabletLibrary() {
         render("tablet-library", WindowWidthSizeClass.Expanded)

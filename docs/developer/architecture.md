@@ -862,13 +862,13 @@ bytes. External apps and exports still receive the original archive.
   reached from a **Concerts** row in the folders sidebar and drawer (a chip when the sidebar is hidden), this device
   only; no new top-level navigation. **Add to concert…** in the selection menu opens `AddToConcertSheet`
   (tri-state checkboxes, New concert inline; new pieces go to Unordered). **Start concert** pushes
-  `Screen.Reader`/`Screen.Score` with a `ConcertRun` snapshot; next/previous piece `replaceTop`, so Back or
+  `Screen.Reader`/`Screen.Score`/`Screen.Midi` with a `ConcertRun` snapshot; next/previous piece `replaceTop`, so Back or
   **End concert** returns to the concert. The reader gets a `ConcertSetlist`: it enters Concert Mode, shows the
   piece controls in the summoned edge controls, and turns that can't move (`pageTurnKeys`/`PagedPages`
   `onEdge`) go through `ConcertRun.afterTurn` (forward on the last page = next piece; back never leaves a piece).
 - Continuous setlist scroll (#93, `concerts/SetlistPages.kt`, `ui/reader/SetlistScroll.kt`): `ConcertSetlist`
   carries the `ConcertRun` and its `play`, and `PdfReaderScreen` hands a concert's PDF piece to
-  `ConcertPdfReader`. `ConcertRun.stretch` picks the neighbours that can join (not MusicXML, an
+  `ConcertPdfReader`. `ConcertRun.stretch` picks the neighbours that can join (`SetlistPiece.paged`: not MusicXML or MIDI, an
   `OpenTarget.Pdf`, opened `Ready`); each gets the ordinary per-file `readerViewModel` (so the
   same ViewModel serves practice and concert), in Concert Mode, so nothing is saved. `SetlistPages` maps a global
   page index to a piece and its own page and back; `SetlistScrollPages` is one `LazyColumn` over all of them with
@@ -878,8 +878,14 @@ bytes. External apps and exports still receive the original archive.
   ends (forward past the last page plays the piece after the stretch; back at the start stays). The shell's
   `Screen.Reader` keeps the piece the stretch was opened at; the scroll position is the list's saveable state. The
   stretch is decided once every piece has opened, so pages never reshuffle under the player. Half-page and two-up
-  layouts (`effectiveMode` not `SCROLL`), a lone PDF piece, and MusicXML pieces (`ScoreScreen`) keep the
+  layouts (`effectiveMode` not `SCROLL`), a lone PDF piece, MusicXML pieces (`ScoreScreen`) and MIDI pieces (`MidiScreen`) keep the
   one-piece-at-a-time path.
+- MIDI in concerts (#103): `MidiScreen` with a `ConcertSetlist` is in Concert Mode through the reader's `ReaderFrame`,
+  so it shares the exit, the summoned controls and the hidden bars. It counts as one page, so a forward turn is
+  `ConcertRun.afterTurn` to the next piece. The turn keys wrap the play bar as well, or a focused button would swallow
+  Space and Enter. The shell keys the screen by file, so leaving a piece closes its `MidiPlayback`, also while its
+  sounds are loading, and only the Play button ever starts one. `MidiPlayBar(staysOn = true)` leaves the window's
+  keep-screen-on flag to Concert Mode.
 - Pre-concert check (#33) lives in the programme header. `AndroidConcertPreflight` inspects ordered pieces,
   managed paths, known version metadata, and Android battery, storage, notification and input-device state.
   `ConcertPreflight` applies the offline and recording-budget rules. PDF checks follow the reader's newest
