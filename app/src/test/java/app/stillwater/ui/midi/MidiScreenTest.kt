@@ -1,5 +1,9 @@
 package app.stillwater.ui.midi
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -14,7 +18,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -37,24 +41,36 @@ import app.stillwater.testing.MidiBytes.track
 import app.stillwater.ui.theme.Palettes
 import app.stillwater.ui.theme.StillwaterTheme
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.OutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-mdpi")
 class MidiScreenTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val container get() = ApplicationProvider.getApplicationContext<StillwaterApp>().container
 
     private val messages = ArrayList<String>()
 
-    private fun show(data: ByteArray) {
+    @Before fun setUp() {
+        // FileProvider caches its roots statically; each Robolectric test has a new files dir, so start fresh.
+        androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+            .let { (it.get(null) as java.util.HashMap<*, *>).clear() }
+    }
+
+    private fun show(data: ByteArray, extension: String = "mid") {
         runBlocking {
-            val path = "library/unsorted/w.mid"
+            val path = "library/unsorted/w.$extension"
             container.storage.resolve(path).apply { parentFile?.mkdirs(); writeBytes(data) }
             container.db.localFiles().insert(
                 LocalFileEntity(
@@ -252,6 +268,67 @@ class MidiScreenTest {
         awaitRoll()
         compose.onNodeWithContentDescription("Next note").performClick()
         await("Cue · C4 · 0:00.00, 1.50 s · velocity 80")
+    }
+
+    /** Shortened messages, Latin-1 text and another program's chunk: writing it again would change its bytes. */
+    private val awkward = MidiBytes.header(0, 1) + MidiBytes.chunk("XFIH", MidiBytes.bytes(1, 2, 3)) + MidiBytes.chunk("MTrk", track {
+        meta(0, 3, "Fl\u00FBte".toByteArray(Charsets.ISO_8859_1)); raw(0, 0x90, 60, 80); raw(480, 60, 0)
+    })
+
+    private fun started(): Intent {
+        var intent: Intent? = null
+        compose.waitUntil(5_000) { shadowOf(compose.activity).nextStartedActivity?.also { intent = it } != null }
+        return intent!!
+    }
+
+    private fun saveTo(output: OutputStream?): Intent {
+        await("0:00 / 0:00")
+        compose.onNodeWithContentDescription("Save a copy").performClick()
+        val picker = started()
+        val destination = Uri.parse("content://documents/1")
+        if (output != null) shadowOf(compose.activity.contentResolver).registerOutputStream(destination, output)
+        compose.runOnUiThread { shadowOf(compose.activity).receiveResult(picker, Activity.RESULT_OK, Intent().setData(destination)) }
+        compose.waitUntil(5_000) {
+            shadowOf(android.os.Looper.getMainLooper()).idle() // the copy reports back from its own thread
+            messages.isNotEmpty()
+        }
+        return picker
+    }
+
+    @Test fun `saving a copy keeps every byte and the file's name`() {
+        show(awkward, "midi")
+        val out = ByteArrayOutputStream()
+        val picker = saveTo(out)
+        assertEquals(Intent.ACTION_CREATE_DOCUMENT, picker.action)
+        assertEquals("audio/midi", picker.type)
+        assertEquals("Waltz.midi", picker.getStringExtra(Intent.EXTRA_TITLE))
+        assertEquals(listOf("Saved a copy"), messages)
+        assertArrayEquals(awkward, out.toByteArray())
+        assertArrayEquals("the library's file is untouched", awkward, container.storage.resolve("library/unsorted/w.midi").readBytes())
+    }
+
+    @Test fun `a copy that can't be written says why`() {
+        show(awkward)
+        saveTo(object : OutputStream() {
+            override fun write(b: Int) = throw IOException("disk full")
+        })
+        assertEquals(listOf("Couldn't save a copy: disk full"), messages)
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun `sharing hands over the original under its title`() {
+        show(awkward)
+        await("0:00 / 0:00")
+        compose.onNodeWithContentDescription("Share").performClick()
+        val chooser = started()
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        val send = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        assertEquals("audio/midi", send.type)
+        val uri = send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
+        val resolver = compose.activity.contentResolver
+        assertArrayEquals(awkward, resolver.openInputStream(uri)!!.use { it.readBytes() })
+        val name = resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)!!.use { it.moveToFirst(); it.getString(0) }
+        assertEquals("Waltz.mid", name)
     }
 
     @Test fun `labels read naturally`() {
